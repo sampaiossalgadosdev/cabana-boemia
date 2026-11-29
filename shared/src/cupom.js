@@ -297,7 +297,8 @@ export function responsavelDoPedido(pedido, usuario = null) {
 function cabecalhoDoTicket(m, restaurante, pedido) {
   m.grande(restaurante.toUpperCase()).separador('=');
   m.grande(`PEDIDO #${pedido.numeroDia}`);
-  m.grande(pedido.retirarNoBalcao ? 'RETIRADA' : 'DELIVERY');
+  // Salão não tem ticket (reimpressão pela API): sem o rótulo de entrega.
+  if (pedido.canal !== 'SALAO') m.grande(pedido.retirarNoBalcao ? 'RETIRADA' : 'DELIVERY');
   m.centro(origem(pedido));
   const { atendente } = responsavelDoPedido(pedido);
   if (!ehDoCliente(pedido) && atendente) m.centro(`Atendente: ${atendente}`);

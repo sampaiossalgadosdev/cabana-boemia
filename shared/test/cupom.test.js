@@ -453,6 +453,11 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.doesNotMatch(t, /Atendente/, 'pedido do app não tem atendente');
   });
 
+  test('pedido do salão pela principal (reimpressão): sem "DELIVERY" nem "RETIRADA"', () => {
+    const t = texto({ ...opSalaoAdicional, ilha: null, adicional: false });
+    assert.doesNotMatch(t, /DELIVERY|RETIRADA/);
+  });
+
   test('ticket de retirada: "RETIRADA", atendente do PDV, sem endereço nem taxa de entrega', () => {
     const t = texto(ticketRetirada);
     assert.match(t, /^ *RETIRADA *$/m);

@@ -150,6 +150,9 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
 - Datas em UTC no banco, exibidas em America/Sao_Paulo.
 - "Dia" do restaurante = **dia operacional** (ver abaixo), não o dia civil.
 
+## Regras de trabalho
+- Nunca encerrar processos por nome ou de forma genérica (ex.: todas as janelas do Chrome, todos os node). Encerre somente os processos que você mesmo iniciou, pelo PID. Para testes com navegador, use uma instância isolada (perfil temporário) e feche só ela.
+
 ## Dia operacional
 - O dia de cada loja vira às `Loja.horaViradaDia`:00 local (America/Sao_Paulo), padrão **04:00**, editável na retaguarda (Configurações, 0–12; `CHECK` no banco; 0 = dia civil). O turno de Lanches vai até a meia-noite e não pode ser partido: sexta 23:59 e sábado 00:30 são do expediente de **sexta**; sábado 04:00 já é sábado.
 - `lib/fuso.js`: `diaOperacional(instante, horaVirada)` → `"YYYY-MM-DD"`; `intervaloDoDia(dia, horaVirada)` → `{ inicio, fim }` UTC de `[D virada, D+1 virada)`; `paraCampoData`. `services/diaOperacional.service.js`: `horaVirada()` (lê a configuração) e `resolverDia("hoje" | data)` (data inexistente ou no futuro = 400 `VALIDACAO`).

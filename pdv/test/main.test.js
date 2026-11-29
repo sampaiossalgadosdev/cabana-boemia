@@ -182,6 +182,9 @@ describe('handlers IPC', () => {
     await h['comandas:lancarItem'](5, { produtoId: 2, pesoGramas: 487, quantidade: 9, precoCentavos: 1 });
     await h['comandas:lancarItem'](5, { produtoId: 3, observacao: '  ' });
     await h['comandas:removerItem'](5, 11);
+    await h['comandas:observacao'](5, { itemIds: [11, 12], observacao: '  sem cebola ', precoCentavos: 1 });
+    await h['comandas:observacao'](5, { itemIds: [11], observacao: '   ' });
+    await h['comandas:quantidade'](5, { itemIds: [11, 12], quantidade: 0, produtoId: 9 });
     await h['comandas:fechar'](5, { formaPagamento: 'PIX', imprimirConta: 'sim', status: 'ABERTO' });
     assert.deepEqual(chamadas, [
       ['GET', '/equipe/comandas'],
@@ -189,6 +192,9 @@ describe('handlers IPC', () => {
       ['POST', '/equipe/comandas/5/itens', { produtoId: 2, pesoGramas: 487 }],
       ['POST', '/equipe/comandas/5/itens', { produtoId: 3, quantidade: 1 }],
       ['DELETE', '/equipe/comandas/5/itens/11'],
+      ['PATCH', '/equipe/comandas/5/itens/observacao', { itemIds: [11, 12], observacao: 'sem cebola' }],
+      ['PATCH', '/equipe/comandas/5/itens/observacao', { itemIds: [11], observacao: null }],
+      ['PATCH', '/equipe/comandas/5/itens/quantidade', { itemIds: [11, 12], quantidade: 0 }],
       ['POST', '/equipe/comandas/5/fechar', { formaPagamento: 'PIX', imprimirConta: false }],
     ]);
   });
@@ -202,6 +208,13 @@ describe('handlers IPC', () => {
       ['comandas:lancarItem', [1, { produtoId: 1, pesoGramas: 5001 }]],
       ['comandas:lancarItem', [1, { produtoId: 1, pesoGramas: 12.5 }]],
       ['comandas:removerItem', [1, 'x']],
+      ['comandas:observacao', [1, { itemIds: [], observacao: 'a' }]],
+      ['comandas:observacao', [1, { itemIds: [2, 2], observacao: 'a' }]],
+      ['comandas:observacao', [1, { itemIds: ['x'], observacao: 'a' }]],
+      ['comandas:quantidade', [1, { itemIds: [2], quantidade: 100 }]],
+      ['comandas:quantidade', [1, { itemIds: [2], quantidade: -1 }]],
+      ['comandas:quantidade', [1, { itemIds: [2], quantidade: 1.5 }]],
+      ['comandas:quantidade', [0, { itemIds: [2], quantidade: 1 }]],
       ['comandas:fechar', [1, {}]],
       ['comandas:fechar', [1, { formaPagamento: 'FIADO' }]],
     ];

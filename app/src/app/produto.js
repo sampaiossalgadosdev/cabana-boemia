@@ -13,10 +13,13 @@ import { formatarPreco } from '../logica/dinheiro.js';
 import { Botao, ImagemProduto, Quantidade } from '../componentes/basicos.js';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { ComTemaDaLoja } from '../componentes/Loja.js';
+import { EscolhaDeAdicionais } from '../componentes/Adicionais.js';
+import { valorDaLinha } from '@restaurante/shared/adicionais';
 
 /**
- * Produto (modal): quantidade 1–20 (até o saldo, `maxSacola`) e observação até
- * 140 caracteres. Com `linha` (vindo da sacola), edita a linha da sacola.
+ * Produto (modal): quantidade 1–20 (até o saldo, `maxSacola`), adicionais do
+ * produto (por unidade, com − e +; o total muda na hora) e observação até 140
+ * caracteres. Com `linha` (vindo da sacola), edita a linha da sacola.
  */
 export default function TelaProduto() {
   return (
@@ -46,6 +49,7 @@ function Produto() {
   const limite = item ? limiteDaLinha(item, carrinho.itens, produtosPorId.get(produtoId)) : limiteParaAdicionar(itensDaLoja, produto);
   const [quantidade, setQuantidade] = useState(() => Math.max(1, Math.min(item?.quantidade ?? 1, limite || 1)));
   const [observacao, setObservacao] = useState(item?.observacao ?? '');
+  const [adicionais, setAdicionais] = useState(item?.adicionais ?? []);
 
   const fechar = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -62,13 +66,13 @@ function Produto() {
   const podeConfirmar = item ? !semEstoque : podePedir && !semEstoque;
   const confirmar = async () => {
     if (item) {
-      carrinho.editar(item.id, { quantidade, observacao });
+      carrinho.editar(item.id, { quantidade, observacao, adicionais });
       return fechar();
     }
     // A sacola é de uma loja só: com itens de outra, pergunta se pode esvaziar.
     const daLoja = { slug, nome: loja?.nome || slug };
     if (!(await carrinho.confirmarLoja(daLoja))) return undefined;
-    carrinho.adicionar(produto, quantidade, observacao, daLoja);
+    carrinho.adicionar(produto, quantidade, observacao, daLoja, adicionais);
     return fechar();
   };
 
@@ -88,6 +92,13 @@ function Produto() {
             <Quantidade valor={quantidade} maximo={Math.max(1, Math.min(QUANTIDADE_MAX, limite))} onMudar={setQuantidade} />
             {limite > 0 && limite < QUANTIDADE_MAX && quantidade >= limite && <Text style={s.max}>Máx. disponível</Text>}
           </View>
+
+          <EscolhaDeAdicionais
+            adicionais={produtosPorId.get(produtoId)?.adicionais}
+            escolhidos={adicionais}
+            onMudar={setAdicionais}
+            desabilitado={!podeConfirmar}
+          />
 
           <View style={s.rotuloLinha}>
             <Text style={s.rotulo}>Observação</Text>
@@ -115,7 +126,7 @@ function Produto() {
           <Text style={s.aviso}>Fechado agora: dá para ver o cardápio, mas não para pedir.</Text>
         ) : null}
         <Botao
-          titulo={`${item ? 'Salvar alterações' : 'Adicionar'} · ${formatarPreco(produto.precoCentavos * quantidade)}`}
+          titulo={`${item ? 'Salvar alterações' : 'Adicionar'} · ${formatarPreco(valorDaLinha(produto.precoCentavos, quantidade, adicionais))}`}
           onPress={confirmar}
           desabilitado={!podeConfirmar}
           bloco

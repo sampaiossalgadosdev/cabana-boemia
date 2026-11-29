@@ -517,6 +517,16 @@ input:focus-visible {
   background: var(--cor-aviso-fundo);
   font-weight: 700;
 }
+/* Adicionais abaixo do item, em negrito (como no cupom). */
+.item__adicionais {
+  margin: 4px 0 0;
+  padding: 0 0 0 10px;
+  list-style: none;
+  font-weight: 700;
+}
+.item__adicional {
+  display: block;
+}
 
 .pedido__valores {
   margin: 0;

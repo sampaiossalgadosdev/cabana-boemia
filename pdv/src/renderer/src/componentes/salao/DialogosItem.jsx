@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatarPeso } from '../../lib/formatar.js';
+import { formatarPeso, formatarPreco } from '../../lib/formatar.js';
+import {
+  ADICIONAIS_POR_ITEM_MAX,
+  QUANTIDADE_ADICIONAL_MAX,
+  mudarAdicional,
+  quantidadeDoAdicional,
+  valorDaUnidade,
+} from '@restaurante/shared/adicionais';
 import { QUANTIDADE_MAX_LINHA, idsDasUnidades, lerInteiro } from '../../lib/salao.js';
 
 export const OBSERVACAO_MAX = 140;
@@ -159,6 +166,109 @@ export function DialogoQuantidade({ linha, aoSalvar, aoFechar }) {
         <CampoNumero id="quantidade-linha" rotulo={`Quantidade (agora ${linha.quantidade})`} valor={valor} aoMudar={setValor}
           min={1} max={QUANTIDADE_MAX_LINHA} disabled={enviando} dica={dica} focar />
         {erro && <p className="erro" role="alert">{erro}</p>}
+        <div className="painel__acoes">
+          <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => dialogo.current?.close()}>
+            Voltar
+          </button>
+          <button type="submit" className="botao" disabled={enviando}>{enviando ? 'Salvando…' : 'Salvar'}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+/**
+ * Adicionais de uma linha (salão e delivery): − e + em cada adicional do
+ * produto (0 a 10 por unidade; até 20 diferentes), com a prévia do valor de
+ * cada unidade. No salão (`itens` da comanda), linha com várias unidades
+ * pergunta em quantas aplicar: menos que o total separa essas unidades numa
+ * linha própria. O preço oficial é o da API.
+ * @param {{ linha: object, opcoes: { id: number, nome: string, precoCentavos: number }[],
+ *   itens?: object[] | null, aoSalvar: (dados: { itemIds?: number[], adicionais: object[] }) => Promise<void>, aoFechar: () => void }} props
+ */
+export function DialogoAdicionais({ linha, opcoes, itens = null, aoSalvar, aoFechar }) {
+  const dialogo = useDialogo();
+  const ofertas = new Set(opcoes.map((a) => a.id));
+  const atuais = (linha.adicionais ?? []).map((a) => ({
+    adicionalId: a.adicionalId,
+    nome: a.nome,
+    precoCentavos: a.precoCentavos ?? a.precoUnitarioCentavos ?? 0,
+    quantidade: a.quantidade,
+  }));
+  const saiu = atuais.filter((a) => !ofertas.has(a.adicionalId));
+  const [escolhidos, setEscolhidos] = useState(() => atuais.filter((a) => ofertas.has(a.adicionalId)));
+  const [unidades, setUnidades] = useState(String(linha.quantidade));
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+  const varias = Boolean(itens) && linha.quantidade > 1;
+  const lidas = lerInteiro(unidades, { min: 1, max: linha.quantidade });
+  const resto = lidas.valor != null ? linha.quantidade - lidas.valor : 0;
+  const cheio = escolhidos.length >= ADICIONAIS_POR_ITEM_MAX;
+  const precoProduto = linha.precoUnitarioCentavos ?? linha.precoCentavos ?? 0;
+
+  async function salvar(e) {
+    e?.preventDefault();
+    if (varias && lidas.erro) {
+      setErro(`Unidades: ${lidas.erro}`);
+      return;
+    }
+    setEnviando(true);
+    setErro('');
+    try {
+      const itemIds = itens ? (varias ? idsDasUnidades(linha, lidas.valor, itens) : linha.ids) : undefined;
+      await aoSalvar({ itemIds, adicionais: escolhidos });
+      dialogo.current?.close();
+    } catch (err) {
+      setErro(err.message);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialogo} className="painel dialogo-item" onClose={aoFechar} aria-labelledby="titulo-adicionais-item">
+      <form className="painel__corpo" onSubmit={salvar}>
+        <div className="painel__topo">
+          <h2 id="titulo-adicionais-item">Adicionais · {nomeDaLinha(linha)}</h2>
+        </div>
+        <p className="texto-suave dialogo-item__dica">Quantidade de cada adicional em CADA unidade do item.</p>
+
+        {opcoes.length === 0 && <p className="texto-suave">Este produto não tem adicionais disponíveis agora.</p>}
+        <ul className="lista-adicionais">
+          {opcoes.map((a, i) => {
+            const q = quantidadeDoAdicional(escolhidos, a.id);
+            return (
+              <li key={a.id} className="lista-adicionais__linha">
+                <span className="lista-adicionais__nome">{a.nome}</span>
+                <span className="lista-adicionais__preco">{a.precoCentavos ? `+ ${formatarPreco(a.precoCentavos)}` : 'grátis'}</span>
+                <div className="campo-numero" role="group" aria-label={`Quantidade de ${a.nome}`}>
+                  <button type="button" className="botao botao--contorno botao--pequeno" aria-label={`Menos ${a.nome}`}
+                    disabled={enviando || q === 0} onClick={() => setEscolhidos((l) => mudarAdicional(l, a, -1))}>−</button>
+                  <output className="lista-adicionais__qtd" aria-live="polite">{q}</output>
+                  <button type="button" className="botao botao--contorno botao--pequeno" aria-label={`Mais ${a.nome}`}
+                    data-foco={i === 0 || undefined}
+                    disabled={enviando || q >= QUANTIDADE_ADICIONAL_MAX || (cheio && q === 0)}
+                    onClick={() => setEscolhidos((l) => mudarAdicional(l, a, +1))}>+</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {saiu.length > 0 && (
+          <p className="aviso">Não está mais disponível e sai ao salvar: {saiu.map((a) => a.nome).join(', ')}.</p>
+        )}
+
+        {varias && (
+          <CampoNumero id="unidades-adicionais" rotulo="Aplicar em quantas unidades" valor={unidades} aoMudar={setUnidades}
+            min={1} max={linha.quantidade} disabled={enviando}
+            dica={resto > 0 ? `As outras ${resto} continuam na linha como estão.` : 'Em todas as unidades da linha.'} />
+        )}
+
+        <p className="dialogo-item__previa">
+          Cada unidade: <strong>{formatarPreco(valorDaUnidade(precoProduto, escolhidos))}</strong>
+        </p>
+
+        {erro && <p className="erro" role="alert">{erro}</p>}
+
         <div className="painel__acoes">
           <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => dialogo.current?.close()}>
             Voltar

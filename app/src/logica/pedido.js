@@ -5,6 +5,7 @@
  * do banco e o pedido devolvido é a fonte da verdade.
  */
 import { taxaDeEntrega } from '@restaurante/shared/frete';
+import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
 import { formatarPreco } from './dinheiro.js';
 import { novoUuid } from './uuid.js';
@@ -32,9 +33,11 @@ export function resumoDoPedido(itens, taxaBairroCentavos = 0, freteGratis = null
 /** Valor da linha "Entrega": "Grátis" quando não há taxa. */
 export const textoTaxa = (centavos) => (centavos === 0 ? 'Grátis' : formatarPreco(centavos));
 
-/** "2× X-Bacon, 1× Coca-Cola 1L e mais 2" (histórico de pedidos). */
+/** "2× X-Bacon (+ 2x Bacon extra), 1× Coca-Cola 1L e mais 2" (histórico de pedidos). */
 export function resumoItens(itens, maximo = 3) {
-  const partes = itens.slice(0, maximo).map((i) => `${i.quantidade}× ${i.nome}`);
+  const partes = itens
+    .slice(0, maximo)
+    .map((i) => `${i.quantidade}× ${i.nome}${i.adicionais?.length ? ` (+ ${resumoDosAdicionais(i.adicionais)})` : ''}`);
   const resto = itens.length - maximo;
   return resto > 0 ? `${partes.join(', ')} e mais ${resto}` : partes.join(', ');
 }
@@ -56,6 +59,19 @@ export function dataDoPedido(iso) {
 }
 
 /**
+ * Itens do corpo (pedido e prévia): produto, quantidade, observação e os
+ * adicionais (id e quantidade por unidade). NUNCA preço nem nome.
+ */
+export function itensDoCorpo(itens) {
+  return itens.map((i) => ({
+    produtoId: i.produtoId,
+    quantidade: i.quantidade,
+    ...(i.observacao ? { observacao: i.observacao } : {}),
+    ...(i.adicionais?.length ? { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) } : {}),
+  }));
+}
+
+/**
  * Corpo do POST /cliente/pedidos. Itens NUNCA levam preço: só produto,
  * quantidade, observação e os adicionais (id e quantidade por unidade). `totalEsperadoCentavos` é o total que o cliente
  * viu: a API recalcula e, se for diferente, responde 409 PRECO_ALTERADO.
@@ -69,14 +85,7 @@ export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCent
     origem: 'APP',
     // Loja do pedido (multi-loja); sem ela a API usa a loja padrão.
     ...(lojaSlug ? { lojaSlug } : {}),
-    itens: itens.map((i) => ({
-      produtoId: i.produtoId,
-      quantidade: i.quantidade,
-      ...(i.observacao ? { observacao: i.observacao } : {}),
-      ...(i.adicionais?.length
-        ? { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }
-        : {}),
-    })),
+    itens: itensDoCorpo(itens),
     enderecoId,
     ...(online ? { pagamentoOnline: online } : { formaPagamento }),
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),

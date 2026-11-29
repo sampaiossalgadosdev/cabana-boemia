@@ -114,7 +114,8 @@ export function Finalizacao({ onEditarTelefone }) {
   const troco = trocoDoCheckout({ forma, precisaTroco, texto: trocoTexto, totalCentavos: resumo.totalCentavos });
 
   // Prévia da API ao chegar no pagamento (e a cada mudança de endereço, itens ou campanha).
-  const chaveItens = itens.map((i) => `${i.produtoId}x${i.quantidade}`).join(',');
+  // A linha (`id`) já inclui observação e adicionais: mudar um adicional refaz a prévia.
+  const chaveItens = itens.map((i) => `${i.id}x${i.quantidade}`).join(',');
   useEffect(() => {
     if (etapa !== 'pagamento' || !endereco) return undefined;
     let vivo = true;

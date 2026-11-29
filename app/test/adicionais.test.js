@@ -13,7 +13,7 @@ import {
   totalCentavos,
   CHAVE_STORAGE,
 } from '../src/logica/carrinho.js';
-import { aplicarPrecosNovos, corpoDoPedido, repetirPedido } from '../src/logica/pedido.js';
+import { aplicarPrecosNovos, corpoDoPedido, itensDoCorpo, repetirPedido, resumoItens } from '../src/logica/pedido.js';
 import { repetirComSaldo } from '../src/logica/cardapio.js';
 import { interpretarErroDoEnvio } from '../src/logica/checkout.js';
 
@@ -103,6 +103,16 @@ describe('pedido do app com adicionais', () => {
       { produtoId: 6, quantidade: 2, adicionais: [{ adicionalId: 3, quantidade: 2 }] },
       { produtoId: 23, quantidade: 1 },
     ]);
+    // A prévia do checkout usa os mesmos itens (sem os adicionais, o total da prévia não bateria com o envio).
+    assert.deepEqual(itensDoCorpo(itens), corpo.itens);
+  });
+
+  test('histórico: o resumo mostra os adicionais do item', () => {
+    const itens = [
+      { nome: 'X-Bacon', quantidade: 2, adicionais: [{ nome: 'Bacon extra', quantidade: 2 }, { nome: 'Ovo', quantidade: 1 }] },
+      { nome: 'Coca-Cola 1L', quantidade: 1, adicionais: [] },
+    ];
+    assert.equal(resumoItens(itens), '2× X-Bacon (+ 2x Bacon extra, 1x Ovo), 1× Coca-Cola 1L');
   });
 
   test('repetir: leva os adicionais que o produto ainda oferece, pelo preço de agora', () => {

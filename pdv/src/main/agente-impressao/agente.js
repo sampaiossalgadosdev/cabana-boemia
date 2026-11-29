@@ -249,7 +249,8 @@ export function criarAgente({
     if (ativo && lista.length && !('estado' in mudancas)) {
       // O pior destino vale para o indicador; o de uma ilha leva o nome dela na mensagem.
       const pior = [...lista].sort((a, b) => GRAVIDADE.indexOf(a.estado) - GRAVIDADE.indexOf(b.estado))[0];
-      geral = { estado: pior.estado, mensagem: pior.ilhaId != null && pior.estado !== 'ok' ? `Ilha ${pior.nome}: ${pior.mensagem}` : pior.mensagem };
+      const problema = ['offline', 'sem-papel', 'erro'].includes(pior.estado) && pior.mensagem;
+      geral = { estado: pior.estado, mensagem: pior.ilhaId != null && problema ? `Ilha ${pior.nome}: ${pior.mensagem}` : pior.mensagem };
     }
     estado = { ...estado, ...geral, ...mudancas, destinos: lista, pendentes: fila.tamanho() + fila.paraConfirmar().length };
     // Só as mudanças vão para o log (o status é publicado várias vezes por minuto).

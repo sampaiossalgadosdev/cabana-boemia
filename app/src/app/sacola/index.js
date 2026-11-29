@@ -24,6 +24,7 @@ import { LinhaFreteGratis } from '../../componentes/BarraSacola.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { LogoLoja } from '../../componentes/Loja.js';
 import { taxaNaLoja } from '../../logica/lojas.js';
+import { TextoAdicionais } from '../../componentes/Adicionais.js';
 
 function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
   const s = useEstilos(criarEstilos);
@@ -42,6 +43,7 @@ function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
         <Text style={s.itemNome} numberOfLines={2}>
           {item.nome}
         </Text>
+        <TextoAdicionais adicionais={item.adicionais} />
         {detalhe ? (
           <Text style={[s.itemDetalhe, item.observacao && s.itemObs]} numberOfLines={2}>
             {detalhe}

@@ -5,6 +5,7 @@ import { idSchema } from './esquemas.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as categoriaService from '../services/categoria.service.js';
 import * as produtoService from '../services/produto.service.js';
+import * as adicionalService from '../services/adicional.service.js';
 import * as bairroService from '../services/bairro.service.js';
 import * as estoqueService from '../services/estoque.service.js';
 import * as configuracaoService from '../services/configuracao.service.js';
@@ -85,11 +86,30 @@ const produtoSchema = z
       )
       .max(20)
       .default([]),
+    // Adicionais oferecidos no produto (ids da loja); ausente = não mexe (cliente antigo não apaga).
+    adicionalIds: z.array(z.number({ error: 'Adicional inválido' }).int().positive(), { error: 'Adicionais inválidos' }).max(200).optional(),
   })
   .superRefine((d, ctx) => {
     idsUnicos(d.turnoIds, ctx, 'turnoIds');
     idsUnicos(d.insumos.map((i) => i.insumoId), ctx, 'insumos');
+    if (d.adicionalIds) idsUnicos(d.adicionalIds, ctx, 'adicionalIds');
   });
+
+/** Adicional da loja: nome, preço (zero = grátis), ativo e ordem. */
+const adicionalCriarSchema = z.object({
+  nome: nome(60),
+  precoCentavos: centavos('Preço inválido'),
+  ativo: ativo.default(true),
+  ordem: ordem.default(0),
+});
+const adicionalAlterarSchema = z
+  .object({
+    nome: nome(60).optional(),
+    precoCentavos: centavos('Preço inválido').optional(),
+    ativo: ativo.optional(),
+    ordem: ordem.optional(),
+  })
+  .superRefine(naoVazio);
 
 const turnoQuerySchema = z.object({ turnoId: z.coerce.number().int().positive().optional() });
 const disponivelSchema = z.object({ disponivelHoje: z.boolean({ error: 'Informe verdadeiro ou falso' }) });
@@ -229,6 +249,18 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async alterarCategoria(req, res) {
       const dados = validar(categoriaAlterarSchema, req.body);
       res.json({ categoria: await categoriaService.atualizar(req.lojaId, id(req), dados) });
+    },
+
+    // Adicionais
+    async listarAdicionais(req, res) {
+      res.json({ adicionais: await adicionalService.listar(req.lojaId) });
+    },
+    async criarAdicional(req, res) {
+      res.status(201).json({ adicional: await adicionalService.criar(req.lojaId, validar(adicionalCriarSchema, req.body)) });
+    },
+    async alterarAdicional(req, res) {
+      const dados = validar(adicionalAlterarSchema, req.body);
+      res.json({ adicional: await adicionalService.atualizar(req.lojaId, id(req), dados) });
     },
 
     // Produtos

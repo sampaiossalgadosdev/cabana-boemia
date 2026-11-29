@@ -4,6 +4,8 @@
  * do servidor, sem /api) ou o de produção. Sem React Native aqui: testado no
  * Node com um fetch falso.
  */
+import { itensDoCorpo } from '../logica/pedido.js';
+
 export const SERVIDOR_PADRAO = 'https://api.taakidelivery.com.br';
 
 /** Tempo máximo de uma requisição (o fetch do React Native não tem limite próprio). */
@@ -231,7 +233,8 @@ export const buscarPrevia = (token, { itens, enderecoId, lojaSlug }) =>
       origem: 'APP',
       ...(lojaSlug ? { lojaSlug } : {}),
       enderecoId,
-      itens: itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade, ...(i.observacao ? { observacao: i.observacao } : {}) })),
+      // Os mesmos itens do pedido (com os adicionais): a prévia tem de bater com o total do envio.
+      itens: itensDoCorpo(itens),
     },
   });
 

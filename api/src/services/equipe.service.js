@@ -10,6 +10,7 @@ import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import * as lojaService from './loja.service.js';
 import * as equipeRepo from '../repositories/equipe.repository.js';
+import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
 import { bairroParaLoja } from './bairro.service.js';
@@ -296,6 +297,8 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
       disponivelHoje: p.disponivelHoje,
       esgotado: !temSaldo(p),
       saldo: saldoDisponivel(p),
+      // Adicionais ativos do produto (por unidade; o preço oficial é o da API no lançamento).
+      adicionais: adicionaisDoCardapio(p),
     });
   }
   // "Prato por kg" do salão: botão próprio com teclado de gramas (a grade é só UNIDADE).

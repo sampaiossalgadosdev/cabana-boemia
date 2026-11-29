@@ -83,6 +83,11 @@ const consulta = (params) => {
 };
 
 export const api = {
+  adicionais: {
+    listar: () => get('/retaguarda/adicionais'),
+    criar: (dados) => post('/retaguarda/adicionais', dados),
+    alterar: (id, dados) => patch(`/retaguarda/adicionais/${id}`, dados),
+  },
   categorias: {
     listar: () => get('/retaguarda/categorias'),
     criar: (dados) => post('/retaguarda/categorias', dados),

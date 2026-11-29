@@ -23,6 +23,9 @@ export const SELECT_PRODUTO = {
     select: { quantidade: true, insumo: { select: { id: true, nome: true, estoque: true } } },
     orderBy: { insumoId: 'asc' },
   },
+  adicionais: {
+    select: { adicional: { select: { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true } } },
+  },
 };
 
 const ORDEM_CARDAPIO = [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }];
@@ -65,6 +68,14 @@ export async function definirInsumos(produtoId, insumos, db = prisma) {
     await db.produtoInsumo.createMany({
       data: insumos.map((i) => ({ produtoId, insumoId: i.insumoId, quantidade: i.quantidade })),
     });
+  }
+}
+
+/** Troca os adicionais oferecidos no produto pela lista dada (ids já conferidos na loja). */
+export async function definirAdicionais(produtoId, adicionalIds, db = prisma) {
+  await db.produtoAdicional.deleteMany({ where: { produtoId } });
+  if (adicionalIds.length) {
+    await db.produtoAdicional.createMany({ data: adicionalIds.map((adicionalId) => ({ produtoId, adicionalId })) });
   }
 }
 

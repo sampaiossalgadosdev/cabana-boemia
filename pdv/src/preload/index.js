@@ -80,6 +80,13 @@ contextBridge.exposeInMainWorld('pdv', {
         itemIds: Array.isArray(dados?.itemIds) ? dados.itemIds.map(Number) : [],
         quantidade: Number(dados?.quantidade),
       }),
+    adicionais: (id, dados) =>
+      chamar('comandas:adicionais', Number(id), {
+        itemIds: Array.isArray(dados?.itemIds) ? dados.itemIds.map(Number) : [],
+        adicionais: Array.isArray(dados?.adicionais)
+          ? dados.adicionais.map((a) => ({ adicionalId: Number(a?.adicionalId), quantidade: Number(a?.quantidade) }))
+          : [],
+      }),
     fechar: (id, dados) =>
       chamar('comandas:fechar', Number(id), {
         formaPagamento: String(dados?.formaPagamento ?? ''),

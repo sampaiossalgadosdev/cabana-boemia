@@ -3,11 +3,18 @@ import { formatarPreco } from '../../lib/formatar.js';
 import {
   alterarQuantidade,
   consolidar,
+  definirAdicionais,
   definirObservacao,
   estadoDoProduto,
   lerReais,
   removerLinha,
+  valorDaLinhaPdv,
 } from '../../lib/lancamento.js';
+import { valorDaUnidade } from '@restaurante/shared/adicionais';
+import { opcoesDoItem } from '../../lib/salao.js';
+import { MenuContexto } from '../MenuContexto.jsx';
+import { ListaAdicionais } from '../ListaAdicionais.jsx';
+import { DialogoAdicionais } from '../salao/DialogosItem.jsx';
 import { adicionarQuantidade, buscarProdutos, definirQuantidade, lerQuantidade, taxaDaPlataforma } from '../../lib/novoPedido.js';
 import { Destaque } from '../Destaque.jsx';
 import { IconeLupa, IconeSeta, IconeTeclado, IconeTrocarCliente, IconeVassoura } from '../Icones.jsx';
@@ -302,6 +309,9 @@ function ResumoPedido({
   erroLancar,
 }) {
   const [editando, setEditando] = useState(null); // chave da linha aberta
+  const [menu, setMenu] = useState(null); // { linha, x, y } do botão direito
+  const origemMenu = useRef(null);
+  const [adicionaisDe, setAdicionaisDe] = useState(null); // linha com o diálogo de adicionais aberto
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
   const [painel, setPainel] = useState(null); // null | 'taxa' | 'desconto' | 'obs'
   // Loja com os entregadores do Taaki: a taxa é da plataforma (a API recusa taxa digitada).
@@ -330,6 +340,30 @@ function ResumoPedido({
       aoMudarDesconto(c ?? 0);
     }
     setPainel(null);
+  }
+
+  // Adicionais do produto no turno carregado; produto de outro turno = só os que a linha já tem.
+  const adicionaisDoProdutoDa = (l) =>
+    produtosPorId.get(l.produtoId)?.adicionais ??
+    (l.adicionais ?? []).map((a) => ({ id: a.adicionalId, nome: a.nome, precoCentavos: a.precoCentavos }));
+
+  /** Botão direito (ou tecla Menu / Shift+F10) num item: o mesmo menu da comanda do salão. */
+  function abrirMenu(e, linha) {
+    e.preventDefault();
+    origemMenu.current = e.currentTarget;
+    if (e.type === 'contextmenu' && e.clientX) setMenu({ linha, x: e.clientX, y: e.clientY });
+    else {
+      const r = e.currentTarget.getBoundingClientRect();
+      setMenu({ linha, x: r.left + 24, y: r.top + r.height / 2 });
+    }
+  }
+
+  function escolherNoMenu(opcao) {
+    const linha = menu.linha;
+    setMenu(null);
+    if (opcao === 'adicionais') setAdicionaisDe(linha);
+    else if (opcao === 'remover') aoMudarLinhas(removerLinha(linhas, linha.chave));
+    else setEditando(linha.chave); // observação e quantidade: o editor da linha
   }
 
   return (
@@ -374,12 +408,18 @@ function ResumoPedido({
           const aberto = editando === l.chave;
           const produto = produtosPorId.get(l.produtoId);
           return (
-            <li key={l.chave} className={`item-resumo ${aberto ? 'item-resumo--aberto' : ''}`}>
-              <button type="button" className="item-resumo__linha" onClick={() => setEditando(aberto ? null : l.chave)} aria-expanded={aberto}>
+            <li key={l.chave} className={`item-resumo ${aberto ? 'item-resumo--aberto' : ''}`}
+              onContextMenu={(e) => abrirMenu(e, l)}>
+              <button type="button" className="item-resumo__linha" onClick={() => setEditando(aberto ? null : l.chave)} aria-expanded={aberto}
+                title="Botão direito: observação, adicionais, quantidade e remover"
+                onKeyDown={(e) => {
+                  if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) abrirMenu(e, l);
+                }}>
                 <span className="item-resumo__codigo">{l.produtoId}</span>
                 <span className="item-resumo__nome">{l.nome}</span>
-                <span className="item-resumo__qtd">Qtd. {l.quantidade} UND x {formatarPreco(l.precoCentavos)}</span>
-                <span className="item-resumo__total">{formatarPreco(l.precoCentavos * l.quantidade)}</span>
+                <span className="item-resumo__qtd">Qtd. {l.quantidade} UND x {formatarPreco(valorDaUnidade(l.precoCentavos, l.adicionais))}</span>
+                <span className="item-resumo__total">{formatarPreco(valorDaLinhaPdv(l))}</span>
+                <ListaAdicionais adicionais={l.adicionais} dentroDeBotao />
                 {l.observacao && <span className="item__obs item-resumo__obs">{l.observacao}</span>}
               </button>
               {aberto && (
@@ -394,6 +434,11 @@ function ResumoPedido({
                     aria-label={`Observação de ${l.nome}`} autoFocus
                     onChange={(e) => aoMudarLinhas(definirObservacao(linhas, l.chave, e.target.value))}
                     onBlur={() => aoMudarLinhas(consolidar(linhas))} />
+                  {(adicionaisDoProdutoDa(l).length > 0 || l.adicionais?.length > 0) && (
+                    <button type="button" className="botao botao--contorno botao--pequeno" onClick={() => setAdicionaisDe(l)}>
+                      Adicionais
+                    </button>
+                  )}
                   <button type="button" className="botao botao--contorno botao--pequeno" onClick={() => aoMudarLinhas(removerLinha(linhas, l.chave))}>
                     Remover
                   </button>
@@ -403,6 +448,20 @@ function ResumoPedido({
           );
         })}
       </ul>
+      {menu && (
+        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`}
+          opcoes={opcoesDoItem(menu.linha, { comAdicionais: adicionaisDoProdutoDa(menu.linha).length > 0 })}
+          aoEscolher={escolherNoMenu}
+          aoFechar={() => {
+            setMenu(null);
+            origemMenu.current?.focus?.();
+          }} />
+      )}
+      {adicionaisDe && (
+        <DialogoAdicionais linha={adicionaisDe} opcoes={adicionaisDoProdutoDa(adicionaisDe)}
+          aoSalvar={async ({ adicionais }) => aoMudarLinhas(definirAdicionais(linhas, adicionaisDe.chave, adicionais))}
+          aoFechar={() => setAdicionaisDe(null)} />
+      )}
 
       <div className="resumo-pedido__rodape">
         <div className="faixa faixa--cliente">

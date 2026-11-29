@@ -398,8 +398,9 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
         freteGratis: null,
         origemFreteGratis: 'NENHUM',
         itens: [
-          { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800 },
-          { produtoId: p['Coca-Cola 1L'].id, nome: 'Coca-Cola 1L', precoUnitarioCentavos: 900 },
+          // `adicionais`: preço de agora dos adicionais do produto (nenhum ligado aqui).
+          { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [] },
+          { produtoId: p['Coca-Cola 1L'].id, nome: 'Coca-Cola 1L', precoUnitarioCentavos: 900, adicionais: [] },
         ],
       });
       assert.equal(await estoqueInsumo('Pão de lanche'), 50, 'nada baixado');

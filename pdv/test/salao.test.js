@@ -8,6 +8,7 @@ import {
   idsDasUnidades,
   lerInteiro,
   opcoesDoItem,
+  adicionaisDoProduto,
   primeiroLancavel,
   QUANTIDADE_MAX_LINHA,
   teclaVaiParaBusca,
@@ -204,5 +205,21 @@ describe('salão: menu do item da comanda', () => {
     assert.equal(opcoesDoItem(um(1, { observacao: 'sem cebola' })).at(0).rotulo, 'Editar observação');
     assert.deepEqual(opcoesDoItem(um(1, { pesoGramas: 400 })).map((o) => o.id), ['observacao', 'remover']);
     assert.ok(opcoesDoItem(um(1)).at(-1).perigo);
+  });
+
+  test('"Adicionais" no menu: produto com adicionais ou linha que já tem; nunca no prato por kg', () => {
+    assert.deepEqual(opcoesDoItem(um(1), { comAdicionais: true }).map((o) => o.id), ['observacao', 'adicionais', 'quantidade', 'remover']);
+    const comBacon = um(1, { adicionais: [{ adicionalId: 3, nome: 'Bacon', quantidade: 1 }] });
+    assert.ok(opcoesDoItem(comBacon).some((o) => o.id === 'adicionais'), 'para tirar o que já tem');
+    assert.ok(!opcoesDoItem(um(1, { pesoGramas: 400 }), { comAdicionais: true }).some((o) => o.id === 'adicionais'));
+  });
+
+  test('adicionaisDoProduto procura em todas as categorias do cardápio carregado', () => {
+    const bacon = { id: 3, nome: 'Bacon', precoCentavos: 300 };
+    const cardapio = { categorias: [{ produtos: [{ id: 1 }] }, { produtos: [{ id: 2, adicionais: [bacon] }] }] };
+    assert.deepEqual(adicionaisDoProduto(cardapio, 2), [bacon]);
+    assert.deepEqual(adicionaisDoProduto(cardapio, 1), [], 'produto sem adicionais');
+    assert.equal(adicionaisDoProduto(cardapio, 9), null, 'fora do turno carregado: não se sabe');
+    assert.equal(adicionaisDoProduto(null, 2), null);
   });
 });

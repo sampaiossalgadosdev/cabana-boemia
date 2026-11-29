@@ -8,7 +8,7 @@ import {
   montarCupom,
   quebrar,
 } from '../src/cupom.js';
-import { cancelamentoWhatsapp, contaSalao, fechamentoCaixa, pedidoSite, relatorioDia } from './fixtures/trabalhos.js';
+import { cancelamentoWhatsapp, contaSalao, fechamentoCaixa, pedidoComAdicionais, pedidoSite, relatorioDia } from './fixtures/trabalhos.js';
 
 // Snapshot em texto puro (legível no diff). Para regravar depois de mudar o
 // layout de propósito: node --test --test-update-snapshots test/cupom.test.js
@@ -22,6 +22,7 @@ describe('cupom.js', () => {
       ['CONTA (salão, por kg)', contaSalao],
       ['FECHAMENTO (caixa)', fechamentoCaixa],
       ['RELATORIO_DIA (sexta, virada 04:00)', relatorioDia],
+      ['PEDIDO (app, com adicionais)', pedidoComAdicionais],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
@@ -331,4 +332,23 @@ test('resumo do dia: "Por origem" com as 5 linhas; sem porOrigem (API antiga) = 
   const velho = cupomParaTexto(montarCupom({ ...relatorioDia, relatorio: antigo }, { colunas: 32 }), 32);
   assert.match(velho, /Por canal/);
   assert.doesNotMatch(velho, /Por origem/);
+
+  test('adicionais em negrito abaixo do item, valor por unidade à direita, "cada" com os adicionais, antes da OBS', () => {
+    const linhas = montarCupom(pedidoComAdicionais, { colunas: 48 });
+    const i = (trecho) => linhas.findIndex((l) => l.texto.includes(trecho));
+    const bacon = linhas[i('+ 2x Bacon extra')];
+    assert.ok(bacon.negrito);
+    assert.match(bacon.texto, /^ {3}\+ 2x Bacon extra +R\$ 6,00$/);
+    assert.match(linhas[i('+ 1x Molho da casa')].texto, /grátis$/);
+    assert.ok(linhas[i('+ 1x Molho da casa')].negrito);
+    assert.match(linhas[i('cada')].texto, /R\$ 31,00 cada/, '25 + 2 × 3 + 0');
+    assert.ok(i('2x X-Bacon') < i('+ 2x Bacon extra') && i('+ 1x Molho da casa') < i('cada') && i('cada') < i('OBS: sem cebola'));
+    assert.match(linhas[i('2x X-Bacon')].texto, /R\$ 62,00$/);
+  });
+
+  test('item sem adicionais sai como antes (pedido antigo sem o campo)', () => {
+    const texto = cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48);
+    assert.doesNotMatch(texto, /^ *\+ /m);
+    assert.match(texto, /R\$ 25,00 cada/);
+  });
 });

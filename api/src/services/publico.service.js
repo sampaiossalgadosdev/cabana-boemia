@@ -3,6 +3,7 @@ import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
+import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as lojaService from './loja.service.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -95,6 +96,8 @@ export async function cardapio(lojaId, agora = new Date()) {
       // Limite do "+" na sacola: o saldo, mas nunca acima do máximo por item, para
       // não revelar o estoque (prévia; a API confere na baixa). Fechado: null.
       maxSacola: turno ? Math.min(saldoDisponivel(p) ?? MAX_POR_ITEM, MAX_POR_ITEM) : null,
+      // Adicionais ativos ligados ao produto `[{ id, nome, precoCentavos }]` (por unidade; aditivo).
+      adicionais: adicionaisDoCardapio(p),
     });
   }
   return { ...base, categorias };

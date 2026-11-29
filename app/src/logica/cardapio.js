@@ -3,7 +3,7 @@
  * quanto dá para pôr na sacola e o cardápio salvo no aparelho para abrir sem
  * internet.
  */
-import { QUANTIDADE_MAX, adicionar } from './carrinho.js';
+import { QUANTIDADE_MAX, adicionaisQueValem, adicionar } from './carrinho.js';
 import { lerTexto, gravarTexto } from './armazenamento.js';
 import { avisosDaRepeticao } from './pedido.js';
 
@@ -64,7 +64,7 @@ export function repetirComSaldo(itensCarrinho, pedido, categorias) {
     }
     const quantidade = Math.min(item.quantidade, cabe);
     if (quantidade < item.quantidade) anotar(limitados, produto.nome);
-    itens = adicionar(itens, produto, quantidade, item.observacao ?? '');
+    itens = adicionar(itens, produto, quantidade, item.observacao ?? '', adicionaisQueValem(item.adicionais, produto).adicionais);
     adicionados += quantidade;
   }
   return { itens, adicionados, indisponiveis, limitados };

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPeso, formatarPreco } from '../../lib/formatar.js';
-import { filtrarProdutos, idParaRemover, opcoesDoItem, primeiroLancavel, teclaVaiParaBusca, tempoAberta } from '../../lib/salao.js';
+import { adicionaisDoProduto, filtrarProdutos, idParaRemover, opcoesDoItem, primeiroLancavel, teclaVaiParaBusca, tempoAberta } from '../../lib/salao.js';
 import { agruparItens } from '@restaurante/shared/itens';
 import { TecladoPeso } from './TecladoPeso.jsx';
 import { FecharConta } from './FecharConta.jsx';
-import { DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
+import { DialogoAdicionais, DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
+import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 
 /**
  * Uma comanda aberta: "Prato por kg" (teclado de gramas), grade de produtos
  * do turno, busca de produtos (nome ou código) e a lista de itens com o ×
- * (tira uma unidade) e o menu do botão direito (observação, quantidade,
- * remover a linha). Cada toque LANÇA na hora (a API baixa o estoque no
+ * (tira uma unidade) e o menu do botão direito (observação, adicionais,
+ * quantidade, remover a linha). Cada toque LANÇA na hora (a API baixa o estoque no
  * lançamento); os lançamentos vão em fila, um por vez, para a tela mostrar
  * sempre o estado mais novo da comanda.
  */
@@ -31,7 +32,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   const [busca, setBusca] = useState('');
   const [menu, setMenu] = useState(null); // { linha, x, y } do botão direito
   const origemMenu = useRef(null);
-  const [editando, setEditando] = useState(null); // { tipo: 'observacao' | 'quantidade', linha }
+  const [editando, setEditando] = useState(null); // { tipo: 'observacao' | 'adicionais' | 'quantidade', linha }
   const [removerLinha, setRemoverLinha] = useState(null); // ids[0] da linha a remover inteira
   const campoBusca = useRef(null);
 
@@ -88,7 +89,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
 
   function tratarErro(err) {
     setErro(err.message);
-    if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+    if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
     // Outra atendente fechou/cancelou: a comanda some da grade.
     if (err.codigo === 'PEDIDO_ENCERRADO' || err.status === 404) aoFechada(null, err.message);
   }
@@ -163,7 +164,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
       carregarCardapio(turnoId);
     } catch (err) {
       if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
-      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
       else if (err.codigo === 'ITEM_JA_REMOVIDO' || err.status === 404) recarregarComanda();
       throw err;
     }
@@ -171,6 +172,12 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
 
   const salvarObservacao = (dados) => mudarLinha(() => pdv.comandas.observacao(comanda.id, dados));
   const salvarQuantidade = (dados) => mudarLinha(() => pdv.comandas.quantidade(comanda.id, dados));
+  const salvarAdicionais = (dados) => mudarLinha(() => pdv.comandas.adicionais(comanda.id, dados));
+  /** Produto de outro turno (fora do cardápio carregado): só os adicionais que a linha já tem. */
+  const opcoesDaLinha = (linha) =>
+    (linha.adicionais ?? []).map((a) => ({ id: a.adicionalId, nome: a.nome, precoCentavos: a.precoUnitarioCentavos }));
+  /** Adicionais do produto da linha no cardápio carregado (null = produto de outro turno). */
+  const opcoesDeAdicionais = (linha) => adicionaisDoProduto(cardapio, linha.produtoId);
 
   /** "Remover item" do menu: a linha inteira (uma unidade só = o mesmo DELETE do ×). */
   async function removerLinhaInteira(l) {
@@ -333,7 +340,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
                 confirmação; o botão direito abre o menu da linha inteira. */}
             {agruparItens(comanda.itens).map((l) => (
               <li key={l.ids[0]} className="linha comanda__linha" tabIndex={0}
-                title="Botão direito: observação, quantidade e remover"
+                title="Botão direito: observação, adicionais, quantidade e remover"
                 onContextMenu={(e) => abrirMenu(e, l)}
                 onKeyDown={(e) => {
                   if (e.target === e.currentTarget && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) abrirMenu(e, l);
@@ -366,6 +373,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
                       onClick={() => setConfirmarRemocao(l.ids[0])}>×</button>
                   </div>
                 )}
+                <ListaAdicionais adicionais={l.adicionais} />
                 {l.observacao && <p className="item__obs">{l.observacao}</p>}
               </li>
             ))}
@@ -410,11 +418,15 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
           } />
       )}
       {menu && (
-        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`} opcoes={opcoesDoItem(menu.linha)}
+        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`} opcoes={opcoesDoItem(menu.linha, { comAdicionais: Boolean(opcoesDeAdicionais(menu.linha)?.length) })}
           aoEscolher={escolherNoMenu} aoFechar={fecharMenu} />
       )}
       {editando?.tipo === 'observacao' && (
         <DialogoObservacao linha={editando.linha} itens={comanda.itens} aoSalvar={salvarObservacao} aoFechar={() => setEditando(null)} />
+      )}
+      {editando?.tipo === 'adicionais' && (
+        <DialogoAdicionais linha={editando.linha} itens={comanda.itens} opcoes={opcoesDeAdicionais(editando.linha) ?? opcoesDaLinha(editando.linha)}
+          aoSalvar={salvarAdicionais} aoFechar={() => setEditando(null)} />
       )}
       {editando?.tipo === 'quantidade' && (
         <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />

@@ -239,9 +239,39 @@
   outline-offset: 2px;
 }
 
-/* Diálogos de observação e quantidade do item. */
+/* Diálogos de observação, adicionais e quantidade do item. */
 .dialogo-item {
   width: min(520px, calc(100vw - 32px));
+}
+.dialogo-item__dica {
+  margin: 0;
+}
+.dialogo-item__previa {
+  margin: 0;
+  text-align: right;
+}
+.lista-adicionais {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.lista-adicionais__linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+.lista-adicionais__preco {
+  color: var(--cor-texto-suave);
+}
+.lista-adicionais__qtd {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 700;
 }
 .dialogo-item__contador {
   justify-self: end;

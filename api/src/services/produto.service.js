@@ -5,7 +5,8 @@
  * - O saldo (`estoque`) NÃO é editado aqui: só Entrada/Ajuste do estoque e as
  *   vendas mexem nele (CLAUDE.md › Estoque). Ligar `controlaEstoque` num
  *   produto sem saldo começa em 0; desligar mantém o número (só deixa de valer).
- * - `POR_KG` não controla estoque nem consome insumos.
+ * - `POR_KG` não controla estoque nem consome insumos, nem tem adicionais.
+ * - Adicionais (`adicionalIds`): troca a lista inteira; ausente no PUT = não mexe.
  * - Toda mudança avisa o PDV (`cardapio:atualizado`) depois do commit.
  */
 import { prisma } from '../lib/prisma.js';
@@ -13,6 +14,7 @@ import { ErroHttp, ehDuplicado } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
 import * as produtoRepo from '../repositories/produto.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
+import * as adicionalRepo from '../repositories/adicional.repository.js';
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
 import { temSaldo } from './publico.service.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
@@ -40,6 +42,11 @@ export function produtoPublico(p) {
     ordem: p.ordem,
     turnos: p.turnos.map((t) => t.turno),
     insumos: p.insumos.map((pi) => ({ insumoId: pi.insumo.id, nome: pi.insumo.nome, quantidade: pi.quantidade })),
+    // Adicionais oferecidos (inclusive inativos, marcados), na ordem do dono.
+    adicionais: (p.adicionais ?? [])
+      .map((pa) => pa.adicional)
+      .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, 'pt-BR'))
+      .map((a) => ({ id: a.id, nome: a.nome, precoCentavos: a.precoCentavos, ativo: a.ativo })),
     esgotado: !temSaldo(p),
   };
 }
@@ -51,6 +58,9 @@ export function produtoPublico(p) {
 export function conferirRegras(d) {
   if (d.tipoPreco === 'POR_KG' && (d.controlaEstoque || d.insumos.length)) {
     return invalido('Produto por quilo não controla estoque nem consome insumos.', 'POR_KG_SEM_ESTOQUE');
+  }
+  if (d.tipoPreco === 'POR_KG' && d.adicionalIds?.length) {
+    return invalido('Produto por quilo não tem adicionais.', 'POR_KG_SEM_ADICIONAIS');
   }
   if (d.ativo && d.precoCentavos <= 0) {
     return invalido('Defina o preço antes de ativar o produto.', 'PRECO_OBRIGATORIO');
@@ -69,6 +79,10 @@ async function conferirReferencias(lojaId, d, tx) {
   const insumoIds = d.insumos.map((i) => i.insumoId);
   if ((await produtoRepo.contarInsumos(lojaId, insumoIds, tx)) !== insumoIds.length) {
     throw invalido('Insumo não encontrado.', 'INSUMO_INVALIDO');
+  }
+  const adicionalIds = d.adicionalIds ?? [];
+  if ((await adicionalRepo.contarDaLoja(lojaId, adicionalIds, tx)) !== adicionalIds.length) {
+    throw invalido('Adicional não encontrado.', 'ADICIONAL_INVALIDO');
   }
 }
 
@@ -121,6 +135,7 @@ export function criar(lojaId, d) {
     );
     await produtoRepo.definirTurnos(id, d.turnoIds, tx);
     await produtoRepo.definirInsumos(id, d.insumos, tx);
+    await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
     return id;
   });
 }
@@ -137,6 +152,10 @@ export function atualizar(lojaId, id, d) {
     await produtoRepo.atualizar(lojaId, id, { ...camposDoProduto(d), ...(ligouControle && { estoque: 0 }) }, tx);
     await produtoRepo.definirTurnos(id, d.turnoIds, tx);
     await produtoRepo.definirInsumos(id, d.insumos, tx);
+    // Produto virou por quilo: perde os adicionais (sem a lista no PUT).
+    if (d.adicionalIds !== undefined || d.tipoPreco === 'POR_KG') {
+      await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
+    }
     return id;
   });
 }

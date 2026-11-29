@@ -7,6 +7,7 @@ import {
   atualizarPrecos,
   avaliarTroco,
   consolidar,
+  definirAdicionais,
   definirObservacao,
   estadoDoProduto,
   itensParaApi,
@@ -137,5 +138,41 @@ describe('pagamento do lançamento', () => {
     assert.deepEqual(avaliarTroco('DINHEIRO', '50', 3800), { trocoParaCentavos: 5000, erro: null, levarCentavos: 1200 });
     assert.ok(avaliarTroco('DINHEIRO', '38', 3800).erro);
     assert.ok(avaliarTroco('DINHEIRO', 'x', 3800).erro);
+  });
+});
+
+describe('adicionais no novo pedido (delivery/balcão)', () => {
+  const bacon = { id: 3, nome: 'Bacon extra', precoCentavos: 300 };
+  const ovo = { id: 7, nome: 'Ovo', precoCentavos: 200 };
+  const escolha = (a, quantidade) => ({ adicionalId: a.id, nome: a.nome, precoCentavos: a.precoCentavos, quantidade });
+
+  test('prévia: (preço + adicionais por unidade) × quantidade; o corpo leva só id e quantidade', () => {
+    let linhas = adicionarProduto(adicionarProduto([], produto()), produto());
+    linhas = definirAdicionais(linhas, linhas[0].chave, [escolha(bacon, 2), escolha(ovo, 1)]);
+    assert.equal(totais(linhas).subtotalCentavos, (1200 + 600 + 200) * 2);
+    assert.deepEqual(itensParaApi(linhas), [
+      { produtoId: 1, quantidade: 2, observacao: null, adicionais: [{ adicionalId: 3, quantidade: 2 }, { adicionalId: 7, quantidade: 1 }] },
+    ]);
+  });
+
+  test('o toque no produto não soma na linha com adicionais; linhas iguais se juntam; lista vazia tira', () => {
+    let linhas = adicionarProduto([], produto());
+    linhas = definirAdicionais(linhas, linhas[0].chave, [escolha(bacon, 1)]);
+    linhas = adicionarProduto(linhas, produto());
+    assert.equal(linhas.length, 2, 'o toque abre uma linha sem adicionais');
+    assert.deepEqual(itensParaApi(linhas).map((i) => i.adicionais ?? []), [[{ adicionalId: 3, quantidade: 1 }], []]);
+    linhas = definirAdicionais(linhas, linhas[1].chave, [escolha(bacon, 1)]);
+    assert.equal(linhas.length, 1, 'ficou igual à outra: juntou');
+    assert.equal(linhas[0].quantidade, 2);
+    linhas = definirAdicionais(linhas, linhas[0].chave, []);
+    assert.equal(totais(linhas).subtotalCentavos, 2400);
+    assert.deepEqual(itensParaApi(linhas), [{ produtoId: 1, quantidade: 2, observacao: null }], 'sem adicionais = corpo de antes');
+  });
+
+  test('cardápio recarregado atualiza o preço do adicional; o que saiu fica (a API recusa com o nome)', () => {
+    let linhas = adicionarProduto([], produto());
+    linhas = definirAdicionais(linhas, linhas[0].chave, [escolha(bacon, 1), escolha(ovo, 1)]);
+    const atual = atualizarPrecos(linhas, new Map([[1, produto({ adicionais: [{ ...bacon, precoCentavos: 350 }] })]]));
+    assert.deepEqual(atual[0].adicionais.map((a) => [a.nome, a.precoCentavos]), [['Bacon extra', 350], ['Ovo', 200]]);
   });
 });

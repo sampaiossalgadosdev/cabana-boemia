@@ -10,7 +10,8 @@ export const ERRO_GENERICO_ENVIO = 'Não foi possível enviar agora. Confira sua
 export const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua conexão e tente de novo.';
 
 /** Erros da API que significam "o cardápio mudou": recarregar e conciliar a sacola. */
-export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA']);
+// ADICIONAL_INDISPONIVEL: um adicional foi desativado/tirado do produto; o cardápio novo o tira da sacola com aviso.
+export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA', 'ADICIONAL_INDISPONIVEL']);
 
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;

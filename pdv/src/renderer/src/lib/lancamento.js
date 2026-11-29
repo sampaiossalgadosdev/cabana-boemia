@@ -4,6 +4,7 @@
  * só para mostrar: o preço e o total oficiais saem da API.
  */
 import { taxaDeEntrega } from '@restaurante/shared/frete';
+import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 
 /** Limite da API por linha (itemPedidoSchema). */
 export const MAX_POR_LINHA = 20;
@@ -32,22 +33,43 @@ export function estadoDoProduto(produto, linhas = []) {
   return { desabilitado: false, motivo: null, foraDeHoje: !produto.disponivelHoje, restam };
 }
 
+const semAdicionais = (l) => !l.adicionais?.length;
+
 /**
- * Toque no produto: +1 na linha sem observação daquele produto (ou linha
- * nova). Linhas com observação ficam separadas. Respeita saldo e limite.
+ * Toque no produto: +1 na linha sem observação e sem adicionais daquele
+ * produto (ou linha nova). Linhas com observação ou adicionais ficam
+ * separadas. Respeita saldo e limite.
  */
 export function adicionarProduto(linhas, produto) {
   if (estadoDoProduto(produto, linhas).desabilitado) return linhas;
-  const i = linhas.findIndex((l) => l.produtoId === produto.id && l.observacao === '');
+  const i = linhas.findIndex((l) => l.produtoId === produto.id && l.observacao === '' && semAdicionais(l));
   if (i >= 0) {
     if (linhas[i].quantidade >= MAX_POR_LINHA) return linhas;
     return linhas.map((l, j) => (j === i ? { ...l, quantidade: l.quantidade + 1 } : l));
   }
   return [
     ...linhas,
-    { chave: novaChave(), produtoId: produto.id, nome: produto.nome, precoCentavos: produto.precoCentavos, quantidade: 1, observacao: '' },
+    { chave: novaChave(), produtoId: produto.id, nome: produto.nome, precoCentavos: produto.precoCentavos, quantidade: 1, observacao: '', adicionais: [] },
   ];
 }
+
+/**
+ * Adicionais de uma linha (por unidade), no formato { adicionalId, nome,
+ * precoCentavos, quantidade }; lista vazia tira todos. Depois junta com uma
+ * linha igual (consolidar). O preço aqui é prévia: a API cobra o do banco.
+ */
+export function definirAdicionais(linhas, chave, adicionais) {
+  const lista = normalizarAdicionais(adicionais).map((a) => ({
+    adicionalId: a.adicionalId ?? a.id,
+    nome: a.nome,
+    precoCentavos: a.precoCentavos ?? a.precoUnitarioCentavos ?? 0,
+    quantidade: a.quantidade,
+  }));
+  return consolidar(linhas.map((l) => (l.chave === chave ? { ...l, adicionais: lista } : l)));
+}
+
+/** (preço + adicionais de uma unidade) × quantidade. */
+export const valorDaLinhaPdv = (l) => valorDaLinha(l.precoCentavos, l.quantidade, l.adicionais);
 
 /** +1/−1 numa linha; chegar a 0 remove. O +1 respeita saldo e limite. */
 export function alterarQuantidade(linhas, chave, delta, produto) {
@@ -71,14 +93,18 @@ export function definirObservacao(linhas, chave, observacao) {
 
 /**
  * Ao sair do campo: normaliza e junta linhas do mesmo produto com a mesma
- * observação (como no carrinho do site), sem passar do limite por linha.
+ * observação e os mesmos adicionais (como na sacola do app), sem passar do limite por linha.
  */
 export function consolidar(linhas) {
   const saida = [];
   for (const l of linhas) {
     const obs = normalizarObs(l.observacao);
     const igual = saida.find(
-      (s) => s.produtoId === l.produtoId && s.observacao === obs && s.quantidade + l.quantidade <= MAX_POR_LINHA,
+      (s) =>
+        s.produtoId === l.produtoId &&
+        s.observacao === obs &&
+        chaveDosAdicionais(s.adicionais) === chaveDosAdicionais(l.adicionais) &&
+        s.quantidade + l.quantidade <= MAX_POR_LINHA,
     );
     if (igual) igual.quantidade += l.quantidade;
     else saida.push({ ...l, observacao: obs });
@@ -94,7 +120,14 @@ export function consolidar(linhas) {
 export function atualizarPrecos(linhas, produtosPorId) {
   return linhas.map((l) => {
     const p = produtosPorId.get(l.produtoId);
-    return p ? { ...l, nome: p.nome, precoCentavos: p.precoCentavos } : l;
+    if (!p) return l;
+    // Preço de agora dos adicionais; o que saiu do produto fica (a API recusa com ADICIONAL_INDISPONIVEL, com o nome).
+    const atuais = new Map((p.adicionais ?? []).map((a) => [a.id, a]));
+    const adicionais = (l.adicionais ?? []).map((a) => {
+      const n = atuais.get(a.adicionalId);
+      return n ? { ...a, nome: n.nome, precoCentavos: n.precoCentavos } : a;
+    });
+    return { ...l, nome: p.nome, precoCentavos: p.precoCentavos, adicionais };
   });
 }
 
@@ -103,7 +136,7 @@ export function atualizarPrecos(linhas, produtosPorId) {
  * zera a taxa do bairro com subtotal >= mínimo, a mesma regra da API.
  */
 export function totais(linhas, taxaBairroCentavos = 0, freteGratis = null) {
-  const subtotalCentavos = linhas.reduce((s, l) => s + l.precoCentavos * l.quantidade, 0);
+  const subtotalCentavos = linhas.reduce((s, l) => s + valorDaLinhaPdv(l), 0);
   const taxaEntregaCentavos = taxaDeEntrega(taxaBairroCentavos, subtotalCentavos, freteGratis);
   return { subtotalCentavos, taxaEntregaCentavos, totalCentavos: subtotalCentavos + taxaEntregaCentavos };
 }
@@ -112,7 +145,12 @@ export function totais(linhas, taxaBairroCentavos = 0, freteGratis = null) {
 export const textoTaxaEntrega = (centavos, formatar) => (centavos === 0 ? 'Grátis' : formatar(centavos));
 
 export const itensParaApi = (linhas) =>
-  consolidar(linhas).map((l) => ({ produtoId: l.produtoId, quantidade: l.quantidade, observacao: l.observacao || null }));
+  consolidar(linhas).map((l) => ({
+    produtoId: l.produtoId,
+    quantidade: l.quantidade,
+    observacao: l.observacao || null,
+    ...(l.adicionais?.length && { adicionais: l.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }),
+  }));
 
 /** "50" / "50,00" / "R$ 50,5" → centavos (Int) ou null se vazio/ inválido. */
 export function lerReais(texto) {

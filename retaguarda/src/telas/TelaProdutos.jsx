@@ -2,16 +2,18 @@ import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo, paraBusca } from '../lib/formatar.js';
+import { adicionaisEscolhidos, adicionaisFora, incluirAdicional, tirarAdicional, todosOsAdicionais } from '../lib/adicionais.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
-  const [{ produtos }, { categorias }, { turnos }, { insumos }] = await Promise.all([
+  const [{ produtos }, { categorias }, { turnos }, { insumos }, { adicionais }] = await Promise.all([
     api.produtos.listar(),
     api.categorias.listar(),
     api.turnos.listar(),
     api.estoque.obter(),
+    api.adicionais.listar(),
   ]);
-  return { produtos, categorias, turnos, insumos };
+  return { produtos, categorias, turnos, insumos, adicionais };
 }
 
 export function TelaProdutos({ ir }) {
@@ -23,7 +25,7 @@ export function TelaProdutos({ ir }) {
       <div className="pagina__topo">
         <div>
           <h1 className="pagina__titulo">Produtos</h1>
-          <p className="pagina__sub">Preço, turnos, estoque e receita. Produto não é excluído: desative.</p>
+          <p className="pagina__sub">Preço, turnos, estoque, receita e adicionais. Produto não é excluído: desative.</p>
         </div>
         <button type="button" className="botao botao--primario" onClick={() => setEditando('novo')} disabled={!carga.dados}>
           + Novo produto
@@ -43,6 +45,7 @@ export function TelaProdutos({ ir }) {
                 await carga.recarregar();
               }}
               irParaEstoque={() => ir('estoque')}
+              irParaAdicionais={() => ir('adicionais')}
             />
           </>
         )}
@@ -175,6 +178,7 @@ const vazio = (dados) => ({
   ordem: 0,
   turnoIds: [],
   insumos: [],
+  adicionalIds: [],
 });
 
 const doProduto = (p) => ({
@@ -192,9 +196,10 @@ const doProduto = (p) => ({
   ordem: p.ordem,
   turnoIds: p.turnos.map((t) => t.id),
   insumos: p.insumos.map((i) => ({ insumoId: i.insumoId, quantidade: i.quantidade })),
+  adicionalIds: (p.adicionais ?? []).map((a) => a.id),
 });
 
-function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque }) {
+function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque, irParaAdicionais }) {
   const avisar = useAvisar();
   const [f, setF] = useState(null);
   const [erros, setErros] = useState({});
@@ -251,6 +256,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       ordem: Number(f.ordem),
       turnoIds: f.turnoIds,
       insumos: porKg ? [] : f.insumos.map((i) => ({ insumoId: Number(i.insumoId), quantidade: Number(i.quantidade) })),
+      adicionalIds: porKg ? [] : f.adicionalIds,
     };
     setSalvando(true);
     setErroGeral('');
@@ -536,8 +542,94 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
               </>
             )}
           </fieldset>
+
+          <SecaoAdicionais
+            porKg={porKg}
+            cadastro={dados.adicionais}
+            ids={f.adicionalIds}
+            aoMudar={(ids) => mudar('adicionalIds', ids)}
+            erro={erros.adicionalIds}
+            irParaAdicionais={irParaAdicionais}
+          />
         </>
       )}
     </Dialogo>
+  );
+}
+
+/**
+ * Adicionais oferecidos no produto: "Disponibilizar todos" (os cadastrados
+ * agora; um criado depois não entra sozinho), um por um, e × para tirar.
+ */
+function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais }) {
+  const escolhidos = adicionaisEscolhidos(cadastro, ids);
+  const fora = adicionaisFora(cadastro, ids);
+  return (
+    <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none', minWidth: 0 }}>
+      <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
+        Adicionais
+      </legend>
+      {porKg ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Produto por quilo não tem adicionais.
+        </p>
+      ) : !cadastro.length ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Nenhum adicional cadastrado.{' '}
+          <button type="button" className="botao botao--texto" onClick={irParaAdicionais}>
+            Cadastrar em Adicionais
+          </button>
+        </p>
+      ) : (
+        <div className="campo">
+          <span className="campo__rotulo">Extras que o cliente pode escolher neste produto (preço por unidade)</span>
+          {escolhidos.map((a) => (
+            <div key={a.id} className="linha-adicional">
+              <span className={a.ativo ? undefined : 'suave'}>
+                {a.nome} · {a.precoCentavos ? formatarReais(a.precoCentavos) : 'grátis'}
+                {!a.ativo && ' (desativado: não aparece agora)'}
+              </span>
+              <button
+                type="button"
+                className="botao botao--icone botao--perigo"
+                aria-label={`Tirar ${a.nome} deste produto`}
+                onClick={() => aoMudar(tirarAdicional(ids, a.id))}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          {!escolhidos.length && <span className="suave">Nenhum adicional neste produto.</span>}
+          {erro && <span className="campo__erro">{erro}</span>}
+          <div className="acoes" style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className="botao botao--pequeno"
+              style={{ whiteSpace: 'normal', textAlign: 'left' }}
+              disabled={!fora.length}
+              onClick={() => aoMudar(todosOsAdicionais(cadastro))}
+            >
+              Disponibilizar todos os adicionais neste produto
+            </button>
+            {fora.length > 0 && (
+              <select
+                className="entrada"
+                style={{ width: 'auto', minWidth: 190, maxWidth: '100%' }}
+                aria-label="Adicionar um adicional"
+                value=""
+                onChange={(e) => e.target.value && aoMudar(incluirAdicional(ids, Number(e.target.value), cadastro))}
+              >
+                <option value="">+ Adicionar um…</option>
+                {fora.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome} ({a.precoCentavos ? formatarReais(a.precoCentavos) : 'grátis'}){a.ativo ? '' : ' · desativado'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+      )}
+    </fieldset>
   );
 }

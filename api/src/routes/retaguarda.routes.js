@@ -33,6 +33,9 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/categorias', assincrono(c.listarCategorias));
   r.post('/categorias', assincrono(c.criarCategoria));
   r.patch('/categorias/:id', assincrono(c.alterarCategoria));
+  r.get('/adicionais', assincrono(c.listarAdicionais));
+  r.post('/adicionais', assincrono(c.criarAdicional));
+  r.patch('/adicionais/:id', assincrono(c.alterarAdicional));
 
   r.get('/produtos', assincrono(c.listarProdutos));
   r.post('/produtos', assincrono(c.criarProduto));

@@ -33,6 +33,7 @@ import { campanhaElegivel, liberarCampanha, reservarCampanha } from './campanha.
 import { estornarDoPedido } from './livroRazao.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
+import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 import { taxaPorKm } from '@restaurante/shared/taxaKm';
 import { lerConfigMapas } from '../lib/mapas.js';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
@@ -165,23 +166,78 @@ export function conferirTotalEsperado(
         produtoId: l.produto.id,
         nome: l.produto.nome,
         precoUnitarioCentavos: l.precoUnitarioCentavos,
+        // Preço de agora dos adicionais do produto (o app atualiza a sacola).
+        adicionais: [...adicionaisDoProduto(l.produto).values()].map((a) => ({
+          id: a.id,
+          nome: a.nome,
+          precoCentavos: a.precoCentavos,
+        })),
       })),
     },
   });
 }
 
+/** Adicionais ativos ligados ao produto (linha de buscarProdutosParaPedido), por id. */
+export function adicionaisDoProduto(produto) {
+  return new Map(
+    (produto.adicionais ?? [])
+      .map((pa) => pa.adicional)
+      .filter((a) => a.ativo && (produto.lojaId == null || a.lojaId === produto.lojaId))
+      .map((a) => [a.id, a]),
+  );
+}
+
+/**
+ * Adicionais escolhidos de um item, conferidos com o banco: ligados ao
+ * produto, da loja e ativos; o preço é SEMPRE o do banco (o do corpo nunca é lido).
+ * Os que não valem vão para `indisponiveis` (quem chama junta e responde 409).
+ * Produto por quilo não tem adicionais (422 ADICIONAL_INVALIDO).
+ * @returns {{ adicionalId: number, nome: string, precoUnitarioCentavos: number, quantidade: number }[]}
+ */
+export function resolverAdicionais(produto, escolhidos, indisponiveis = []) {
+  const lista = normalizarAdicionais(escolhidos);
+  if (!lista.length) return [];
+  if (produto.tipoPreco === 'POR_KG') {
+    throw new ErroHttp(422, `"${produto.nome}" não tem adicionais`, { codigo: 'ADICIONAL_INVALIDO' });
+  }
+  const validos = adicionaisDoProduto(produto);
+  const resolvidos = [];
+  for (const e of lista) {
+    const a = validos.get(e.adicionalId);
+    if (!a) {
+      indisponiveis.push({ produtoId: produto.id, produto: produto.nome, adicionalId: e.adicionalId, nome: e.nome ?? null });
+      continue;
+    }
+    resolvidos.push({ adicionalId: a.id, nome: a.nome, precoUnitarioCentavos: a.precoCentavos, quantidade: e.quantidade });
+  }
+  return resolvidos;
+}
+
+/** 409 ADICIONAL_INDISPONIVEL (inativo, de outro produto ou de outra loja), com os nomes. */
+export function erroAdicionalIndisponivel(indisponiveis) {
+  const nomes = [...new Set(indisponiveis.map((i) => (i.nome ? `${i.nome} (${i.produto})` : `adicional de ${i.produto}`)))];
+  return new ErroHttp(409, `Adicional indisponível agora: ${nomes.join(', ')}. Confira o item e tente de novo.`, {
+    codigo: 'ADICIONAL_INDISPONIVEL',
+    detalhes: indisponiveis,
+  });
+}
+
 /**
  * Preço de cada linha e totais, só com dados do banco.
- * UNIDADE: preço × quantidade. POR_KG: preço do quilo × gramas / 1000 (arredondado).
+ * UNIDADE: (preço + adicionais de uma unidade) × quantidade. POR_KG: preço do quilo ×
+ * gramas / 1000 (arredondado), sem adicionais. Adicional que não vale = 409 ADICIONAL_INDISPONIVEL.
  */
 export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0) {
+  const indisponiveis = [];
   const linhas = itens.map((item) => {
     const produto = produtosPorId.get(item.produtoId);
+    const adicionais = resolverAdicionais(produto, item.adicionais, indisponiveis);
     if (produto.tipoPreco === 'POR_KG') {
       if (!Number.isInteger(item.pesoGramas) || item.pesoGramas <= 0) {
         throw new ErroHttp(400, `Informe o peso de "${produto.nome}"`, { codigo: 'PESO_OBRIGATORIO' });
       }
       return {
+        adicionais: [],
         produto,
         quantidade: 1,
         pesoGramas: item.pesoGramas,
@@ -196,9 +252,11 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0) {
       pesoGramas: null,
       observacao: item.observacao ?? null,
       precoUnitarioCentavos: produto.precoCentavos,
-      totalCentavos: produto.precoCentavos * item.quantidade,
+      adicionais,
+      totalCentavos: valorDaLinha(produto.precoCentavos, item.quantidade, adicionais),
     };
   });
+  if (indisponiveis.length) throw erroAdicionalIndisponivel(indisponiveis);
   const subtotalCentavos = linhas.reduce((s, l) => s + l.totalCentavos, 0);
   return { linhas, subtotalCentavos, taxaEntregaCentavos, totalCentavos: subtotalCentavos + taxaEntregaCentavos };
 }
@@ -372,6 +430,13 @@ export function pedidoPublico(p) {
       precoUnitarioCentavos: i.precoUnitarioCentavos,
       totalCentavos: i.totalCentavos,
       observacao: i.observacao,
+      // Por unidade do item, com o nome e o preço da compra (snapshot).
+      adicionais: (i.adicionais ?? []).map((a) => ({
+        adicionalId: a.adicionalId,
+        nome: a.nomeSnapshot,
+        precoUnitarioCentavos: a.precoUnitarioCentavos,
+        quantidade: a.quantidade,
+      })),
     })),
   };
 }
@@ -428,6 +493,17 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null) {
         pesoGramas: l.pesoGramas,
         totalCentavos: l.totalCentavos,
         observacao: l.observacao,
+        // Snapshot de nome e preço de cada adicional (por unidade do item).
+        ...(l.adicionais?.length && {
+          adicionais: {
+            create: l.adicionais.map((a) => ({
+              adicionalId: a.adicionalId,
+              nomeSnapshot: a.nome,
+              precoUnitarioCentavos: a.precoUnitarioCentavos,
+              quantidade: a.quantidade,
+            })),
+          },
+        }),
       },
       tx,
     );

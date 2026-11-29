@@ -26,6 +26,7 @@ import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
 import { diaOperacional } from '../../lib/caixa.js';
 import { textoDistancia } from '@restaurante/shared/cupom';
 import { nomeDaOrigem } from '@restaurante/shared/origem';
+import { ListaAdicionais } from '../ListaAdicionais.jsx';
 
 /**
  * Opções do pedido (diálogo): andamento (Em aberto / Em preparo / Saiu para
@@ -171,6 +172,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
                 <span className="item__nome">{i.nome}</span>
                 <span className="item__total">{formatarPreco(i.totalCentavos)}</span>
               </div>
+              <ListaAdicionais adicionais={i.adicionais} />
               {i.observacao && <p className="item__obs">{i.observacao}</p>}
             </li>
           ))}

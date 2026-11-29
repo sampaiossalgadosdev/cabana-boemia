@@ -9,7 +9,7 @@ import * as equipeService from '../services/equipe.service.js';
 import * as impressaoService from '../services/impressao.service.js';
 import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
-import { enderecoSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
+import { adicionaisSchema, enderecoSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
 
 const buscaSchema = z.object({
   busca: z
@@ -177,6 +177,8 @@ const itemComandaSchema = z.object({
     .max(PESO_MAX_GRAMAS, `Máximo ${PESO_MAX_GRAMAS} g`)
     .nullish(),
   observacao: opcional(140),
+  // Por unidade; preço do banco. Prato por kg não tem adicionais (422).
+  adicionais: adicionaisSchema.optional(),
 });
 
 const itemIdSchema = z.object({
@@ -196,6 +198,8 @@ const quantidadeItensSchema = z.object({
   itemIds,
   quantidade: z.number({ error: 'Quantidade inválida' }).int('Quantidade inválida').min(0).max(99, 'Máximo 99'),
 });
+/** Adicionais das unidades escolhidas de uma linha (lista vazia = tira todos). */
+const adicionaisItensSchema = z.object({ itemIds, adicionais: adicionaisSchema });
 
 const fecharComandaSchema = z.object({
   formaPagamento: z.enum(FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }),
@@ -396,6 +400,12 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       const { id } = validar(idSchema, req.params);
       const dados = validar(quantidadeItensSchema, req.body ?? {});
       res.json({ comanda: await comandaService.alterarQuantidade(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async adicionaisItensComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const dados = validar(adicionaisItensSchema, req.body ?? {});
+      res.json({ comanda: await comandaService.alterarAdicionais(req.lojaId, id, dados) });
     },
 
     async fecharComanda(req, res) {

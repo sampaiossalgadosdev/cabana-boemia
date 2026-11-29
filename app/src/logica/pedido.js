@@ -5,7 +5,8 @@
  * do banco e o pedido devolvido é a fonte da verdade.
  */
 import { taxaDeEntrega } from '@restaurante/shared/frete';
-import { adicionar, totalCentavos } from './carrinho.js';
+import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
+import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
 import { formatarPreco } from './dinheiro.js';
 import { novoUuid } from './uuid.js';
 
@@ -32,9 +33,11 @@ export function resumoDoPedido(itens, taxaBairroCentavos = 0, freteGratis = null
 /** Valor da linha "Entrega": "Grátis" quando não há taxa. */
 export const textoTaxa = (centavos) => (centavos === 0 ? 'Grátis' : formatarPreco(centavos));
 
-/** "2× X-Bacon, 1× Coca-Cola 1L e mais 2" (histórico de pedidos). */
+/** "2× X-Bacon (+ 2x Bacon extra), 1× Coca-Cola 1L e mais 2" (histórico de pedidos). */
 export function resumoItens(itens, maximo = 3) {
-  const partes = itens.slice(0, maximo).map((i) => `${i.quantidade}× ${i.nome}`);
+  const partes = itens
+    .slice(0, maximo)
+    .map((i) => `${i.quantidade}× ${i.nome}${i.adicionais?.length ? ` (+ ${resumoDosAdicionais(i.adicionais)})` : ''}`);
   const resto = itens.length - maximo;
   return resto > 0 ? `${partes.join(', ')} e mais ${resto}` : partes.join(', ');
 }
@@ -56,8 +59,21 @@ export function dataDoPedido(iso) {
 }
 
 /**
+ * Itens do corpo (pedido e prévia): produto, quantidade, observação e os
+ * adicionais (id e quantidade por unidade). NUNCA preço nem nome.
+ */
+export function itensDoCorpo(itens) {
+  return itens.map((i) => ({
+    produtoId: i.produtoId,
+    quantidade: i.quantidade,
+    ...(i.observacao ? { observacao: i.observacao } : {}),
+    ...(i.adicionais?.length ? { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) } : {}),
+  }));
+}
+
+/**
  * Corpo do POST /cliente/pedidos. Itens NUNCA levam preço: só produto,
- * quantidade e observação. `totalEsperadoCentavos` é o total que o cliente
+ * quantidade, observação e os adicionais (id e quantidade por unidade). `totalEsperadoCentavos` é o total que o cliente
  * viu: a API recalcula e, se for diferente, responde 409 PRECO_ALTERADO.
  */
 export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug }) {
@@ -69,11 +85,7 @@ export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCent
     origem: 'APP',
     // Loja do pedido (multi-loja); sem ela a API usa a loja padrão.
     ...(lojaSlug ? { lojaSlug } : {}),
-    itens: itens.map((i) => ({
-      produtoId: i.produtoId,
-      quantidade: i.quantidade,
-      ...(i.observacao ? { observacao: i.observacao } : {}),
-    })),
+    itens: itensDoCorpo(itens),
     enderecoId,
     ...(online ? { pagamentoOnline: online } : { formaPagamento }),
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),
@@ -110,7 +122,8 @@ export function linkCancelamento(whatsapp, numeroPedido, nome) {
 
 /**
  * "Repetir pedido" (o último ou um do histórico): joga na sacola só o que está no cardápio AGORA,
- * com o preço de agora (não o do pedido antigo) e a mesma observação. O
+ * com o preço de agora (não o do pedido antigo), a mesma observação e os
+ * adicionais que o produto ainda oferece (pelo preço de agora; os outros saem). O
  * cardápio público já tira o que está inativo, sem saldo (bebidas, pão dos
  * lanches), fora do turno, fora de hoje ou fora do site: esses viram
  * `indisponiveis`.
@@ -127,7 +140,7 @@ export function repetirPedido(itensCarrinho, ultimoPedido, categorias) {
       if (!indisponiveis.includes(item.nome)) indisponiveis.push(item.nome);
       continue;
     }
-    itens = adicionar(itens, produto, item.quantidade, item.observacao ?? '');
+    itens = adicionar(itens, produto, item.quantidade, item.observacao ?? '', adicionaisQueValem(item.adicionais, produto).adicionais);
     adicionados += item.quantidade;
   }
   return { itens, adicionados, indisponiveis };
@@ -153,8 +166,9 @@ export function novaChavePedido() {
 }
 
 /**
- * 409 PRECO_ALTERADO: aplica os preços novos que a API devolveu ao carrinho.
- * @param {{ produtoId: number, nome: string, precoUnitarioCentavos: number }[]} precosNovos
+ * 409 PRECO_ALTERADO: aplica os preços novos que a API devolveu ao carrinho
+ * (do produto e dos adicionais, `adicionais: [{ id, nome, precoCentavos }]`).
+ * @param {{ produtoId: number, nome: string, precoUnitarioCentavos: number, adicionais?: object[] }[]} precosNovos
  * @returns {{ itens: any[], alterados: { nome: string, de: number, para: number }[] }}
  */
 export function aplicarPrecosNovos(itens, precosNovos) {
@@ -162,9 +176,23 @@ export function aplicarPrecosNovos(itens, precosNovos) {
   const alterados = new Map();
   const novos = itens.map((item) => {
     const novo = porId.get(item.produtoId);
-    if (!novo || novo.precoUnitarioCentavos === item.precoCentavos) return item;
-    alterados.set(item.produtoId, { nome: novo.nome, de: item.precoCentavos, para: novo.precoUnitarioCentavos });
-    return { ...item, nome: novo.nome, precoCentavos: novo.precoUnitarioCentavos };
+    if (!novo) return item;
+    let mudou = false;
+    let atualizado = item;
+    if (novo.precoUnitarioCentavos !== item.precoCentavos) {
+      alterados.set(item.produtoId, { nome: novo.nome, de: item.precoCentavos, para: novo.precoUnitarioCentavos });
+      atualizado = { ...atualizado, nome: novo.nome, precoCentavos: novo.precoUnitarioCentavos };
+      mudou = true;
+    }
+    const precos = new Map((novo.adicionais ?? []).map((a) => [a.id, a]));
+    const adicionais = (item.adicionais ?? []).map((a) => {
+      const n = precos.get(a.adicionalId);
+      if (!n || n.precoCentavos === a.precoCentavos) return a;
+      alterados.set(`${item.produtoId}:${a.adicionalId}`, { nome: `${n.nome} (${novo.nome})`, de: a.precoCentavos, para: n.precoCentavos });
+      mudou = true;
+      return { ...a, nome: n.nome, precoCentavos: n.precoCentavos };
+    });
+    return mudou ? { ...atualizado, adicionais } : item;
   });
   return { itens: novos, alterados: [...alterados.values()] };
 }

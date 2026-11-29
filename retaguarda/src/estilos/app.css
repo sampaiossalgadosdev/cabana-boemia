@@ -1237,6 +1237,15 @@ textarea.entrada {
   margin-bottom: 8px;
 }
 
+.linha-adicional {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
 .resumo-estoque {
   display: flex;
   flex-wrap: wrap;

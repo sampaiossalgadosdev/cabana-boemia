@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPeso, formatarPreco } from '../../lib/formatar.js';
-import { idParaRemover, tempoAberta } from '../../lib/salao.js';
+import { filtrarProdutos, idParaRemover, primeiroLancavel, teclaVaiParaBusca, tempoAberta } from '../../lib/salao.js';
 import { agruparItens } from '@restaurante/shared/itens';
 import { TecladoPeso } from './TecladoPeso.jsx';
 import { FecharConta } from './FecharConta.jsx';
@@ -24,6 +24,8 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   const [confirmarRemocao, setConfirmarRemocao] = useState(null); // itemId | 'comanda'
   const [removendo, setRemovendo] = useState(false);
   const fila = useRef(Promise.resolve());
+  const [busca, setBusca] = useState('');
+  const campoBusca = useRef(null);
 
   const carregarCardapio = useCallback(async (id) => {
     try {
@@ -48,18 +50,31 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   }, [categorias, categoriaId]);
   const categoria = categorias.find((c) => c.id === categoriaId);
 
-  // Esc volta para a grade de comandas (com teclado/fechamento abertos, o <dialog> trata).
+  // Esc: limpa a busca; depois desfaz a confirmação; depois volta para a grade
+  // de comandas (com teclado/fechamento abertos, o <dialog> trata).
+  // Letra ou número digitado fora de um campo vai para a busca.
   useEffect(() => {
     function aoTeclar(e) {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      const emCampo = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (e.key !== 'Escape') {
+        if (emCampo || !teclaVaiParaBusca(e)) return;
+        e.preventDefault();
+        setBusca((b) => b + e.key);
+        campoBusca.current?.focus();
+        return;
+      }
       if (e.target.closest?.('.campo-tempo')) return;
       e.preventDefault();
-      if (confirmarRemocao) setConfirmarRemocao(null);
+      if (busca) {
+        setBusca('');
+        campoBusca.current?.focus();
+      } else if (confirmarRemocao) setConfirmarRemocao(null);
       else aoVoltar();
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aoVoltar, confirmarRemocao]);
+  }, [aoVoltar, confirmarRemocao, busca]);
 
   function tratarErro(err) {
     setErro(err.message);
@@ -86,6 +101,21 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   }
 
   const lancarProduto = (p) => lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
+  /** Resultado da busca: prato por kg abre o teclado de peso; o resto lança 1. */
+  const escolherResultado = (p) => (p.porKg ? setTeclado(p) : lancarProduto(p));
+
+  const resultados = filtrarProdutos(cardapio, busca);
+  const buscando = busca.trim() !== '';
+
+  /** Enter na busca: lança o primeiro que não está esgotado e limpa o campo. */
+  function aoTeclarBusca(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const primeiro = primeiroLancavel(resultados);
+    if (!primeiro) return;
+    escolherResultado(primeiro);
+    setBusca('');
+  }
 
   async function remover(itemId) {
     setRemovendo(true);
@@ -144,50 +174,57 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
           )}
         </div>
 
+        <input ref={campoBusca} type="search" className="salao__busca comanda__busca" value={busca}
+          placeholder="Buscar produto pelo nome ou código…" aria-label="Buscar produto"
+          aria-describedby="dica-busca-produto" onChange={(e) => setBusca(e.target.value)} onKeyDown={aoTeclarBusca} />
+        <span id="dica-busca-produto" className="visualmente-oculto">Enter lança o primeiro resultado; Esc limpa.</span>
+
         {erroCardapio && <p className="erro" role="alert">Cardápio: {erroCardapio}</p>}
 
-        {porKg.length > 0 ? (
-          <div className="comanda__kg">
-            {porKg.map((p) => (
-              <button key={p.id} type="button" className="botao-kg" onClick={() => setTeclado(p)}>
-                <span className="botao-kg__nome">{p.nome}</span>
-                <span className="botao-kg__preco">{formatarPreco(p.precoCentavos)}/kg</span>
-              </button>
+        {buscando ? (
+          <div className="grade__botoes" role="group" aria-label={`Produtos com "${busca.trim()}"`}>
+            {resultados.length === 0 && <p className="texto-suave">Nenhum produto com "{busca.trim()}" neste turno.</p>}
+            {resultados.map((p) => (
+              <BotaoProduto key={`${p.porKg ? 'kg' : 'un'}-${p.id}`} produto={p} aoEscolher={escolherResultado} />
             ))}
           </div>
         ) : (
-          cardapio?.turno?.nome === 'Almoço' && (
-            <p className="aviso">Prato por kg sem preço ou inativo: o dono precisa definir o preço do quilo.</p>
-          )
-        )}
+          <>
+            {porKg.length > 0 ? (
+              <div className="comanda__kg">
+                {porKg.map((p) => (
+                  <button key={p.id} type="button" className="botao-kg" onClick={() => setTeclado(p)}>
+                    <span className="botao-kg__nome">{p.nome}</span>
+                    <span className="botao-kg__preco">{formatarPreco(p.precoCentavos)}/kg</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              cardapio?.turno?.nome === 'Almoço' && (
+                <p className="aviso">Prato por kg sem preço ou inativo: o dono precisa definir o preço do quilo.</p>
+              )
+            )}
 
-        <div className="abas-categorias" role="tablist">
-          {categorias.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={c.id === categoriaId}
-              className={`aba-categoria ${c.id === categoriaId ? 'aba-categoria--ativa' : ''}`}
-              onClick={() => setCategoriaId(c.id)}>
-              {c.nome}
-            </button>
-          ))}
-        </div>
+            <div className="abas-categorias" role="tablist">
+              {categorias.map((c) => (
+                <button key={c.id} type="button" role="tab" aria-selected={c.id === categoriaId}
+                  className={`aba-categoria ${c.id === categoriaId ? 'aba-categoria--ativa' : ''}`}
+                  onClick={() => setCategoriaId(c.id)}>
+                  {c.nome}
+                </button>
+              ))}
+            </div>
 
-        {!cardapio ? (
-          <p className="texto-suave">Carregando cardápio…</p>
-        ) : (
-          <div className="grade__botoes" role="tabpanel">
-            {categoria?.produtos.map((p) => (
-              <button key={p.id} type="button" className={`produto-botao ${p.esgotado ? 'produto-botao--esgotado' : ''}`}
-                disabled={p.esgotado} onClick={() => lancarProduto(p)}
-                aria-label={`${p.nome}, ${formatarPreco(p.precoCentavos)}${p.esgotado ? ', esgotado' : ''}`}>
-                <span className="produto-botao__nome">{p.nome}</span>
-                <span className="produto-botao__preco">{formatarPreco(p.precoCentavos)}</span>
-                {p.esgotado && <span className="produto-botao__selo">Esgotado</span>}
-                {!p.esgotado && p.saldo != null && p.saldo <= 5 && (
-                  <span className="produto-botao__restam">restam {p.saldo}</span>
-                )}
-              </button>
-            ))}
-          </div>
+            {!cardapio ? (
+              <p className="texto-suave">Carregando cardápio…</p>
+            ) : (
+              <div className="grade__botoes" role="tabpanel">
+                {categoria?.produtos.map((p) => (
+                  <BotaoProduto key={p.id} produto={p} aoEscolher={lancarProduto} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -273,5 +310,22 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
       )}
       {fechando && <FecharConta comanda={comanda} aoConfirmar={fechar} aoFechar={() => setFechando(false)} />}
     </div>
+  );
+}
+
+/** Botão de produto da grade (e da busca): esgotado desabilitado, "restam N", prato por kg com o preço do quilo. */
+function BotaoProduto({ produto: p, aoEscolher }) {
+  const preco = p.porKg ? `${formatarPreco(p.precoCentavos)}/kg` : formatarPreco(p.precoCentavos);
+  return (
+    <button type="button" className={`produto-botao ${p.esgotado ? 'produto-botao--esgotado' : ''}`}
+      disabled={p.esgotado} onClick={() => aoEscolher(p)}
+      aria-label={`${p.nome}, ${preco}${p.esgotado ? ', esgotado' : ''}`}>
+      <span className="produto-botao__nome">{p.nome}</span>
+      <span className="produto-botao__preco">{preco}</span>
+      {p.esgotado && <span className="produto-botao__selo">Esgotado</span>}
+      {!p.esgotado && p.saldo != null && p.saldo <= 5 && (
+        <span className="produto-botao__restam">restam {p.saldo}</span>
+      )}
+    </button>
   );
 }

@@ -105,6 +105,12 @@
 .comanda__grade .grade__topo .segmentado {
   margin-left: auto;
 }
+.comanda__busca {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+}
 .comanda__kg {
   display: flex;
   flex-wrap: wrap;

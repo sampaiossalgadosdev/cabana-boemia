@@ -186,6 +186,7 @@ describe('handlers IPC', () => {
     await h['comandas:observacao'](5, { itemIds: [11], observacao: '   ' });
     await h['comandas:quantidade'](5, { itemIds: [11, 12], quantidade: 0, produtoId: 9 });
     await h['comandas:fechar'](5, { formaPagamento: 'PIX', imprimirConta: 'sim', status: 'ABERTO' });
+    await h['comandas:enviar'](5, { itemIds: [1] });
     assert.deepEqual(chamadas, [
       ['GET', '/equipe/comandas'],
       ['POST', '/equipe/comandas', { nomeCliente: 'Maria', mesaRotulo: null }],
@@ -196,6 +197,7 @@ describe('handlers IPC', () => {
       ['PATCH', '/equipe/comandas/5/itens/observacao', { itemIds: [11], observacao: null }],
       ['PATCH', '/equipe/comandas/5/itens/quantidade', { itemIds: [11, 12], quantidade: 0 }],
       ['POST', '/equipe/comandas/5/fechar', { formaPagamento: 'PIX', imprimirConta: false }],
+      ['POST', '/equipe/comandas/5/enviar'],
     ]);
   });
 

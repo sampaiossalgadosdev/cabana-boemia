@@ -517,6 +517,13 @@ describe('formatação ESC/POS', () => {
     assert.ok(b.includes('1d5601'), 'GS V corte parcial');
   });
 
+  test('linha "alto" (itens da ordem de produção): só a altura dupla, e volta ao normal', () => {
+    const b = hex(cupomParaEscPos([{ texto: '2x PASTEL'.padEnd(48), alto: true, negrito: true }, { texto: 'x'.padEnd(48) }], { largura: 48, tabela: 'cp860', guilhotina: false }));
+    assert.ok(b.includes('1d2101'), 'GS ! 0x01 = altura dupla, largura normal');
+    assert.ok(!b.includes('1d2111'), 'não dobra a largura');
+    assert.ok(b.indexOf('1d2100') > b.indexOf('1d2101'), 'volta ao tamanho normal');
+  });
+
   test('cp850 e sem guilhotina (só avança o papel)', () => {
     const b = hex(cupomParaEscPos(linhas, { largura: 48, tabela: 'cp850', guilhotina: false }));
     assert.ok(b.includes('1b7402'), 'ESC t 2 = cp850');

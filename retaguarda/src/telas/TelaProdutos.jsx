@@ -565,7 +565,7 @@ function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais
   const escolhidos = adicionaisEscolhidos(cadastro, ids);
   const fora = adicionaisFora(cadastro, ids);
   return (
-    <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none' }}>
+    <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none', minWidth: 0 }}>
       <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
         Adicionais
       </legend>
@@ -605,6 +605,7 @@ function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais
             <button
               type="button"
               className="botao botao--pequeno"
+              style={{ whiteSpace: 'normal', textAlign: 'left' }}
               disabled={!fora.length}
               onClick={() => aoMudar(todosOsAdicionais(cadastro))}
             >
@@ -612,7 +613,8 @@ function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais
             </button>
             {fora.length > 0 && (
               <select
-                className="entrada entrada--curta"
+                className="entrada"
+                style={{ width: 'auto', minWidth: 190, maxWidth: '100%' }}
                 aria-label="Adicionar um adicional"
                 value=""
                 onChange={(e) => e.target.value && aoMudar(incluirAdicional(ids, Number(e.target.value), cadastro))}

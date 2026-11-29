@@ -236,13 +236,24 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
 - Regras sem suporte no schema Prisma, garantidas no service: um só `Endereco.principal` por cliente; `diaSemana` entre 0 e 6.
 
 ## Pedido
-- Canal: `SITE` | `WHATSAPP` | `SALAO`. Encomenda e delivery lançados no PDV são canal `WHATSAPP` (`encomenda` diferencia).
+- Canal: `SITE` | `WHATSAPP` | `SALAO` | `APP`. Encomenda e delivery lançados no PDV são canal `WHATSAPP` (`encomenda` diferencia). O que a equipe vê é a **origem** (ver "Origem do pedido").
 - **Encomenda** (decisão do dono, por enquanto): horário no futuro e no **mesmo dia operacional** de agora (422 `AGENDAMENTO_INVALIDO`; `validarAgendamento`), então o caixa nunca fica preso a uma encomenda futura. Pode ser "retirar no balcão" (sem endereço nem taxa).
 - **Uma forma de pagamento por pedido** (pagamento dividido fica para depois, decisão do dono).
 - Observação por item.
 - Forma de pagamento: `PIX` | `DINHEIRO` | `DEBITO` | `CREDITO`; troco para quanto.
 - Taxa de entrega por bairro, da área de entrega da loja (fora da área = `BAIRRO_FORA_DA_AREA`).
 - Número do pedido reinicia por dia operacional (às 04:00, não à meia-noite).
+
+## Origem do pedido (lote `feat/origem-pedido`, 2026-11-29)
+- **Origem** = o que a equipe vê: **App**, **Site**, **PDV – Delivery**, **PDV – Balcão/Retirada** ("PDV – Balcão" no selo e no cupom) e **Salão**. **Sem campo novo no banco**: calculada a partir de `canal` + `retirarNoBalcao` (`shared/src/origem.js`, `@restaurante/shared/origem`, testada: `origemDoPedido`, `nomeDaOrigem`, `NOME_ORIGEM`, `NOME_ORIGEM_CURTO`, `ORIGENS`). `WHATSAPP` com retirada = `PDV_BALCAO`; `WHATSAPP` sem retirada (encomenda com entrega inclusive) = `PDV_DELIVERY`.
+- **App ou site** (decisão do dono, opção a): continua o `origem: 'APP'` do corpo do `POST /cliente/pedidos` (enum `APP` | `SITE`, ausente = `SITE`) → canal. O app manda desde o versionCode 5 (commit `e1fa147`); **o app da Play (versionCode 4) e anteriores gravam `SITE`**: só o build novo faz o pedido chegar como "App".
+- **API** (aditivo): `pedidoPublico` (logo também `pedidoDaEquipe`, a fila de impressão e o pedido do cliente) e a lista do 409 `PEDIDOS_ABERTOS` ganharam `origem`; o relatório do dia ganhou **`porOrigem`** (as 5, zeros incluídos, `somarPorOrigem` sobre `groupBy` de `canal` + `retirarNoBalcao`). **`porCanal` continua só pela compatibilidade com o PDV 0.3.4 instalado** (o cupom do resumo dele lê o `porCanal`). O histórico do estoque traz `pedido.retirarNoBalcao`.
+- **PDV 0.3.5** (reinstalar nas lojas): selo na lista para toda origem do painel (App preto, Site como antes, PDV – Delivery/PDV – Balcão em contorno na cor da loja, `.selo--pdv`, `seloOrigem` em `lib/painel.js`); detalhe "Em aberto · PDV – Balcão/Retirada"; "Registrado pelo app/site" pela origem ("Registrado no PDV" sem atendente); lista do fechamento do caixa "PDV – Delivery #5 · João" (comanda continua "Comanda"). Sem `origem` da API (servidor antigo), o PDV calcula pelo canal.
+- **Cupom** (montado no PDV: só muda depois de reinstalar o 0.3.5): linha de origem "App - Delivery", "Site - Delivery", "PDV - Delivery", "PDV - Delivery - Encomenda", "PDV - Balcão - Encomenda", "Salão - Mesa 3" (antes "WhatsApp - …"); resumo do dia com **"Por origem"** (nomes curtos, cabem em 58 mm); sem `porOrigem` (API antiga) continua "Por canal".
+- **Retaguarda**: relatório do dia com **"Por origem"** no lugar de "Por canal"; histórico do estoque mostra a origem na venda sem atendente.
+- **Pedidos antigos**: todos inferíveis pelo canal e pela retirada, **menos os do app gravados como `SITE`** (antes do canal `APP` e os do versionCode 4): ficam "Site".
+- **Pendência (decisão do dono, não implementada)**: a retirada no balcão só existe na **encomenda**; não há pedido comum (sem horário marcado) para retirar, lançado no PDV.
+- Conferido (2026-11-29) no Electron real (lançador com `appData` temporário, API e banco de dev, Lanchonete Teste): selos App/PDV – Balcão/PDV – Delivery, detalhe, três cupons em modo .txt pela fila real; retaguarda (Chrome headless) com "Por origem". Dados de teste apagados (pedidos, caixa, cliente, contador do dia; estoque devolvido). Testes: API 637/637, PDV 128/128, retaguarda 52/52, site 62/62, shared 91/91, app 129/129, nenhum pulado; builds do PDV e da retaguarda.
 
 ## Site
 - Cardápio visível sem login; login com Google na finalização.
@@ -426,7 +437,7 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
 - Instalador: ver PDV › Instalador (koffi fora do asar).
 
 ## Cupom
-- Nome do restaurante; número e origem do pedido.
+- Nome do restaurante; número e origem do pedido ("App - Delivery", "PDV - Balcão - Encomenda"…; ver "Origem do pedido").
 - Cliente (nome, telefone, endereço).
 - Itens com observação em destaque.
 - Taxa de entrega ("Grátis" quando 0 num pedido com entrega), desconto e total; pagamento e troco ("Pix - JÁ PAGO" sem troco quando pago no PDV); data e hora.
@@ -517,7 +528,7 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
 - Exige um DONO ativo; recusa rodar duas vezes no mesmo dia operacional; com `NODE_ENV=production` exige `--confirmar`. No Railway: `railway ssh -- "cd api && node scripts/seed-demo.js --confirmar"`. Teste em `test/seed-demo.test.js`.
 
 ## Relatório do dia (`services/relatorio.service.js`, só DONO)
-- `GET /retaguarda/relatorios/dia?data=hoje|AAAA-MM-DD` (dia operacional): `{ data, horaViradaDia, inicio, fim, totalCentavos, quantidadePedidos, ticketMedioCentavos (round), subtotalCentavos, taxaEntregaCentavos, porFormaPagamento (as 4, Dinheiro primeiro, zeros incluídos), porCanal (os 3), topPorQuantidade, topPorValor (10 cada, desempate valor/quantidade → nome), cancelados, itensRemovidos }`.
+- `GET /retaguarda/relatorios/dia?data=hoje|AAAA-MM-DD` (dia operacional): `{ data, horaViradaDia, inicio, fim, totalCentavos, quantidadePedidos, ticketMedioCentavos (round), subtotalCentavos, taxaEntregaCentavos, porFormaPagamento (as 4, Dinheiro primeiro, zeros incluídos), porCanal (os 4; só pela compatibilidade com o PDV 0.3.4), porOrigem (as 5 origens), topPorQuantidade, topPorValor (10 cada, desempate valor/quantidade → nome), cancelados, itensRemovidos }`.
 - **Venda** = pedido `FINALIZADO` com `finalizadoEm` em `[D virada, D+1 virada)` (o dia em que o dinheiro entrou; mesmo critério dos caixas). **Itens** = `ItemPedido.canceladoEm IS NULL` de pedidos finalizados; a comanda recalcula o total sem os itens removidos, então Σ itens + Σ taxa − Σ desconto = Σ total (`descontoCentavos` no relatório, na tela da retaguarda e no cupom quando > 0). Produtos agrupados por `produtoId` com o nome atual; por quilo traz `quantidade` (pratos) e `pesoGramas` somado.
 - Fora dos totais: `cancelados` (status `CANCELADO` com `canceladoEm` no dia) e `itensRemovidos` (de pedidos finalizados no dia).
 - Queries: `aggregate`/`groupBy` do Prisma (`repositories/relatorio.repository.js`), sem SQL cru.

@@ -75,6 +75,12 @@ enum StatusTrabalhoImpressao {
   FALHOU
 }
 
+/// USB = impressora instalada no Windows do PDV (RAW pelo spooler); REDE = ESC/POS cru por TCP.
+enum TipoImpressora {
+  USB
+  REDE
+}
+
 // ───────────── Loja ─────────────
 
 /// Loja da plataforma. A Cabana Boemia é a primeira (slug "cabana-boemia", criada pela
@@ -131,6 +137,8 @@ model Loja {
   contadores         ContadorPedido[]
   caixas             Caixa[]
   impressoes         TrabalhoImpressao[]
+  ilhas              IlhaImpressao[]
+  impressoras        ImpressoraLoja[]
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
 }
@@ -289,11 +297,15 @@ model Categoria {
   nome   String
   ordem  Int     @default(0)
   ativo  Boolean @default(true)
+  /// Ilha de impressão dos produtos da categoria (null = a padrão da loja); o produto pode ter a própria.
+  ilhaId Int?
 
-  loja     Loja      @relation(fields: [lojaId], references: [id])
+  loja     Loja           @relation(fields: [lojaId], references: [id])
+  ilha     IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   produtos Produto[]
 
   @@unique([lojaId, nome])
+  @@index([ilhaId])
 }
 
 /// Turnos, insumos e categoria do produto são da mesma loja (conferido no service).
@@ -314,11 +326,14 @@ model Produto {
   estoque         Int? // saldo oficial quando controlaEstoque = true
   estoqueMinimo   Int?
   ordem           Int       @default(0)
+  /// Ilha de impressão própria (vale acima da da categoria; null = segue a categoria).
+  ilhaId          Int?
   criadoEm        DateTime  @default(now())
   atualizadoEm    DateTime  @updatedAt
 
   loja          Loja                  @relation(fields: [lojaId], references: [id])
   categoria     Categoria             @relation(fields: [categoriaId], references: [id])
+  ilha          IlhaImpressao?        @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   turnos        ProdutoTurno[]
   insumos       ProdutoInsumo[]
   adicionais    ProdutoAdicional[]
@@ -327,6 +342,7 @@ model Produto {
 
   @@unique([lojaId, nome])
   @@index([categoriaId])
+  @@index([ilhaId])
 }
 
 /// Horários (HorarioTurno) e produtos (ProdutoTurno) herdam a loja do turno.
@@ -543,9 +559,12 @@ model ItemPedido {
   observacao            String?
   criadoEm              DateTime  @default(now())
   canceladoEm           DateTime?
+  /// Ilha de impressão do item no lançamento (produto > categoria > padrão); null = pedido antigo.
+  ilhaId                Int?
 
   pedido        Pedido                @relation(fields: [pedidoId], references: [id])
   produto       Produto               @relation(fields: [produtoId], references: [id])
+  ilha          IlhaImpressao?        @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
   adicionais    ItemPedidoAdicional[]
 
@@ -602,14 +621,67 @@ model TrabalhoImpressao {
   /// mesma loja nunca imprimem o mesmo cupom. Vencida (reservadoAte < agora) = livre de novo.
   reservadoPor  String?                 @db.VarChar(64)
   reservadoAte  DateTime?
+  /// Documento de uma ilha (só os itens dela). null = impressora principal (cupom completo, como antes).
+  ilhaId        Int?
+  /// Documento de ilha mandado à principal pelo botão "Imprimir na principal" (CHECK: só com ilha).
+  naPrincipal   Boolean                 @default(false)
 
-  loja   Loja    @relation(fields: [lojaId], references: [id])
-  pedido Pedido? @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
-  caixa  Caixa?  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  loja   Loja           @relation(fields: [lojaId], references: [id])
+  pedido Pedido?        @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  caixa  Caixa?         @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  ilha   IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
 
   @@index([lojaId, status, criadoEm])
   @@index([pedidoId])
   @@index([caixaId])
+  @@index([ilhaId])
+}
+
+/// Ilha de impressão da loja (ex.: "Pastel", "Lanche", "Cozinha"). Uma é a padrão (índice único
+/// parcial "IlhaImpressao_uma_padrao" em lojaId WHERE padrao, só na migration; CHECK: padrão ativa).
+/// Sem excluir: desativada, os itens dela vão para a seguinte (categoria, padrão).
+model IlhaImpressao {
+  id           Int      @id @default(autoincrement())
+  lojaId       Int
+  nome         String   @db.VarChar(40)
+  padrao       Boolean  @default(false)
+  ativa        Boolean  @default(true)
+  ordem        Int      @default(0)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  loja       Loja                @relation(fields: [lojaId], references: [id])
+  impressora ImpressoraLoja?
+  categorias Categoria[]
+  produtos   Produto[]
+  itens      ItemPedido[]
+  trabalhos  TrabalhoImpressao[]
+
+  @@unique([lojaId, nome])
+}
+
+/// Impressora física de um destino: sem ilha = a PRINCIPAL da loja (índice único parcial
+/// "ImpressoraLoja_uma_principal" em lojaId WHERE ilhaId IS NULL); com ilha = a impressora própria
+/// daquela ilha (ilha sem linha aqui = os itens dela saem só no cupom completo da principal).
+/// CHECKs: USB exige nomeWindows; REDE exige ip e porta 1–65535; largura 48|32.
+model ImpressoraLoja {
+  id           Int            @id @default(autoincrement())
+  lojaId       Int
+  ilhaId       Int?           @unique
+  tipo         TipoImpressora
+  nomeWindows  String?        @db.VarChar(256)
+  ip           String?        @db.VarChar(45)
+  porta        Int?
+  largura      Int            @default(48)
+  tabela       String         @default("cp860") @db.VarChar(10)
+  guilhotina   Boolean        @default(true)
+  qrMapa       Boolean        @default(true)
+  atualizadoEm DateTime       @updatedAt
+
+  loja Loja           @relation(fields: [lojaId], references: [id])
+  ilha IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
+
+  @@index([lojaId])
 }
 
 // ───────── Caixa ─────────

@@ -50,7 +50,7 @@ Atualizar um PDV que se chama "PDV do Abatiá", "PDV do Batiá" ou "Táqui PDV" 
    - **Impressora principal** (cupom completo do pedido, conta e fechamento de caixa): USB (escolha a impressora instalada no Windows) ou rede. Clique em **Salvar** e depois em **Imprimir teste**.
    - **Cada ilha**: "Sai na impressora principal" (não gera papel separado) ou "Impressora própria". Na impressora própria, USB ou **rede: o IP da impressora (fixo, reservado no roteador, para não mudar) e a porta 9100**. Clique em **Salvar** e em **Imprimir teste**: o cupom de teste sai com "ILHA: <nome>", para conferir que é a impressora certa daquela cozinha.
    - Se uma impressora de ilha ficar offline, aparece um aviso vermelho com o nome da ilha; os papéis dela esperam e saem quando ela voltar, ou pelo botão **Imprimir na principal**.
-6. Confira: um pedido de teste (Delivery › Novo pedido) cai no painel, o cupom completo sai na principal com o nome da loja e cada ilha com impressora própria recebe só os itens dela.
+6. Confira: um pedido de teste (Delivery › Novo pedido) cai no painel, o ticket de entrega sai na principal com o nome da loja e cada ilha com impressora própria recebe a ordem de produção só com os itens dela. Loja com uma impressora só que quer também a ordem de produção (dois papéis): retaguarda › Ilhas de impressão › "Imprimir ordem de produção". No salão, "Enviar à cozinha e sair" imprime a ordem de produção dos itens novos em cada ilha.
 7. Cada loja tem **um computador só** com o Taaki PDV, e é ele que imprime tudo, inclusive nas impressoras de rede. Se por engano um segundo computador da loja ficar com a impressão ligada, a API reserva cada cupom para um computador e nada sai duas vezes.
 
 #### Trocar o servidor de um PDV já instalado

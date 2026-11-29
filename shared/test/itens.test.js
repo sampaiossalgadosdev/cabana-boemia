@@ -64,3 +64,19 @@ describe('agruparItens (exibição da comanda e da conta)', () => {
     assert.deepEqual(agruparItens(), []);
   });
 });
+
+describe('agruparItens com adicionais', () => {
+  const ad = (adicionalId, quantidade, precoUnitarioCentavos = 300) => ({ adicionalId, nome: `A${adicionalId}`, quantidade, precoUnitarioCentavos });
+  test('mesmos adicionais (em qualquer ordem) agrupam; diferentes, não', () => {
+    const linhas = agruparItens([
+      item(1, 22, { adicionais: [ad(3, 2), ad(7, 1)] }),
+      item(2, 22, { adicionais: [ad(7, 1), ad(3, 2)] }),
+      item(3, 22, { adicionais: [ad(3, 1)] }),
+      item(4, 22),
+      item(5, 22, { adicionais: [] }),
+      item(6, 22, { adicionais: [ad(3, 1, 400)] }),
+    ]);
+    assert.deepEqual(linhas.map((l) => l.ids), [[1, 2], [3], [4, 5], [6]], 'preço do snapshot diferente também separa');
+  });
+});
+

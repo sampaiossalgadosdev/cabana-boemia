@@ -1,9 +1,10 @@
 /**
  * Agrupamento de itens só para EXIBIÇÃO (tela da comanda e cupom CONTA).
  * No banco continua um ItemPedido por toque (remover e estornar item a item);
- * aqui, itens do mesmo produto, mesmo preço e mesma observação (sem peso)
- * viram uma linha "4x Refrigerante Lata". Puro, testado com node:test.
+ * aqui, itens do mesmo produto, mesmo preço, mesma observação e mesmos
+ * adicionais (sem peso) viram uma linha "4x Refrigerante Lata". Puro, testado com node:test.
  */
+import { normalizarAdicionais } from './adicionais.js';
 
 /**
  * Partes da chave de agrupamento. Dois itens só se juntam se TODAS forem
@@ -14,6 +15,11 @@ export const PARTES_DA_CHAVE = [
   (i) => i.produtoId,
   (i) => i.precoUnitarioCentavos,
   (i) => String(i.observacao ?? '').trim(),
+  // Adicionais (id, quantidade e preço do snapshot): itens com adicionais diferentes não se juntam.
+  (i) =>
+    normalizarAdicionais(i.adicionais)
+      .map((a) => `${a.adicionalId}:${a.quantidade}:${a.precoUnitarioCentavos}`)
+      .join(','),
 ];
 
 /** Chave da linha; null = o item não agrupa (prato por kg: cada peso é uma linha). */

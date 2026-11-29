@@ -7,6 +7,7 @@
     "./telefone": "./src/telefone.js",
     "./cupom": "./src/cupom.js",
     "./itens": "./src/itens.js",
+    "./adicionais": "./src/adicionais.js",
     "./frete": "./src/frete.js",
     "./horarios": "./src/horarios.js",
     "./cores": "./src/cores.js",

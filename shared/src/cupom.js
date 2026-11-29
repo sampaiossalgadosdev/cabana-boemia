@@ -7,10 +7,17 @@
  * telefone, endereço); itens com adicionais e observação em destaque; taxa de entrega e
  * total; pagamento e troco; data e hora.
  *
- * Cada linha: { texto, negrito?, grande?, qr? }. `texto` já vem com a largura
+ * Cada linha: { texto, negrito?, grande?, alto?, qr? }. `texto` já vem com a largura
  * exata: `colunas` caracteres, ou `colunas / 2` quando `grande` (a fonte
- * dupla ocupa duas colunas por caractere). Linha com `qr` (link do mapa da
+ * dupla ocupa duas colunas por caractere). `alto` = só a altura dobrada (a
+ * largura não muda: itens da ordem de produção). Linha com `qr` (link do mapa da
  * entrega) vira QR code na térmica e some no texto (o link vem escrito embaixo).
+ *
+ * Papéis do pedido (lote "layouts de impressão"; o visual ainda será refeito):
+ * - Ticket de entrega (PEDIDO sem ilha, impressora principal): delivery ou retirada,
+ *   com cliente, itens, valores, pagamento, previsão e origem com o atendente.
+ * - Ordem de produção (PEDIDO com ilha): só os itens da ilha, sem valores.
+ * - CANCELADO na ilha (CANCELAMENTO com ilha ou CANCELAMENTO_ITEM).
  */
 import { formatarTelefone } from './telefone.js';
 import { agruparItens } from './itens.js';
@@ -20,7 +27,7 @@ import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo, nomeDoPagamentoOnline } from '.
 import { NOME_ORIGEM_CURTO, nomeDaOrigem } from './origem.js';
 
 export const LARGURAS = [48, 32];
-export const TIPOS_CUPOM = ['PEDIDO', 'CANCELAMENTO', 'CONTA', 'FECHAMENTO', 'RELATORIO_DIA'];
+export const TIPOS_CUPOM = ['PEDIDO', 'CANCELAMENTO', 'CONTA', 'FECHAMENTO', 'RELATORIO_DIA', 'CANCELAMENTO_ITEM'];
 
 const FUSO = 'America/Sao_Paulo';
 const NOME_CANAL = { SITE: 'Site', APP: 'App', WHATSAPP: 'WhatsApp', SALAO: 'Salão' };
@@ -120,11 +127,11 @@ function criarMontador(colunas) {
   const m = {
     linhas,
     colunas,
-    texto(t, { negrito = false, recuo = 0, primeiraLinha = '' } = {}) {
+    texto(t, { negrito = false, alto = false, recuo = 0, primeiraLinha = '' } = {}) {
       const largura = colunas - recuo;
       quebrar(t, largura).forEach((parte, i) => {
         const prefixo = i === 0 && primeiraLinha ? primeiraLinha : ' '.repeat(recuo);
-        linhas.push({ texto: (prefixo + parte).padEnd(colunas), negrito });
+        linhas.push({ texto: (prefixo + parte).padEnd(colunas), negrito, ...(alto && { alto: true }) });
       });
       return m;
     },
@@ -265,15 +272,45 @@ function blocoPagamento(m, pedido) {
   }
 }
 
-function cabecalho(m, restaurante, titulo, pedido, ilha = null) {
-  // Documento de ilha saindo na principal: destaque no topo para o balcão saber que é da cozinha.
-  if (ilha?.naPrincipal) m.separador('*').grande(`ILHA: ${ilha.nome}`).separador('*');
+function cabecalho(m, restaurante, titulo, pedido) {
   m.grande(restaurante.toUpperCase()).separador('=');
-  if (ilha && !ilha.naPrincipal) m.grande(`ILHA: ${ilha.nome}`);
   if (titulo) m.grande(titulo);
   m.grande(`PEDIDO #${pedido.numeroDia}`);
   m.centro(origem(pedido)).separador();
   blocoEncomenda(m, pedido);
+}
+
+const ehDoCliente = (pedido) => pedido.canal === 'APP' || pedido.canal === 'SITE';
+
+/**
+ * Quem originou: "Aplicativo" ou "Site" nos pedidos do cliente; nos do PDV (e do salão), o
+ * atendente: quem enviou à cozinha (`usuario` do trabalho) ou quem registrou o pedido.
+ * @returns {{ origem: string | null, atendente: string | null }}
+ */
+export function responsavelDoPedido(pedido, usuario = null) {
+  if (pedido.canal === 'APP') return { origem: 'Aplicativo', atendente: null };
+  if (pedido.canal === 'SITE') return { origem: 'Site', atendente: null };
+  return { origem: null, atendente: usuario?.nome ?? pedido.registradoPor ?? null };
+}
+
+/** Ticket de entrega: "DELIVERY" ou "RETIRADA" e o atendente do PDV, abaixo da origem. */
+function cabecalhoDoTicket(m, restaurante, pedido) {
+  m.grande(restaurante.toUpperCase()).separador('=');
+  m.grande(`PEDIDO #${pedido.numeroDia}`);
+  m.grande(pedido.retirarNoBalcao ? 'RETIRADA' : 'DELIVERY');
+  m.centro(origem(pedido));
+  const { atendente } = responsavelDoPedido(pedido);
+  if (!ehDoCliente(pedido) && atendente) m.centro(`Atendente: ${atendente}`);
+  m.separador();
+  blocoEncomenda(m, pedido);
+}
+
+/** "Previsão de entrega: 40 min (até 20:22)"; retirada: "Previsão: 40 min (até 20:22)". */
+function linhaPrevisao(m, pedido) {
+  if (!pedido.tempoEstimadoMin) return;
+  const ate = hora(new Date(new Date(pedido.criadoEm).getTime() + pedido.tempoEstimadoMin * 60_000));
+  const rotulo = pedido.retirarNoBalcao ? 'Previsão' : 'Previsão de entrega';
+  m.centro(`${rotulo}: ${pedido.tempoEstimadoMin} min (até ${ate})`, { negrito: true });
 }
 
 const hora = (instante) => formatarDataHora(instante).slice(11);
@@ -387,8 +424,11 @@ function cupomRelatorioDia(m, trabalho, restaurante) {
 }
 
 /**
- * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean }} trabalho
- *   `ilha` (PEDIDO/CANCELAMENTO) = documento da ilha: só os itens dela, sem totais nem pagamento;
+ * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA' | 'CANCELAMENTO_ITEM', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean, adicional?: boolean, usuario?: { nome: string } | null, outrasIlhas?: string[] }} trabalho
+ *   `ilha` (PEDIDO/CANCELAMENTO) = documento da ilha: só os itens dela, sem valores
+ *   (ordem de produção ou "CANCELADO"); CANCELAMENTO_ITEM traz só os itens removidos;
+ *   `adicional` = envio do salão depois do primeiro; `usuario` = quem enviou ou removeu;
+ *   `outrasIlhas` = nomes das outras ilhas com itens (rodapé da OP);
  *   `pedido` no formato público da API (itens com nome, quantidade, totais em centavos);
  *   FECHAMENTO traz `caixa` (resumo sem esperado nem diferença) no lugar do pedido;
  *   RELATORIO_DIA traz `relatorio` (GET /retaguarda/relatorios/dia).
@@ -404,7 +444,8 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
 
   if (tipo === 'FECHAMENTO') return cupomFechamento(m, trabalho, restaurante);
   if (tipo === 'RELATORIO_DIA') return cupomRelatorioDia(m, trabalho, restaurante);
-  if (trabalho.ilha && (tipo === 'PEDIDO' || tipo === 'CANCELAMENTO')) return cupomDaIlha(m, trabalho, restaurante);
+  if (tipo === 'CANCELAMENTO_ITEM' || (trabalho.ilha && tipo === 'CANCELAMENTO')) return avisoDeCancelamento(m, trabalho);
+  if (trabalho.ilha && tipo === 'PEDIDO') return ordemDeProducao(m, trabalho);
 
   if (tipo === 'CANCELAMENTO') {
     cabecalho(m, restaurante, 'PEDIDO CANCELADO', pedido);
@@ -433,39 +474,88 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
     return m.linhas;
   }
 
-  cabecalho(m, restaurante, null, pedido);
-  // QR do mapa só no cupom do pedido (o do cancelamento não sai para a rua).
+  // Ticket de entrega (delivery ou retirada). QR do mapa só aqui (o cancelamento não sai para a rua).
+  cabecalhoDoTicket(m, restaurante, pedido);
   blocoCliente(m, pedido, { mapa: qrMapa, distancia: true });
   blocoItens(m, pedido);
   blocoTotais(m, pedido);
   blocoPagamento(m, pedido);
   m.separador();
-  if (pedido.tempoEstimadoMin) m.centro(`Previsão: ${pedido.tempoEstimadoMin} min`);
-  m.centro(formatarDataHora(pedido.criadoEm));
+  linhaPrevisao(m, pedido);
+  m.centro(`Pedido em ${formatarDataHora(pedido.criadoEm)}`);
+  return m.linhas;
+}
+
+/** Cabeçalho dos papéis da ilha: "ILHA: X", número (pedido ou comanda) e quem é. */
+function cabecalhoDaIlha(m, trabalho) {
+  const { pedido } = trabalho;
+  const salao = pedido.canal === 'SALAO';
+  m.separador('=').grande(`ILHA: ${limparTexto(trabalho.ilha?.nome ?? '').toUpperCase()}`).separador('=');
+  m.grande(`${salao ? 'COMANDA' : 'PEDIDO'} #${pedido.numeroDia}`);
+  if (salao) {
+    m.texto(pedido.nomeCliente, { negrito: true, primeiraLinha: 'Comanda: ', recuo: 9 });
+    if (pedido.mesaRotulo) m.texto(pedido.mesaRotulo, { primeiraLinha: 'Mesa: ', recuo: 6 });
+  } else {
+    m.texto(pedido.nomeCliente, { negrito: true, primeiraLinha: 'Cliente: ', recuo: 9 });
+  }
+}
+
+/** Itens a produzir: quantidade e nome com a altura dobrada; adicionais e observação em negrito. */
+function blocoProducao(m, itens) {
+  for (const item of agruparItens(itens)) {
+    const qtd = item.pesoGramas ? `${formatarPeso(item.pesoGramas)} ` : `${item.quantidade}x `;
+    m.texto(item.nome, { negrito: true, alto: true, primeiraLinha: qtd, recuo: qtd.length });
+    for (const a of item.adicionais ?? []) m.texto(`+ ${a.quantidade}x ${a.nome}`, { negrito: true, recuo: qtd.length });
+    if (item.observacao) {
+      m.texto(item.observacao, { negrito: true, primeiraLinha: `${' '.repeat(qtd.length)}OBS: `, recuo: qtd.length + 5 });
+    }
+  }
+}
+
+/**
+ * Ordem de produção da ilha (cozinha): só os itens dela (a API manda filtrado), sem valores.
+ * Salão: "COMANDA #N" com a hora do envio e, do segundo envio em diante, a faixa
+ * "ADICIONAL - Comanda <nome>". Rodapé com as outras ilhas do pedido (ou do envio).
+ * Saindo na principal (ilha sem impressora própria), o "ILHA: X" do topo já identifica.
+ */
+function ordemDeProducao(m, trabalho) {
+  const { pedido } = trabalho;
+  const salao = pedido.canal === 'SALAO';
+  if (trabalho.adicional) m.separador('*').grande(`ADICIONAL - Comanda ${limparTexto(pedido.nomeCliente)}`).separador('*');
+  cabecalhoDaIlha(m, trabalho);
+  const { origem: deOnde, atendente } = responsavelDoPedido(pedido, trabalho.usuario);
+  if (deOnde) m.texto(deOnde, { primeiraLinha: 'Origem: ', recuo: 8 });
+  else if (!salao) m.texto(nomeDaOrigem(pedido, { curto: true }), { primeiraLinha: 'Origem: ', recuo: 8 });
+  if (atendente) m.texto(atendente, { primeiraLinha: 'Atendente: ', recuo: 11 });
+  const quando = formatarDataHora(salao ? trabalho.criadoEm : pedido.criadoEm);
+  m.texto(quando, { primeiraLinha: salao ? 'Enviado: ' : 'Pedido: ', recuo: salao ? 9 : 8 });
+  m.separador();
+  blocoEncomenda(m, pedido);
+  blocoProducao(m, pedido.itens);
+  if (!salao && pedido.observacao) {
+    m.texto(pedido.observacao, { negrito: true, primeiraLinha: 'OBS DO PEDIDO: ', recuo: 15 });
+  }
+  if (trabalho.outrasIlhas?.length) {
+    m.separador();
+    m.texto(`Este pedido também tem itens em: ${trabalho.outrasIlhas.join(', ')}`);
+  }
   return m.linhas;
 }
 
 /**
- * Documento de uma ilha (cozinha): o cupom do pedido (ou do cancelamento) só com os
- * itens dela (a API já manda filtrado), com "ILHA: <nome>", SEM totais, pagamento e
- * QR do mapa. Layout provisório: a ordem de produção definitiva vem noutro lote.
- * `naPrincipal` = saiu na impressora principal: o "ILHA" vai em destaque no topo.
+ * "CANCELADO" na ilha: item removido depois de enviado à cozinha (CANCELAMENTO_ITEM) ou o
+ * pedido inteiro cancelado (CANCELAMENTO com ilha), com o número, os itens e as quantidades.
  */
-function cupomDaIlha(m, trabalho, restaurante) {
-  const { pedido, tipo } = trabalho;
-  const ilha = { nome: limparTexto(trabalho.ilha.nome ?? '').toUpperCase(), naPrincipal: Boolean(trabalho.naPrincipal) };
-  const cancelado = tipo === 'CANCELAMENTO';
-  cabecalho(m, restaurante, cancelado ? 'PEDIDO CANCELADO' : null, pedido, ilha);
-  blocoCliente(m, pedido);
-  blocoItens(m, pedido, { observacoes: !cancelado });
-  if (cancelado) {
-    m.centro(`Pedido em ${formatarDataHora(pedido.criadoEm)}`);
-    m.centro(`Cancelado em ${formatarDataHora(trabalho.criadoEm)}`, { negrito: true });
-    m.separador('*').grande('CANCELADO').separador('*');
-    return m.linhas;
-  }
-  if (pedido.tempoEstimadoMin) m.centro(`Previsão: ${pedido.tempoEstimadoMin} min`);
-  m.centro(formatarDataHora(pedido.criadoEm));
+function avisoDeCancelamento(m, trabalho) {
+  const { pedido } = trabalho;
+  m.separador('*').grande('CANCELADO').separador('*');
+  cabecalhoDaIlha(m, trabalho);
+  m.separador();
+  blocoProducao(m, pedido.itens.map((i) => ({ ...i, observacao: null })));
+  m.separador();
+  const quando = formatarDataHora(trabalho.criadoEm);
+  const quem = trabalho.usuario?.nome;
+  m.texto(quem ? `Cancelado por ${quem} em ${quando}` : `Cancelado em ${quando}`, { negrito: true });
   return m.linhas;
 }
 

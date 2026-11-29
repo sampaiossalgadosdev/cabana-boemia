@@ -183,3 +183,74 @@ export const cancelamentoIlha = {
   ilha: { id: 2, nome: 'Pastel' },
   pedido: { ...cancelamentoWhatsapp.pedido, itens: cancelamentoWhatsapp.pedido.itens.slice(0, 1) },
 };
+
+/** OP do delivery do PDV na ilha Pastel, com itens também no Lanche (rodapé). */
+export const opDeliveryPdv = {
+  ...pedidoIlha,
+  id: 9201,
+  outrasIlhas: ['Lanche'],
+  pedido: { ...pedidoIlha.pedido, canal: 'WHATSAPP', registradoPor: 'Ana', observacao: 'Tocar a campainha' },
+};
+
+const baseComanda = {
+  ...contaSalao.pedido,
+  id: 510,
+  numeroDia: 7,
+  status: 'ABERTO',
+  nomeCliente: 'João',
+  formaPagamento: null,
+  registradoPor: 'Bia',
+  itens: [
+    { id: 71, produtoId: 3, nome: 'X-Burger', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 2000,
+      totalCentavos: 2600, observacao: 'sem cebola',
+      adicionais: [{ adicionalId: 4, nome: 'Bacon extra', precoUnitarioCentavos: 300, quantidade: 2 }] },
+    { id: 72, produtoId: 3, nome: 'X-Burger', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 2000,
+      totalCentavos: 2600, observacao: 'sem cebola',
+      adicionais: [{ adicionalId: 4, nome: 'Bacon extra', precoUnitarioCentavos: 300, quantidade: 2 }] },
+  ],
+};
+
+/** Segundo envio da comanda do João à ilha Lanche (enviado pela Ana). */
+export const opSalaoAdicional = {
+  id: 9202,
+  tipo: 'PEDIDO',
+  criadoEm: '2026-11-15T15:20:00.000Z', // 12:20 em São Paulo
+  ilha: { id: 3, nome: 'Lanche' },
+  adicional: true,
+  usuario: { nome: 'Ana' },
+  outrasIlhas: [],
+  pedido: baseComanda,
+};
+
+/** Item removido da comanda depois de enviado: CANCELADO na ilha Lanche. */
+export const cancelamentoItem = {
+  id: 9203,
+  tipo: 'CANCELAMENTO_ITEM',
+  criadoEm: '2026-11-15T15:30:00.000Z',
+  ilha: { id: 3, nome: 'Lanche' },
+  usuario: { nome: 'Ana' },
+  pedido: { ...baseComanda, itens: baseComanda.itens.slice(0, 1) },
+};
+
+/** Ticket de retirada (encomenda no balcão, lançada pela Ana no PDV, já paga). */
+export const ticketRetirada = {
+  id: 9204,
+  tipo: 'PEDIDO',
+  criadoEm: baseDelivery.criadoEm,
+  pedido: {
+    ...pedidoComAdicionais.pedido,
+    canal: 'WHATSAPP',
+    registradoPor: 'Ana',
+    enderecoTexto: null,
+    bairroNome: null,
+    taxaEntregaCentavos: 0,
+    totalCentavos: 7400,
+    encomenda: true,
+    retirarNoBalcao: true,
+    agendadoPara: '2026-11-15T00:30:00.000Z',
+    tempoEstimadoMin: null,
+    formaPagamento: 'PIX',
+    trocoParaCentavos: null,
+    pagoEm: '2026-11-14T23:16:00.000Z',
+  },
+};

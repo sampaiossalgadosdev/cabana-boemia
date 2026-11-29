@@ -10,14 +10,18 @@ import {
 } from '../src/cupom.js';
 import {
   cancelamentoIlha,
+  cancelamentoItem,
   cancelamentoWhatsapp,
   contaSalao,
   fechamentoCaixa,
+  opDeliveryPdv,
+  opSalaoAdicional,
   pedidoComAdicionais,
   pedidoIlha,
   pedidoIlhaNaPrincipal,
   pedidoSite,
   relatorioDia,
+  ticketRetirada,
 } from './fixtures/trabalhos.js';
 
 // Snapshot em texto puro (legível no diff). Para regravar depois de mudar o
@@ -36,6 +40,10 @@ describe('cupom.js', () => {
       ['PEDIDO da ilha Pastel', pedidoIlha],
       ['PEDIDO da ilha Pastel na principal', pedidoIlhaNaPrincipal],
       ['CANCELAMENTO da ilha Pastel', cancelamentoIlha],
+      ['OP do delivery do PDV com outras ilhas', opDeliveryPdv],
+      ['OP de adicional do salão', opSalaoAdicional],
+      ['CANCELAMENTO_ITEM do salão', cancelamentoItem],
+      ['Ticket de retirada (encomenda paga)', ticketRetirada],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
@@ -365,23 +373,107 @@ test('resumo do dia: "Por origem" com as 5 linhas; sem porOrigem (API antiga) = 
     assert.match(texto, /R\$ 25,00 cada/);
   });
 
-  test('documento da ilha: "ILHA: PASTEL", só os itens dela, sem totais, pagamento nem QR', () => {
+  test('OP da ilha: "ILHA: PASTEL", só os itens dela, sem totais, pagamento nem QR', () => {
     const texto = cupomParaTexto(montarCupom(pedidoIlha, { colunas: 48 }), 48);
     assert.match(texto, /ILHA: PASTEL/);
     assert.doesNotMatch(texto, /TOTAL|Pagamento|Troco|Taxa de entrega|Mapa da entrega/i);
     for (const item of pedidoSite.pedido.itens.slice(1)) assert.ok(!texto.includes(item.nome), item.nome);
   });
 
-  test('documento da ilha na principal: destaque no topo, antes do nome da loja', () => {
+  test('OP saindo na principal: o "ILHA: X" no topo identifica; sem o nome da loja nem valores', () => {
     const linhas = montarCupom(pedidoIlhaNaPrincipal, { colunas: 48, restaurante: 'Cabana Boemia' });
-    assert.match(linhas[0].texto, /^\*+$/);
     assert.equal(linhas[1].texto.trim(), 'ILHA: PASTEL');
     assert.equal(linhas[1].grande, true);
-    assert.equal(linhas[3].texto.trim(), 'CABANA BOEMIA');
+    assert.ok(!linhas.some((l) => l.texto.includes('CABANA BOEMIA')));
   });
 
   test('cupom sem ilha continua igual (principal)', () => {
     const { ilha, ...semIlha } = { ...pedidoSite, ilha: null };
     assert.deepEqual(montarCupom({ ...pedidoSite, ilha: null }), montarCupom(semIlha));
+  });
+});
+
+describe('layouts de impressão: OP, CANCELADO e ticket', () => {
+  const texto = (t, colunas = 48) => cupomParaTexto(montarCupom(t, { colunas, restaurante: 'Cabana Boemia' }), colunas);
+  const linhasDe = (t, colunas = 48) => montarCupom(t, { colunas, restaurante: 'Cabana Boemia' });
+
+  test('OP: número grande, itens altos em negrito, adicionais/OBS em negrito, sem valores nem loja', () => {
+    const linhas = linhasDe(opSalaoAdicional);
+    const t = cupomParaTexto(linhas, 48);
+    assert.ok(linhas.find((l) => l.texto.trim() === 'COMANDA #7').grande);
+    const item = linhas.find((l) => l.texto.includes('2x X-Burger'));
+    assert.ok(item.alto && item.negrito, 'as duas unidades iguais viram "2x"');
+    assert.equal(item.texto.length, 48, 'alto não muda a largura');
+    assert.ok(linhas.find((l) => l.texto.includes('+ 2x Bacon extra')).negrito);
+    assert.ok(linhas.find((l) => l.texto.includes('OBS: sem cebola')).negrito);
+    assert.doesNotMatch(t, /R\$|TOTAL|Pagamento|CABANA BOEMIA/);
+  });
+
+  test('OP do salão: faixa "ADICIONAL - Comanda João" no topo, quem enviou e a hora do envio', () => {
+    const t = texto(opSalaoAdicional);
+    assert.match(t.split('\n')[1], /ADICIONAL - Comanda/);
+    assert.match(t, /Comanda: João/);
+    assert.match(t, /Mesa: 4/);
+    assert.match(t, /Atendente: Ana/);
+    assert.match(t, /Enviado: 15\/11\/2026 12:20/);
+    assert.doesNotMatch(texto({ ...opSalaoAdicional, adicional: false }), /ADICIONAL/, 'primeiro envio: sem a faixa');
+  });
+
+  test('OP: origem "Aplicativo" / "Site"; PDV com o atendente; rodapé das outras ilhas', () => {
+    assert.match(texto({ ...pedidoIlha, pedido: { ...pedidoIlha.pedido, canal: 'APP' } }), /Origem: Aplicativo/);
+    assert.match(texto(pedidoIlha), /Origem: Site/);
+    const pdv = texto(opDeliveryPdv);
+    assert.match(pdv, /Origem: PDV - Delivery/);
+    assert.match(pdv, /Atendente: Ana/);
+    assert.match(pdv, /Pedido: 14\/11\/2026 20:15/);
+    assert.match(pdv, /OBS DO PEDIDO: Tocar a campainha/);
+    assert.match(pdv, /Este pedido também tem itens em: Lanche/);
+    assert.doesNotMatch(texto(pedidoIlha), /também tem itens/, 'sem outras ilhas: sem rodapé');
+  });
+
+  test('CANCELADO na ilha: número da comanda, item e quantidade, quem removeu', () => {
+    const linhas = linhasDe(cancelamentoItem, 32);
+    const t = cupomParaTexto(linhas, 32);
+    assert.equal(linhas[1].texto.trim(), 'CANCELADO');
+    assert.match(t, /ILHA: LANCHE/);
+    assert.match(t, /COMANDA #7/);
+    assert.match(t, /1x X-Burger/);
+    assert.match(t, /\+ 2x Bacon extra/);
+    assert.match(t.replace(/\s+/g, ' '), /Cancelado por Ana em 15\/11\/2026 12:30/, 'em 58 mm a linha quebra');
+    for (const l of linhas) assert.equal(l.texto.length, l.grande ? 16 : 32);
+  });
+
+  test('ticket de entrega: DELIVERY, origem, cliente, previsão com o horário e a data do pedido', () => {
+    const t = texto(pedidoComAdicionais);
+    assert.match(t, /^ *DELIVERY *$/m);
+    assert.match(t, /App - Delivery/);
+    assert.match(t, /Tel: \(43\) 99999-0000/);
+    assert.match(t, /Previsão de entrega: 40 min \(até 20:55\)/);
+    assert.match(t, /Pedido em 14\/11\/2026 20:15/);
+    assert.doesNotMatch(t, /Atendente/, 'pedido do app não tem atendente');
+  });
+
+  test('ticket de retirada: "RETIRADA", atendente do PDV, sem endereço nem taxa de entrega', () => {
+    const t = texto(ticketRetirada);
+    assert.match(t, /^ *RETIRADA *$/m);
+    assert.match(t, /Atendente: Ana/);
+    assert.match(t, /RETIRAR NO BALCÃO/);
+    assert.doesNotMatch(t, /End:|Taxa de entrega|DELIVERY/);
+  });
+
+  test('ticket: valor da linha, subtotal e total incluem os adicionais e batem com o pedido gravado', () => {
+    // 2 pastéis de R$ 15,00 com + 1x Catupiry (R$ 3,00 por unidade) = R$ 36,00; entrega R$ 5,00.
+    const item = {
+      id: 1, produtoId: 5, nome: 'Pastel de carne', quantidade: 2, pesoGramas: null, precoUnitarioCentavos: 1500,
+      totalCentavos: 3600, observacao: 'bem frito',
+      adicionais: [{ adicionalId: 1, nome: 'Catupiry', precoUnitarioCentavos: 300, quantidade: 1 }],
+    };
+    const pedido = { ...pedidoComAdicionais.pedido, itens: [item], subtotalCentavos: 3600, taxaEntregaCentavos: 500, totalCentavos: 4100 };
+    const linhas = linhasDe({ ...pedidoComAdicionais, pedido });
+    const valor = (rotulo) => linhas.find((l) => l.texto.startsWith(rotulo)).texto.trim().split(/ {2,}/).at(-1);
+    assert.match(linhas.find((l) => l.texto.includes('2x Pastel de carne')).texto, /R\$ 36,00$/);
+    assert.match(linhas.find((l) => l.texto.includes('cada')).texto, /R\$ 18,00 cada/);
+    assert.equal(valor('Subtotal'), 'R$ 36,00');
+    assert.equal(valor('TOTAL'), 'R$ 41,00');
   });
 });

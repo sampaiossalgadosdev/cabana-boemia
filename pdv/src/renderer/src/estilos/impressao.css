@@ -157,9 +157,11 @@
 .painel--impressoras {
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
+  overflow: hidden; /* só o corpo rola (uma barra) */
 }
 .painel--impressoras .painel__corpo {
   max-height: calc(100vh - 32px);
+  overflow-x: hidden;
   overflow-y: auto;
 }
 .destino {
@@ -193,8 +195,12 @@
 }
 .destino__rede {
   display: grid;
-  grid-template-columns: 1fr 120px;
+  grid-template-columns: minmax(0, 1fr) 120px;
   gap: 12px;
+}
+.destino__rede input {
+  width: 100%;
+  min-width: 0;
 }
 .destino__acoes {
   display: flex;

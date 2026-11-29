@@ -61,8 +61,24 @@ export function clienteParaApi(d) {
 const centavosOpcionais = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
 /**
+ * Adicionais de um item: só id e quantidade por unidade (1 a 10), até 20, sem
+ * repetir. Nunca preço nem nome: a API usa os do banco.
+ */
+export function adicionaisParaApi(lista) {
+  if (lista == null) return [];
+  if (!Array.isArray(lista) || lista.length > 20) throw new ErroEntrada('Adicionais inválidos (até 20)');
+  const saida = lista.map((a) => {
+    const quantidade = a?.quantidade;
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 10) throw new ErroEntrada('Quantidade do adicional inválida (1 a 10)');
+    return { adicionalId: idValido(a?.adicionalId, 'o adicional'), quantidade };
+  });
+  if (new Set(saida.map((a) => a.adicionalId)).size !== saida.length) throw new ErroEntrada('Adicional repetido');
+  return saida;
+}
+
+/**
  * Só os campos do pedido da equipe (delivery do WhatsApp ou encomenda); itens
- * só com produto, quantidade e observação. Nunca preço: o total sai da API.
+ * só com produto, quantidade, observação e adicionais (id e quantidade). Nunca preço: o total sai da API.
  */
 export function pedidoParaApi(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.itens)) throw new ErroEntrada('Pedido inválido');
@@ -75,11 +91,15 @@ export function pedidoParaApi(d) {
   return {
     clienteId: idValido(d.clienteId, 'cliente'),
     enderecoId: retirarNoBalcao ? null : idValido(d.enderecoId, 'endereço'),
-    itens: d.itens.slice(0, 50).map((i) => ({
-      produtoId: Number(i?.produtoId),
-      quantidade: Number(i?.quantidade),
-      observacao: opcional(i?.observacao, 140),
-    })),
+    itens: d.itens.slice(0, 50).map((i) => {
+      const adicionais = adicionaisParaApi(i?.adicionais);
+      return {
+        produtoId: Number(i?.produtoId),
+        quantidade: Number(i?.quantidade),
+        observacao: opcional(i?.observacao, 140),
+        ...(adicionais.length && { adicionais }),
+      };
+    }),
     formaPagamento: d.formaPagamento,
     trocoParaCentavos: Number.isInteger(d.trocoParaCentavos) ? d.trocoParaCentavos : null,
     chaveIdempotencia: typeof d.chaveIdempotencia === 'string' ? d.chaveIdempotencia : undefined,
@@ -127,6 +147,8 @@ export function itemComandaParaApi(d) {
   }
   const observacao = opcional(d.observacao, 140);
   if (observacao) item.observacao = observacao;
+  const adicionais = adicionaisParaApi(d.adicionais);
+  if (adicionais.length) item.adicionais = adicionais;
   return item;
 }
 
@@ -141,6 +163,11 @@ function idsDeItens(lista) {
 /** Observação das unidades escolhidas de uma linha (vazia = apaga). */
 export function observacaoItensParaApi(d) {
   return { itemIds: idsDeItens(d?.itemIds), observacao: opcional(d?.observacao, 140)?.trim() ?? null };
+}
+
+/** Adicionais das unidades escolhidas de uma linha (lista vazia = tira todos). */
+export function adicionaisItensParaApi(d) {
+  return { itemIds: idsDeItens(d?.itemIds), adicionais: adicionaisParaApi(d?.adicionais ?? []) };
 }
 
 /** Quantidade de uma linha (0 = remove a linha). */
@@ -400,6 +427,9 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     'comandas:quantidade': async (id, dados) =>
       api.requisitar('PATCH', `/equipe/comandas/${idValido(id, 'comanda')}/itens/quantidade`, quantidadeItensParaApi(dados)),
+
+    'comandas:adicionais': async (id, dados) =>
+      api.requisitar('PATCH', `/equipe/comandas/${idValido(id, 'comanda')}/itens/adicionais`, adicionaisItensParaApi(dados)),
 
     'comandas:fechar': async (id, dados) =>
       api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/fechar`, fechamentoParaApi(dados)),

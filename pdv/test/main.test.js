@@ -226,6 +226,46 @@ describe('handlers IPC', () => {
     assert.equal(chamadas.length, 0);
   });
 
+  test('adicionais: comanda e pedido mandam só id e quantidade (nunca preço ou nome); inválidos recusados', async () => {
+    const { h, chamadas } = montar();
+    const ad = [{ adicionalId: 3, quantidade: 2, precoCentavos: 1, nome: 'Grátis' }];
+    await h['comandas:lancarItem'](5, { produtoId: 2, adicionais: ad });
+    await h['comandas:adicionais'](5, { itemIds: [11, 12], adicionais: ad, totalCentavos: 1 });
+    await h['comandas:adicionais'](5, { itemIds: [11], adicionais: [] });
+    await h['pedidos:criar']({
+      clienteId: 1,
+      enderecoId: 2,
+      formaPagamento: 'PIX',
+      itens: [{ produtoId: 3, quantidade: 1, adicionais: ad }, { produtoId: 4, quantidade: 1 }],
+    });
+    assert.deepEqual(chamadas.slice(0, 3), [
+      ['POST', '/equipe/comandas/5/itens', { produtoId: 2, quantidade: 1, adicionais: [{ adicionalId: 3, quantidade: 2 }] }],
+      ['PATCH', '/equipe/comandas/5/itens/adicionais', { itemIds: [11, 12], adicionais: [{ adicionalId: 3, quantidade: 2 }] }],
+      ['PATCH', '/equipe/comandas/5/itens/adicionais', { itemIds: [11], adicionais: [] }],
+    ]);
+    assert.deepEqual(chamadas[3][2].itens, [
+      { produtoId: 3, quantidade: 1, observacao: null, adicionais: [{ adicionalId: 3, quantidade: 2 }] },
+      { produtoId: 4, quantidade: 1, observacao: null },
+    ]);
+
+    const antes = chamadas.length;
+    const muitos = Array.from({ length: 21 }, (_, i) => ({ adicionalId: i + 1, quantidade: 1 }));
+    for (const adicionais of [[{ adicionalId: 3, quantidade: 11 }], [{ adicionalId: 3, quantidade: 0 }], [{ adicionalId: 0, quantidade: 1 }],
+      [{ adicionalId: 3, quantidade: 1 }, { adicionalId: 3, quantidade: 1 }], muitos, 'x']) {
+      for (const [canal, args] of [
+        ['comandas:adicionais', [5, { itemIds: [11], adicionais }]],
+        ['comandas:lancarItem', [5, { produtoId: 2, adicionais }]],
+        ['pedidos:criar', [{ clienteId: 1, enderecoId: 2, formaPagamento: 'PIX', itens: [{ produtoId: 3, quantidade: 1, adicionais }] }]],
+      ]) {
+        const r = await executar(h[canal], args);
+        assert.equal(r.ok, false, `${canal} ${JSON.stringify(adicionais)}`);
+        assert.equal(r.erro.codigo, 'VALIDACAO');
+      }
+    }
+    assert.equal((await executar(h['comandas:adicionais'], [5, { itemIds: [], adicionais: [] }])).ok, false);
+    assert.equal(chamadas.length, antes);
+  });
+
   test('caixa: rotas fixas; fechamento manda só contado e observação (nunca esperado)', async () => {
     const { h, chamadas } = montar();
     await h['caixa:atual']();

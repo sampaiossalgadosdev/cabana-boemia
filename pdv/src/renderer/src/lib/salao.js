@@ -166,12 +166,27 @@ export function lerInteiro(texto, { min, max }) {
 }
 
 /**
- * Opções do botão direito numa linha da comanda. Lista aberta: "Adicionais" e
- * "Dividir" entram aqui depois. Prato por kg não altera quantidade (é o peso).
+ * Adicionais ativos do produto no cardápio carregado (`[{ id, nome, precoCentavos }]`),
+ * procurando em todas as categorias. Produto fora do turno carregado = null (não se sabe).
+ */
+export function adicionaisDoProduto(cardapio, produtoId) {
+  for (const c of cardapio?.categorias ?? []) {
+    const p = c.produtos.find((x) => x.id === produtoId);
+    if (p) return p.adicionais ?? [];
+  }
+  return null;
+}
+
+/**
+ * Opções do botão direito numa linha da comanda (e do item do delivery). Lista
+ * aberta: "Dividir" entra aqui depois. Prato por kg não altera quantidade (é o
+ * peso) nem tem adicionais. "Adicionais" aparece quando o produto oferece algum
+ * (`comAdicionais`) ou a linha já tem (para tirar).
  * @returns {{ id: string, rotulo: string, perigo?: boolean }[]}
  */
-export function opcoesDoItem(linha) {
+export function opcoesDoItem(linha, { comAdicionais = false } = {}) {
   const opcoes = [{ id: 'observacao', rotulo: linha.observacao ? 'Editar observação' : 'Adicionar observação' }];
+  if (!linha.pesoGramas && (comAdicionais || linha.adicionais?.length)) opcoes.push({ id: 'adicionais', rotulo: 'Adicionais' });
   if (!linha.pesoGramas) opcoes.push({ id: 'quantidade', rotulo: 'Alterar quantidade' });
   opcoes.push({ id: 'remover', rotulo: 'Remover item', perigo: true });
   return opcoes;

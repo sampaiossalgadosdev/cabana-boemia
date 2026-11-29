@@ -4,6 +4,7 @@
  * `{ ok: true, dados } | { ok: false, erro: { mensagem, codigo, status } }`.
  */
 import { contextBridge, ipcRenderer } from 'electron';
+import { configImpressaoDoFormulario } from './formularios.js';
 
 /** Eventos main → renderer que a página pode escutar. */
 const EVENTOS = [
@@ -138,14 +139,7 @@ contextBridge.exposeInMainWorld('pdv', {
   impressao: {
     status: () => chamar('impressao:status'),
     config: () => chamar('impressao:config'),
-    definirConfig: (dados) =>
-      chamar('impressao:definirConfig', {
-        modo: String(dados?.modo ?? ''),
-        impressora: String(dados?.impressora ?? ''),
-        largura: Number(dados?.largura),
-        tabela: String(dados?.tabela ?? ''),
-        guilhotina: dados?.guilhotina === true,
-      }),
+    definirConfig: (dados) => chamar('impressao:definirConfig', configImpressaoDoFormulario(dados)),
     // Sem argumentos: a principal de agora; com a impressora do formulário (e o nome da ilha).
     testar: (impressora = null, ilha = null) =>
       chamar('impressao:testar', impressora == null ? null : impressoraDoFormulario(impressora), ilha == null ? null : String(ilha)),

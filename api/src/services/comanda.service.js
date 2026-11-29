@@ -75,12 +75,15 @@ const itemJaEnviado = () =>
 /**
  * "Enviar à cozinha": os itens ainda não enviados saem numa ordem de produção por ilha.
  * Nada a enviar = nada impresso. Comanda fechada/cancelada = 409 PEDIDO_ENCERRADO.
- * @returns {Promise<{ comanda: object, enviados: number }>} `enviados` = itens que foram agora
+ * @returns {Promise<{ comanda: object, enviados: number }>} `enviados` = unidades que foram agora
  */
 export async function enviarParaCozinha(lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
   const { pedido, trabalhos, enviados } = await prisma.$transaction(async (tx) => {
     await travarAberta(tx, lojaId, id);
-    const pendentes = (await pedidoRepo.buscarPorId(id, tx)).itens.filter((i) => !i.enviadoCozinhaEm).length;
+    // Unidades (prato por kg = 1), como o "N a enviar" da tela.
+    const pendentes = (await pedidoRepo.buscarPorId(id, tx)).itens
+      .filter((i) => !i.enviadoCozinhaEm)
+      .reduce((s, i) => s + (i.pesoGramas ? 1 : i.quantidade), 0);
     const trabalhos = await ilhaService.enviarItensACozinha(tx, { lojaId, pedidoId: id, usuarioId, agora });
     return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalhos, enviados: pendentes };
   }, OPCOES_TRANSACAO);

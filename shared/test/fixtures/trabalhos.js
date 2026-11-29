@@ -123,6 +123,13 @@ export const relatorioDia = {
       { canal: 'WHATSAPP', quantidade: 1, totalCentavos: 2700 },
       { canal: 'SALAO', quantidade: 1, totalCentavos: 4617 },
     ],
+    porOrigem: [
+      { origem: 'APP', quantidade: 0, totalCentavos: 0 },
+      { origem: 'SITE', quantidade: 1, totalCentavos: 4200 },
+      { origem: 'PDV_DELIVERY', quantidade: 1, totalCentavos: 2700 },
+      { origem: 'PDV_BALCAO', quantidade: 0, totalCentavos: 0 },
+      { origem: 'SALAO', quantidade: 1, totalCentavos: 4617 },
+    ],
     topPorQuantidade: [
       { produtoId: 6, nome: 'X-Bacon', quantidade: 2, pesoGramas: null, totalCentavos: 3200 },
       { produtoId: 26, nome: 'Refrigerante Lata', quantidade: 2, pesoGramas: null, totalCentavos: 1000 },

@@ -16,6 +16,7 @@ import { formatarTelefone } from './telefone.js';
 import { agruparItens } from './itens.js';
 import { formatarDistancia } from './mapa.js';
 import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo, nomeDoPagamentoOnline } from './formasPagamento.js';
+import { NOME_ORIGEM_CURTO, nomeDaOrigem } from './origem.js';
 
 export const LARGURAS = [48, 32];
 export const TIPOS_CUPOM = ['PEDIDO', 'CANCELAMENTO', 'CONTA', 'FECHAMENTO', 'RELATORIO_DIA'];
@@ -154,10 +155,15 @@ function criarMontador(colunas) {
   return m;
 }
 
+/**
+ * "App - Delivery", "Site - Delivery", "PDV - Delivery", "PDV - Balcão - Encomenda",
+ * "Salão - Mesa 3" (origem do servidor; trabalho antigo sem `origem`: pelo canal).
+ */
 function origem(pedido) {
-  const canal = NOME_CANAL[pedido.canal] ?? pedido.canal;
-  if (pedido.canal === 'SALAO') return pedido.mesaRotulo ? `${canal} - Mesa ${pedido.mesaRotulo}` : canal;
-  return `${canal} - ${pedido.encomenda ? 'Encomenda' : 'Delivery'}`;
+  const nome = nomeDaOrigem(pedido, { curto: true });
+  if (pedido.canal === 'SALAO') return pedido.mesaRotulo ? `${nome} - Mesa ${pedido.mesaRotulo}` : nome;
+  if (pedido.encomenda) return `${nome} - Encomenda`;
+  return pedido.canal === 'WHATSAPP' ? nome : `${nome} - Delivery`;
 }
 
 /** Encomenda: horário marcado e retirada no balcão, em destaque logo abaixo da origem. */
@@ -341,9 +347,13 @@ function cupomRelatorioDia(m, trabalho, restaurante) {
       for (const t of linhasPorTipo(p)) m.valor(`  ${NOME_TIPO_CARTAO_ONLINE[t.tipo] ?? t.tipo} (${t.quantidade})`, formatarDinheiro(t.totalCentavos));
     }
   }
-  m.texto('Por canal', { negrito: true });
-  for (const c of r.porCanal) {
-    m.valor(`${NOME_CANAL[c.canal] ?? c.canal} (${c.quantidade})`, formatarDinheiro(c.totalCentavos));
+  // API anterior à origem (sem porOrigem): por canal, como antes.
+  if (Array.isArray(r.porOrigem)) {
+    m.texto('Por origem', { negrito: true });
+    for (const o of r.porOrigem) m.valor(`${NOME_ORIGEM_CURTO[o.origem] ?? o.origem} (${o.quantidade})`, formatarDinheiro(o.totalCentavos));
+  } else {
+    m.texto('Por canal', { negrito: true });
+    for (const c of r.porCanal) m.valor(`${NOME_CANAL[c.canal] ?? c.canal} (${c.quantidade})`, formatarDinheiro(c.totalCentavos));
   }
   m.separador();
   m.texto('Mais vendidos', { negrito: true });

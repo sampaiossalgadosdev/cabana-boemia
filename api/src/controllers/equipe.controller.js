@@ -212,7 +212,13 @@ const agente = z.string({ error: 'Informe o agente' }).trim().regex(/^[A-Za-z0-9
 const falhaSchema = z.object({ erro: z.string().max(2000).optional(), agente });
 const confirmarSchema = z.object({ agente });
 // `ilhas`: o agente entende documentos de ilha (PDV 0.3.8+); sem ele, só os da principal.
-const reservarSchema = z.object({ agente, limite: z.number().int().min(1).max(50).optional(), ilhas: z.boolean().optional() });
+const reservarSchema = z.object({
+  agente,
+  limite: z.number().int().min(1).max(50).optional(),
+  ilhas: z.boolean().optional(),
+  // Versão dos documentos que o agente entende (2 = layouts com o CANCELAMENTO_ITEM; PDV 0.3.9+).
+  documentos: z.number().int().min(1).max(99).optional(),
+});
 const ilhaParamSchema = z.object({ ilhaId: z.coerce.number().int().positive() });
 const reimprimirSchema = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable().optional() });
 
@@ -439,13 +445,19 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async fecharComanda(req, res) {
       const { id } = validar(idSchema, req.params);
       const dados = validar(fecharComandaSchema, req.body ?? {});
-      res.json(await comandaService.fecharComanda(req.lojaId, id, dados, { agora: relogio() }));
+      res.json(await comandaService.fecharComanda(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }));
+    },
+
+    /** "Enviar à cozinha e sair": os itens ainda não enviados vão para as ilhas. */
+    async enviarComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json(await comandaService.enviarParaCozinha(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }));
     },
 
     /** Agente: reserva os pendentes (dois PDVs da loja nunca pegam o mesmo cupom). */
     async reservarImpressoes(req, res) {
-      const { agente: id, limite, ilhas } = validar(reservarSchema, req.body ?? {});
-      res.json(await impressaoService.reservarPendentes(req.lojaId, id, relogio(), { limite, ilhas }));
+      const { agente: id, limite, ilhas, documentos } = validar(reservarSchema, req.body ?? {});
+      res.json(await impressaoService.reservarPendentes(req.lojaId, id, relogio(), { limite, ilhas, documentos }));
     },
 
     /** "Imprimir na principal" (aviso de ilha offline): só pelo botão. */

@@ -273,7 +273,7 @@ describe('comandas do salão: abrir, lançar aos poucos, remover, fechar', { ski
     assert.equal((await prisma.pedido.findUnique({ where: { id: c.id } })).status, 'ABERTO');
   });
 
-  test('fechar: FINALIZADO com a forma, sem mexer no estoque e sem imprimir se não pedir', async () => {
+  test('fechar: FINALIZADO com a forma, sem mexer no estoque e sem conta se não pedir (só a OP do que faltava)', async () => {
     const c = await abrir();
     await lancar(c.id, { produtoId: p['Coca-Cola 1L'].id });
     const r = await fechar(c.id, { formaPagamento: 'PIX' });
@@ -284,7 +284,9 @@ describe('comandas do salão: abrir, lançar aos poucos, remover, fechar', { ski
     assert.equal(await estoqueProduto('Coca-Cola 1L'), 49, 'fechar não baixa de novo');
     const banco = await prisma.pedido.findUnique({ where: { id: c.id } });
     assert.deepEqual(banco.finalizadoEm, SEXTA_12H);
-    assert.deepEqual(await trabalhosDo(c.id), []);
+    // O item nunca foi enviado: "Receber e finalizar" manda à cozinha antes (OP), sem CONTA.
+    const trabalhos = await trabalhosDo(c.id);
+    assert.deepEqual(trabalhos.map((t) => [t.tipo, t.ilhaId != null]), [['PEDIDO', true]]);
   });
 
   test('fechar com "imprimir conta" cria TrabalhoImpressao CONTA pendente', async () => {

@@ -10,9 +10,13 @@
  * - Observação e quantidade de uma linha da tela (vários itens de uma vez):
  *   mais unidades = itens novos de 1 (baixa como o lançamento); menos =
  *   remove os mais recentes (devolve o que baixaram).
- * - Fechar: forma de pagamento obrigatória e caixa aberto (409 CAIXA_FECHADO) →
- *   FINALIZADO com o `caixaId`; cupom CONTA só se pedido.
- *   Fechar não mexe no estoque (a baixa já aconteceu no lançamento).
+ * - Enviar à cozinha ("Enviar à cozinha e sair" do PDV): os itens ainda não enviados vão numa
+ *   ordem de produção por ilha ("ADICIONAL" do segundo envio em diante). Item removido depois
+ *   de enviado = aviso "CANCELADO" na ilha dele; item já enviado não muda de observação nem de
+ *   adicionais (409 ITEM_JA_ENVIADO: remova e lance de novo).
+ * - Fechar ("Receber e finalizar"): forma de pagamento obrigatória e caixa aberto (409
+ *   CAIXA_FECHADO) → envia à cozinha o que faltava e FINALIZADO com o `caixaId`; cupom CONTA
+ *   só se pedido. Fechar não mexe no estoque (a baixa já aconteceu no lançamento).
  *
  * Toda alteração trava a linha do pedido primeiro (pedido → produtos →
  * insumos, a mesma ordem do cancelamento): lançar e fechar ao mesmo tempo
@@ -40,6 +44,7 @@ import {
 } from './pedido.service.js';
 import { valorDaLinha } from '@restaurante/shared/adicionais';
 import { exigirCaixaAberto } from './caixa.service.js';
+import * as ilhaService from './ilha.service.js';
 
 const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
 
@@ -57,9 +62,29 @@ async function travarAberta(tx, lojaId, id) {
   return c;
 }
 
-function avisar(lojaId, comanda) {
+function avisar(lojaId, comanda, trabalhos = []) {
   emitirParaEquipe(lojaId, 'pedido:atualizado', comanda);
+  // Um aviso basta: o agente reserva todos os pendentes da loja.
+  if (trabalhos.length) emitirParaEquipe(lojaId, 'impressao:nova', trabalhos[0]);
   return comanda;
+}
+
+const itemJaEnviado = () =>
+  new ErroHttp(409, 'Já foi para a cozinha: remova e lance de novo', { codigo: 'ITEM_JA_ENVIADO' });
+
+/**
+ * "Enviar à cozinha": os itens ainda não enviados saem numa ordem de produção por ilha.
+ * Nada a enviar = nada impresso. Comanda fechada/cancelada = 409 PEDIDO_ENCERRADO.
+ * @returns {Promise<{ comanda: object, enviados: number }>} `enviados` = itens que foram agora
+ */
+export async function enviarParaCozinha(lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
+  const { pedido, trabalhos, enviados } = await prisma.$transaction(async (tx) => {
+    await travarAberta(tx, lojaId, id);
+    const pendentes = (await pedidoRepo.buscarPorId(id, tx)).itens.filter((i) => !i.enviadoCozinhaEm).length;
+    const trabalhos = await ilhaService.enviarItensACozinha(tx, { lojaId, pedidoId: id, usuarioId, agora });
+    return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalhos, enviados: pendentes };
+  }, OPCOES_TRANSACAO);
+  return { comanda: avisar(lojaId, pedidoPublico(pedido), trabalhos), enviados };
 }
 
 /** @param {{ nomeCliente: string, mesaRotulo?: string | null }} dados */
@@ -134,7 +159,7 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null } = {}) {
 }
 
 export async function removerItem(lojaId, id, itemId, { usuarioId = null, agora = new Date() } = {}) {
-  const pedido = await prisma.$transaction(async (tx) => {
+  const { pedido, trabalhos } = await prisma.$transaction(async (tx) => {
     await travarAberta(tx, lojaId, id);
     if ((await comandaRepo.cancelarItemSeAtivo(id, itemId, agora, tx)) === 0) {
       const item = await comandaRepo.buscarItem(id, itemId, tx);
@@ -143,9 +168,11 @@ export async function removerItem(lojaId, id, itemId, { usuarioId = null, agora 
     }
     await estornarVendas(tx, await comandaRepo.vendasDoItem(itemId, tx), usuarioId);
     await comandaRepo.recalcularTotais(id, tx);
-    return pedidoRepo.buscarPorId(id, tx);
+    // Já tinha ido para a cozinha: "CANCELADO" na ilha dele.
+    const trabalhos = await ilhaService.avisarItensCancelados(tx, { lojaId, pedidoId: id, itemIds: [itemId], usuarioId });
+    return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalhos };
   }, OPCOES_TRANSACAO);
-  return avisar(lojaId, pedidoPublico(pedido));
+  return avisar(lojaId, pedidoPublico(pedido), trabalhos);
 }
 
 /**
@@ -171,7 +198,7 @@ async function itensAtivos(tx, id, itemIds) {
 export async function alterarObservacao(lojaId, id, { itemIds, observacao }) {
   const pedido = await prisma.$transaction(async (tx) => {
     await travarAberta(tx, lojaId, id);
-    await itensAtivos(tx, id, itemIds);
+    if ((await itensAtivos(tx, id, itemIds)).some((i) => i.enviadoCozinhaEm)) throw itemJaEnviado();
     await comandaRepo.definirObservacao(id, itemIds, observacao, tx);
     return pedidoRepo.buscarPorId(id, tx);
   }, OPCOES_TRANSACAO);
@@ -186,7 +213,8 @@ export async function alterarObservacao(lojaId, id, { itemIds, observacao }) {
  * @param {{ itemIds: number[], quantidade: number }} dados
  */
 export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { usuarioId = null, agora = new Date() } = {}) {
-  const pedido = await prisma.$transaction(async (tx) => {
+  const { pedido, trabalhos } = await prisma.$transaction(async (tx) => {
+    let trabalhos = [];
     await travarAberta(tx, lojaId, id);
     const itens = await itensAtivos(tx, id, itemIds);
     if (itens.some((i) => i.pesoGramas != null) || new Set(itens.map((i) => i.produtoId)).size > 1) {
@@ -234,11 +262,12 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
         vendas.push(...(await comandaRepo.vendasDoItem(itemId, tx)));
       }
       await estornarVendas(tx, vendas, usuarioId);
+      trabalhos = await ilhaService.avisarItensCancelados(tx, { lojaId, pedidoId: id, itemIds: sair, usuarioId });
     }
     await comandaRepo.recalcularTotais(id, tx);
-    return pedidoRepo.buscarPorId(id, tx);
+    return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalhos };
   }, OPCOES_TRANSACAO);
-  return avisar(lojaId, pedidoPublico(pedido));
+  return avisar(lojaId, pedidoPublico(pedido), trabalhos);
 }
 
 /**
@@ -257,6 +286,7 @@ export async function alterarAdicionais(lojaId, id, { itemIds, adicionais }) {
         codigo: 'LINHA_INVALIDA',
       });
     }
+    if (itens.some((i) => i.enviadoCozinhaEm)) throw itemJaEnviado();
     const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [itens[0].produtoId], tx);
     if (!produto) throw new ErroHttp(409, 'Este produto não existe mais', { codigo: 'PRODUTO_INDISPONIVEL' });
     const indisponiveis = [];
@@ -276,8 +306,8 @@ export async function alterarAdicionais(lojaId, id, { itemIds, adicionais }) {
  * @param {{ formaPagamento: string, imprimirConta?: boolean }} dados
  * @returns {Promise<{ comanda: object, trabalho: object | null }>}
  */
-export async function fecharComanda(lojaId, id, { formaPagamento, imprimirConta = false }, { agora = new Date() } = {}) {
-  const { pedido, trabalho } = await prisma.$transaction(async (tx) => {
+export async function fecharComanda(lojaId, id, { formaPagamento, imprimirConta = false }, { usuarioId = null, agora = new Date() } = {}) {
+  const { pedido, trabalho, ordens } = await prisma.$transaction(async (tx) => {
     // Caixa antes da comanda: mesma ordem de travas da finalização do delivery.
     const caixaId = await exigirCaixaAberto(lojaId, tx);
     await travarAberta(tx, lojaId, id);
@@ -286,13 +316,14 @@ export async function fecharComanda(lojaId, id, { formaPagamento, imprimirConta 
         codigo: 'COMANDA_VAZIA',
       });
     }
+    // O que ainda não foi para a cozinha vai agora (finalizar sem ter enviado não perde o pedido).
+    const ordens = await ilhaService.enviarItensACozinha(tx, { lojaId, pedidoId: id, usuarioId, agora });
     await comandaRepo.fechar(id, { formaPagamento, finalizadoEm: agora, caixaId }, tx);
     const trabalho = imprimirConta
       ? await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId: id, tipo: 'CONTA', status: 'PENDENTE' }, tx)
       : null;
-    return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalho };
+    return { pedido: await pedidoRepo.buscarPorId(id, tx), trabalho, ordens };
   }, OPCOES_TRANSACAO);
-  const comanda = avisar(lojaId, pedidoPublico(pedido));
-  if (trabalho) emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
+  const comanda = avisar(lojaId, pedidoPublico(pedido), trabalho ? [trabalho] : ordens);
   return { comanda, trabalho };
 }

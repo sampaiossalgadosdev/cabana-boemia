@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPeso, formatarPreco } from '../../lib/formatar.js';
-import { adicionaisDoProduto, filtrarProdutos, idParaRemover, opcoesDoItem, primeiroLancavel, teclaVaiParaBusca, tempoAberta } from '../../lib/salao.js';
+import {
+  aEnviarDaLinha,
+  adicionaisDoProduto,
+  filtrarProdutos,
+  idParaRemover,
+  opcoesDoItem,
+  primeiroLancavel,
+  teclaVaiParaBusca,
+  tempoAberta,
+  textoAEnviar,
+  unidadesAEnviar,
+} from '../../lib/salao.js';
 import { agruparItens } from '@restaurante/shared/itens';
 import { TecladoPeso } from './TecladoPeso.jsx';
 import { FecharConta } from './FecharConta.jsx';
-import { DialogoAdicionais, DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
+import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 
@@ -16,6 +27,10 @@ import { MenuContexto } from '../MenuContexto.jsx';
  * quantidade, remover a linha). Cada toque LANÇA na hora (a API baixa o estoque no
  * lançamento); os lançamentos vão em fila, um por vez, para a tela mostrar
  * sempre o estado mais novo da comanda.
+ *
+ * Lançar não imprime: "Enviar à cozinha e sair" manda as unidades ainda não enviadas
+ * (ordem de produção em cada ilha). Esc com itens a enviar pergunta antes de sair.
+ * "Receber e finalizar" recebe o pagamento (e envia o que faltava).
  */
 export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) {
   const [cardapio, setCardapio] = useState(null);
@@ -35,6 +50,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   const [editando, setEditando] = useState(null); // { tipo: 'observacao' | 'adicionais' | 'quantidade', linha }
   const [removerLinha, setRemoverLinha] = useState(null); // ids[0] da linha a remover inteira
   const campoBusca = useRef(null);
+  const [perguntarEnvio, setPerguntarEnvio] = useState(false);
+  const [enviandoCozinha, setEnviandoCozinha] = useState(false);
+  const aEnviar = unidadesAEnviar(comanda.itens);
 
   const carregarCardapio = useCallback(async (id) => {
     try {
@@ -81,11 +99,31 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
         campoBusca.current?.focus();
       } else if (removerLinha) setRemoverLinha(null);
       else if (confirmarRemocao) setConfirmarRemocao(null);
+      else if (aEnviar > 0) setPerguntarEnvio(true);
       else aoVoltar();
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aoVoltar, confirmarRemocao, removerLinha, busca]);
+  }, [aoVoltar, confirmarRemocao, removerLinha, busca, aEnviar]);
+
+  /** Envia à cozinha o que falta (espera a fila de lançamentos) e volta à grade. Erro sobe. */
+  async function enviarESair() {
+    await fila.current;
+    const { comanda: atual, enviados } = await chamar(pdv.comandas.enviar(comanda.id));
+    aoMudar(atual);
+    aoFechada(atual, enviados > 0 ? `${textoEnviados(enviados)} para a cozinha: ${atual.nomeCliente}.` : '');
+  }
+
+  async function clicarEnviarESair() {
+    setErro('');
+    setEnviandoCozinha(true);
+    try {
+      await enviarESair();
+    } catch (err) {
+      tratarErro(err);
+      setEnviandoCozinha(false);
+    }
+  }
 
   function tratarErro(err) {
     setErro(err.message);
@@ -240,7 +278,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
     await fila.current;
     const { comanda: fechada } = await chamar(pdv.comandas.fechar(comanda.id, dados));
     const conta = dados.imprimirConta ? ' Conta enviada para a impressora.' : '';
-    aoFechada(fechada, `Comanda de ${fechada.nomeCliente} fechada: ${formatarPreco(fechada.totalCentavos)}.${conta}`);
+    aoFechada(fechada, `Comanda de ${fechada.nomeCliente} finalizada: ${formatarPreco(fechada.totalCentavos)}.${conta}`);
   }
 
   const porKg = cardapio?.porKg ?? [];
@@ -250,8 +288,10 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
     <div className="comanda">
       <section className="grade comanda__grade" aria-label="Lançar itens">
         <div className="grade__topo">
-          <button type="button" className="botao botao--contorno botao--pequeno" onClick={aoVoltar}>
-            ← Comandas <kbd>Esc</kbd>
+          <button type="button" className="botao botao--pequeno" disabled={enviandoCozinha || pendentes > 0}
+            onClick={clicarEnviarESair}>
+            {enviandoCozinha ? 'Enviando…' : 'Enviar à cozinha e sair'}
+            {aEnviar > 0 && !enviandoCozinha ? ` (${textoAEnviar(aEnviar)})` : ''}
           </button>
           {cardapio?.turnos?.length > 1 && (
             <div className="segmentado" role="group" aria-label="Turno">
@@ -366,7 +406,12 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
                 ) : (
                   <div className="linha__topo">
                     <span className="item__qtd">{l.pesoGramas ? formatarPeso(l.pesoGramas) : `${l.quantidade}×`}</span>
-                    <span className="linha__nome">{l.nome}</span>
+                    <span className="linha__nome">
+                      {l.nome}
+                      {aEnviarDaLinha(l, comanda.itens) > 0 && (
+                        <span className="selo selo--a-enviar">{textoAEnviar(aEnviarDaLinha(l, comanda.itens))}</span>
+                      )}
+                    </span>
                     <span className="linha__total">{formatarPreco(l.totalCentavos)}</span>
                     <button type="button" className="linha__remover"
                       aria-label={l.ids.length > 1 ? `Remover um ${l.nome}` : `Remover ${l.nome}`}
@@ -403,7 +448,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
         ) : (
           <button type="button" className="botao botao--grande botao--largo" disabled={pendentes > 0}
             onClick={() => setFechando(true)}>
-            Fechar conta
+            Receber e finalizar
           </button>
         )}
       </aside>
@@ -431,6 +476,10 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
       {editando?.tipo === 'quantidade' && (
         <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />
       )}
+      {perguntarEnvio && (
+        <DialogoEnviarCozinha quantidade={aEnviar} aoEnviar={enviarESair}
+          aoSairSemEnviar={aoVoltar} aoFechar={() => setPerguntarEnvio(false)} />
+      )}
       {fechando && <FecharConta comanda={comanda} aoConfirmar={fechar} aoFechar={() => setFechando(false)} />}
     </div>
   );
@@ -452,3 +501,6 @@ function BotaoProduto({ produto: p, aoEscolher }) {
     </button>
   );
 }
+
+/** "2 itens enviados" / "1 item enviado". */
+const textoEnviados = (n) => `${n} ${n === 1 ? 'item enviado' : 'itens enviados'}`;

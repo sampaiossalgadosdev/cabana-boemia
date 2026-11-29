@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { FORMAS_PAGAMENTO, NOME_PAGAMENTO, formatarPreco } from '../../lib/formatar.js';
 
 /**
- * Fechar conta: forma de pagamento obrigatória; "Imprimir conta" só se a
- * atendente marcar (desmarcado por padrão).
+ * "Receber e finalizar": forma de pagamento obrigatória; "Imprimir conta" só se a
+ * atendente marcar (desmarcado por padrão). Itens que ainda não foram para a cozinha
+ * vão antes de finalizar (a API manda).
  */
 export function FecharConta({ comanda, aoConfirmar, aoFechar }) {
   const dialogo = useRef(null);
@@ -36,7 +37,7 @@ export function FecharConta({ comanda, aoConfirmar, aoFechar }) {
     <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-fechar">
       <div className="painel__corpo">
         <div className="painel__topo">
-          <h2 id="titulo-fechar">Fechar conta · {comanda.nomeCliente}</h2>
+          <h2 id="titulo-fechar">Receber · {comanda.nomeCliente}</h2>
           <strong className="fechar-conta__total">{formatarPreco(comanda.totalCentavos)}</strong>
         </div>
 
@@ -66,7 +67,7 @@ export function FecharConta({ comanda, aoConfirmar, aoFechar }) {
             Voltar
           </button>
           <button type="button" className="botao botao--grande" disabled={enviando} onClick={confirmar}>
-            {enviando ? 'Fechando…' : 'Confirmar pagamento'}
+            {enviando ? 'Finalizando…' : 'Confirmar pagamento'}
           </button>
         </div>
       </div>

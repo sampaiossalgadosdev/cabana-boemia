@@ -46,6 +46,26 @@ export function tempoAberta(criadoEm, agora = new Date()) {
 }
 
 /** Itens lançados na comanda (unidades; prato por kg conta 1). */
+/**
+ * Unidades que ainda não foram para a cozinha (prato por kg conta 1). Item sem o campo
+ * (API anterior ao envio à cozinha) conta como enviado.
+ * @param {{ quantidade: number, pesoGramas?: number | null, enviadoCozinha?: boolean }[]} itens
+ */
+export const unidadesAEnviar = (itens) =>
+  (itens ?? []).filter((i) => i.enviadoCozinha === false).reduce((s, i) => s + (i.pesoGramas ? 1 : i.quantidade), 0);
+
+/** Unidades de uma linha da tela (saída de agruparItens) que ainda não foram para a cozinha. */
+export function aEnviarDaLinha(linha, itens) {
+  const ids = new Set(linha.ids);
+  return unidadesAEnviar((itens ?? []).filter((i) => ids.has(i.id)));
+}
+
+/** "Enviar 3 itens à cozinha?" / "Enviar 1 item à cozinha?" */
+export const perguntaDoEnvio = (n) => `Enviar ${n} ${n === 1 ? 'item' : 'itens'} à cozinha?`;
+
+/** "3 a enviar" (rótulo do botão e do cartão da comanda). */
+export const textoAEnviar = (n) => `${n} a enviar`;
+
 export const contarItens = (comanda) => (comanda?.itens ?? []).reduce((s, i) => s + (i.pesoGramas ? 1 : i.quantidade), 0);
 
 /**

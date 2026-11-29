@@ -303,3 +303,17 @@
   min-height: 46px;
   font-size: 22px;
 }
+
+/* Unidades lançadas que ainda não foram para a cozinha ("Enviar à cozinha e sair"). */
+.selo--a-enviar {
+  margin-left: 8px;
+  background: transparent;
+  color: var(--cor-texto);
+  box-shadow: inset 0 0 0 1.5px var(--cor-laranja);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cartao-comanda .selo--a-enviar {
+  margin-left: 0;
+  justify-self: start;
+}

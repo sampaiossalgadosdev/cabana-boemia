@@ -52,15 +52,16 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
 
   // Esc: limpa a busca; depois desfaz a confirmação; depois volta para a grade
   // de comandas (com teclado/fechamento abertos, o <dialog> trata).
-  // Letra ou número digitado fora de um campo vai para a busca.
+  // Letra ou número digitado fora de um campo começa uma busca nova.
   useEffect(() => {
     function aoTeclar(e) {
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
       const emCampo = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
       if (e.key !== 'Escape') {
         if (emCampo || !teclaVaiParaBusca(e)) return;
+        // Fora do campo, a tecla começa uma busca nova (não soma ao que ficou de antes).
         e.preventDefault();
-        setBusca((b) => b + e.key);
+        setBusca(e.key);
         campoBusca.current?.focus();
         return;
       }

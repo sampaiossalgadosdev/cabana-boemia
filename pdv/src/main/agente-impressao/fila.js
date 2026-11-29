@@ -29,6 +29,19 @@ export function criarFilaLocal() {
       for (const id of pendentes.keys()) if (menor === null || id < menor) menor = id;
       return menor === null ? null : pendentes.get(menor);
     },
+    /** Todos os pendentes, em ordem de id (o agente separa por destino). */
+    todos() {
+      return [...pendentes.keys()].sort((a, b) => a - b).map((id) => pendentes.get(id));
+    },
+    tem: (id) => pendentes.has(id),
+    obter: (id) => pendentes.get(id),
+    /** "Imprimir na principal": estes documentos de ilha passam a sair na principal. */
+    marcarNaPrincipal(ids) {
+      for (const id of ids ?? []) {
+        const t = pendentes.get(id);
+        if (t) pendentes.set(id, { ...t, naPrincipal: true });
+      }
+    },
     remover(id) {
       pendentes.delete(id);
     },

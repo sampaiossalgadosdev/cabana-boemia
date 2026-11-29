@@ -10,9 +10,11 @@ import { MenuContexto } from '../MenuContexto.jsx';
 
 /**
  * Uma comanda aberta: "Prato por kg" (teclado de gramas), grade de produtos
- * do turno e a lista de itens com remover. Cada toque LANÇA na hora (a API
- * baixa o estoque no lançamento); os lançamentos vão em fila, um por vez,
- * para a tela mostrar sempre o estado mais novo da comanda.
+ * do turno, busca de produtos (nome ou código) e a lista de itens com o ×
+ * (tira uma unidade) e o menu do botão direito (observação, quantidade,
+ * remover a linha). Cada toque LANÇA na hora (a API baixa o estoque no
+ * lançamento); os lançamentos vão em fila, um por vez, para a tela mostrar
+ * sempre o estado mais novo da comanda.
  */
 export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) {
   const [cardapio, setCardapio] = useState(null);
@@ -326,8 +328,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
           <p className="texto-suave">Nenhum item. Toque no prato ou nos produtos para lançar.</p>
         ) : (
           <ul className="carrinho__linhas">
-            {/* Um ItemPedido por toque no banco; aqui "4× Refrigerante Lata". O × tira um
-                (o lançamento mais recente da linha), com confirmação. */}
+            {/* Um ItemPedido por toque no banco; aqui "4× Refrigerante Lata" (mesmo produto,
+                preço e observação). O × tira um (o lançamento mais recente da linha), com
+                confirmação; o botão direito abre o menu da linha inteira. */}
             {agruparItens(comanda.itens).map((l) => (
               <li key={l.ids[0]} className="linha comanda__linha" tabIndex={0}
                 title="Botão direito: observação, quantidade e remover"

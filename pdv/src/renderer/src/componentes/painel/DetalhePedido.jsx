@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import {
   FORMAS_PAGAMENTO,
-  NOME_CANAL,
   NOME_PAGAMENTO,
   formatarDataHora,
   formatarPreco,
@@ -26,6 +25,7 @@ import {
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
 import { diaOperacional } from '../../lib/caixa.js';
 import { textoDistancia } from '@restaurante/shared/cupom';
+import { nomeDaOrigem } from '@restaurante/shared/origem';
 
 /**
  * Opções do pedido (diálogo): andamento (Em aberto / Em preparo / Saiu para
@@ -126,7 +126,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
         </div>
 
         <p className={`status-pedido status-pedido--${status.classe}`}>
-          {status.rotulo} · {NOME_CANAL[pedido.canal] ?? pedido.canal}
+          {status.rotulo} · {nomeDaOrigem(pedido)}
           {pedido.encomenda && ` · para ${formatarDataHora(pedido.agendadoPara)}`}
           {estorno && <span className="selo selo--estorno">{estorno}</span>}
         </p>

@@ -2,7 +2,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
-import { porQuantidade, porValor, ticketMedio } from '../src/services/relatorio.service.js';
+import { porQuantidade, porValor, somarPorOrigem, ticketMedio } from '../src/services/relatorio.service.js';
 
 const local = (iso) => new Date(`${iso}-03:00`);
 
@@ -11,6 +11,20 @@ test('ticketMedio arredonda ao centavo; sem pedidos = 0', () => {
   assert.equal(ticketMedio(100, 3), 33);
   assert.equal(ticketMedio(200, 3), 67);
   assert.equal(ticketMedio(0, 0), 0);
+});
+
+test('somarPorOrigem: WhatsApp vira PDV – Delivery ou Balcão; as 5 origens na ordem, zeros incluídos', () => {
+  const g = (canal, retirarNoBalcao, n, total) => ({ canal, retirarNoBalcao, _count: { _all: n }, _sum: { totalCentavos: total } });
+  assert.deepEqual(
+    somarPorOrigem([g('WHATSAPP', false, 2, 3000), g('WHATSAPP', true, 1, 1500), g('APP', false, 1, 900), g('SALAO', false, 1, null)]),
+    [
+      { origem: 'APP', quantidade: 1, totalCentavos: 900 },
+      { origem: 'SITE', quantidade: 0, totalCentavos: 0 },
+      { origem: 'PDV_DELIVERY', quantidade: 2, totalCentavos: 3000 },
+      { origem: 'PDV_BALCAO', quantidade: 1, totalCentavos: 1500 },
+      { origem: 'SALAO', quantidade: 1, totalCentavos: 0 },
+    ],
+  );
 });
 
 test('ordenação dos tops: desempate por valor/quantidade e depois pelo nome', () => {
@@ -198,6 +212,13 @@ describe('relatório do dia operacional', { skip: semBancoDeTeste }, () => {
       { canal: 'SALAO', quantidade: 1, totalCentavos: 4617 },
       { canal: 'APP', quantidade: 0, totalCentavos: 0 },
     ]);
+    assert.deepEqual(d.porOrigem, [
+      { origem: 'APP', quantidade: 0, totalCentavos: 0 },
+      { origem: 'SITE', quantidade: 1, totalCentavos: 4200 },
+      { origem: 'PDV_DELIVERY', quantidade: 1, totalCentavos: 2700 },
+      { origem: 'PDV_BALCAO', quantidade: 0, totalCentavos: 0 },
+      { origem: 'SALAO', quantidade: 1, totalCentavos: 4617 },
+    ]);
     const linha = (x) => [x.nome, x.quantidade, x.totalCentavos, x.pesoGramas];
     assert.deepEqual(d.topPorQuantidade.map(linha), [
       ['X-Bacon', 2, 3200, null],
@@ -216,6 +237,7 @@ describe('relatório do dia operacional', { skip: semBancoDeTeste }, () => {
     assert.equal(itens + d.taxaEntregaCentavos, d.totalCentavos);
     assert.equal(d.porFormaPagamento.reduce((s, x) => s + x.totalCentavos, 0), d.totalCentavos);
     assert.equal(d.porCanal.reduce((s, x) => s + x.quantidade, 0), d.quantidadePedidos);
+    assert.equal(d.porOrigem.reduce((s, x) => s + x.totalCentavos, 0), d.totalCentavos);
   });
 
   test('borda do dia operacional: 23:59 e 00:30 contam na sexta; 03:59 de sexta é quinta; 04:00 de sábado é sábado', async () => {
@@ -243,6 +265,7 @@ describe('relatório do dia operacional', { skip: semBancoDeTeste }, () => {
     assert.equal(r.ticketMedioCentavos, 0);
     assert.equal(r.porFormaPagamento.length, 4);
     assert.equal(r.porCanal.length, 4);
+    assert.equal(r.porOrigem.length, 5);
     assert.deepEqual(r.topPorQuantidade, []);
     for (const data of ['2026-11-15', '2026-02-31', '13/11/2026', 'ontem']) {
       const e = await api('GET', `/retaguarda/relatorios/dia?data=${encodeURIComponent(data)}`);

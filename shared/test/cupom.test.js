@@ -161,7 +161,7 @@ describe('cupom.js', () => {
       const linhas = montarCupom(trabalho, { colunas });
       for (const l of linhas) assert.equal(l.texto.length, l.grande ? colunas / 2 : colunas);
       const texto = cupomParaTexto(linhas, colunas);
-      assert.match(texto, /WhatsApp - Encomenda/);
+      assert.match(texto, /PDV - Balcão - Encomenda/);
       assert.match(texto, /PARA 14\/11\/2026 20:30/);
       assert.match(texto, /RETIRAR NO BALCÃO/);
       assert.match(texto, /OBS DO PEDIDO: Bolo/);
@@ -296,4 +296,29 @@ describe('pagamento online (Etapa 5)', () => {
     // Sem online no dia: como antes.
     assert.match(cupomParaTexto(montarCupom(relatorioDia, { colunas: 48 }), 48), /Por forma de pagamento/);
   });
+});
+
+test('origem do pedido no cupom: App, Site, PDV – Delivery, PDV – Balcão e Salão', () => {
+  const linha = (pedido) =>
+    cupomParaTexto(montarCupom({ ...pedidoSite, pedido: { ...pedidoSite.pedido, ...pedido } }, { colunas: 32 }), 32)
+      .split('\n')
+      .map((l) => l.trim());
+  assert.ok(linha({ canal: 'APP', origem: 'APP' }).includes('App - Delivery'));
+  assert.ok(linha({ canal: 'SITE' }).includes('Site - Delivery'));
+  assert.ok(linha({ canal: 'WHATSAPP', origem: 'PDV_DELIVERY' }).includes('PDV - Delivery'));
+  assert.ok(linha({ canal: 'WHATSAPP', encomenda: true, agendadoPara: '2026-11-14T00:00:00Z' }).includes('PDV - Delivery - Encomenda'));
+  const balcao = linha({ canal: 'WHATSAPP', origem: 'PDV_BALCAO', encomenda: true, retirarNoBalcao: true, agendadoPara: '2026-11-14T00:00:00Z', enderecoTexto: null });
+  assert.ok(balcao.includes('PDV - Balcão - Encomenda'));
+  assert.ok(!balcao.some((l) => /WhatsApp/.test(l)), 'o canal interno não aparece');
+});
+
+test('resumo do dia: "Por origem" com as 5 linhas; sem porOrigem (API antiga) = "Por canal"', () => {
+  const texto = cupomParaTexto(montarCupom(relatorioDia, { colunas: 32 }), 32);
+  assert.match(texto, /Por origem/);
+  assert.match(texto, /PDV - Balcão \(0\)/);
+  for (const l of texto.split('\n')) assert.ok(l.length <= 32, l);
+  const { porOrigem, ...antigo } = relatorioDia.relatorio;
+  const velho = cupomParaTexto(montarCupom({ ...relatorioDia, relatorio: antigo }, { colunas: 32 }), 32);
+  assert.match(velho, /Por canal/);
+  assert.doesNotMatch(velho, /Por origem/);
 });

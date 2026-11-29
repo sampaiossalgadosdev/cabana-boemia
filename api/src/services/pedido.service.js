@@ -32,6 +32,7 @@ import { limparChave, problemaNaChave } from '../lib/nfce.js';
 import { campanhaElegivel, liberarCampanha, reservarCampanha } from './campanha.service.js';
 import { estornarDoPedido } from './livroRazao.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
+import { origemDoPedido } from '@restaurante/shared/origem';
 import { taxaPorKm } from '@restaurante/shared/taxaKm';
 import { lerConfigMapas } from '../lib/mapas.js';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
@@ -335,6 +336,8 @@ export function pedidoPublico(p) {
     id: p.id,
     numeroDia: p.numeroDia,
     canal: p.canal,
+    // App, Site, PDV – Delivery, PDV – Balcão/Retirada ou Salão (do canal e da retirada; nunca do cliente).
+    origem: origemDoPedido(p),
     status: p.status,
     nomeCliente: p.nomeCliente,
     telefone: p.telefone,

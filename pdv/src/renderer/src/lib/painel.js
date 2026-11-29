@@ -4,6 +4,7 @@
  */
 
 import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
+import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
 
 /**
  * O painel mostra TODOS os canais menos a comanda do salão (que tem a aba própria) e menos os
@@ -133,13 +134,24 @@ export function aplicarPedido(lista, pedido, dataRef) {
 /** Alerta sonoro para pedido novo do cliente (site ou app); o do WhatsApp foi lançado aqui. */
 export const tocaAlerta = (pedido) => pedido?.canal === 'SITE' || pedido?.canal === 'APP';
 
-/** Selo da origem na lista: "App" ou "Site" (o do WhatsApp não tem selo). */
-export const SELO_ORIGEM = { SITE: 'Site', APP: 'App' };
+/** Origem do pedido: a que a API mandou ou, sem ela (API anterior), a calculada pelo canal. */
+export const origem = (p) => p?.origem ?? origemDoPedido(p);
 
-/** "Registrado por: Ana" / "Registrado pelo app" / "Registrado pelo site". */
+const CLASSE_SELO = { APP: 'app', SITE: 'site', PDV_DELIVERY: 'pdv', PDV_BALCAO: 'pdv' };
+
+/** Selo da origem na lista: App, Site, PDV – Delivery ou PDV – Balcão (o salão não entra no painel). */
+export function seloOrigem(p) {
+  const o = origem(p);
+  return CLASSE_SELO[o] ? { texto: NOME_ORIGEM_CURTO[o], classe: CLASSE_SELO[o] } : null;
+}
+
+/** "Registrado por: Ana" / "Registrado pelo app" / "Registrado pelo site" / "Registrado no PDV". */
 export function textoRegistro(p) {
   if (p.registradoPor) return `Registrado por: ${p.registradoPor}`;
-  return p.canal === 'APP' ? 'Registrado pelo app' : 'Registrado pelo site';
+  const o = origem(p);
+  if (o === 'APP') return 'Registrado pelo app';
+  if (o === 'SITE') return 'Registrado pelo site';
+  return 'Registrado no PDV';
 }
 
 /**

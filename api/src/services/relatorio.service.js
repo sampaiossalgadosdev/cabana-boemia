@@ -17,6 +17,7 @@ import * as relatorioRepo from '../repositories/relatorio.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import { resolverDia } from './diaOperacional.service.js';
 import { CANAIS, FORMAS_PAGAMENTO } from './pedido.service.js';
+import { ORIGENS, origemDoPedido } from '@restaurante/shared/origem';
 
 export const TOP = 10;
 // Ordem fixa (o gráfico tem sempre as 4 barras; Dinheiro primeiro, como no caixa).
@@ -54,6 +55,21 @@ function completar(grupos, chave, ordem) {
   }));
 }
 
+/**
+ * Grupos por canal e retirada → as 5 origens, na ordem de `ORIGENS`, zeros incluídos.
+ * Canal desconhecido fica de fora (não existe hoje).
+ */
+export function somarPorOrigem(grupos) {
+  const soma = new Map(ORIGENS.map((o) => [o, { origem: o, quantidade: 0, totalCentavos: 0 }]));
+  for (const g of grupos) {
+    const linha = soma.get(origemDoPedido(g));
+    if (!linha) continue;
+    linha.quantidade += g._count._all;
+    linha.totalCentavos += g._sum.totalCentavos ?? 0;
+  }
+  return [...soma.values()];
+}
+
 /** Funções puras de ordenação dos tops (desempate estável pelo nome). */
 export const porQuantidade = (a, b) =>
   b.quantidade - a.quantidade || b.totalCentavos - a.totalCentavos || a.nome.localeCompare(b.nome, 'pt-BR');
@@ -68,10 +84,11 @@ export const ticketMedio = (total, quantidade) => (quantidade ? Math.round(total
  */
 export async function relatorioDoDia(lojaId, data, agora = new Date()) {
   const { dia, horaVirada, inicio, fim } = await resolverDia(lojaId, data, agora);
-  const [resumo, formas, canais, produtos, cancelados, removidos, online, estornos] = await Promise.all([
+  const [resumo, formas, canais, origens, produtos, cancelados, removidos, online, estornos] = await Promise.all([
     relatorioRepo.resumo(lojaId, inicio, fim),
     relatorioRepo.porFormaPagamento(lojaId, inicio, fim),
     relatorioRepo.porCanal(lojaId, inicio, fim),
+    relatorioRepo.porCanalERetirada(lojaId, inicio, fim),
     relatorioRepo.porProduto(lojaId, inicio, fim),
     relatorioRepo.cancelados(lojaId, inicio, fim),
     relatorioRepo.itensRemovidos(lojaId, inicio, fim),
@@ -108,7 +125,9 @@ export async function relatorioDoDia(lojaId, data, agora = new Date()) {
     porFormaPagamento: completar(formas, 'formaPagamento', ORDEM_FORMAS.filter((f) => FORMAS_PAGAMENTO.includes(f))),
     pagoOnline: pagoOnlinePorMeio(online),
     estornosDeFinalizados: { quantidade: estornos._count._all, totalCentavos: estornos._sum.valorCentavos ?? 0 },
+    // Só pela compatibilidade com o PDV 0.3.4 instalado (o cupom do resumo dele lê o porCanal).
     porCanal: completar(canais, 'canal', CANAIS),
+    porOrigem: somarPorOrigem(origens),
     topPorQuantidade: [...linhas].sort(porQuantidade).slice(0, TOP),
     topPorValor: [...linhas].sort(porValor).slice(0, TOP),
     cancelados: { quantidade: cancelados._count._all, totalCentavos: cancelados._sum.totalCentavos ?? 0 },

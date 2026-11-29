@@ -60,6 +60,16 @@ export function porCanal(lojaId, inicio, fim, db = prisma) {
   });
 }
 
+/** Por canal e retirada no balcão: base do `porOrigem` (o WhatsApp do PDV vira delivery ou balcão). */
+export function porCanalERetirada(lojaId, inicio, fim, db = prisma) {
+  return db.pedido.groupBy({
+    by: ['canal', 'retirarNoBalcao'],
+    where: finalizadosEntre(lojaId, inicio, fim),
+    _count: { _all: true },
+    _sum: { totalCentavos: true },
+  });
+}
+
 /** Itens NÃO cancelados de pedidos finalizados no intervalo, somados por produto. */
 export function porProduto(lojaId, inicio, fim, db = prisma) {
   return db.itemPedido.groupBy({

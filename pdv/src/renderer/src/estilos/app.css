@@ -460,6 +460,12 @@ input:focus-visible {
   background: var(--cor-preto, #111111);
   color: #ffffff;
 }
+.selo--pdv {
+  /* Lançado no PDV (delivery ou balcão): discreto, contorno na cor da loja. */
+  background: transparent;
+  color: var(--cor-primaria-na-base);
+  box-shadow: inset 0 0 0 1.5px var(--cor-primaria-na-base);
+}
 .selo--whatsapp {
   background: #1f7a45;
   color: var(--cor-branco);

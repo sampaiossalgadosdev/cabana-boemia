@@ -3,7 +3,7 @@ exports[`cupom.js > snapshot CANCELAMENTO (WhatsApp) em 32 colunas 1`] = `
 ================================
         PEDIDO CANCELADO
            PEDIDO #12
-      WhatsApp - Delivery
+         PDV - Delivery
 --------------------------------
 Cliente: Maria Aparecida dos
          Santos Oliveira
@@ -38,7 +38,7 @@ exports[`cupom.js > snapshot CANCELAMENTO (WhatsApp) em 48 colunas 1`] = `
 ================================================
                 PEDIDO CANCELADO
                    PEDIDO #12
-              WhatsApp - Delivery
+                 PDV - Delivery
 ------------------------------------------------
 Cliente: Maria Aparecida dos Santos Oliveira
 Tel: (43) 99999-0000
@@ -263,9 +263,11 @@ Dinheiro (1)            R$ 27,00
 Pix (1)                 R$ 42,00
 Débito (1)              R$ 46,17
 Crédito (0)              R$ 0,00
-Por canal
+Por origem
+App (0)                  R$ 0,00
 Site (1)                R$ 42,00
-WhatsApp (1)            R$ 27,00
+PDV - Delivery (1)      R$ 27,00
+PDV - Balcão (0)         R$ 0,00
 Salão (1)               R$ 46,17
 --------------------------------
 Mais vendidos
@@ -302,9 +304,11 @@ Dinheiro (1)                            R$ 27,00
 Pix (1)                                 R$ 42,00
 Débito (1)                              R$ 46,17
 Crédito (0)                              R$ 0,00
-Por canal
+Por origem
+App (0)                                  R$ 0,00
 Site (1)                                R$ 42,00
-WhatsApp (1)                            R$ 27,00
+PDV - Delivery (1)                      R$ 27,00
+PDV - Balcão (0)                         R$ 0,00
 Salão (1)                               R$ 46,17
 ------------------------------------------------
 Mais vendidos

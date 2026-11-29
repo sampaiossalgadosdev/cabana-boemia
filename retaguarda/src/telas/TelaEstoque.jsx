@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
+import { nomeDaOrigem } from '@restaurante/shared/origem';
 import { NOMES_MOVIMENTACAO, comSinal, errosPorCampo, formatarDataHora } from '../lib/formatar.js';
 import { Campo, Dialogo, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
@@ -481,7 +482,7 @@ function Historico({ dados, filtroInicial }) {
                 <td>
                   {m.motivo ?? (m.pedido ? `Pedido #${m.pedido.numeroDia}` : <span className="suave">—</span>)}
                 </td>
-                <td>{m.usuario?.nome ?? <span className="suave">{m.pedido?.canal === 'SITE' ? 'Site' : m.pedido?.canal === 'APP' ? 'App' : '—'}</span>}</td>
+                <td>{m.usuario?.nome ?? <span className="suave">{m.pedido ? nomeDaOrigem(m.pedido) : '—'}</span>}</td>
               </tr>
             ))}
           </tbody>

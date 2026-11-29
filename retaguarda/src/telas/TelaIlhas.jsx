@@ -218,11 +218,14 @@ function IlhasEmLote({ dados, ocupado, executar }) {
 
   function aplicar() {
     const ilhaId = destino === 'categoria' ? null : Number(destino);
-    const nome = ilhaId == null ? 'seguir a categoria' : `a ilha ${dados.ilhas.find((i) => i.id === ilhaId)?.nome}`;
+    const mensagem =
+      ilhaId == null
+        ? `${marcados.length} produto(s) passaram a seguir a categoria.`
+        : `${marcados.length} produto(s) passaram para a ilha ${dados.ilhas.find((i) => i.id === ilhaId)?.nome}.`;
     executar(async () => {
       await api.ilhas.dosProdutos(marcados, ilhaId);
       setMarcados([]);
-    }, `${marcados.length} produto(s) passaram a ${nome}.`);
+    }, mensagem);
   }
 
   return (

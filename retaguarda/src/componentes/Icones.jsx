@@ -48,6 +48,13 @@ export const IconeCategorias = (p) => (
   </Svg>
 );
 
+export const IconeAdicionais = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8" />
+    <path d="M12 8.5v7M8.5 12h7" />
+  </Svg>
+);
+
 export const IconeEstoque = (p) => (
   <Svg {...p}>
     <path d="m3 8 9-5 9 5-9 5-9-5Z" />

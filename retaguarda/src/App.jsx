@@ -8,6 +8,7 @@ import {
   IconeBairros,
   IconeCardapioDia,
   IconeCategorias,
+  IconeAdicionais,
   IconeConfig,
   IconeEquipe,
   IconeEstoque,
@@ -29,6 +30,7 @@ import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
 import { TelaProdutos } from './telas/TelaProdutos.jsx';
 import { TelaRelatorio } from './telas/TelaRelatorio.jsx';
 import { TelaCategorias } from './telas/TelaCategorias.jsx';
+import { TelaAdicionais } from './telas/TelaAdicionais.jsx';
 import { TelaEstoque } from './telas/TelaEstoque.jsx';
 import { TelaTurnos } from './telas/TelaTurnos.jsx';
 import { TelaBairros, TelaBairrosCidade } from './telas/TelaBairros.jsx';
@@ -49,6 +51,7 @@ const ICONES = {
   relatorio: IconeRelatorio,
   produtos: IconeProdutos,
   categorias: IconeCategorias,
+  adicionais: IconeAdicionais,
   estoque: IconeEstoque,
   turnos: IconeRelogio,
   bairros: IconeBairros,
@@ -71,6 +74,7 @@ const COMPONENTES = {
   relatorio: TelaRelatorio,
   produtos: TelaProdutos,
   categorias: TelaCategorias,
+  adicionais: TelaAdicionais,
   estoque: TelaEstoque,
   turnos: TelaTurnos,
   bairros: TelaBairros,

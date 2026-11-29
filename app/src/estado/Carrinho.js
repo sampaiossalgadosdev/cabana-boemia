@@ -12,7 +12,8 @@ function reducer(estado, acao) {
       // O cliente pode ter adicionado algo antes de o AsyncStorage responder: vale a loja dele, e soma se for a mesma.
       if (itens.length && estado.loja && acao.sacola.loja?.slug !== estado.loja.slug) return { ...estado, carregado: true };
       const somados = itens.reduce(
-        (acc, i) => adicionar(acc, { id: i.produtoId, nome: i.nome, precoCentavos: i.precoCentavos }, i.quantidade, i.observacao),
+        (acc, i) =>
+          adicionar(acc, { id: i.produtoId, nome: i.nome, precoCentavos: i.precoCentavos }, i.quantidade, i.observacao, i.adicionais),
         acao.sacola.itens,
       );
       return { carregado: true, loja: estado.loja ?? acao.sacola.loja, itens: somados };
@@ -20,7 +21,7 @@ function reducer(estado, acao) {
     case 'adicionar': {
       // Outra loja: quem chamou já confirmou que pode esvaziar.
       const base = estado.loja && estado.loja.slug !== acao.loja.slug ? [] : itens;
-      return { ...estado, loja: lojaDa(acao.loja), itens: adicionar(base, acao.produto, acao.quantidade, acao.observacao) };
+      return { ...estado, loja: lojaDa(acao.loja), itens: adicionar(base, acao.produto, acao.quantidade, acao.observacao, acao.adicionais) };
     }
     case 'editar':
       return { ...estado, itens: editar(itens, acao.id, acao.dados) };
@@ -88,8 +89,12 @@ export function CarrinhoProvider({ children }) {
       totalItens: totalItens(estado.itens),
       totalCentavos: totalCentavos(estado.itens),
       confirmarLoja,
-      /** @param {{ slug: string, nome: string }} loja a loja do produto */
-      adicionar: (produto, quantidade, observacao, loja) => despachar({ tipo: 'adicionar', produto, quantidade, observacao, loja }),
+      /**
+       * @param {{ slug: string, nome: string }} loja a loja do produto
+       * @param {{ adicionalId: number, nome: string, precoCentavos: number, quantidade: number }[]} [adicionais] por unidade
+       */
+      adicionar: (produto, quantidade, observacao, loja, adicionais = []) =>
+        despachar({ tipo: 'adicionar', produto, quantidade, observacao, loja, adicionais }),
       editar: (id, dados) => despachar({ tipo: 'editar', id, dados }),
       remover: (id) => despachar({ tipo: 'remover', id }),
       substituir: (itens, loja) => despachar({ tipo: 'substituir', itens, loja }),

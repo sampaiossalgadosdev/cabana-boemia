@@ -8,7 +8,17 @@ import {
   montarCupom,
   quebrar,
 } from '../src/cupom.js';
-import { cancelamentoWhatsapp, contaSalao, fechamentoCaixa, pedidoComAdicionais, pedidoSite, relatorioDia } from './fixtures/trabalhos.js';
+import {
+  cancelamentoIlha,
+  cancelamentoWhatsapp,
+  contaSalao,
+  fechamentoCaixa,
+  pedidoComAdicionais,
+  pedidoIlha,
+  pedidoIlhaNaPrincipal,
+  pedidoSite,
+  relatorioDia,
+} from './fixtures/trabalhos.js';
 
 // Snapshot em texto puro (legível no diff). Para regravar depois de mudar o
 // layout de propósito: node --test --test-update-snapshots test/cupom.test.js
@@ -23,6 +33,9 @@ describe('cupom.js', () => {
       ['FECHAMENTO (caixa)', fechamentoCaixa],
       ['RELATORIO_DIA (sexta, virada 04:00)', relatorioDia],
       ['PEDIDO (app, com adicionais)', pedidoComAdicionais],
+      ['PEDIDO da ilha Pastel', pedidoIlha],
+      ['PEDIDO da ilha Pastel na principal', pedidoIlhaNaPrincipal],
+      ['CANCELAMENTO da ilha Pastel', cancelamentoIlha],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
@@ -350,5 +363,25 @@ test('resumo do dia: "Por origem" com as 5 linhas; sem porOrigem (API antiga) = 
     const texto = cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48);
     assert.doesNotMatch(texto, /^ *\+ /m);
     assert.match(texto, /R\$ 25,00 cada/);
+  });
+
+  test('documento da ilha: "ILHA: PASTEL", só os itens dela, sem totais, pagamento nem QR', () => {
+    const texto = cupomParaTexto(montarCupom(pedidoIlha, { colunas: 48 }), 48);
+    assert.match(texto, /ILHA: PASTEL/);
+    assert.doesNotMatch(texto, /TOTAL|Pagamento|Troco|Taxa de entrega|Mapa da entrega/i);
+    for (const item of pedidoSite.pedido.itens.slice(1)) assert.ok(!texto.includes(item.nome), item.nome);
+  });
+
+  test('documento da ilha na principal: destaque no topo, antes do nome da loja', () => {
+    const linhas = montarCupom(pedidoIlhaNaPrincipal, { colunas: 48, restaurante: 'Cabana Boemia' });
+    assert.match(linhas[0].texto, /^\*+$/);
+    assert.equal(linhas[1].texto.trim(), 'ILHA: PASTEL');
+    assert.equal(linhas[1].grande, true);
+    assert.equal(linhas[3].texto.trim(), 'CABANA BOEMIA');
+  });
+
+  test('cupom sem ilha continua igual (principal)', () => {
+    const { ilha, ...semIlha } = { ...pedidoSite, ilha: null };
+    assert.deepEqual(montarCupom({ ...pedidoSite, ilha: null }), montarCupom(semIlha));
   });
 });

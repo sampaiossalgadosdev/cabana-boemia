@@ -1,0 +1,52 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { DESTINO_PRINCIPAL, chaveDaIlha, destinoDoTrabalho, ilhaDoProduto, ilhasDosDocumentos, itensDaIlha } from '../src/ilhas.js';
+
+describe('ilhas.js', () => {
+  const ilhas = { ativas: [1, 2, 3], padraoId: 1 };
+
+  test('ilha do produto: a dele, senão a da categoria, senão a padrão', () => {
+    assert.equal(ilhaDoProduto({ ilhaId: 2, categoriaIlhaId: 3 }, ilhas), 2);
+    assert.equal(ilhaDoProduto({ ilhaId: null, categoriaIlhaId: 3 }, ilhas), 3);
+    assert.equal(ilhaDoProduto({ ilhaId: null, categoriaIlhaId: null }, ilhas), 1);
+    assert.equal(ilhaDoProduto({}, ilhas), 1);
+  });
+
+  test('ilha desativada é pulada (vale a seguinte)', () => {
+    assert.equal(ilhaDoProduto({ ilhaId: 9, categoriaIlhaId: 3 }, ilhas), 3);
+    assert.equal(ilhaDoProduto({ ilhaId: 9, categoriaIlhaId: 8 }, ilhas), 1);
+  });
+
+  test('loja sem ilha padrão: null', () => {
+    assert.equal(ilhaDoProduto({}, { ativas: [] }), null);
+  });
+
+  test('documentos: só ilhas com impressora própria e com item, sem repetir, em ordem', () => {
+    const itens = [{ ilhaId: 3 }, { ilhaId: 2 }, { ilhaId: 3 }, { ilhaId: 1 }, { ilhaId: null }];
+    assert.deepEqual(ilhasDosDocumentos(itens, [2, 3]), [2, 3]);
+    assert.deepEqual(ilhasDosDocumentos(itens, new Set([3])), [3]);
+  });
+
+  test('loja com uma impressora só (nenhuma ilha com impressora própria): nenhum documento a mais', () => {
+    assert.deepEqual(ilhasDosDocumentos([{ ilhaId: 1 }, { ilhaId: 1 }], []), []);
+  });
+
+  test('item cancelado não gera documento', () => {
+    assert.deepEqual(ilhasDosDocumentos([{ ilhaId: 2, canceladoEm: new Date() }], [2]), []);
+  });
+
+  test('itens da ilha', () => {
+    const itens = [{ id: 1, ilhaId: 2 }, { id: 2, ilhaId: 3 }, { id: 3, ilhaId: 2 }];
+    assert.deepEqual(itensDaIlha(itens, 2).map((i) => i.id), [1, 3]);
+  });
+
+  test('destino: sem ilha = principal; ilha com impressora = a dela', () => {
+    assert.deepEqual(destinoDoTrabalho({ ilha: null }, [2]), { chave: DESTINO_PRINCIPAL, naPrincipal: false });
+    assert.deepEqual(destinoDoTrabalho({ ilha: { id: 2 } }, [2]), { chave: chaveDaIlha(2), naPrincipal: false });
+  });
+
+  test('destino: impressora da ilha removida ou botão "Imprimir na principal" = principal com destaque', () => {
+    assert.deepEqual(destinoDoTrabalho({ ilha: { id: 2 } }, []), { chave: DESTINO_PRINCIPAL, naPrincipal: true });
+    assert.deepEqual(destinoDoTrabalho({ ilha: { id: 2 }, naPrincipal: true }, [2]), { chave: DESTINO_PRINCIPAL, naPrincipal: true });
+  });
+});

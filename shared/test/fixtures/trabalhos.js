@@ -166,3 +166,20 @@ export const pedidoComAdicionais = {
     ],
   },
 };
+
+/** Documento da ilha "Pastel" (itens já filtrados pela API, como no reservar). */
+export const pedidoIlha = {
+  ...pedidoSite,
+  id: 9101,
+  ilha: { id: 2, nome: 'Pastel' },
+  pedido: { ...pedidoSite.pedido, itens: pedidoSite.pedido.itens.slice(0, 1) },
+};
+/** O mesmo documento saindo na principal (botão "Imprimir na principal"). */
+export const pedidoIlhaNaPrincipal = { ...pedidoIlha, id: 9102, naPrincipal: true };
+/** Cancelamento que vai para a ilha. */
+export const cancelamentoIlha = {
+  ...cancelamentoWhatsapp,
+  id: 9103,
+  ilha: { id: 2, nome: 'Pastel' },
+  pedido: { ...cancelamentoWhatsapp.pedido, itens: cancelamentoWhatsapp.pedido.itens.slice(0, 1) },
+};

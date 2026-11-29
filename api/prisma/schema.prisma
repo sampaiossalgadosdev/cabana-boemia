@@ -124,6 +124,7 @@ model Loja {
   categorias         Categoria[]
   produtos           Produto[]
   insumos            Insumo[]
+  adicionais         Adicional[]
   turnos             Turno[]
   areas              AreaEntrega[]
   pedidos            Pedido[]
@@ -320,6 +321,7 @@ model Produto {
   categoria     Categoria             @relation(fields: [categoriaId], references: [id])
   turnos        ProdutoTurno[]
   insumos       ProdutoInsumo[]
+  adicionais    ProdutoAdicional[]
   itensPedido   ItemPedido[]
   movimentacoes MovimentacaoEstoque[]
 
@@ -378,6 +380,37 @@ model Insumo {
   movimentacoes MovimentacaoEstoque[]
 
   @@unique([lojaId, nome])
+}
+
+/// Adicional da loja (bacon extra, ovo…), com preço, oferecido nos produtos ligados por
+/// ProdutoAdicional. Sem excluir: inativo some de todos os canais. Não baixa estoque.
+model Adicional {
+  id            Int      @id @default(autoincrement())
+  lojaId        Int
+  nome          String   @db.VarChar(60)
+  precoCentavos Int // >= 0 (CHECK); zero = grátis
+  ativo         Boolean  @default(true)
+  ordem         Int      @default(0)
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  loja     Loja                  @relation(fields: [lojaId], references: [id])
+  produtos ProdutoAdicional[]
+  itens    ItemPedidoAdicional[]
+
+  @@unique([lojaId, nome])
+}
+
+/// Adicionais oferecidos num produto (mesma loja, conferido no service).
+model ProdutoAdicional {
+  produtoId   Int
+  adicionalId Int
+
+  produto   Produto   @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  adicional Adicional @relation(fields: [adicionalId], references: [id], onDelete: Restrict)
+
+  @@id([produtoId, adicionalId])
+  @@index([adicionalId])
 }
 
 model ProdutoInsumo {
@@ -514,9 +547,27 @@ model ItemPedido {
   pedido        Pedido                @relation(fields: [pedidoId], references: [id])
   produto       Produto               @relation(fields: [produtoId], references: [id])
   movimentacoes MovimentacaoEstoque[]
+  adicionais    ItemPedidoAdicional[]
 
   @@index([pedidoId])
   @@index([produtoId])
+}
+
+/// Adicional escolhido num item, POR UNIDADE do item (snapshot de nome e preço da compra).
+/// totalCentavos do item = (preço do produto + Σ preço × quantidade) × quantidade do item.
+model ItemPedidoAdicional {
+  id                    Int    @id @default(autoincrement())
+  itemPedidoId          Int
+  adicionalId           Int
+  nomeSnapshot          String @db.VarChar(60)
+  precoUnitarioCentavos Int // >= 0 (CHECK)
+  quantidade            Int // 1 a 10 por unidade do item (CHECK)
+
+  itemPedido ItemPedido @relation(fields: [itemPedidoId], references: [id], onDelete: Cascade)
+  adicional  Adicional  @relation(fields: [adicionalId], references: [id], onDelete: Restrict)
+
+  @@unique([itemPedidoId, adicionalId])
+  @@index([adicionalId])
 }
 
 /// Último numeroDia emitido em cada dia operacional, por loja. Incrementado por
@@ -914,24 +965,24 @@ enum StatusEstorno {
 /// Uma tentativa de estorno (Etapa 5). CHECKs na migration: valor > 0, chave obrigatória fora
 /// da origem MERCADO_PAGO, concluidoEm só nos status concluídos.
 model Estorno {
-  id             Int           @id @default(autoincrement())
-  pagamentoId    Int
-  valorCentavos  Int
-  motivo         String        @db.VarChar(300)
-  origem         OrigemEstorno
-  status         StatusEstorno @default(PROCESSANDO)
-  idempotencyKey String?       @unique @db.VarChar(64)
-  mpRefundId     String?       @db.VarChar(30)
+  id               Int           @id @default(autoincrement())
+  pagamentoId      Int
+  valorCentavos    Int
+  motivo           String        @db.VarChar(300)
+  origem           OrigemEstorno
+  status           StatusEstorno @default(PROCESSANDO)
+  idempotencyKey   String?       @unique @db.VarChar(64)
+  mpRefundId       String?       @db.VarChar(30)
   /// Código e detalhe limpo do Mercado Pago (sem token nem dado pessoal).
-  erro           String?       @db.VarChar(300)
+  erro             String?       @db.VarChar(300)
   /// Falhou sem saber se o Mercado Pago fez (rede, tempo esgotado, 5xx): o "Tentar de novo"
   /// repete este mesmo estorno com a mesma chave; recusa clara = estorno novo com chave nova.
-  resultadoIncerto Boolean     @default(false)
-  observacao     String?       @db.VarChar(500)
-  usuarioId      Int?
-  resolvidoPorId Int?
-  criadoEm       DateTime      @default(now())
-  concluidoEm    DateTime?
+  resultadoIncerto Boolean       @default(false)
+  observacao       String?       @db.VarChar(500)
+  usuarioId        Int?
+  resolvidoPorId   Int?
+  criadoEm         DateTime      @default(now())
+  concluidoEm      DateTime?
 
   pagamento    Pagamento @relation(fields: [pagamentoId], references: [id], onDelete: Restrict)
   usuario      Usuario?  @relation("EstornoUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)

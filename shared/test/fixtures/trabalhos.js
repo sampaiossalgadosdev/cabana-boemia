@@ -143,3 +143,26 @@ export const relatorioDia = {
     itensRemovidos: { quantidade: 1, totalCentavos: 500 },
   },
 };
+
+/** Pedido do app com adicionais (por unidade): 2 X-Bacon de R$ 25 com 2x bacon e molho grátis. */
+export const pedidoComAdicionais = {
+  id: 9010,
+  tipo: 'PEDIDO',
+  criadoEm: baseDelivery.criadoEm,
+  pedido: {
+    ...baseDelivery,
+    canal: 'APP',
+    subtotalCentavos: 7400,
+    totalCentavos: 7900,
+    itens: [
+      { id: 1, produtoId: 3, nome: 'X-Bacon', quantidade: 2, pesoGramas: null, precoUnitarioCentavos: 2500,
+        totalCentavos: 6200, observacao: 'sem cebola',
+        adicionais: [
+          { adicionalId: 4, nome: 'Bacon extra', precoUnitarioCentavos: 300, quantidade: 2 },
+          { adicionalId: 8, nome: 'Molho da casa', precoUnitarioCentavos: 0, quantidade: 1 },
+        ] },
+      { id: 3, produtoId: 20, nome: 'Coca-Cola 1L', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 1200,
+        totalCentavos: 1200, observacao: null, adicionais: [] },
+    ],
+  },
+};

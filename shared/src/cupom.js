@@ -4,7 +4,7 @@
  * modo teste, e os testes comparam o texto.
  *
  * Ordem (CLAUDE.md): nome do restaurante; número e origem; cliente (nome,
- * telefone, endereço); itens com observação em destaque; taxa de entrega e
+ * telefone, endereço); itens com adicionais e observação em destaque; taxa de entrega e
  * total; pagamento e troco; data e hora.
  *
  * Cada linha: { texto, negrito?, grande?, qr? }. `texto` já vem com a largura
@@ -14,6 +14,7 @@
  */
 import { formatarTelefone } from './telefone.js';
 import { agruparItens } from './itens.js';
+import { valorDaUnidade } from './adicionais.js';
 import { formatarDistancia } from './mapa.js';
 import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo, nomeDoPagamentoOnline } from './formasPagamento.js';
 import { NOME_ORIGEM_CURTO, nomeDaOrigem } from './origem.js';
@@ -207,8 +208,17 @@ function blocoItens(m, pedido, { observacoes = true, itens = pedido.itens } = {}
     const qtd = item.pesoGramas ? `${formatarPeso(item.pesoGramas)} ` : `${item.quantidade}x `;
     const linhas = colunasLR(item.nome, formatarDinheiro(item.totalCentavos), m.colunas - qtd.length);
     linhas.forEach((l, i) => m.linhas.push({ texto: (i === 0 ? qtd : ' '.repeat(qtd.length)) + l }));
+    // Adicionais em negrito logo abaixo do item: quantidade e valor POR UNIDADE do item
+    // (o valor da linha acima já inclui todos). "cada" = produto + adicionais.
+    const adicionais = item.adicionais ?? [];
+    for (const a of adicionais) {
+      const valor = a.precoUnitarioCentavos ? formatarDinheiro(a.precoUnitarioCentavos * a.quantidade) : 'grátis';
+      for (const l of colunasLR(`+ ${a.quantidade}x ${a.nome}`, valor, m.colunas - qtd.length)) {
+        m.linhas.push({ texto: ' '.repeat(qtd.length) + l, negrito: true });
+      }
+    }
     if (item.pesoGramas) m.texto(`${formatarDinheiro(item.precoUnitarioCentavos)}/kg`, { recuo: qtd.length });
-    else if (item.quantidade > 1) m.texto(`${formatarDinheiro(item.precoUnitarioCentavos)} cada`, { recuo: qtd.length });
+    else if (item.quantidade > 1) m.texto(`${formatarDinheiro(valorDaUnidade(item.precoUnitarioCentavos, adicionais))} cada`, { recuo: qtd.length });
     // Observação em destaque: negrito e em linha própria.
     if (observacoes && item.observacao) {
       m.texto(item.observacao, { negrito: true, primeiraLinha: `${' '.repeat(qtd.length)}OBS: `, recuo: qtd.length + 5 });

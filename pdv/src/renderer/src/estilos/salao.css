@@ -23,6 +23,21 @@
   outline: 3px solid var(--cor-dourado);
   outline-offset: 1px;
 }
+/* ✕ de limpar a busca (grade de comandas e comanda aberta) nas cores do PDV, não o azul do Chromium. */
+.salao__busca::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  background-color: var(--cor-texto-suave);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  cursor: pointer;
+}
+.salao__busca::-webkit-search-cancel-button:hover {
+  background-color: var(--cor-vermelho);
+}
 
 .nova-comanda {
   display: grid;

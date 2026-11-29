@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { agruparItens } from '@restaurante/shared/itens';
 import {
   aplicarComanda,
+  filtrarProdutos,
   idParaRemover,
+  idsDasUnidades,
+  lerInteiro,
+  opcoesDoItem,
+  primeiroLancavel,
+  QUANTIDADE_MAX_LINHA,
+  teclaVaiParaBusca,
   contarItens,
   filtrarComandas,
   lerGramas,
@@ -105,5 +112,97 @@ describe('salão: itens agrupados na tela da comanda', () => {
     const linhas = agruparItens([refri(1), refri(2, { observacao: 'bem gelado' }), refri(3)]);
     assert.deepEqual(linhas.map((l) => [l.quantidade, l.observacao]), [[2, null], [1, 'bem gelado']]);
     assert.equal(idParaRemover(linhas[1]), 2);
+  });
+});
+
+describe('salão: busca de produtos na comanda', () => {
+  const cardapio = {
+    porKg: [{ id: 30, nome: 'Prato por kg', precoCentavos: 5990 }],
+    categorias: [
+      { nome: 'Bebidas', produtos: [
+        { id: 12, nome: 'Coca-Cola 2L', esgotado: true },
+        { id: 21, nome: 'Coca-Cola Lata', esgotado: false },
+        { id: 5, nome: 'Água com gás', esgotado: false },
+      ] },
+      { nome: 'Lanches', produtos: [{ id: 120, nome: 'X-Coração', esgotado: false }] },
+    ],
+  };
+  const nomes = (r) => r.map((p) => p.nome);
+
+  test('qualquer parte do nome, sem acento nem maiúsculas, de todas as categorias', () => {
+    assert.deepEqual(nomes(filtrarProdutos(cardapio, 'COCA')), ['Coca-Cola 2L', 'Coca-Cola Lata']);
+    assert.deepEqual(nomes(filtrarProdutos(cardapio, 'agua')), ['Água com gás']);
+    assert.deepEqual(nomes(filtrarProdutos(cardapio, 'cora')), ['X-Coração']);
+    assert.deepEqual(nomes(filtrarProdutos(cardapio, 'lata')), ['Coca-Cola Lata']);
+    assert.equal(filtrarProdutos(cardapio, 'coca')[0].categoria, 'Bebidas');
+  });
+
+  test('começa com o termo vem antes de quem só contém; prato por kg entra', () => {
+    assert.deepEqual(nomes(filtrarProdutos(cardapio, 'co')), ['Coca-Cola 2L', 'Coca-Cola Lata', 'Água com gás', 'X-Coração']);
+    const [kg] = filtrarProdutos(cardapio, 'prato');
+    assert.equal(kg.porKg, true);
+  });
+
+  test('pelo código: exato primeiro, depois quem começa com ele', () => {
+    assert.deepEqual(filtrarProdutos(cardapio, '12').map((p) => p.id), [12, 120]);
+    assert.deepEqual(filtrarProdutos(cardapio, '30').map((p) => p.id), [30]);
+  });
+
+  test('busca vazia ou só espaços = nada (as categorias voltam); sem cardápio = nada', () => {
+    assert.deepEqual(filtrarProdutos(cardapio, '   '), []);
+    assert.deepEqual(filtrarProdutos(null, 'coca'), []);
+  });
+
+  test('Enter lança o primeiro que não está esgotado', () => {
+    assert.equal(primeiroLancavel(filtrarProdutos(cardapio, 'coca')).nome, 'Coca-Cola Lata');
+    assert.equal(primeiroLancavel(filtrarProdutos(cardapio, '2l')), null);
+  });
+
+  test('letras e números vão para a busca; atalhos, espaço e teclas especiais não', () => {
+    assert.ok(teclaVaiParaBusca({ key: 'c' }));
+    assert.ok(teclaVaiParaBusca({ key: 'Ç' }));
+    assert.ok(teclaVaiParaBusca({ key: '7' }));
+    for (const e of [{ key: ' ' }, { key: 'Enter' }, { key: 'Escape' }, { key: 'F2' }, { key: 'ArrowDown' },
+      { key: 'c', ctrlKey: true }, { key: 'v', metaKey: true }, { key: 'x', altKey: true }]) {
+      assert.equal(teclaVaiParaBusca(e), false, JSON.stringify(e));
+    }
+  });
+});
+
+describe('salão: menu do item da comanda', () => {
+  const um = (id, extra = {}) => ({ id, produtoId: 9, nome: 'X-Burger', quantidade: 1, pesoGramas: null,
+    precoUnitarioCentavos: 2000, totalCentavos: 2000, observacao: null, ...extra });
+
+  test('"4 X-Burger, 1 sem cebola": as últimas unidades saem da linha', () => {
+    const itens = [um(1), um(2), um(3), um(4)];
+    const [linha] = agruparItens(itens);
+    assert.deepEqual(idsDasUnidades(linha, 1, itens), [4]);
+    assert.deepEqual(idsDasUnidades(linha, 3, itens), [2, 3, 4]);
+    assert.deepEqual(idsDasUnidades(linha, 4, itens), [1, 2, 3, 4], 'padrão = a linha toda');
+  });
+
+  test('item lançado com várias unidades vai inteiro', () => {
+    const itens = [um(1), um(2, { quantidade: 3, totalCentavos: 6000 })];
+    const [linha] = agruparItens(itens);
+    assert.equal(linha.quantidade, 4);
+    assert.deepEqual(idsDasUnidades(linha, 1, itens), [2]);
+    assert.deepEqual(idsDasUnidades(linha, 4, itens), [1, 2]);
+  });
+
+  test('campo de unidades/quantidade: só inteiros dentro do limite', () => {
+    assert.deepEqual(lerInteiro(' 3 ', { min: 1, max: 4 }), { valor: 3, erro: null });
+    assert.equal(lerInteiro('5', { min: 1, max: 4 }).erro, 'De 1 a 4');
+    assert.equal(lerInteiro('0', { min: 1, max: 4 }).erro, 'De 1 a 4');
+    assert.equal(lerInteiro('2,5', { min: 1, max: 4 }).erro, 'Use só números');
+    assert.equal(lerInteiro('', { min: 1, max: 4 }).erro, 'Use só números');
+    assert.equal(QUANTIDADE_MAX_LINHA, 99, 'o mesmo limite da API');
+  });
+
+  test('opções: observação, quantidade e remover; prato por kg sem quantidade', () => {
+    assert.deepEqual(opcoesDoItem(um(1)).map((o) => o.id), ['observacao', 'quantidade', 'remover']);
+    assert.equal(opcoesDoItem(um(1)).at(0).rotulo, 'Adicionar observação');
+    assert.equal(opcoesDoItem(um(1, { observacao: 'sem cebola' })).at(0).rotulo, 'Editar observação');
+    assert.deepEqual(opcoesDoItem(um(1, { pesoGramas: 400 })).map((o) => o.id), ['observacao', 'remover']);
+    assert.ok(opcoesDoItem(um(1)).at(-1).perigo);
   });
 });

@@ -80,3 +80,99 @@ export const valorPorPeso = (precoKgCentavos, gramas) => Math.round((precoKgCent
  * @param {{ ids: number[] }} linha saída de agruparItens
  */
 export const idParaRemover = (linha) => linha.ids.at(-1);
+
+// ───────── Busca de produtos na comanda ─────────
+
+/**
+ * Produtos do turno na tela (todas as categorias + prato por kg) que batem
+ * com a busca: pelo código (id) ou por qualquer parte do nome, sem acento e
+ * sem diferenciar maiúsculas. Ordem: código exato, código que começa com o
+ * termo, nome que começa, nome que contém; empate em ordem alfabética.
+ * Busca vazia = [] (a tela volta às categorias).
+ * @param {{ categorias?: { nome: string, produtos: object[] }[], porKg?: object[] } | null} cardapio
+ * @returns {Array<object & { porKg: boolean, categoria: string | null }>}
+ */
+export function filtrarProdutos(cardapio, busca) {
+  const termo = normalizarBusca(busca);
+  if (!termo) return [];
+  const todos = [
+    ...(cardapio?.porKg ?? []).map((p) => ({ ...p, porKg: true, categoria: null })),
+    ...(cardapio?.categorias ?? []).flatMap((c) => c.produtos.map((p) => ({ ...p, porKg: false, categoria: c.nome }))),
+  ];
+  const numero = /^\d+$/.test(termo);
+  const pontos = (p) => {
+    if (numero && String(p.id) === termo) return 0;
+    if (numero && String(p.id).startsWith(termo)) return 1;
+    const nome = normalizarBusca(p.nome);
+    if (nome.startsWith(termo)) return 2;
+    if (nome.includes(termo)) return 3;
+    return null;
+  };
+  return todos
+    .map((p) => ({ p, n: pontos(p) }))
+    .filter((x) => x.n != null)
+    .sort((a, b) => a.n - b.n || a.p.nome.localeCompare(b.p.nome, 'pt-BR'))
+    .map((x) => x.p);
+}
+
+/** O Enter da busca lança o primeiro resultado que não está esgotado (ou nada). */
+export const primeiroLancavel = (resultados) => resultados.find((p) => !p.esgotado) ?? null;
+
+/**
+ * Letra/número digitado fora de um campo (comanda aberta) vai para a busca.
+ * Atalho com Ctrl/Alt/Meta, teclas especiais e espaço não contam.
+ * @param {{ key: string, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean }} e
+ */
+export function teclaVaiParaBusca(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return false;
+  return typeof e.key === 'string' && e.key.length === 1 && e.key.trim() !== '';
+}
+
+// ───────── Menu do item (linha agrupada) ─────────
+
+/** Até onde vai o campo "Alterar quantidade" (o mesmo limite da API). */
+export const QUANTIDADE_MAX_LINHA = 99;
+
+/**
+ * Ids das ÚLTIMAS `unidades` unidades da linha (as que saem para formar a
+ * linha com a observação). Cada toque é um item de 1; um item lançado com
+ * várias unidades vai inteiro.
+ * @param {{ ids: number[] }} linha saída de agruparItens
+ * @param {number} unidades
+ * @param {{ id: number, quantidade: number }[]} itens itens da comanda
+ */
+export function idsDasUnidades(linha, unidades, itens) {
+  const qtd = new Map(itens.map((i) => [i.id, i.quantidade]));
+  const ids = [];
+  let soma = 0;
+  for (const id of [...linha.ids].reverse()) {
+    if (soma >= unidades) break;
+    ids.push(id);
+    soma += qtd.get(id) ?? 1;
+  }
+  return ids.reverse();
+}
+
+/**
+ * Texto do campo de unidades/quantidade → inteiro entre `min` e `max`, ou um erro.
+ * @returns {{ valor: number | null, erro: string | null }}
+ */
+export function lerInteiro(texto, { min, max }) {
+  const t = String(texto ?? '').trim();
+  if (!/^\d+$/.test(t)) return { valor: null, erro: 'Use só números' };
+  const n = Number(t);
+  if (n < min || n > max) return { valor: null, erro: `De ${min} a ${max}` };
+  return { valor: n, erro: null };
+}
+
+/**
+ * Opções do botão direito numa linha da comanda. Lista aberta: "Adicionais" e
+ * "Dividir" entram aqui depois. Prato por kg não altera quantidade (é o peso).
+ * @returns {{ id: string, rotulo: string, perigo?: boolean }[]}
+ */
+export function opcoesDoItem(linha) {
+  const opcoes = [{ id: 'observacao', rotulo: linha.observacao ? 'Editar observação' : 'Adicionar observação' }];
+  if (!linha.pesoGramas) opcoes.push({ id: 'quantidade', rotulo: 'Alterar quantidade' });
+  opcoes.push({ id: 'remover', rotulo: 'Remover item', perigo: true });
+  return opcoes;
+}

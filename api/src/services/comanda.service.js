@@ -7,6 +7,9 @@
  *   produto, calcula o preço SÓ com o banco (POR_KG = round(preço × g / 1000)),
  *   baixa o estoque com a mesma regra atômica do `criarPedido` e recalcula os totais.
  * - Remover item: marca `canceladoEm` e devolve exatamente o que aquele item baixou.
+ * - Observação e quantidade de uma linha da tela (vários itens de uma vez):
+ *   mais unidades = itens novos de 1 (baixa como o lançamento); menos =
+ *   remove os mais recentes (devolve o que baixaram).
  * - Fechar: forma de pagamento obrigatória e caixa aberto (409 CAIXA_FECHADO) →
  *   FINALIZADO com o `caixaId`; cupom CONTA só se pedido.
  *   Fechar não mexe no estoque (a baixa já aconteceu no lançamento).
@@ -130,6 +133,97 @@ export async function removerItem(lojaId, id, itemId, { usuarioId = null, agora 
       throw new ErroHttp(409, 'Item já foi removido', { codigo: 'ITEM_JA_REMOVIDO' });
     }
     await estornarVendas(tx, await comandaRepo.vendasDoItem(itemId, tx), usuarioId);
+    await comandaRepo.recalcularTotais(id, tx);
+    return pedidoRepo.buscarPorId(id, tx);
+  }, OPCOES_TRANSACAO);
+  return avisar(lojaId, pedidoPublico(pedido));
+}
+
+/**
+ * Itens ativos desta comanda, com esses ids. Algum que não é dela = 404;
+ * algum já removido = 409 ITEM_JA_REMOVIDO (outro PDV mexeu antes).
+ */
+async function itensAtivos(tx, id, itemIds) {
+  const itens = await comandaRepo.buscarItens(id, itemIds, tx);
+  if (itens.length !== itemIds.length) {
+    throw new ErroHttp(404, 'Item não encontrado nesta comanda', { codigo: 'NAO_ENCONTRADO' });
+  }
+  if (itens.some((i) => i.canceladoEm)) {
+    throw new ErroHttp(409, 'Algum item já foi removido. Confira a comanda.', { codigo: 'ITEM_JA_REMOVIDO' });
+  }
+  return itens;
+}
+
+/**
+ * Observação de um ou mais itens (as unidades escolhidas de uma linha da
+ * tela). `null` apaga. Não mexe em preço nem estoque.
+ * @param {{ itemIds: number[], observacao: string | null }} dados
+ */
+export async function alterarObservacao(lojaId, id, { itemIds, observacao }) {
+  const pedido = await prisma.$transaction(async (tx) => {
+    await travarAberta(tx, lojaId, id);
+    await itensAtivos(tx, id, itemIds);
+    await comandaRepo.definirObservacao(id, itemIds, observacao, tx);
+    return pedidoRepo.buscarPorId(id, tx);
+  }, OPCOES_TRANSACAO);
+  return avisar(lojaId, pedidoPublico(pedido));
+}
+
+/**
+ * Quantidade de uma linha da tela (itens do mesmo produto, sem peso).
+ * Mais: cria itens de 1 unidade com a observação da linha (preço do banco,
+ * baixa atômica, como o lançamento). Menos: remove os itens mais recentes e
+ * devolve exatamente o que eles baixaram. 0 = remove a linha inteira.
+ * @param {{ itemIds: number[], quantidade: number }} dados
+ */
+export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { usuarioId = null, agora = new Date() } = {}) {
+  const pedido = await prisma.$transaction(async (tx) => {
+    await travarAberta(tx, lojaId, id);
+    const itens = await itensAtivos(tx, id, itemIds);
+    if (itens.some((i) => i.pesoGramas != null) || new Set(itens.map((i) => i.produtoId)).size > 1) {
+      throw new ErroHttp(422, 'Só dá para alterar a quantidade de itens do mesmo produto, vendidos por unidade', {
+        codigo: 'LINHA_INVALIDA',
+      });
+    }
+    const atual = itens.reduce((s, i) => s + i.quantidade, 0);
+
+    if (quantidade > atual) {
+      const produtoId = itens[0].produtoId;
+      const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [produtoId], tx);
+      const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
+      if (motivo) {
+        throw new ErroHttp(409, `Indisponível agora: ${produto?.nome ?? `produto ${produtoId}`} (${motivo})`, {
+          codigo: 'PRODUTO_INDISPONIVEL',
+          detalhes: [{ produtoId, nome: produto?.nome ?? null, motivo }],
+        });
+      }
+      const observacao = itens.at(-1).observacao;
+      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao }));
+      const { linhas } = calcularValores(novos, new Map([[produtoId, produto]]));
+      await baixarEstoque(tx, necessidadesDeEstoque(linhas));
+      await gravarItens(tx, id, linhas, usuarioId);
+    } else if (quantidade < atual) {
+      // Do mais recente para o mais antigo, enquanto não passar do pedido.
+      let restante = atual;
+      const sair = [];
+      for (const item of [...itens].reverse()) {
+        if (restante - item.quantidade < quantidade) continue;
+        sair.push(item.id);
+        restante -= item.quantidade;
+        if (restante === quantidade) break;
+      }
+      if (restante !== quantidade) {
+        throw new ErroHttp(422, 'Não dá para chegar nessa quantidade: algum item foi lançado em várias unidades de uma vez', {
+          codigo: 'QUANTIDADE_INDIVISIVEL',
+        });
+      }
+      const vendas = [];
+      for (const itemId of sair) {
+        await comandaRepo.cancelarItemSeAtivo(id, itemId, agora, tx);
+        vendas.push(...(await comandaRepo.vendasDoItem(itemId, tx)));
+      }
+      await estornarVendas(tx, vendas, usuarioId);
+    }
     await comandaRepo.recalcularTotais(id, tx);
     return pedidoRepo.buscarPorId(id, tx);
   }, OPCOES_TRANSACAO);

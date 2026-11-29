@@ -39,6 +39,13 @@ describe('comandas do salão: abrir, lançar aos poucos, remover, fechar', { ski
   const lancar = (id, corpo) => api('POST', `/equipe/comandas/${id}/itens`, { corpo });
   const remover = (id, itemId) => api('DELETE', `/equipe/comandas/${id}/itens/${itemId}`);
   const fechar = (id, corpo) => api('POST', `/equipe/comandas/${id}/fechar`, { corpo });
+  const observacao = (id, corpo) => api('PATCH', `/equipe/comandas/${id}/itens/observacao`, { corpo });
+  const quantidade = (id, corpo) => api('PATCH', `/equipe/comandas/${id}/itens/quantidade`, { corpo });
+  async function lancarVezes(id, produtoId, vezes) {
+    let r;
+    for (let i = 0; i < vezes; i += 1) r = await lancar(id, { produtoId });
+    return r.corpo.comanda;
+  }
 
   const estoqueProduto = async (nome) => (await prisma.produto.findUnique({ where: { lojaId_nome: { lojaId: 1, nome } } })).estoque;
   const estoqueInsumo = async (nome) => (await prisma.insumo.findUnique({ where: { lojaId_nome: { lojaId: 1, nome } } })).estoque;
@@ -381,6 +388,111 @@ describe('comandas do salão: abrir, lançar aos poucos, remover, fechar', { ski
     assert.deepEqual(ra.corpo.porKg, [{ id: p['Prato por kg'].id, nome: 'Prato por kg', precoCentavos: 5990 }]);
     const lanches = r.corpo.turnos.find((t) => t.nome === 'Lanches');
     assert.deepEqual((await api('GET', `/equipe/cardapio?turnoId=${lanches.id}`)).corpo.porKg, []);
+  });
+
+  // ───────── Observação e quantidade da linha ─────────
+
+  test('observação em parte da linha: "4 X-Bacon, 1 sem cebola"; vazia apaga; não mexe no estoque', async () => {
+    const c = await abrir();
+    const { itens } = await lancarVezes(c.id, p['X-Bacon'].id, 4);
+    const pao = await estoqueInsumo('Pão de lanche');
+    const r = await observacao(c.id, { itemIds: [itens.at(-1).id], observacao: '  sem cebola ' });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.comanda.itens.map((i) => i.observacao), [null, null, null, 'sem cebola']);
+    assert.equal(r.corpo.comanda.totalCentavos, 4 * p['X-Bacon'].precoCentavos);
+    assert.equal(await estoqueInsumo('Pão de lanche'), pao);
+
+    const todas = await observacao(c.id, { itemIds: itens.map((i) => i.id), observacao: 'bem passado' });
+    assert.ok(todas.corpo.comanda.itens.every((i) => i.observacao === 'bem passado'));
+    const apagada = await observacao(c.id, { itemIds: [itens[0].id], observacao: '' });
+    assert.equal(apagada.corpo.comanda.itens[0].observacao, null);
+  });
+
+  test('observação: mais de 140, item de outra comanda, item removido e comanda fechada são recusados', async () => {
+    const c = await abrir();
+    const { itens } = await lancarVezes(c.id, p['Refrigerante Lata'].id, 2);
+    const longa = await observacao(c.id, { itemIds: [itens[0].id], observacao: 'x'.repeat(141) });
+    assert.equal(longa.status, 400);
+    assert.equal((await observacao(c.id, { itemIds: [], observacao: 'a' })).status, 400);
+    assert.equal((await observacao(c.id, { itemIds: [itens[0].id, itens[0].id], observacao: 'a' })).status, 400);
+
+    const outra = await abrir('Outra');
+    assert.equal((await observacao(outra.id, { itemIds: [itens[0].id], observacao: 'a' })).status, 404);
+
+    await remover(c.id, itens[1].id);
+    const removido = await observacao(c.id, { itemIds: [itens[0].id, itens[1].id], observacao: 'a' });
+    assert.equal(removido.status, 409);
+    assert.equal(removido.corpo.erro.codigo, 'ITEM_JA_REMOVIDO');
+    const banco = await prisma.itemPedido.findUnique({ where: { id: itens[0].id } });
+    assert.equal(banco.observacao, null, 'nada gravado');
+
+    await fechar(c.id, { formaPagamento: 'PIX' });
+    const fechada = await observacao(c.id, { itemIds: [itens[0].id], observacao: 'a' });
+    assert.equal(fechada.status, 409);
+    assert.equal(fechada.corpo.erro.codigo, 'PEDIDO_ENCERRADO');
+  });
+
+  test('quantidade: subir cria itens de 1 com a observação da linha e baixa o estoque', async () => {
+    const c = await abrir();
+    const primeiro = (await lancar(c.id, { produtoId: p['Refrigerante Lata'].id, observacao: 'gelado' })).corpo.comanda.itens[0];
+    const r = await quantidade(c.id, { itemIds: [primeiro.id], quantidade: 3 });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    const itens = r.corpo.comanda.itens;
+    assert.equal(itens.length, 3);
+    assert.ok(itens.every((i) => i.quantidade === 1 && i.observacao === 'gelado'));
+    assert.equal(r.corpo.comanda.totalCentavos, 3 * p['Refrigerante Lata'].precoCentavos);
+    assert.equal(await estoqueProduto('Refrigerante Lata'), 47);
+    const vendas = await prisma.movimentacaoEstoque.count({ where: { tipo: 'VENDA', itemPedido: { pedidoId: c.id } } });
+    assert.equal(vendas, 3, 'uma VENDA por item');
+  });
+
+  test('quantidade: descer remove os mais recentes e devolve; 0 remove a linha inteira', async () => {
+    const c = await abrir();
+    const { itens } = await lancarVezes(c.id, p['X-Bacon'].id, 4);
+    assert.equal(await estoqueInsumo('Pão de lanche'), 46);
+    const ids = itens.map((i) => i.id);
+    const r = await quantidade(c.id, { itemIds: ids, quantidade: 1 });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.comanda.itens.map((i) => i.id), [ids[0]], 'fica o mais antigo');
+    assert.equal(await estoqueInsumo('Pão de lanche'), 49);
+    const estornos = await prisma.movimentacaoEstoque.count({ where: { tipo: 'ESTORNO', itemPedidoId: { in: ids.slice(1) } } });
+    assert.equal(estornos, 3);
+
+    const zero = await quantidade(c.id, { itemIds: [ids[0]], quantidade: 0 });
+    assert.deepEqual(zero.corpo.comanda.itens, []);
+    assert.equal(zero.corpo.comanda.totalCentavos, 0);
+    assert.equal(await estoqueInsumo('Pão de lanche'), 50);
+
+    const mesma = await quantidade(c.id, { itemIds: [ids[0]], quantidade: 0 });
+    assert.equal(mesma.status, 409, 'já removido');
+  });
+
+  test('quantidade: sem saldo = 409 e nada muda; prato por kg ou produtos diferentes = 422', async () => {
+    const c = await abrir();
+    const { itens } = await lancarVezes(c.id, p['Coca-Cola 1L'].id, 1);
+    await prisma.produto.update({ where: { lojaId_nome: { lojaId: 1, nome: 'Coca-Cola 1L' } }, data: { estoque: 1 } });
+    const r = await quantidade(c.id, { itemIds: [itens[0].id], quantidade: 3 });
+    assert.equal(r.status, 409);
+    assert.equal(r.corpo.erro.codigo, 'ESTOQUE_INSUFICIENTE');
+    assert.equal(await estoqueProduto('Coca-Cola 1L'), 1);
+    assert.equal((await api('GET', `/equipe/comandas/${c.id}`)).corpo.comanda.itens.length, 1);
+
+    const kg = (await lancar(c.id, { produtoId: p['Prato por kg'].id, pesoGramas: 400 })).corpo.comanda.itens.at(-1);
+    const rkg = await quantidade(c.id, { itemIds: [kg.id], quantidade: 2 });
+    assert.equal(rkg.status, 422);
+    assert.equal(rkg.corpo.erro.codigo, 'LINHA_INVALIDA');
+    const mistura = await quantidade(c.id, { itemIds: [itens[0].id, kg.id], quantidade: 0 });
+    assert.equal(mistura.status, 422);
+    assert.equal((await quantidade(c.id, { itemIds: [itens[0].id], quantidade: 100 })).status, 400);
+  });
+
+  test('quantidade: item lançado com várias unidades de uma vez não se divide', async () => {
+    const c = await abrir();
+    const item = (await lancar(c.id, { produtoId: p['Refrigerante Lata'].id, quantidade: 3 })).corpo.comanda.itens[0];
+    const r = await quantidade(c.id, { itemIds: [item.id], quantidade: 1 });
+    assert.equal(r.status, 422);
+    assert.equal(r.corpo.erro.codigo, 'QUANTIDADE_INDIVISIVEL');
+    assert.equal((await quantidade(c.id, { itemIds: [item.id], quantidade: 0 })).status, 200);
   });
 
   test('eventos: abrir emite pedido:novo; lançar emite pedido:atualizado para a equipe', async () => {

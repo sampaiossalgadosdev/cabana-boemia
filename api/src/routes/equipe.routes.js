@@ -39,6 +39,8 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.post('/comandas', assincrono(c.abrirComanda));
   r.get('/comandas/:id', assincrono(c.obterComanda));
   r.post('/comandas/:id/itens', assincrono(c.lancarItemComanda));
+  r.patch('/comandas/:id/itens/observacao', assincrono(c.observacaoItensComanda));
+  r.patch('/comandas/:id/itens/quantidade', assincrono(c.quantidadeItensComanda));
   r.delete('/comandas/:id/itens/:itemId', assincrono(c.removerItemComanda));
   r.post('/comandas/:id/fechar', assincrono(c.fecharComanda));
   // Agente de impressão: reserva atômica (dois PDVs da loja nunca pegam o mesmo cupom).

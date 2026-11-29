@@ -12,7 +12,7 @@ import { criarTempoReal } from './tempoReal.js';
 import { criarHandlers, executar } from './ipc.js';
 import { criarAgente } from './agente-impressao/agente.js';
 import { criarPing } from './agente-impressao/conexao.js';
-import { criarImpressoraArquivo, criarImpressoraWindows } from './agente-impressao/impressoras.js';
+import { criarImpressoraArquivo, criarImpressoraRede, criarImpressoraWindows } from './agente-impressao/impressoras.js';
 import { carregarSpooler } from './agente-impressao/winspool.js';
 import { criarRegistro } from './registro.js';
 import { criarEstadoLoja } from './loja.js';
@@ -99,7 +99,8 @@ function iniciar() {
     else if (importacao.motivo === 'erro') logImpressao.warn(`[pdv] não deu para importar do programa antigo: ${importacao.erro}`);
 
     // Agente de impressão: só imprime neste computador se a impressora (ou o
-    // modo teste) estiver configurada na tela "Impressora".
+    // modo teste) estiver configurada. Destinos: a principal e as ilhas (USB ou rede).
+    // No modo teste, todos gravam .txt.
     agente = criarAgente({
       log: logImpressao,
       api,
@@ -109,7 +110,9 @@ function iniciar() {
       criarSaida: async (cfg) =>
         cfg.modo === 'arquivo'
           ? criarImpressoraArquivo({ pasta: path.join(dados, 'impressoes-teste') })
-          : criarImpressoraWindows({ nome: cfg.impressora, spooler: await carregarSpooler() }),
+          : cfg.tipo === 'REDE'
+            ? criarImpressoraRede({ ip: cfg.ip, porta: cfg.porta })
+            : criarImpressoraWindows({ nome: cfg.impressora, spooler: await carregarSpooler() }),
       aoStatus: (status) => enviar('impressao:status', status),
     });
 
@@ -127,6 +130,7 @@ function iniciar() {
       aoEvento: (nome, dados) => {
         if (nome === 'impressao:nova') agente.aoImpressaoNova();
         else enviar(nome, dados);
+        if (nome === 'impressoras:atualizadas') agente.aoImpressorasAtualizadas().catch(() => {});
         // A retaguarda trocou o nome, a logo ou a cor da loja: tema novo na hora.
         if (nome === 'cardapio:atualizado' && dados?.origem === 'loja') {
           handlers['loja:atual']()

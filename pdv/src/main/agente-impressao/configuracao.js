@@ -25,15 +25,17 @@ export const PADRAO_IMPRESSAO = Object.freeze({
 
 /**
  * Valida o que vem da tela. Lança Error com mensagem pronta.
+ * `exigirImpressora: false`: modo "impressora" sem impressora neste computador vale (a loja
+ * tem as impressoras salvas no servidor, tela "Impressoras").
  * @returns {typeof PADRAO_IMPRESSAO}
  */
-export function validarConfigImpressao(dados) {
+export function validarConfigImpressao(dados, { exigirImpressora = true } = {}) {
   const d = dados && typeof dados === 'object' ? dados : {};
   const modo = d.modo ?? PADRAO_IMPRESSAO.modo;
   if (!MODOS.includes(modo)) throw new Error('Modo de impressão inválido');
   const impressora = typeof d.impressora === 'string' ? d.impressora.trim() : '';
   if (impressora.length > 256) throw new Error('Nome da impressora muito longo');
-  if (modo === 'impressora' && !impressora) throw new Error('Escolha a impressora instalada no Windows');
+  if (exigirImpressora && modo === 'impressora' && !impressora) throw new Error('Escolha a impressora instalada no Windows');
   const largura = Number(d.largura ?? PADRAO_IMPRESSAO.largura);
   if (!LARGURAS.includes(largura)) throw new Error('Largura deve ser 48 ou 32 colunas');
   const tabela = d.tabela ?? PADRAO_IMPRESSAO.tabela;
@@ -48,7 +50,7 @@ export function validarConfigImpressao(dados) {
 /** Lê o salvo; o que estiver inválido volta ao padrão (nunca lança). */
 export function lerConfigImpressao(salvo) {
   try {
-    return validarConfigImpressao({ ...PADRAO_IMPRESSAO, ...(salvo ?? {}) });
+    return validarConfigImpressao({ ...PADRAO_IMPRESSAO, ...(salvo ?? {}) }, { exigirImpressora: false });
   } catch {
     return { ...PADRAO_IMPRESSAO };
   }

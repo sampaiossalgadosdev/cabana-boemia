@@ -29,6 +29,37 @@ function idValido(valor, nome = 'o registro') {
   return valor;
 }
 
+function idDaIlha(valor) {
+  if (!Number.isInteger(valor) || valor <= 0) throw new ErroEntrada('Ilha inválida');
+  return valor;
+}
+
+/**
+ * Impressora física (tela "Impressoras"): só os campos que a API aceita. USB = nome no Windows;
+ * rede = IP e porta (padrão 9100). A API confere de novo.
+ */
+export function impressoraParaApi(d) {
+  if (!d || typeof d !== 'object') throw new ErroEntrada('Informe a impressora');
+  const tipo = d.tipo === 'REDE' ? 'REDE' : d.tipo === 'USB' ? 'USB' : null;
+  if (!tipo) throw new ErroEntrada('Escolha USB ou rede');
+  const largura = Number(d.largura ?? 48);
+  if (![48, 32].includes(largura)) throw new ErroEntrada('Largura deve ser 48 ou 32 colunas');
+  const tabela = ['cp860', 'cp850'].includes(d.tabela) ? d.tabela : 'cp860';
+  const base = { tipo, largura, tabela, guilhotina: d.guilhotina !== false, qrMapa: d.qrMapa !== false };
+  if (tipo === 'USB') {
+    const nome = typeof d.nomeWindows === 'string' ? d.nomeWindows.trim() : '';
+    if (!nome || nome.length > 256) throw new ErroEntrada('Escolha a impressora instalada no Windows');
+    return { ...base, nomeWindows: nome };
+  }
+  const ip = typeof d.ip === 'string' ? d.ip.trim() : '';
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || ip.split('.').some((n) => Number(n) > 255)) {
+    throw new ErroEntrada('IP inválido (ex.: 192.168.0.50)');
+  }
+  const porta = d.porta == null || d.porta === '' ? 9100 : Number(d.porta);
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new ErroEntrada('Porta inválida');
+  return { ...base, ip, porta };
+}
+
 /** Texto opcional: string (cortada em `max`) ou null. */
 const opcional = (v, max) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : null);
 
@@ -394,7 +425,14 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     'pedidos:cancelar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/cancelar`),
 
-    'pedidos:reimprimir': async (id) => api.requisitar('POST', `/equipe/pedidos/${idValido(id, 'pedido')}/reimprimir`),
+    /** Reimprimir: sem ilha = impressora principal (cupom completo); com ilha = o documento dela. */
+    'pedidos:reimprimir': async (id, ilhaId = null) => {
+      const rota = `/equipe/pedidos/${idValido(id, 'pedido')}/reimprimir`;
+      return ilhaId == null ? api.requisitar('POST', rota) : api.requisitar('POST', rota, { ilhaId: idDaIlha(ilhaId) });
+    },
+
+    /** Para onde dá para reimprimir: a principal e as ilhas com impressora e itens no pedido. */
+    'pedidos:destinosImpressao': async (id) => api.requisitar('GET', `/equipe/pedidos/${idValido(id, 'pedido')}/destinos-impressao`),
 
     /** Chave da NFC-e emitida para o pedido (null/vazio apaga). */
     'pedidos:nfce': async (id, chave) =>
@@ -494,7 +532,45 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
       return impressao;
     },
 
-    'impressao:testar': async () => agente.testar(),
+    /** "Imprimir teste": a impressora do formulário (antes de salvar) ou, sem ela, a principal. */
+    'impressao:testar': async (impressora = null, ilha = null) =>
+      agente.testar(impressora == null ? null : impressoraParaApi(impressora), {
+        ilha: typeof ilha === 'string' && ilha.trim() ? ilha.trim().slice(0, 40) : null,
+      }),
+
+    /** Tela "Impressoras": as da loja (servidor), a deste computador e a lista do Windows. */
+    'impressao:loja': async () => {
+      const [servidor, impressoras] = await Promise.all([
+        api.requisitar('GET', '/equipe/impressoras'),
+        listarImpressoras().catch(() => []),
+      ]);
+      return { servidor, local: config.impressao(), impressoras, podeEditar: loja.podeEditarImpressoras?.() ?? false };
+    },
+
+    /** Só o dono: modo deste computador (imprime / modo teste / não imprime). */
+    'impressao:definirModo': async (modo) => {
+      if (!loja.podeEditarImpressoras?.()) throw new ErroEntrada('Só o dono da loja muda as impressoras');
+      let impressao;
+      try {
+        impressao = config.definirModoImpressao(String(modo ?? ''));
+      } catch (err) {
+        throw new ErroEntrada(err.message);
+      }
+      agente.reconfigurar();
+      return impressao;
+    },
+
+    /** Só o dono: impressora da principal (`ilhaId` null) ou de uma ilha; `impressora` null apaga. */
+    'impressao:salvarImpressora': async (ilhaId, impressora) => {
+      const corpo = { impressora: impressora == null ? null : impressoraParaApi(impressora) };
+      const rota = ilhaId == null ? '/equipe/impressoras/principal' : `/equipe/impressoras/ilhas/${idDaIlha(ilhaId)}`;
+      const r = await api.requisitar('PUT', rota, corpo);
+      await agente.aoImpressorasAtualizadas?.();
+      return r;
+    },
+
+    /** Botão "Imprimir na principal" do aviso de ilha offline (nunca automático). */
+    'impressao:ilhaNaPrincipal': async (ilhaId) => agente.imprimirIlhaNaPrincipal(idDaIlha(ilhaId)),
 
     'impressao:tentarAgora': async () => {
       await agente.sincronizar();

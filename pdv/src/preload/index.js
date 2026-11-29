@@ -12,12 +12,25 @@ const EVENTOS = [
   'socket:status',
   'sessao:expirou',
   'impressao:status',
+  'impressoras:atualizadas', // ilhas ou impressoras da loja mudaram
   'caixa:atualizado',
   'cardapio:atualizado', // a retaguarda mudou produtos, turnos, bairros, estoque ou configuração
   'loja:atualizada', // nome, logo ou cor da loja mudou (tema novo)
 ];
 
 const chamar = (canal, ...args) => ipcRenderer.invoke(canal, ...args);
+
+/** Impressora do formulário: só campos simples (o main valida). */
+const impressoraDoFormulario = (d) => ({
+  tipo: String(d?.tipo ?? ''),
+  nomeWindows: String(d?.nomeWindows ?? ''),
+  ip: String(d?.ip ?? ''),
+  porta: d?.porta === '' || d?.porta == null ? null : Number(d.porta),
+  largura: Number(d?.largura ?? 48),
+  tabela: String(d?.tabela ?? 'cp860'),
+  guilhotina: d?.guilhotina !== false,
+  qrMapa: d?.qrMapa !== false,
+});
 
 contextBridge.exposeInMainWorld('pdv', {
   config: {
@@ -45,7 +58,9 @@ contextBridge.exposeInMainWorld('pdv', {
     aceitar: (id) => chamar('pedidos:aceitar', Number(id)),
     cancelar: (id) => chamar('pedidos:cancelar', Number(id)),
     criar: (dados) => chamar('pedidos:criar', dados),
-    reimprimir: (id) => chamar('pedidos:reimprimir', Number(id)),
+    // Sem ilha = impressora principal; com ilha = o documento dela.
+    reimprimir: (id, ilhaId = null) => chamar('pedidos:reimprimir', Number(id), ilhaId == null ? null : Number(ilhaId)),
+    destinosImpressao: (id) => chamar('pedidos:destinosImpressao', Number(id)),
     nfce: (id, chave) => chamar('pedidos:nfce', Number(id), chave == null ? null : String(chave)),
   },
   caixa: {
@@ -131,8 +146,16 @@ contextBridge.exposeInMainWorld('pdv', {
         tabela: String(dados?.tabela ?? ''),
         guilhotina: dados?.guilhotina === true,
       }),
-    testar: () => chamar('impressao:testar'),
+    // Sem argumentos: a principal de agora; com a impressora do formulário (e o nome da ilha).
+    testar: (impressora = null, ilha = null) =>
+      chamar('impressao:testar', impressora == null ? null : impressoraDoFormulario(impressora), ilha == null ? null : String(ilha)),
     tentarAgora: () => chamar('impressao:tentarAgora'),
+    // Tela "Impressoras" (só o dono muda; o main confere).
+    loja: () => chamar('impressao:loja'),
+    definirModo: (modo) => chamar('impressao:definirModo', String(modo ?? '')),
+    salvarImpressora: (ilhaId, impressora) =>
+      chamar('impressao:salvarImpressora', ilhaId == null ? null : Number(ilhaId), impressora == null ? null : impressoraDoFormulario(impressora)),
+    ilhaNaPrincipal: (ilhaId) => chamar('impressao:ilhaNaPrincipal', Number(ilhaId)),
   },
   /** @returns {() => void} para parar de escutar */
   aoEvento(nome, callback) {

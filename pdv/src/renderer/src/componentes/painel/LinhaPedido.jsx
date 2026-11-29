@@ -9,7 +9,7 @@ import {
   precisaAceite,
   seloEstorno,
   seloPagoOnline,
-  SELO_ORIGEM,
+  seloOrigem,
   STATUS,
   textoRegistro,
   tituloDoPedido,
@@ -21,6 +21,7 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
   const status = STATUS[pedido.status] ?? { rotulo: pedido.status, classe: 'aberto' };
   const atraso = minutosDeAtraso(pedido, agora);
   const registrado = textoRegistro(pedido);
+  const selo = seloOrigem(pedido);
   const faixa = faixaPagoOnline(pedido);
   const estorno = seloEstorno(pedido);
   const semAceite = precisaAceite(pedido);
@@ -32,7 +33,7 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
       <div className="linha-pedido__info">
         <p className="linha-pedido__titulo">
           {tituloDoPedido(pedido)}
-          {SELO_ORIGEM[pedido.canal] && <span className={`selo selo--${pedido.canal === 'APP' ? 'app' : 'site'}`}>{SELO_ORIGEM[pedido.canal]}</span>}
+          {selo && <span className={`selo selo--${selo.classe}`}>{selo.texto}</span>}
           {novo && <span className="selo selo--novo">Novo</span>}
         </p>
         <p className={`status-pedido status-pedido--${status.classe}`}>

@@ -11,7 +11,7 @@ import {
   tituloDoPedido,
   tocaAlerta,
   entraNoPainel,
-  SELO_ORIGEM,
+  seloOrigem,
   textoRegistro,
 } from '../src/renderer/src/lib/painel.js';
 
@@ -111,12 +111,16 @@ describe('painel de delivery', () => {
     assert.ok(!entraNoPainel(pedido({ canal: 'SALAO' })));
     assert.ok(!entraNoPainel(pedido({ canal: 'APP', status: 'AGUARDANDO_PAGAMENTO' })));
     assert.ok(!entraNoPainel(pedido({ canal: 'APP', status: 'EXPIRADO' })));
-    assert.equal(SELO_ORIGEM.APP, 'App');
-    assert.equal(SELO_ORIGEM.SITE, 'Site');
-    assert.equal(SELO_ORIGEM.WHATSAPP, undefined);
+    assert.deepEqual(seloOrigem({ canal: 'APP', origem: 'APP' }), { texto: 'App', classe: 'app' });
+    assert.deepEqual(seloOrigem({ canal: 'SITE' }), { texto: 'Site', classe: 'site' });
+    assert.deepEqual(seloOrigem({ canal: 'WHATSAPP' }), { texto: 'PDV – Delivery', classe: 'pdv' });
+    assert.deepEqual(seloOrigem({ canal: 'WHATSAPP', encomenda: true, retirarNoBalcao: true }), { texto: 'PDV – Balcão', classe: 'pdv' });
+    assert.equal(seloOrigem({ canal: 'SALAO' }), null);
+    assert.deepEqual(seloOrigem({ canal: 'SITE', origem: 'APP' }), { texto: 'App', classe: 'app' }, 'vale a origem da API');
     assert.equal(textoRegistro({ canal: 'APP' }), 'Registrado pelo app');
     assert.equal(textoRegistro({ canal: 'SITE' }), 'Registrado pelo site');
     assert.equal(textoRegistro({ canal: 'WHATSAPP', registradoPor: 'Ana' }), 'Registrado por: Ana');
+    assert.equal(textoRegistro({ canal: 'WHATSAPP' }), 'Registrado no PDV');
   });
 
   test('destaque da busca: sem acento, e dígitos dentro do telefone formatado', () => {

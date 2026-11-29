@@ -4,6 +4,7 @@
  * O PDV nunca recebe o esperado nem a diferença (fechamento cego).
  */
 import { lerReais } from './lancamento.js';
+import { nomeDaOrigem } from '@restaurante/shared/origem';
 
 export const VALOR_CAIXA_MAX = 10_000_000;
 
@@ -51,12 +52,11 @@ export function avisoCaixaEsquecido(caixa, agora = new Date(), horaVirada = hora
   return `Caixa aberto desde ${diaMes.format(d)} às ${horaMin.format(d)}`;
 }
 
-const NOME_CANAL = { SITE: 'Site', APP: 'App', WHATSAPP: 'WhatsApp', SALAO: 'Comanda' };
-
-/** "Comanda #3 · Maria (Mesa 2)" / "WhatsApp #5 · João". */
+/** "Comanda #3 · Maria (Mesa 2)" / "PDV – Delivery #5 · João" / "App #7 · Ana". */
 export function descreverPendente(p) {
   const mesa = p.mesaRotulo ? ` (Mesa ${p.mesaRotulo})` : '';
-  return `${NOME_CANAL[p.canal] ?? p.canal} #${p.numeroDia} · ${p.nomeCliente}${mesa}`;
+  const nome = p.canal === 'SALAO' ? 'Comanda' : nomeDaOrigem(p, { curto: true });
+  return `${nome} #${p.numeroDia} · ${p.nomeCliente}${mesa}`;
 }
 
 /**

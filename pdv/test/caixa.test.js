@@ -45,7 +45,8 @@ describe('caixa no PDV', () => {
     const vazia = { ...comanda, id: 2, quantidadeItens: 0 };
     const zap = { id: 3, canal: 'WHATSAPP', numeroDia: 5, nomeCliente: 'João', mesaRotulo: null };
     assert.equal(descreverPendente(comanda), 'Comanda #3 · Maria (Mesa 2)');
-    assert.equal(descreverPendente(zap), 'WhatsApp #5 · João');
+    assert.equal(descreverPendente(zap), 'PDV – Delivery #5 · João');
+    assert.equal(descreverPendente({ ...zap, canal: 'APP', origem: 'APP' }), 'App #5 · João');
     assert.deepEqual(acoesDoPendente(comanda), {
       finalizar: true,
       rotuloFinalizar: 'Fechar conta',

@@ -161,6 +161,7 @@ describe('painel de delivery/encomendas do PDV', { skip: semBancoDeTeste }, () =
     });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.equal(r.corpo.pedido.retirarNoBalcao, true);
+    assert.equal(r.corpo.pedido.origem, 'PDV_BALCAO', 'origem calculada pelo servidor');
     assert.equal(r.corpo.pedido.enderecoTexto, null);
     assert.equal(r.corpo.pedido.taxaEntregaCentavos, 0);
     assert.equal(r.corpo.pedido.totalCentavos, preco('X-Burguer') * 2);
@@ -177,6 +178,7 @@ describe('painel de delivery/encomendas do PDV', { skip: semBancoDeTeste }, () =
     assert.equal(pd.descontoCentavos, 300);
     assert.equal(pd.totalCentavos, preco('X-Burguer') * 2 + 800 - 300);
     assert.equal(pd.observacao, 'Interfone quebrado');
+    assert.equal(pd.origem, 'PDV_DELIVERY');
   });
 
   test('desconto maior que os itens = 400 DESCONTO_INVALIDO, antes de baixar estoque', async () => {

@@ -107,6 +107,7 @@ export function pedidosAbertos(lojaId, statusAbertos, db = prisma) {
       id: true,
       numeroDia: true,
       canal: true,
+      retirarNoBalcao: true,
       status: true,
       nomeCliente: true,
       mesaRotulo: true,

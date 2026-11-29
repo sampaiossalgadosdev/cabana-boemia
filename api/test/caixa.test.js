@@ -331,6 +331,7 @@ describe('caixa: abrir, movimentos, fechamento cego e retaguarda', { skip: semBa
     );
     assert.equal(comanda.totalCentavos, p['Coca-Cola 1L'].precoCentavos);
     assert.ok(lista.some((x) => x.id === d.id && x.canal === 'WHATSAPP'));
+    assert.equal(comanda.origem, 'SALAO');
     assert.ok(lista.every((x) => 'numeroDia' in x && 'formaPagamento' in x), 'o PDV precisa disso para os atalhos');
     assert.equal(await prisma.caixa.count({ where: { fechadoEm: null } }), 1, 'continua aberto');
 

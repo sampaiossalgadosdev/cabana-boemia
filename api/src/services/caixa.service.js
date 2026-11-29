@@ -17,6 +17,7 @@
  * exclusivo (FOR UPDATE) e espera todos terminarem, então nada entra depois
  * do cálculo do esperado. Só um caixa aberto: índice único parcial no banco.
  */
+import { origemDoPedido } from '@restaurante/shared/origem';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
@@ -115,6 +116,7 @@ const pedidoPendente = (p) => ({
   id: p.id,
   numeroDia: p.numeroDia,
   canal: p.canal,
+  origem: origemDoPedido(p),
   status: p.status,
   nomeCliente: p.nomeCliente,
   mesaRotulo: p.mesaRotulo,

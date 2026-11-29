@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { SELECT_ADICIONAIS_ATIVOS } from './adicional.repository.js';
 
 /**
  * Produtos do site no turno: ativos, vendidos no site e de categoria ativa.
@@ -27,6 +28,7 @@ export function listarProdutosDoSite(lojaId, turnoId, { somenteDisponiveisHoje =
       estoque: true,
       categoria: { select: { id: true, nome: true } },
       insumos: { select: { quantidade: true, insumo: { select: { estoque: true } } } },
+      adicionais: SELECT_ADICIONAIS_ATIVOS,
     },
     orderBy: [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }],
   });

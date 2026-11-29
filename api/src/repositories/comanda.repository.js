@@ -51,13 +51,42 @@ export function buscarItem(pedidoId, itemId, tx) {
 export function buscarItens(pedidoId, ids, tx) {
   return tx.itemPedido.findMany({
     where: { pedidoId, id: { in: ids } },
-    select: { id: true, produtoId: true, quantidade: true, pesoGramas: true, observacao: true, canceladoEm: true },
+    select: {
+      id: true,
+      produtoId: true,
+      quantidade: true,
+      pesoGramas: true,
+      observacao: true,
+      precoUnitarioCentavos: true,
+      canceladoEm: true,
+      adicionais: { select: { adicionalId: true, quantidade: true }, orderBy: { adicionalId: 'asc' } },
+    },
     orderBy: { id: 'asc' },
   });
 }
 
 export function definirObservacao(pedidoId, ids, observacao, tx) {
   return tx.itemPedido.updateMany({ where: { pedidoId, id: { in: ids }, canceladoEm: null }, data: { observacao } });
+}
+
+/**
+ * Troca os adicionais de um item (snapshot de agora) e o total dele. O preço do
+ * produto gravado no item não muda.
+ */
+export async function trocarAdicionais(itemId, adicionais, totalCentavos, tx) {
+  await tx.itemPedidoAdicional.deleteMany({ where: { itemPedidoId: itemId } });
+  if (adicionais.length) {
+    await tx.itemPedidoAdicional.createMany({
+      data: adicionais.map((a) => ({
+        itemPedidoId: itemId,
+        adicionalId: a.adicionalId,
+        nomeSnapshot: a.nome,
+        precoUnitarioCentavos: a.precoUnitarioCentavos,
+        quantidade: a.quantidade,
+      })),
+    });
+  }
+  await tx.itemPedido.update({ where: { id: itemId }, data: { totalCentavos } });
 }
 
 /** Baixas (VENDA) de um item: é exatamente o que a remoção devolve. */

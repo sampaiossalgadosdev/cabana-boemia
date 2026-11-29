@@ -35,7 +35,10 @@ import {
   necessidadesDeEstoque,
   pedidoPublico,
   ehDaLoja,
+  resolverAdicionais,
+  erroAdicionalIndisponivel,
 } from './pedido.service.js';
+import { valorDaLinha } from '@restaurante/shared/adicionais';
 import { exigirCaixaAberto } from './caixa.service.js';
 
 const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
@@ -114,7 +117,13 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null } = {}) {
       throw new ErroHttp(400, `"${produto.nome}" não é vendido por peso`, { codigo: 'VALIDACAO' });
     }
 
-    const linha = { produtoId: produto.id, quantidade: item.quantidade ?? 1, pesoGramas: item.pesoGramas, observacao: item.observacao };
+    const linha = {
+      produtoId: produto.id,
+      quantidade: item.quantidade ?? 1,
+      pesoGramas: item.pesoGramas,
+      observacao: item.observacao,
+      adicionais: item.adicionais,
+    };
     const { linhas } = calcularValores([linha], new Map([[produto.id, produto]]));
     await baixarEstoque(tx, necessidadesDeEstoque(linhas));
     await gravarItens(tx, id, linhas, usuarioId);
@@ -197,8 +206,10 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
           detalhes: [{ produtoId, nome: produto?.nome ?? null, motivo }],
         });
       }
-      const observacao = itens.at(-1).observacao;
-      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao }));
+      // Unidades novas com a observação e os adicionais da linha (adicionais pelo preço de agora;
+      // um que ficou inativo = 409 ADICIONAL_INDISPONIVEL e nada muda).
+      const { observacao, adicionais } = itens.at(-1);
+      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais }));
       const { linhas } = calcularValores(novos, new Map([[produtoId, produto]]));
       await baixarEstoque(tx, necessidadesDeEstoque(linhas));
       await gravarItens(tx, id, linhas, usuarioId);
@@ -223,6 +234,37 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
         vendas.push(...(await comandaRepo.vendasDoItem(itemId, tx)));
       }
       await estornarVendas(tx, vendas, usuarioId);
+    }
+    await comandaRepo.recalcularTotais(id, tx);
+    return pedidoRepo.buscarPorId(id, tx);
+  }, OPCOES_TRANSACAO);
+  return avisar(lojaId, pedidoPublico(pedido));
+}
+
+/**
+ * Adicionais das unidades escolhidas de uma linha (itens do mesmo produto, sem
+ * peso). Troca a lista inteira de cada item (vazia = tira todos), conferida e
+ * precificada pelo banco agora; o preço do produto gravado no item não muda.
+ * Não mexe no estoque (adicionais não baixam).
+ * @param {{ itemIds: number[], adicionais: { adicionalId: number, quantidade: number }[] }} dados
+ */
+export async function alterarAdicionais(lojaId, id, { itemIds, adicionais }) {
+  const pedido = await prisma.$transaction(async (tx) => {
+    await travarAberta(tx, lojaId, id);
+    const itens = await itensAtivos(tx, id, itemIds);
+    if (itens.some((i) => i.pesoGramas != null) || new Set(itens.map((i) => i.produtoId)).size > 1) {
+      throw new ErroHttp(422, 'Só dá para mudar os adicionais de itens do mesmo produto, vendidos por unidade', {
+        codigo: 'LINHA_INVALIDA',
+      });
+    }
+    const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [itens[0].produtoId], tx);
+    if (!produto) throw new ErroHttp(409, 'Este produto não existe mais', { codigo: 'PRODUTO_INDISPONIVEL' });
+    const indisponiveis = [];
+    const resolvidos = resolverAdicionais(produto, adicionais, indisponiveis);
+    if (indisponiveis.length) throw erroAdicionalIndisponivel(indisponiveis);
+    for (const item of itens) {
+      const total = valorDaLinha(item.precoUnitarioCentavos, item.quantidade, resolvidos);
+      await comandaRepo.trocarAdicionais(item.id, resolvidos, total, tx);
     }
     await comandaRepo.recalcularTotais(id, tx);
     return pedidoRepo.buscarPorId(id, tx);

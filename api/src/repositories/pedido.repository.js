@@ -10,6 +10,11 @@ const SELECT_ITEM = {
   pesoGramas: true,
   totalCentavos: true,
   observacao: true,
+  // Adicionais por unidade do item, com nome e preço da compra.
+  adicionais: {
+    select: { adicionalId: true, nomeSnapshot: true, precoUnitarioCentavos: true, quantidade: true },
+    orderBy: { adicionalId: 'asc' },
+  },
 };
 
 export const SELECT_PEDIDO = {
@@ -70,6 +75,7 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
     where: { lojaId, id: { in: ids } },
     select: {
       id: true,
+      lojaId: true,
       nome: true,
       tipoPreco: true,
       precoCentavos: true,
@@ -80,6 +86,8 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       categoria: { select: { ativo: true } },
       turnos: { select: { turnoId: true } },
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { nome: true } } } },
+      // Adicionais ligados: o preço do item sai daqui, nunca do corpo.
+      adicionais: { select: { adicional: { select: { id: true, lojaId: true, nome: true, precoCentavos: true, ativo: true } } } },
     },
   });
 }

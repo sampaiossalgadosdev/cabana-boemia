@@ -37,13 +37,31 @@ export const enderecoSchema = z.object({
 export const idSchema = z.object({ id: z.coerce.number().int().positive() });
 
 /**
- * Item de pedido. Só produtoId, quantidade e observação: qualquer outro campo
- * (ex.: precoCentavos) é descartado pelo zod e o preço sai do banco.
+ * Adicionais escolhidos num item: id e quantidade POR UNIDADE do item (1 a 10),
+ * até 20 diferentes, sem repetir. Preço ou nome vindos do corpo são descartados
+ * pelo zod (o preço sai do banco). Ausente = sem adicionais.
+ */
+export const adicionaisSchema = z
+  .array(
+    z.object({
+      adicionalId: z.number({ error: 'Adicional inválido' }).int().positive(),
+      quantidade: z.number({ error: 'Quantidade do adicional inválida' }).int().min(1).max(10),
+    }),
+    { error: 'Adicionais inválidos' },
+  )
+  .max(20, 'No máximo 20 adicionais por item')
+  .refine((l) => new Set(l.map((a) => a.adicionalId)).size === l.length, 'Adicional repetido no mesmo item');
+
+/**
+ * Item de pedido. Só produtoId, quantidade, observação e adicionais (id e
+ * quantidade): qualquer outro campo (ex.: precoCentavos) é descartado pelo zod
+ * e o preço sai do banco.
  */
 export const itemPedidoSchema = z.object({
   produtoId: z.number({ error: 'Item inválido' }).int().positive(),
   quantidade: z.number({ error: 'Quantidade inválida' }).int().min(1).max(20),
   observacao: opcional(140),
+  adicionais: adicionaisSchema.optional(),
 });
 
 /** Troco só faz sentido em dinheiro (o "maior que o total" é conferido no service). */

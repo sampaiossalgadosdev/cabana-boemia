@@ -213,3 +213,48 @@
   font-size: 24px;
   color: var(--cor-vermelho-escuro);
 }
+
+/* Linha da comanda: botão direito (ou a tecla Menu) abre as opções do item. */
+.comanda__linha {
+  border-radius: 6px;
+  cursor: context-menu;
+}
+.comanda__linha:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 2px;
+}
+
+/* Diálogos de observação e quantidade do item. */
+.dialogo-item {
+  width: min(520px, calc(100vw - 32px));
+}
+.dialogo-item__contador {
+  justify-self: end;
+  font-size: 13px;
+  font-weight: 400;
+}
+.campo-numero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.campo-numero input {
+  width: 90px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+.campo-numero input:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 1px;
+}
+.campo-numero .botao {
+  min-width: 46px;
+  min-height: 46px;
+  font-size: 22px;
+}

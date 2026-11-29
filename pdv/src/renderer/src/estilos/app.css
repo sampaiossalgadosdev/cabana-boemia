@@ -591,3 +591,48 @@ input:focus-visible {
     animation: none;
   }
 }
+
+/* ───────── Menu do botão direito (genérico) ───────── */
+.menu-contexto {
+  position: fixed;
+  z-index: 50;
+  min-width: 220px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  box-shadow: 0 8px 28px rgb(17 17 17 / 18%);
+}
+.menu-contexto__opcao {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-texto);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-contexto__opcao:hover:not(:disabled),
+.menu-contexto__opcao:focus-visible {
+  background: var(--cor-primaria-suave);
+  color: var(--cor-primaria-na-base);
+  outline: none;
+}
+.menu-contexto__opcao--perigo {
+  color: var(--cor-erro-escuro);
+}
+.menu-contexto__opcao--perigo:hover:not(:disabled),
+.menu-contexto__opcao--perigo:focus-visible {
+  background: var(--cor-aviso-fundo);
+  color: var(--cor-erro-escuro);
+}
+.menu-contexto__opcao:disabled {
+  color: var(--cor-texto-suave);
+  cursor: not-allowed;
+}

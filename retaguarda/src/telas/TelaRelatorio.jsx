@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo } from '@restaurante/shared/formasPagamento';
+import { NOME_ORIGEM } from '@restaurante/shared/origem';
 import {
   descreverDiferenca,
   descreverExpediente,
@@ -15,7 +16,6 @@ import { EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 const NOME_FORMA = { DINHEIRO: 'Dinheiro', PIX: 'Pix', DEBITO: 'Débito', CREDITO: 'Crédito' };
 const NOME_MEIO_ONLINE = { PIX: 'Pix', CARTAO_ONLINE: 'Cartão' };
-const NOME_CANAL = { SITE: 'Site', APP: 'App', WHATSAPP: 'WhatsApp', SALAO: 'Salão' };
 
 async function carregar(data) {
   const [relatorio, { caixas }] = await Promise.all([api.relatorios.dia(data), api.relatorios.caixas(data)]);
@@ -189,13 +189,13 @@ function Conteudo({ r, caixas }) {
 
         <section className="cartao">
           <div className="cartao__topo">
-            <h2 className="cartao__titulo">Por canal</h2>
+            <h2 className="cartao__titulo">Por origem</h2>
           </div>
           <table className="tabela">
             <tbody>
-              {r.porCanal.map((c) => (
-                <tr key={c.canal}>
-                  <td>{NOME_CANAL[c.canal]}</td>
+              {r.porOrigem.map((c) => (
+                <tr key={c.origem}>
+                  <td>{NOME_ORIGEM[c.origem] ?? c.origem}</td>
                   <td className="num">{c.quantidade} ped.</td>
                   <td className="num">
                     <strong>{formatarReais(c.totalCentavos)}</strong>

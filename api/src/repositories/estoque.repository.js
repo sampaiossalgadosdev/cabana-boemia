@@ -101,7 +101,7 @@ const SELECT_MOVIMENTACAO = {
   produto: { select: { id: true, nome: true } },
   insumo: { select: { id: true, nome: true } },
   usuario: { select: { id: true, nome: true } },
-  itemPedido: { select: { pedido: { select: { id: true, numeroDia: true, dataRef: true, canal: true } } } },
+  itemPedido: { select: { pedido: { select: { id: true, numeroDia: true, dataRef: true, canal: true, retirarNoBalcao: true } } } },
 };
 
 export function criarMovimentacao(dados, db = prisma) {

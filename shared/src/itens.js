@@ -1,9 +1,26 @@
 /**
  * Agrupamento de itens só para EXIBIÇÃO (tela da comanda e cupom CONTA).
  * No banco continua um ItemPedido por toque (remover e estornar item a item);
- * aqui, itens do mesmo produto, mesmo preço, sem observação e sem peso viram
- * uma linha "4x Refrigerante Lata". Puro, testado com node:test.
+ * aqui, itens do mesmo produto, mesmo preço e mesma observação (sem peso)
+ * viram uma linha "4x Refrigerante Lata". Puro, testado com node:test.
  */
+
+/**
+ * Partes da chave de agrupamento. Dois itens só se juntam se TODAS forem
+ * iguais. Atributo novo que diferencia itens (ex.: adicionais) entra aqui.
+ * @type {Array<(item: object) => unknown>}
+ */
+export const PARTES_DA_CHAVE = [
+  (i) => i.produtoId,
+  (i) => i.precoUnitarioCentavos,
+  (i) => String(i.observacao ?? '').trim(),
+];
+
+/** Chave da linha; null = o item não agrupa (prato por kg: cada peso é uma linha). */
+export function chaveDeAgrupamento(item) {
+  if (item.pesoGramas) return null;
+  return JSON.stringify(PARTES_DA_CHAVE.map((parte) => parte(item)));
+}
 
 /**
  * @param {{ id: number, produtoId: number, nome: string, quantidade: number, pesoGramas?: number | null,
@@ -16,8 +33,7 @@ export function agruparItens(itens = []) {
   const linhas = [];
   const grupos = new Map();
   for (const item of itens) {
-    const agrupavel = !item.pesoGramas && !item.observacao;
-    const chave = agrupavel ? `${item.produtoId}:${item.precoUnitarioCentavos}` : null;
+    const chave = chaveDeAgrupamento(item);
     const linha = chave ? grupos.get(chave) : null;
     if (linha) {
       linha.quantidade += item.quantidade;

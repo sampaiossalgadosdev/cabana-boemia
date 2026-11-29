@@ -184,6 +184,19 @@ const itemIdSchema = z.object({
   itemId: z.coerce.number().int().positive(),
 });
 
+/** Itens de uma linha da tela da comanda (ids do banco, sem repetir). */
+const itemIds = z
+  .array(z.number({ error: 'Item inválido' }).int().positive(), { error: 'Informe os itens' })
+  .min(1, 'Informe os itens')
+  .max(100)
+  .refine((ids) => new Set(ids).size === ids.length, 'Item repetido');
+
+const observacaoItensSchema = z.object({ itemIds, observacao: opcional(140) });
+const quantidadeItensSchema = z.object({
+  itemIds,
+  quantidade: z.number({ error: 'Quantidade inválida' }).int('Quantidade inválida').min(0).max(99, 'Máximo 99'),
+});
+
 const fecharComandaSchema = z.object({
   formaPagamento: z.enum(FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }),
   imprimirConta: z.boolean().default(false),
@@ -371,6 +384,18 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async removerItemComanda(req, res) {
       const { id, itemId } = validar(itemIdSchema, req.params);
       res.json({ comanda: await comandaService.removerItem(req.lojaId, id, itemId, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async observacaoItensComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const dados = validar(observacaoItensSchema, req.body ?? {});
+      res.json({ comanda: await comandaService.alterarObservacao(req.lojaId, id, dados) });
+    },
+
+    async quantidadeItensComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const dados = validar(quantidadeItensSchema, req.body ?? {});
+      res.json({ comanda: await comandaService.alterarQuantidade(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
 
     async fecharComanda(req, res) {

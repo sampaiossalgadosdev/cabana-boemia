@@ -130,6 +130,26 @@ export function itemComandaParaApi(d) {
   return item;
 }
 
+/** Itens de uma linha da comanda: ids do banco, sem repetir (até 100, como a API). */
+function idsDeItens(lista) {
+  if (!Array.isArray(lista) || lista.length === 0 || lista.length > 100) throw new ErroEntrada('Itens inválidos');
+  const ids = lista.map((v) => idValido(v, 'o item'));
+  if (new Set(ids).size !== ids.length) throw new ErroEntrada('Item repetido');
+  return ids;
+}
+
+/** Observação das unidades escolhidas de uma linha (vazia = apaga). */
+export function observacaoItensParaApi(d) {
+  return { itemIds: idsDeItens(d?.itemIds), observacao: opcional(d?.observacao, 140)?.trim() ?? null };
+}
+
+/** Quantidade de uma linha (0 = remove a linha). */
+export function quantidadeItensParaApi(d) {
+  const q = d?.quantidade;
+  if (!Number.isInteger(q) || q < 0 || q > 99) throw new ErroEntrada('Quantidade inválida (0 a 99)');
+  return { itemIds: idsDeItens(d?.itemIds), quantidade: q };
+}
+
 export function fechamentoParaApi(d) {
   if (!FORMAS_PAGAMENTO.includes(d?.formaPagamento)) throw new ErroEntrada('Escolha a forma de pagamento');
   return { formaPagamento: d.formaPagamento, imprimirConta: d.imprimirConta === true };
@@ -374,6 +394,12 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     'comandas:removerItem': async (id, itemId) =>
       api.requisitar('DELETE', `/equipe/comandas/${idValido(id, 'comanda')}/itens/${idValido(itemId, 'item')}`),
+
+    'comandas:observacao': async (id, dados) =>
+      api.requisitar('PATCH', `/equipe/comandas/${idValido(id, 'comanda')}/itens/observacao`, observacaoItensParaApi(dados)),
+
+    'comandas:quantidade': async (id, dados) =>
+      api.requisitar('PATCH', `/equipe/comandas/${idValido(id, 'comanda')}/itens/quantidade`, quantidadeItensParaApi(dados)),
 
     'comandas:fechar': async (id, dados) =>
       api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/fechar`, fechamentoParaApi(dados)),

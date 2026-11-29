@@ -23,6 +23,21 @@
   outline: 3px solid var(--cor-dourado);
   outline-offset: 1px;
 }
+/* ✕ de limpar a busca (grade de comandas e comanda aberta) nas cores do PDV, não o azul do Chromium. */
+.salao__busca::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  background-color: var(--cor-texto-suave);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  cursor: pointer;
+}
+.salao__busca::-webkit-search-cancel-button:hover {
+  background-color: var(--cor-vermelho);
+}
 
 .nova-comanda {
   display: grid;
@@ -104,6 +119,12 @@
 }
 .comanda__grade .grade__topo .segmentado {
   margin-left: auto;
+}
+.comanda__busca {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
 }
 .comanda__kg {
   display: flex;
@@ -206,4 +227,49 @@
 .fechar-conta__total {
   font-size: 24px;
   color: var(--cor-vermelho-escuro);
+}
+
+/* Linha da comanda: botão direito (ou a tecla Menu) abre as opções do item. */
+.comanda__linha {
+  border-radius: 6px;
+  cursor: context-menu;
+}
+.comanda__linha:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 2px;
+}
+
+/* Diálogos de observação e quantidade do item. */
+.dialogo-item {
+  width: min(520px, calc(100vw - 32px));
+}
+.dialogo-item__contador {
+  justify-self: end;
+  font-size: 13px;
+  font-weight: 400;
+}
+.campo-numero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.campo-numero input {
+  width: 90px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+.campo-numero input:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 1px;
+}
+.campo-numero .botao {
+  min-width: 46px;
+  min-height: 46px;
+  font-size: 22px;
 }

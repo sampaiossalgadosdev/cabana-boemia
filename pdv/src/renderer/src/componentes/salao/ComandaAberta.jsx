@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPeso, formatarPreco } from '../../lib/formatar.js';
-import { idParaRemover, tempoAberta } from '../../lib/salao.js';
+import { filtrarProdutos, idParaRemover, opcoesDoItem, primeiroLancavel, teclaVaiParaBusca, tempoAberta } from '../../lib/salao.js';
 import { agruparItens } from '@restaurante/shared/itens';
 import { TecladoPeso } from './TecladoPeso.jsx';
 import { FecharConta } from './FecharConta.jsx';
+import { DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
+import { MenuContexto } from '../MenuContexto.jsx';
 
 /**
  * Uma comanda aberta: "Prato por kg" (teclado de gramas), grade de produtos
- * do turno e a lista de itens com remover. Cada toque LANÇA na hora (a API
- * baixa o estoque no lançamento); os lançamentos vão em fila, um por vez,
- * para a tela mostrar sempre o estado mais novo da comanda.
+ * do turno, busca de produtos (nome ou código) e a lista de itens com o ×
+ * (tira uma unidade) e o menu do botão direito (observação, quantidade,
+ * remover a linha). Cada toque LANÇA na hora (a API baixa o estoque no
+ * lançamento); os lançamentos vão em fila, um por vez, para a tela mostrar
+ * sempre o estado mais novo da comanda.
  */
 export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) {
   const [cardapio, setCardapio] = useState(null);
@@ -24,6 +28,12 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   const [confirmarRemocao, setConfirmarRemocao] = useState(null); // itemId | 'comanda'
   const [removendo, setRemovendo] = useState(false);
   const fila = useRef(Promise.resolve());
+  const [busca, setBusca] = useState('');
+  const [menu, setMenu] = useState(null); // { linha, x, y } do botão direito
+  const origemMenu = useRef(null);
+  const [editando, setEditando] = useState(null); // { tipo: 'observacao' | 'quantidade', linha }
+  const [removerLinha, setRemoverLinha] = useState(null); // ids[0] da linha a remover inteira
+  const campoBusca = useRef(null);
 
   const carregarCardapio = useCallback(async (id) => {
     try {
@@ -48,18 +58,33 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   }, [categorias, categoriaId]);
   const categoria = categorias.find((c) => c.id === categoriaId);
 
-  // Esc volta para a grade de comandas (com teclado/fechamento abertos, o <dialog> trata).
+  // Esc: limpa a busca; depois desfaz a confirmação; depois volta para a grade
+  // de comandas (com teclado/fechamento abertos, o <dialog> trata).
+  // Letra ou número digitado fora de um campo começa uma busca nova.
   useEffect(() => {
     function aoTeclar(e) {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      const emCampo = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (e.key !== 'Escape') {
+        if (emCampo || !teclaVaiParaBusca(e)) return;
+        // Fora do campo, a tecla começa uma busca nova (não soma ao que ficou de antes).
+        e.preventDefault();
+        setBusca(e.key);
+        campoBusca.current?.focus();
+        return;
+      }
       if (e.target.closest?.('.campo-tempo')) return;
       e.preventDefault();
-      if (confirmarRemocao) setConfirmarRemocao(null);
+      if (busca) {
+        setBusca('');
+        campoBusca.current?.focus();
+      } else if (removerLinha) setRemoverLinha(null);
+      else if (confirmarRemocao) setConfirmarRemocao(null);
       else aoVoltar();
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aoVoltar, confirmarRemocao]);
+  }, [aoVoltar, confirmarRemocao, removerLinha, busca]);
 
   function tratarErro(err) {
     setErro(err.message);
@@ -86,6 +111,21 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   }
 
   const lancarProduto = (p) => lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
+  /** Resultado da busca: prato por kg abre o teclado de peso; o resto lança 1. */
+  const escolherResultado = (p) => (p.porKg ? setTeclado(p) : lancarProduto(p));
+
+  const resultados = filtrarProdutos(cardapio, busca);
+  const buscando = busca.trim() !== '';
+
+  /** Enter na busca: lança o primeiro que não está esgotado e limpa o campo. */
+  function aoTeclarBusca(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const primeiro = primeiroLancavel(resultados);
+    if (!primeiro) return;
+    escolherResultado(primeiro);
+    setBusca('');
+  }
 
   async function remover(itemId) {
     setRemovendo(true);
@@ -100,6 +140,81 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
       tratarErro(err);
     } finally {
       setRemovendo(false);
+    }
+  }
+
+  /** Relê a comanda (um item sumiu por obra de outro PDV); fechada = volta à grade. */
+  async function recarregarComanda() {
+    try {
+      const { comanda: atual } = await chamar(pdv.comandas.obter(comanda.id));
+      aoMudar(atual);
+    } catch (err) {
+      tratarErro(err);
+    }
+  }
+
+  /** Mudança numa linha (observação, quantidade, remover): espera a fila de lançamentos. Erro sobe para quem chamou. */
+  async function mudarLinha(acao) {
+    setErro('');
+    try {
+      await fila.current;
+      const { comanda: atual } = await chamar(acao());
+      aoMudar(atual);
+      carregarCardapio(turnoId);
+    } catch (err) {
+      if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
+      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+      else if (err.codigo === 'ITEM_JA_REMOVIDO' || err.status === 404) recarregarComanda();
+      throw err;
+    }
+  }
+
+  const salvarObservacao = (dados) => mudarLinha(() => pdv.comandas.observacao(comanda.id, dados));
+  const salvarQuantidade = (dados) => mudarLinha(() => pdv.comandas.quantidade(comanda.id, dados));
+
+  /** "Remover item" do menu: a linha inteira (uma unidade só = o mesmo DELETE do ×). */
+  async function removerLinhaInteira(l) {
+    setRemovendo(true);
+    try {
+      await mudarLinha(() =>
+        l.ids.length === 1
+          ? pdv.comandas.removerItem(comanda.id, l.ids[0])
+          : pdv.comandas.quantidade(comanda.id, { itemIds: l.ids, quantidade: 0 }),
+      );
+      setRemoverLinha(null);
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setRemovendo(false);
+    }
+  }
+
+  function abrirMenu(e, linha) {
+    e.preventDefault();
+    if (confirmarRemocao || removerLinha) return;
+    const origem = e.currentTarget;
+    origemMenu.current = origem;
+    if (e.type === 'contextmenu' && e.clientX) setMenu({ linha, x: e.clientX, y: e.clientY });
+    else {
+      const r = origem.getBoundingClientRect();
+      setMenu({ linha, x: r.left + 24, y: r.top + r.height / 2 });
+    }
+  }
+
+  /** Fechar sem escolher devolve o foco para a linha (teclado continua dali). */
+  const fecharMenu = useCallback(() => {
+    setMenu(null);
+    origemMenu.current?.focus?.();
+  }, []);
+
+  function escolherNoMenu(opcao) {
+    const linha = menu.linha;
+    setMenu(null);
+    if (opcao === 'remover') {
+      setConfirmarRemocao(null);
+      setRemoverLinha(linha.ids[0]);
+    } else {
+      setEditando({ tipo: opcao, linha });
     }
   }
 
@@ -144,50 +259,57 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
           )}
         </div>
 
+        <input ref={campoBusca} type="search" className="salao__busca comanda__busca" value={busca}
+          placeholder="Buscar produto pelo nome ou código…" aria-label="Buscar produto"
+          aria-describedby="dica-busca-produto" onChange={(e) => setBusca(e.target.value)} onKeyDown={aoTeclarBusca} />
+        <span id="dica-busca-produto" className="visualmente-oculto">Enter lança o primeiro resultado; Esc limpa.</span>
+
         {erroCardapio && <p className="erro" role="alert">Cardápio: {erroCardapio}</p>}
 
-        {porKg.length > 0 ? (
-          <div className="comanda__kg">
-            {porKg.map((p) => (
-              <button key={p.id} type="button" className="botao-kg" onClick={() => setTeclado(p)}>
-                <span className="botao-kg__nome">{p.nome}</span>
-                <span className="botao-kg__preco">{formatarPreco(p.precoCentavos)}/kg</span>
-              </button>
+        {buscando ? (
+          <div className="grade__botoes" role="group" aria-label={`Produtos com "${busca.trim()}"`}>
+            {resultados.length === 0 && <p className="texto-suave">Nenhum produto com "{busca.trim()}" neste turno.</p>}
+            {resultados.map((p) => (
+              <BotaoProduto key={`${p.porKg ? 'kg' : 'un'}-${p.id}`} produto={p} aoEscolher={escolherResultado} />
             ))}
           </div>
         ) : (
-          cardapio?.turno?.nome === 'Almoço' && (
-            <p className="aviso">Prato por kg sem preço ou inativo: o dono precisa definir o preço do quilo.</p>
-          )
-        )}
+          <>
+            {porKg.length > 0 ? (
+              <div className="comanda__kg">
+                {porKg.map((p) => (
+                  <button key={p.id} type="button" className="botao-kg" onClick={() => setTeclado(p)}>
+                    <span className="botao-kg__nome">{p.nome}</span>
+                    <span className="botao-kg__preco">{formatarPreco(p.precoCentavos)}/kg</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              cardapio?.turno?.nome === 'Almoço' && (
+                <p className="aviso">Prato por kg sem preço ou inativo: o dono precisa definir o preço do quilo.</p>
+              )
+            )}
 
-        <div className="abas-categorias" role="tablist">
-          {categorias.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={c.id === categoriaId}
-              className={`aba-categoria ${c.id === categoriaId ? 'aba-categoria--ativa' : ''}`}
-              onClick={() => setCategoriaId(c.id)}>
-              {c.nome}
-            </button>
-          ))}
-        </div>
+            <div className="abas-categorias" role="tablist">
+              {categorias.map((c) => (
+                <button key={c.id} type="button" role="tab" aria-selected={c.id === categoriaId}
+                  className={`aba-categoria ${c.id === categoriaId ? 'aba-categoria--ativa' : ''}`}
+                  onClick={() => setCategoriaId(c.id)}>
+                  {c.nome}
+                </button>
+              ))}
+            </div>
 
-        {!cardapio ? (
-          <p className="texto-suave">Carregando cardápio…</p>
-        ) : (
-          <div className="grade__botoes" role="tabpanel">
-            {categoria?.produtos.map((p) => (
-              <button key={p.id} type="button" className={`produto-botao ${p.esgotado ? 'produto-botao--esgotado' : ''}`}
-                disabled={p.esgotado} onClick={() => lancarProduto(p)}
-                aria-label={`${p.nome}, ${formatarPreco(p.precoCentavos)}${p.esgotado ? ', esgotado' : ''}`}>
-                <span className="produto-botao__nome">{p.nome}</span>
-                <span className="produto-botao__preco">{formatarPreco(p.precoCentavos)}</span>
-                {p.esgotado && <span className="produto-botao__selo">Esgotado</span>}
-                {!p.esgotado && p.saldo != null && p.saldo <= 5 && (
-                  <span className="produto-botao__restam">restam {p.saldo}</span>
-                )}
-              </button>
-            ))}
-          </div>
+            {!cardapio ? (
+              <p className="texto-suave">Carregando cardápio…</p>
+            ) : (
+              <div className="grade__botoes" role="tabpanel">
+                {categoria?.produtos.map((p) => (
+                  <BotaoProduto key={p.id} produto={p} aoEscolher={lancarProduto} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -206,11 +328,27 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
           <p className="texto-suave">Nenhum item. Toque no prato ou nos produtos para lançar.</p>
         ) : (
           <ul className="carrinho__linhas">
-            {/* Um ItemPedido por toque no banco; aqui "4× Refrigerante Lata". O × tira um
-                (o lançamento mais recente da linha), com confirmação. */}
+            {/* Um ItemPedido por toque no banco; aqui "4× Refrigerante Lata" (mesmo produto,
+                preço e observação). O × tira um (o lançamento mais recente da linha), com
+                confirmação; o botão direito abre o menu da linha inteira. */}
             {agruparItens(comanda.itens).map((l) => (
-              <li key={l.ids[0]} className="linha">
-                {confirmarRemocao === l.ids[0] ? (
+              <li key={l.ids[0]} className="linha comanda__linha" tabIndex={0}
+                title="Botão direito: observação, quantidade e remover"
+                onContextMenu={(e) => abrirMenu(e, l)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) abrirMenu(e, l);
+                }}>
+                {removerLinha === l.ids[0] ? (
+                  <div className="linha__topo comanda__confirmar">
+                    <span className="linha__nome">
+                      Remover {l.ids.length > 1 ? `a linha inteira (${l.quantidade}× ${l.nome})` : l.nome}?
+                    </span>
+                    <button type="button" className="botao botao--contorno botao--pequeno" disabled={removendo}
+                      onClick={() => setRemoverLinha(null)} autoFocus>Não</button>
+                    <button type="button" className="botao botao--perigo botao--pequeno" disabled={removendo}
+                      onClick={() => removerLinhaInteira(l)}>{removendo ? '…' : 'Remover'}</button>
+                  </div>
+                ) : confirmarRemocao === l.ids[0] ? (
                   <div className="linha__topo comanda__confirmar">
                     <span className="linha__nome">Remover {l.ids.length > 1 ? `1 ${l.nome}` : l.nome}?</span>
                     <button type="button" className="botao botao--contorno botao--pequeno" disabled={removendo}
@@ -271,7 +409,34 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
             })
           } />
       )}
+      {menu && (
+        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`} opcoes={opcoesDoItem(menu.linha)}
+          aoEscolher={escolherNoMenu} aoFechar={fecharMenu} />
+      )}
+      {editando?.tipo === 'observacao' && (
+        <DialogoObservacao linha={editando.linha} itens={comanda.itens} aoSalvar={salvarObservacao} aoFechar={() => setEditando(null)} />
+      )}
+      {editando?.tipo === 'quantidade' && (
+        <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />
+      )}
       {fechando && <FecharConta comanda={comanda} aoConfirmar={fechar} aoFechar={() => setFechando(false)} />}
     </div>
+  );
+}
+
+/** Botão de produto da grade (e da busca): esgotado desabilitado, "restam N", prato por kg com o preço do quilo. */
+function BotaoProduto({ produto: p, aoEscolher }) {
+  const preco = p.porKg ? `${formatarPreco(p.precoCentavos)}/kg` : formatarPreco(p.precoCentavos);
+  return (
+    <button type="button" className={`produto-botao ${p.esgotado ? 'produto-botao--esgotado' : ''}`}
+      disabled={p.esgotado} onClick={() => aoEscolher(p)}
+      aria-label={`${p.nome}, ${preco}${p.esgotado ? ', esgotado' : ''}`}>
+      <span className="produto-botao__nome">{p.nome}</span>
+      <span className="produto-botao__preco">{preco}</span>
+      {p.esgotado && <span className="produto-botao__selo">Esgotado</span>}
+      {!p.esgotado && p.saldo != null && p.saldo <= 5 && (
+        <span className="produto-botao__restam">restam {p.saldo}</span>
+      )}
+    </button>
   );
 }

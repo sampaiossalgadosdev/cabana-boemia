@@ -44,6 +44,22 @@ export function buscarItem(pedidoId, itemId, tx) {
   return tx.itemPedido.findFirst({ where: { id: itemId, pedidoId }, select: { id: true, canceladoEm: true } });
 }
 
+/**
+ * Itens da comanda com esses ids (ativos ou não), na ordem de lançamento.
+ * Quem chama confere se todos vieram e se estão ativos.
+ */
+export function buscarItens(pedidoId, ids, tx) {
+  return tx.itemPedido.findMany({
+    where: { pedidoId, id: { in: ids } },
+    select: { id: true, produtoId: true, quantidade: true, pesoGramas: true, observacao: true, canceladoEm: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+export function definirObservacao(pedidoId, ids, observacao, tx) {
+  return tx.itemPedido.updateMany({ where: { pedidoId, id: { in: ids }, canceladoEm: null }, data: { observacao } });
+}
+
 /** Baixas (VENDA) de um item: é exatamente o que a remoção devolve. */
 export function vendasDoItem(itemPedidoId, tx) {
   return tx.movimentacaoEstoque.findMany({

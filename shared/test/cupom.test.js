@@ -102,6 +102,16 @@ describe('cupom.js', () => {
     assert.match(texto, /Não é documento fiscal/);
   });
 
+  test('CONTA: unidades com a mesma observação saem juntas, com a OBS em negrito', () => {
+    const obs = contaSalao.pedido.itens.find((i) => i.observacao === 'bem gelado');
+    const pedido = { ...contaSalao.pedido, itens: [...contaSalao.pedido.itens, { ...obs, id: 9001 }] };
+    const linhas = montarCupom({ ...contaSalao, pedido }, { colunas: 48 });
+    const texto = cupomParaTexto(linhas, 48);
+    assert.match(texto, /2x Refrigerante Lata +R\$ 10,00\n.*R\$ 5,00 cada\n.*OBS: bem gelado/);
+    assert.equal(linhas.filter((l) => l.texto.includes('OBS: bem gelado')).length, 1);
+    assert.ok(linhas.find((l) => l.texto.includes('OBS: bem gelado')).negrito);
+  });
+
   test('FECHAMENTO: abertura, movimentos, totais por forma e contado; nunca esperado nem diferença', () => {
     const texto = cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48);
     assert.match(texto, /FECHAMENTO DE CAIXA/);

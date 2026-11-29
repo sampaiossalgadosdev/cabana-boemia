@@ -70,6 +70,16 @@ contextBridge.exposeInMainWorld('pdv', {
       chamar('comandas:abrir', { nomeCliente: String(dados?.nomeCliente ?? ''), mesaRotulo: String(dados?.mesaRotulo ?? '') }),
     lancarItem: (id, item) => chamar('comandas:lancarItem', Number(id), item),
     removerItem: (id, itemId) => chamar('comandas:removerItem', Number(id), Number(itemId)),
+    observacao: (id, dados) =>
+      chamar('comandas:observacao', Number(id), {
+        itemIds: Array.isArray(dados?.itemIds) ? dados.itemIds.map(Number) : [],
+        observacao: String(dados?.observacao ?? ''),
+      }),
+    quantidade: (id, dados) =>
+      chamar('comandas:quantidade', Number(id), {
+        itemIds: Array.isArray(dados?.itemIds) ? dados.itemIds.map(Number) : [],
+        quantidade: Number(dados?.quantidade),
+      }),
     fechar: (id, dados) =>
       chamar('comandas:fechar', Number(id), {
         formaPagamento: String(dados?.formaPagamento ?? ''),

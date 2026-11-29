@@ -9,6 +9,7 @@ import * as equipeService from '../services/equipe.service.js';
 import * as impressaoService from '../services/impressao.service.js';
 import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
+import * as ilhaService from '../services/ilha.service.js';
 import { adicionaisSchema, enderecoSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
 
 const buscaSchema = z.object({
@@ -210,7 +211,34 @@ const fecharComandaSchema = z.object({
 const agente = z.string({ error: 'Informe o agente' }).trim().regex(/^[A-Za-z0-9._:-]{1,64}$/, 'Agente inválido');
 const falhaSchema = z.object({ erro: z.string().max(2000).optional(), agente });
 const confirmarSchema = z.object({ agente });
-const reservarSchema = z.object({ agente, limite: z.number().int().min(1).max(50).optional() });
+// `ilhas`: o agente entende documentos de ilha (PDV 0.3.8+); sem ele, só os da principal.
+const reservarSchema = z.object({ agente, limite: z.number().int().min(1).max(50).optional(), ilhas: z.boolean().optional() });
+const ilhaParamSchema = z.object({ ilhaId: z.coerce.number().int().positive() });
+const reimprimirSchema = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable().optional() });
+
+/** IPv4 da impressora de rede (ex.: 192.168.0.50). */
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+/** Impressora física: USB (nome no Windows) ou rede (IP e porta, padrão 9100, ESC/POS cru). */
+export const impressoraSchema = z
+  .object({
+    tipo: z.enum(['USB', 'REDE'], { error: 'Escolha USB ou rede' }),
+    nomeWindows: z.string().trim().max(256, 'Nome da impressora muito longo').optional(),
+    ip: z.string().trim().optional(),
+    porta: z.number({ error: 'Porta inválida' }).int().min(1, 'Porta inválida').max(65535, 'Porta inválida').default(9100),
+    largura: z.union([z.literal(48), z.literal(32)], { error: 'Largura deve ser 48 ou 32 colunas' }).default(48),
+    tabela: z.enum(['cp860', 'cp850'], { error: 'Tabela de caracteres inválida' }).default('cp860'),
+    guilhotina: z.boolean().default(true),
+    qrMapa: z.boolean().default(true),
+  })
+  .superRefine((d, ctx) => {
+    if (d.tipo === 'USB' && !d.nomeWindows) {
+      ctx.addIssue({ code: 'custom', path: ['nomeWindows'], message: 'Escolha a impressora instalada no Windows' });
+    }
+    if (d.tipo === 'REDE' && !IPV4.test(d.ip ?? '')) {
+      ctx.addIssue({ code: 'custom', path: ['ip'], message: 'IP inválido (ex.: 192.168.0.50)' });
+    }
+  });
+const definirImpressoraSchema = z.object({ impressora: impressoraSchema.nullable() });
 
 /** Chave de acesso da NFC-e (aceita espaços/pontos); null ou "" = apagar. */
 const nfceSchema = z.object({
@@ -416,8 +444,38 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
 
     /** Agente: reserva os pendentes (dois PDVs da loja nunca pegam o mesmo cupom). */
     async reservarImpressoes(req, res) {
-      const { agente: id, limite } = validar(reservarSchema, req.body ?? {});
-      res.json(await impressaoService.reservarPendentes(req.lojaId, id, relogio(), { limite }));
+      const { agente: id, limite, ilhas } = validar(reservarSchema, req.body ?? {});
+      res.json(await impressaoService.reservarPendentes(req.lojaId, id, relogio(), { limite, ilhas }));
+    },
+
+    /** "Imprimir na principal" (aviso de ilha offline): só pelo botão. */
+    async ilhaNaPrincipal(req, res) {
+      const { ilhaId } = validar(ilhaParamSchema, req.params);
+      const { agente: quem } = validar(confirmarSchema, req.body ?? {});
+      res.json(await impressaoService.imprimirIlhaNaPrincipal(req.lojaId, ilhaId, quem, relogio()));
+    },
+
+    /** Impressora principal e das ilhas da loja (tela "Impressoras" e o agente). */
+    async impressoras(req, res) {
+      res.json(await ilhaService.impressorasDaLoja(req.lojaId));
+    },
+
+    /** Só o DONO (ADMIN com X-Loja): a impressora principal; null apaga (volta à do computador). */
+    async definirImpressoraPrincipal(req, res) {
+      const { impressora } = validar(definirImpressoraSchema, req.body ?? {});
+      res.json({ impressora: await ilhaService.definirImpressora(req.lojaId, null, impressora) });
+    },
+
+    /** Só o DONO: a impressora própria da ilha; null = a ilha sai só no cupom da principal. */
+    async definirImpressoraDaIlha(req, res) {
+      const { ilhaId } = validar(ilhaParamSchema, req.params);
+      const { impressora } = validar(definirImpressoraSchema, req.body ?? {});
+      res.json({ impressora: await ilhaService.definirImpressora(req.lojaId, ilhaId, impressora) });
+    },
+
+    async destinosDeReimpressao(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ destinos: await impressaoService.destinosDeReimpressao(req.lojaId, id) });
     },
 
     async confirmarImpressao(req, res) {
@@ -441,7 +499,8 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
 
     async reimprimirPedido(req, res) {
       const { id } = validar(idSchema, req.params);
-      res.status(201).json({ trabalho: await impressaoService.reimprimir(req.lojaId, id) });
+      const { ilhaId } = validar(reimprimirSchema, req.body ?? {});
+      res.status(201).json({ trabalho: await impressaoService.reimprimir(req.lojaId, id, { ilhaId }) });
     },
   };
 }

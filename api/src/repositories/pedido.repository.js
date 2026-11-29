@@ -10,6 +10,8 @@ const SELECT_ITEM = {
   pesoGramas: true,
   totalCentavos: true,
   observacao: true,
+  // Ilha de impressão do item (o documento da ilha só leva os itens dela; não vai ao cliente).
+  ilhaId: true,
   // Adicionais por unidade do item, com nome e preço da compra.
   adicionais: {
     select: { adicionalId: true, nomeSnapshot: true, precoUnitarioCentavos: true, quantidade: true },
@@ -83,7 +85,9 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       disponivelHoje: true,
       vendidoNoSite: true,
       controlaEstoque: true,
-      categoria: { select: { ativo: true } },
+      // Ilha de impressão: a do produto, senão a da categoria, senão a padrão (gravada no item).
+      ilhaId: true,
+      categoria: { select: { ativo: true, ilhaId: true } },
       turnos: { select: { turnoId: true } },
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { nome: true } } } },
       // Adicionais ligados: o preço do item sai daqui, nunca do corpo.

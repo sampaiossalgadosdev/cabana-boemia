@@ -17,7 +17,8 @@ export const SELECT_PRODUTO = {
   estoque: true,
   estoqueMinimo: true,
   ordem: true,
-  categoria: { select: { id: true, nome: true, ativo: true } },
+  ilhaId: true,
+  categoria: { select: { id: true, nome: true, ativo: true, ilhaId: true } },
   turnos: { select: { turno: { select: { id: true, nome: true } } }, orderBy: { turnoId: 'asc' } },
   insumos: {
     select: { quantidade: true, insumo: { select: { id: true, nome: true, estoque: true } } },

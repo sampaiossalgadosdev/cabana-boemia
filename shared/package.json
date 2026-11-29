@@ -13,7 +13,8 @@
     "./mapa": "./src/mapa.js",
     "./taxaKm": "./src/taxaKm.js",
     "./split": "./src/split.js",
-    "./formasPagamento": "./src/formasPagamento.js"
+    "./formasPagamento": "./src/formasPagamento.js",
+    "./origem": "./src/origem.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

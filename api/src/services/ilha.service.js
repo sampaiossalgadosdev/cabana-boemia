@@ -170,12 +170,13 @@ async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usu
  * própria que receberam a OP (a que imprimiu na principal já tem o cancelamento completo ali).
  * @returns {Promise<object>} o trabalho da principal (o que os chamadores já emitiam)
  */
-export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new Date() }) {
+export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new Date(), usuarioId = null }) {
   const principal = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE' }, tx);
   const ctx = await ilhaRepo.contexto(lojaId, tx);
   if (tipo === 'CANCELAMENTO') {
     const ilhas = (await ilhaRepo.ilhasQueReceberam(pedidoId, tx)).filter((id) => ctx.comImpressora.has(id));
-    for (const ilhaId of ilhas) await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId }, tx);
+    // Com quem cancelou ("Cancelado por …" no papel da ilha).
+    for (const ilhaId of ilhas) await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId, usuarioId }, tx);
     return principal;
   }
   const itens = await ilhaRepo.ilhasDosItens(pedidoId, tx);

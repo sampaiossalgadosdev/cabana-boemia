@@ -173,6 +173,8 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     await api('PATCH', `/equipe/pedidos/${r.corpo.pedido.id}/cancelar`);
     const cancel = (await trabalhosDo(r.corpo.pedido.id)).filter((t) => t.tipo === 'CANCELAMENTO');
     assert.deepEqual(cancel.map((t) => t.ilhaId), [null, ilha.pastel.id]);
+    const [naIlha] = (await reservar()).corpo.trabalhos.filter((t) => t.tipo === 'CANCELAMENTO' && t.ilha);
+    assert.equal(naIlha.usuario.nome, 'Bia', 'o papel da ilha diz quem cancelou');
   });
 
   test('salão: lançar não imprime; "Enviar à cozinha" manda uma OP por ilha (mesmo sem impressora própria)', async () => {

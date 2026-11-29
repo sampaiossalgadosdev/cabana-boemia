@@ -1289,7 +1289,7 @@ export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, ag
   const trabalho =
     pedido.canal === 'SALAO'
       ? ((await ilhaService.avisarItensCancelados(tx, { lojaId, pedidoId: id, itemIds: pedido.itens.map((i) => i.id), usuarioId }))[0] ?? null)
-      : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO' });
+      : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO', usuarioId });
   return { pedido, trabalho };
 }
 

@@ -38,7 +38,8 @@ import { ListaAdicionais } from '../ListaAdicionais.jsx';
  */
 export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dialogo = useRef(null);
-  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce'
+  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce' | 'imprimir'
+  const [destinos, setDestinos] = useState([]); // reimprimir: principal e ilhas com impressora e itens
   const [chave, setChave] = useState(() => formatarChaveNfce(pedido.chaveNfce ?? ''));
   const [forma, setForma] = useState(pedido.formaPagamento ?? '');
   const [horario, setHorario] = useState(() => (pedido.agendadoPara ? dataHoraLocal(pedido.agendadoPara) : { data: '', hora: '' }));
@@ -74,6 +75,27 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
     } finally {
       setEnviando(false);
     }
+  }
+
+  /** "Imprimir": só a principal = reimprime direto; com ilhas = pergunta onde. */
+  async function imprimir() {
+    setEnviando(true);
+    setErro('');
+    setAviso('');
+    let lista = [];
+    try {
+      lista = (await chamar(pdv.pedidos.destinosImpressao(pedido.id))).destinos ?? [];
+    } catch {
+      lista = []; // servidor antigo ou sem rede: reimprime na principal, como antes
+    } finally {
+      setEnviando(false);
+    }
+    if (lista.length > 1) {
+      setDestinos(lista);
+      setAcao('imprimir');
+      return;
+    }
+    executar(pdv.pedidos.reimprimir(pedido.id), { mensagem: 'Enviado para a impressora.' });
   }
 
   function salvarHorario() {
@@ -276,6 +298,24 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           </div>
         )}
 
+        {acao === 'imprimir' && (
+          <div className="detalhe-pedido__acao">
+            <p className="cancelar__pergunta">Imprimir em qual impressora?</p>
+            <div className="finalizar__acoes">
+              {destinos.map((d) => (
+                <button key={d.ilhaId ?? 'principal'} type="button" className="botao botao--contorno" disabled={enviando}
+                  autoFocus={d.ilhaId == null}
+                  onClick={() => executar(pdv.pedidos.reimprimir(pedido.id, d.ilhaId), {
+                    mensagem: d.ilhaId == null ? 'Enviado para a impressora principal.' : `Enviado para a ilha ${d.nome}.`,
+                  })}>
+                  {d.ilhaId == null ? 'Principal (cupom completo)' : `Ilha ${d.nome}`}
+                </button>
+              ))}
+              <button type="button" className="botao botao--contorno" onClick={() => setAcao(null)} disabled={enviando}>Voltar</button>
+            </div>
+          </div>
+        )}
+
         {acao === 'nfce' && (
           <div className="detalhe-pedido__acao">
             <label className="campo">
@@ -327,7 +367,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
         {!acao && (
           <div className="detalhe-pedido__botoes">
             <button type="button" className="botao botao--contorno" disabled={enviando}
-              onClick={() => executar(pdv.pedidos.reimprimir(pedido.id), { mensagem: 'Enviado para a impressora.' })}>
+              onClick={imprimir}>
               Imprimir
             </button>
             {pedido.status !== 'CANCELADO' && (

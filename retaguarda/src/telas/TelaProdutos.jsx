@@ -2,18 +2,20 @@ import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo, paraBusca } from '../lib/formatar.js';
+import { ilhaDoProduto } from '../lib/ilhas.js';
 import { adicionaisEscolhidos, adicionaisFora, incluirAdicional, tirarAdicional, todosOsAdicionais } from '../lib/adicionais.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
-  const [{ produtos }, { categorias }, { turnos }, { insumos }, { adicionais }] = await Promise.all([
+  const [{ produtos }, { categorias }, { turnos }, { insumos }, { adicionais }, { ilhas }] = await Promise.all([
     api.produtos.listar(),
     api.categorias.listar(),
     api.turnos.listar(),
     api.estoque.obter(),
     api.adicionais.listar(),
+    api.ilhas.listar(),
   ]);
-  return { produtos, categorias, turnos, insumos, adicionais };
+  return { produtos, categorias, turnos, insumos, adicionais, ilhas };
 }
 
 export function TelaProdutos({ ir }) {
@@ -179,6 +181,7 @@ const vazio = (dados) => ({
   turnoIds: [],
   insumos: [],
   adicionalIds: [],
+  ilhaId: '',
 });
 
 const doProduto = (p) => ({
@@ -197,7 +200,15 @@ const doProduto = (p) => ({
   turnoIds: p.turnos.map((t) => t.id),
   insumos: p.insumos.map((i) => ({ insumoId: i.insumoId, quantidade: i.quantidade })),
   adicionalIds: (p.adicionais ?? []).map((a) => a.id),
+  ilhaId: p.ilhaId ?? '',
 });
+
+/** "Segue a categoria (Pastel)" ou "Segue a categoria (Cozinha, a padrão)". */
+function textoSegueCategoria(f, dados) {
+  const { ilha, origem } = ilhaDoProduto({ ilhaId: null, categoria: { id: Number(f.categoriaId) } }, dados.categorias, dados.ilhas);
+  if (!ilha) return 'Segue a categoria';
+  return origem === 'categoria' ? `Segue a categoria (${ilha.nome})` : `Segue a categoria (${ilha.nome}, a padrão)`;
+}
 
 function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque, irParaAdicionais }) {
   const avisar = useAvisar();
@@ -257,6 +268,8 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       turnoIds: f.turnoIds,
       insumos: porKg ? [] : f.insumos.map((i) => ({ insumoId: Number(i.insumoId), quantidade: Number(i.quantidade) })),
       adicionalIds: porKg ? [] : f.adicionalIds,
+      // Vazio = segue a ilha da categoria (ou a padrão).
+      ilhaId: f.ilhaId ? Number(f.ilhaId) : null,
     };
     setSalvando(true);
     setErroGeral('');
@@ -354,6 +367,19 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                     <option key={c.id} value={c.id}>
                       {c.nome}
                       {c.ativo ? '' : ' (inativa)'}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Campo>
+            <Campo rotulo="Ilha de impressão" ajuda="Cozinha onde sai o papel deste produto (Ilhas de impressão)">
+              {(id, d) => (
+                <select id={id} className="entrada" value={f.ilhaId} aria-describedby={d} onChange={(e) => mudar('ilhaId', e.target.value)}>
+                  <option value="">{textoSegueCategoria(f, dados)}</option>
+                  {dados.ilhas.filter((i) => i.ativa || i.id === Number(f.ilhaId)).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.nome}
+                      {i.ativa ? '' : ' (desativada)'}
                     </option>
                   ))}
                 </select>

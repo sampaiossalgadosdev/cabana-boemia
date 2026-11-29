@@ -41,12 +41,17 @@ Atualizar um PDV que se chama "PDV do Abatiá", "PDV do Batiá" ou "Táqui PDV" 
 
 #### Instalar numa loja nova
 
-1. Antes, na retaguarda (`/admin`), o administrador cria a loja em **Lojas** e o **dono** dela ("Criar dono"). O dono cadastra os produtos, os turnos e horários e a área de entrega, e cria os atendentes em **Equipe**.
+1. Antes, na retaguarda (`/admin`), o administrador cria a loja em **Lojas** e o **dono** dela ("Criar dono"). O dono cadastra os produtos, os turnos e horários e a área de entrega, e cria os atendentes em **Equipe**. Se a loja tem mais de uma cozinha (ex.: pastel e lanche), o dono cria as ilhas em **Ilhas de impressão** e liga a elas as categorias (ou os produtos, em lote ou no cadastro de cada um). Loja com uma impressora só não precisa mexer ali: tudo sai na ilha padrão "Cozinha", que imprime na principal.
 2. No computador do balcão da loja: copie `Taaki-PDV-Setup-<versão>.exe` (pen drive ou link) e execute.
 3. Primeira abertura: o servidor já vem preenchido com `https://api.taakidelivery.com.br` (confira e salve); depois a impressora térmica (lista do Windows, largura 80/58 mm, "Imprimir teste") ou "Configurar depois".
 4. Entre com o e-mail e a senha do dono ou de um atendente **daquela loja**: a barra mostra a logo e o nome dela, e só os pedidos, o caixa e os cupons dela aparecem.
-5. Confira: um pedido de teste (Delivery › Novo pedido) cai no painel e o cupom sai com o nome da loja.
-6. Mais de um computador na mesma loja pode ficar com a impressora ligada: a API reserva cada cupom para um computador, sem imprimir duas vezes.
+5. Impressoras (só o **dono** salva; o "Imprimir teste" é de todos): clique no indicador da impressora, na barra de cima, para abrir a tela **Impressoras**.
+   - **Este computador**: "Imprime".
+   - **Impressora principal** (cupom completo do pedido, conta e fechamento de caixa): USB (escolha a impressora instalada no Windows) ou rede. Clique em **Salvar** e depois em **Imprimir teste**.
+   - **Cada ilha**: "Sai na impressora principal" (não gera papel separado) ou "Impressora própria". Na impressora própria, USB ou **rede: o IP da impressora (fixo, reservado no roteador, para não mudar) e a porta 9100**. Clique em **Salvar** e em **Imprimir teste**: o cupom de teste sai com "ILHA: <nome>", para conferir que é a impressora certa daquela cozinha.
+   - Se uma impressora de ilha ficar offline, aparece um aviso vermelho com o nome da ilha; os papéis dela esperam e saem quando ela voltar, ou pelo botão **Imprimir na principal**.
+6. Confira: um pedido de teste (Delivery › Novo pedido) cai no painel, o cupom completo sai na principal com o nome da loja e cada ilha com impressora própria recebe só os itens dela.
+7. Cada loja tem **um computador só** com o Taaki PDV, e é ele que imprime tudo, inclusive nas impressoras de rede. Se por engano um segundo computador da loja ficar com a impressão ligada, a API reserva cada cupom para um computador e nada sai duas vezes.
 
 #### Trocar o servidor de um PDV já instalado
 
@@ -159,4 +164,4 @@ As páginas `/privacidade` e `/termos` são do próprio site (`site/src/componen
 
 ### Segurança das páginas (CSP)
 
-A API manda uma Content-Security-Policy própria para o site e para a retaguarda (`api/src/lib/estaticos.js`). O site libera só o Google Identity Services (`accounts.google.com/gsi/client` para script, `/gsi/` para iframe e conexões, `/gsi/style` e estilos inline, que o botão do Google usa); a retaguarda não carrega nada de fora. Quem adicionar um recurso externo (fonte, imagem, analytics) precisa acrescentá-lo ali.
+A API manda uma Content-Security-Policy própria para o site e para a retaguarda (`api/src/lib/estaticos.js`). O site libera só o Google Identity Services (`accounts.google.com/gsi/client` para script, `/gsi/` para iframe e conexões, `/gsi/style` e estilos inline, que o botão do Google usa); a retaguarda libera só as origens do Google Maps JavaScript (o pino da loja no Perfil da loja e em Lojas: scripts de `*.googleapis.com`, `*.gstatic.com`, `*.google.com`, `*.ggpht.com` e `*.googleusercontent.com`, estilos inline e `fonts.googleapis.com`, `worker-src blob:`; sem `unsafe-eval` nem script inline). Quem adicionar um recurso externo (fonte, imagem, analytics) precisa acrescentá-lo ali.

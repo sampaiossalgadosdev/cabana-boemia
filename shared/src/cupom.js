@@ -265,8 +265,11 @@ function blocoPagamento(m, pedido) {
   }
 }
 
-function cabecalho(m, restaurante, titulo, pedido) {
+function cabecalho(m, restaurante, titulo, pedido, ilha = null) {
+  // Documento de ilha saindo na principal: destaque no topo para o balcão saber que é da cozinha.
+  if (ilha?.naPrincipal) m.separador('*').grande(`ILHA: ${ilha.nome}`).separador('*');
   m.grande(restaurante.toUpperCase()).separador('=');
+  if (ilha && !ilha.naPrincipal) m.grande(`ILHA: ${ilha.nome}`);
   if (titulo) m.grande(titulo);
   m.grande(`PEDIDO #${pedido.numeroDia}`);
   m.centro(origem(pedido)).separador();
@@ -384,7 +387,8 @@ function cupomRelatorioDia(m, trabalho, restaurante) {
 }
 
 /**
- * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object }} trabalho
+ * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean }} trabalho
+ *   `ilha` (PEDIDO/CANCELAMENTO) = documento da ilha: só os itens dela, sem totais nem pagamento;
  *   `pedido` no formato público da API (itens com nome, quantidade, totais em centavos);
  *   FECHAMENTO traz `caixa` (resumo sem esperado nem diferença) no lugar do pedido;
  *   RELATORIO_DIA traz `relatorio` (GET /retaguarda/relatorios/dia).
@@ -400,6 +404,7 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
 
   if (tipo === 'FECHAMENTO') return cupomFechamento(m, trabalho, restaurante);
   if (tipo === 'RELATORIO_DIA') return cupomRelatorioDia(m, trabalho, restaurante);
+  if (trabalho.ilha && (tipo === 'PEDIDO' || tipo === 'CANCELAMENTO')) return cupomDaIlha(m, trabalho, restaurante);
 
   if (tipo === 'CANCELAMENTO') {
     cabecalho(m, restaurante, 'PEDIDO CANCELADO', pedido);
@@ -435,6 +440,30 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
   blocoTotais(m, pedido);
   blocoPagamento(m, pedido);
   m.separador();
+  if (pedido.tempoEstimadoMin) m.centro(`Previsão: ${pedido.tempoEstimadoMin} min`);
+  m.centro(formatarDataHora(pedido.criadoEm));
+  return m.linhas;
+}
+
+/**
+ * Documento de uma ilha (cozinha): o cupom do pedido (ou do cancelamento) só com os
+ * itens dela (a API já manda filtrado), com "ILHA: <nome>", SEM totais, pagamento e
+ * QR do mapa. Layout provisório: a ordem de produção definitiva vem noutro lote.
+ * `naPrincipal` = saiu na impressora principal: o "ILHA" vai em destaque no topo.
+ */
+function cupomDaIlha(m, trabalho, restaurante) {
+  const { pedido, tipo } = trabalho;
+  const ilha = { nome: limparTexto(trabalho.ilha.nome ?? '').toUpperCase(), naPrincipal: Boolean(trabalho.naPrincipal) };
+  const cancelado = tipo === 'CANCELAMENTO';
+  cabecalho(m, restaurante, cancelado ? 'PEDIDO CANCELADO' : null, pedido, ilha);
+  blocoCliente(m, pedido);
+  blocoItens(m, pedido, { observacoes: !cancelado });
+  if (cancelado) {
+    m.centro(`Pedido em ${formatarDataHora(pedido.criadoEm)}`);
+    m.centro(`Cancelado em ${formatarDataHora(trabalho.criadoEm)}`, { negrito: true });
+    m.separador('*').grande('CANCELADO').separador('*');
+    return m.linhas;
+  }
   if (pedido.tempoEstimadoMin) m.centro(`Previsão: ${pedido.tempoEstimadoMin} min`);
   m.centro(formatarDataHora(pedido.criadoEm));
   return m.linhas;

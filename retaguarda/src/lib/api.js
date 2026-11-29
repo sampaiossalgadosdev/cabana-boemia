@@ -88,6 +88,14 @@ export const api = {
     criar: (dados) => post('/retaguarda/adicionais', dados),
     alterar: (id, dados) => patch(`/retaguarda/adicionais/${id}`, dados),
   },
+  ilhas: {
+    listar: () => get('/retaguarda/ilhas'),
+    criar: (dados) => post('/retaguarda/ilhas', dados),
+    alterar: (id, dados) => patch(`/retaguarda/ilhas/${id}`, dados),
+    // null = volta à ilha padrão (categoria) ou segue a categoria (produtos).
+    daCategoria: (categoriaId, ilhaId) => put(`/retaguarda/categorias/${categoriaId}/ilha`, { ilhaId }),
+    dosProdutos: (produtoIds, ilhaId) => put('/retaguarda/produtos/ilha', { produtoIds, ilhaId }),
+  },
   categorias: {
     listar: () => get('/retaguarda/categorias'),
     criar: (dados) => post('/retaguarda/categorias', dados),

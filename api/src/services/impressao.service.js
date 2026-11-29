@@ -15,6 +15,8 @@ import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as lojaService from './loja.service.js';
 import { entregaNoMapa, pedidoPublico, ehDaLoja } from './pedido.service.js';
 import { resumoParaCupom } from './caixa.service.js';
+import * as ilhaRepo from '../repositories/ilha.repository.js';
+import { ilhasDosDocumentos, itensDaIlha } from '@restaurante/shared/ilhas';
 
 /** Quantos trabalhos por busca (o agente busca de novo enquanto vier cheio). */
 export const LIMITE_PENDENTES = 50;
@@ -37,6 +39,9 @@ export function inicioDaJanela(agora, horaVirada = HORA_VIRADA_PADRAO) {
   return new Date(Math.min(inicioDoDia.getTime(), agora.getTime() - HORAS_ANTES_DO_DIA * 3_600_000));
 }
 
+/** Documento de ilha: o pedido vai só com os itens dela (o cupom da ilha não mostra os outros). */
+const pedidoDoTrabalho = (t) => (t.ilhaId ? { ...t.pedido, itens: itensDaIlha(t.pedido.itens, t.ilhaId) } : t.pedido);
+
 const trabalhoPublico = (t) => ({
   id: t.id,
   tipo: t.tipo,
@@ -50,7 +55,10 @@ const trabalhoPublico = (t) => ({
   dataRelatorio: t.dataRelatorio ? t.dataRelatorio.toISOString().slice(0, 10) : null,
   reservadoPor: t.reservadoPor ?? null,
   reservadoAte: t.reservadoAte ?? null,
-  ...(t.pedido ? { pedido: { ...pedidoPublico(t.pedido), ...entregaNoMapa(t.pedido) } } : {}),
+  // Destino: sem ilha = impressora principal (cupom completo); com ilha = documento da ilha.
+  ilha: t.ilha ? { id: t.ilha.id, nome: t.ilha.nome } : null,
+  naPrincipal: Boolean(t.naPrincipal),
+  ...(t.pedido ? { pedido: { ...pedidoPublico(pedidoDoTrabalho(t)), ...entregaNoMapa(t.pedido) } } : {}),
 });
 
 /**
@@ -70,8 +78,11 @@ async function comResumo(lojaId, t, agora) {
  * `{ restaurante: { nome }, limite, reservaMs, trabalhos }`.
  * Chamar de novo com o mesmo `agente` renova a reserva dos que ele ainda tem.
  * @param {string} agente identificador do PDV (estável por computador)
+ * @param {{ limite?: number, ilhas?: boolean }} [opcoes] `ilhas`: o agente entende documentos de
+ *   ilha (PDV 0.3.8+). Sem isso, só os da principal: o PDV antigo nunca imprime um documento de
+ *   ilha na impressora do balcão.
  */
-export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES } = {}) {
+export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false } = {}) {
   const loja = await lojaService.buscar(lojaId);
   const ids = await impressaoRepo.reservarPendentes({
     lojaId,
@@ -80,6 +91,7 @@ export async function reservarPendentes(lojaId, agente, agora = new Date(), { li
     agora,
     ate: new Date(agora.getTime() + RESERVA_MS),
     limite: Math.min(limite, LIMITE_PENDENTES),
+    ilhas,
   });
   const trabalhos = ids.length ? await impressaoRepo.buscarVarios(lojaId, ids) : [];
   return {
@@ -128,14 +140,59 @@ export async function registrarFalha(lojaId, id, erro, { agente, agora = new Dat
 }
 
 /**
- * "Reimprimir" do PDV: um trabalho NOVO (outro id), nunca reabre o antigo.
- * Pedido cancelado reimprime o cupom de cancelamento; senão, o do pedido.
+ * Para onde o "Reimprimir" do PDV pode mandar: a principal (cupom completo) e cada ilha com
+ * impressora própria que tem itens no pedido. `[{ ilhaId: null | number, nome }]`.
  */
-export async function reimprimir(lojaId, pedidoId) {
+export async function destinosDeReimpressao(lojaId, pedidoId) {
   const pedido = await pedidoRepo.buscarStatus(pedidoId);
   if (!ehDaLoja(pedido, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  const [itens, ctx, ilhas] = await Promise.all([
+    ilhaRepo.ilhasDosItens(pedidoId),
+    ilhaRepo.contexto(lojaId),
+    ilhaRepo.listar(lojaId),
+  ]);
+  const nomes = new Map(ilhas.map((i) => [i.id, i.nome]));
+  return [
+    { ilhaId: null, nome: 'Impressora principal' },
+    ...ilhasDosDocumentos(itens, ctx.comImpressora).map((id) => ({ ilhaId: id, nome: nomes.get(id) })),
+  ];
+}
+
+/**
+ * "Reimprimir" do PDV: um trabalho NOVO (outro id), nunca reabre o antigo.
+ * Pedido cancelado reimprime o cupom de cancelamento; senão, o do pedido.
+ * `ilhaId`: o documento daquela ilha (só os itens dela); ausente = principal, como antes.
+ * Ilha sem itens no pedido = 422 ILHA_SEM_ITENS.
+ */
+export async function reimprimir(lojaId, pedidoId, { ilhaId = null } = {}) {
+  const pedido = await pedidoRepo.buscarStatus(pedidoId);
+  if (!ehDaLoja(pedido, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  if (ilhaId != null) {
+    const itens = await ilhaRepo.ilhasDosItens(pedidoId);
+    if (!itens.some((i) => i.ilhaId === ilhaId) || !(await ilhaRepo.buscar(lojaId, ilhaId))) {
+      throw new ErroHttp(422, 'Este pedido não tem itens desta ilha', { codigo: 'ILHA_SEM_ITENS' });
+    }
+  }
   const tipo = pedido.status === 'CANCELADO' ? 'CANCELAMENTO' : 'PEDIDO';
-  const trabalho = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE' });
+  const trabalho = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ...(ilhaId != null && { ilhaId }) });
   emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
   return trabalho;
+}
+
+/**
+ * Botão "Imprimir na principal" do aviso de ilha offline: os documentos pendentes daquela ilha
+ * passam a sair na principal com o destaque "ILHA: <nome>" e saem da fila da ilha (não
+ * imprimem de novo quando ela voltar). Nunca automático. Devolve os ids.
+ */
+export async function imprimirIlhaNaPrincipal(lojaId, ilhaId, agente, agora = new Date()) {
+  if (!(await ilhaRepo.buscar(lojaId, ilhaId))) throw new ErroHttp(404, 'Ilha não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  const ids = await impressaoRepo.mandarIlhaParaPrincipal({
+    lojaId,
+    ilhaId,
+    agente,
+    agora,
+    ate: new Date(agora.getTime() + RESERVA_MS),
+  });
+  if (ids.length) emitirParaEquipe(lojaId, 'impressao:nova', { ilhaId, naPrincipal: true });
+  return { ids };
 }

@@ -14,6 +14,9 @@ const SELECT_TRABALHO = {
   dataRelatorio: true,
   reservadoPor: true,
   reservadoAte: true,
+  ilhaId: true,
+  naPrincipal: true,
+  ilha: { select: { id: true, nome: true } },
 };
 
 /** Livre para pegar: sem reserva ou com a reserva vencida. */
@@ -43,13 +46,16 @@ export async function confirmarSeNaoImpresso(lojaId, id, agora, db = prisma) {
  * como o Prisma grava) e um Date cru viraria timestamptz, convertido pelo fuso da sessão.
  * @returns {Promise<number[]>} ids reservados, em ordem
  */
-export async function reservarPendentes({ lojaId, agente, desde, agora, ate, limite }, db = prisma) {
+export async function reservarPendentes({ lojaId, agente, desde, agora, ate, limite, ilhas = false }, db = prisma) {
   const utc = (d) => d.toISOString().replace('Z', '');
+  // Agente antigo (não sabe de ilhas): só os da principal; os das ilhas esperam o PDV novo.
+  const soPrincipal = !ilhas;
   const linhas = await db.$queryRaw`
     UPDATE "TrabalhoImpressao" SET "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
     WHERE "id" IN (
       SELECT "id" FROM "TrabalhoImpressao"
       WHERE "lojaId" = ${lojaId} AND "status" = 'PENDENTE' AND "criadoEm" >= ${utc(desde)}::timestamp
+        AND (${soPrincipal} = false OR "ilhaId" IS NULL)
         AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
       ORDER BY "id"
       LIMIT ${limite}
@@ -66,6 +72,21 @@ export function buscarVarios(lojaId, ids, db = prisma) {
     select: { ...SELECT_TRABALHO, pedido: { select: SELECT_PEDIDO } },
     orderBy: { id: 'asc' },
   });
+}
+
+/**
+ * "Imprimir na principal": os pendentes da ilha (livres ou deste agente) passam a sair na
+ * principal, com o destaque da ilha; a reserva fica com o agente que apertou o botão.
+ * @returns {Promise<number[]>} ids
+ */
+export async function mandarIlhaParaPrincipal({ lojaId, ilhaId, agente, agora, ate }, db = prisma) {
+  const utc = (d) => d.toISOString().replace('Z', '');
+  const linhas = await db.$queryRaw`
+    UPDATE "TrabalhoImpressao" SET "naPrincipal" = true, "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
+    WHERE "lojaId" = ${lojaId} AND "ilhaId" = ${ilhaId} AND "status" = 'PENDENTE' AND NOT "naPrincipal"
+      AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
+    RETURNING "id"`;
+  return linhas.map((l) => l.id).sort((a, b) => a - b);
 }
 
 /** Falha só conta em trabalho ainda pendente. */

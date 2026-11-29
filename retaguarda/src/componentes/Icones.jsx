@@ -55,6 +55,14 @@ export const IconeAdicionais = (p) => (
   </Svg>
 );
 
+export const IconeImpressora = (p) => (
+  <Svg {...p}>
+    <path d="M7 9V4h10v5" />
+    <rect x="4" y="9" width="16" height="7" rx="1.5" />
+    <path d="M7 14h10v6H7z" />
+  </Svg>
+);
+
 export const IconeEstoque = (p) => (
   <Svg {...p}>
     <path d="m3 8 9-5 9 5-9 5-9-5Z" />

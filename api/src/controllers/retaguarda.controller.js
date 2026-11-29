@@ -12,6 +12,7 @@ import * as configuracaoService from '../services/configuracao.service.js';
 import * as turnoService from '../services/turno.service.js';
 import * as relatorioService from '../services/relatorio.service.js';
 import * as identidadeService from '../services/identidade.service.js';
+import * as ilhaService from '../services/ilha.service.js';
 
 // ───────── Schemas ─────────
 
@@ -86,6 +87,8 @@ const produtoSchema = z
       )
       .max(20)
       .default([]),
+    // Ilha de impressão própria (vale acima da da categoria); null = segue a categoria; ausente = não mexe.
+    ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable().optional(),
     // Adicionais oferecidos no produto (ids da loja); ausente = não mexe (cliente antigo não apaga).
     adicionalIds: z.array(z.number({ error: 'Adicional inválido' }).int().positive(), { error: 'Adicionais inválidos' }).max(200).optional(),
   })
@@ -94,6 +97,20 @@ const produtoSchema = z
     idsUnicos(d.insumos.map((i) => i.insumoId), ctx, 'insumos');
     if (d.adicionalIds) idsUnicos(d.adicionalIds, ctx, 'adicionalIds');
   });
+
+/** Ilha de impressão: nome, ordem, ativa e "virar a padrão" (a padrão não se desmarca: escolhe-se outra). */
+const ilhaCriarSchema = z.object({ nome: nome(40), ordem: ordem.default(0) });
+const ilhaAlterarSchema = z
+  .object({ nome: nome(40).optional(), ordem: ordem.optional(), ativa: ativo.optional(), padrao: z.literal(true).optional() })
+  .superRefine(naoVazio);
+const ilhaIdOuNulo = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable() });
+const ilhaDosProdutosSchema = ilhaIdOuNulo.extend({
+  produtoIds: z
+    .array(z.number({ error: 'Produto inválido' }).int().positive(), { error: 'Escolha os produtos' })
+    .min(1, 'Escolha pelo menos um produto')
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, 'Produto repetido'),
+});
 
 /** Adicional da loja: nome, preço (zero = grátis), ativo e ordem. */
 const adicionalCriarSchema = z.object({
@@ -249,6 +266,25 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async alterarCategoria(req, res) {
       const dados = validar(categoriaAlterarSchema, req.body);
       res.json({ categoria: await categoriaService.atualizar(req.lojaId, id(req), dados) });
+    },
+
+    // Ilhas de impressão
+    async listarIlhas(req, res) {
+      res.json({ ilhas: await ilhaService.listar(req.lojaId) });
+    },
+    async criarIlha(req, res) {
+      res.status(201).json({ ilha: await ilhaService.criar(req.lojaId, validar(ilhaCriarSchema, req.body)) });
+    },
+    async alterarIlha(req, res) {
+      res.json({ ilha: await ilhaService.atualizar(req.lojaId, id(req), validar(ilhaAlterarSchema, req.body)) });
+    },
+    async ilhaDaCategoria(req, res) {
+      const { ilhaId } = validar(ilhaIdOuNulo, req.body);
+      res.json(await ilhaService.definirIlhaDaCategoria(req.lojaId, id(req), ilhaId));
+    },
+    async ilhaDosProdutos(req, res) {
+      const { produtoIds, ilhaId } = validar(ilhaDosProdutosSchema, req.body);
+      res.json(await ilhaService.definirIlhaDosProdutos(req.lojaId, produtoIds, ilhaId));
     },
 
     // Adicionais

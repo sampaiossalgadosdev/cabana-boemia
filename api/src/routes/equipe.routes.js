@@ -30,6 +30,7 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/aceitar', assincrono(c.aceitarPedido));
   r.patch('/pedidos/:id/agendamento', assincrono(c.alterarAgendamento));
   r.post('/pedidos/:id/reimprimir', assincrono(c.reimprimirPedido));
+  r.get('/pedidos/:id/destinos-impressao', assincrono(c.destinosDeReimpressao));
   r.patch('/pedidos/:id/nfce', assincrono(c.definirNfce));
   r.get('/caixa/atual', assincrono(c.caixaAtual));
   r.post('/caixa/abrir', assincrono(c.abrirCaixa));
@@ -48,6 +49,11 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.post('/impressoes/reservar', assincrono(c.reservarImpressoes));
   r.post('/impressoes/:id/confirmar', assincrono(c.confirmarImpressao));
   r.post('/impressoes/:id/falha', assincrono(c.falhaImpressao));
+  r.post('/impressoes/ilhas/:ilhaId/na-principal', assincrono(c.ilhaNaPrincipal));
+  // Impressoras da loja: todos leem (agente e "Imprimir teste"); só o dono muda.
+  r.get('/impressoras', assincrono(c.impressoras));
+  r.put('/impressoras/principal', exigirPapel('DONO'), assincrono(c.definirImpressoraPrincipal));
+  r.put('/impressoras/ilhas/:ilhaId', exigirPapel('DONO'), assincrono(c.definirImpressoraDaIlha));
   r.get('/clientes', assincrono(c.buscarClientes));
   r.post('/clientes', assincrono(c.criarCliente));
   r.put('/clientes/:id', assincrono(c.atualizarCliente));

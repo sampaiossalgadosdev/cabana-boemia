@@ -5,6 +5,7 @@ const SELECT_CATEGORIA = {
   nome: true,
   ordem: true,
   ativo: true,
+  ilhaId: true,
   _count: { select: { produtos: true } },
 };
 

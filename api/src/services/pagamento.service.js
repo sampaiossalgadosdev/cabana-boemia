@@ -60,6 +60,7 @@ import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
+import * as ilhaService from './ilha.service.js';
 
 /** O Mercado Pago exige no mínimo 30 minutos no date_of_expiration (Decisão 5). */
 export const PRAZO_PIX_MERCADO_PAGO_MS = 30 * 60 * 1000;
@@ -401,10 +402,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
           where: { id: pagamento.id },
           data: { status: 'APROVADO', aprovadoEm: agora, dadosMp: resumoMp(r), consultadoEm: agora, mpPaymentId: r.id },
         });
-        const trabalho = await pedidoRepo.criarTrabalhoImpressao(
-          { lojaId: linha.lojaId, pedidoId: pagamento.pedidoId, tipo: 'PEDIDO', status: 'PENDENTE' },
-          tx,
-        );
+        const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: linha.lojaId, pedidoId: pagamento.pedidoId, tipo: 'PEDIDO' });
         return { situacao: 'APROVADO', lojaId: linha.lojaId, pedido: await pedidoRepo.buscarPorId(pagamento.pedidoId, tx), trabalho };
       }
       if (linha?.status === 'EXPIRADO') {

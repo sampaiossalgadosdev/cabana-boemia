@@ -40,6 +40,7 @@ import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnlin
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import { alertarUmaVez } from './alerta.service.js';
+import * as ilhaService from './ilha.service.js';
 
 /** APP: o app Taaki Delivery (antes ia como SITE). Fica por último: a ordem dos relatórios não muda. */
 export const CANAIS = ['SITE', 'WHATSAPP', 'SALAO', 'APP'];
@@ -482,6 +483,8 @@ export function pedidoDaEquipe(p) {
 export async function gravarItens(tx, pedidoId, linhas, usuarioId = null) {
   const ids = [];
   const movimentacoes = [];
+  // Ilha de impressão de cada item, gravada no lançamento (produto > categoria > padrão).
+  const ilhaDe = linhas.length ? await ilhaService.resolvedorDeIlhas(linhas[0].produto.lojaId, tx) : null;
   for (const l of linhas) {
     const { id: itemPedidoId } = await pedidoRepo.criarItem(
       {
@@ -493,6 +496,7 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null) {
         pesoGramas: l.pesoGramas,
         totalCentavos: l.totalCentavos,
         observacao: l.observacao,
+        ilhaId: ilhaDe(l.produto),
         // Snapshot de nome e preço de cada adicional (por unidade do item).
         ...(l.adicionais?.length && {
           adicionais: {
@@ -963,10 +967,8 @@ async function criarNaTransacao(tx, d) {
     );
     return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split, lojaSemPino };
   }
-  const trabalho = await pedidoRepo.criarTrabalhoImpressao(
-    { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', status: 'PENDENTE' },
-    tx,
-  );
+  // Cupom completo na principal e um documento por ilha com impressora própria.
+  const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO' });
 
   return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split, lojaSemPino };
 }
@@ -1285,7 +1287,7 @@ export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, ag
   const trabalho =
     pedido.canal === 'SALAO'
       ? null
-      : await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId: id, tipo: 'CANCELAMENTO', status: 'PENDENTE' }, tx);
+      : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO' });
   return { pedido, trabalho };
 }
 

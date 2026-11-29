@@ -454,6 +454,41 @@ describe('handlers IPC', () => {
     assert.deepEqual(chamadas, [['POST', '/equipe/pedidos/7/reimprimir']]);
   });
 
+  test('reimprimir numa ilha manda a ilha; destinos pela rota fixa', async () => {
+    const { h, chamadas } = montar();
+    await h['pedidos:reimprimir'](7, 3);
+    await h['pedidos:destinosImpressao'](7);
+    assert.equal((await executar(h['pedidos:reimprimir'], [7, 'x'])).ok, false);
+    assert.deepEqual(chamadas, [
+      ['POST', '/equipe/pedidos/7/reimprimir', { ilhaId: 3 }],
+      ['GET', '/equipe/pedidos/7/destinos-impressao'],
+    ]);
+  });
+
+  test('impressoras da loja: só o dono salva; USB e rede validados; "Imprimir na principal" vai ao agente', async () => {
+    const { h, chamadas, agente, loja } = montar();
+    agente.aoImpressorasAtualizadas = async () => agente.eventos.push('recarregar');
+    agente.imprimirIlhaNaPrincipal = async (id) => ({ quantidade: id });
+    loja.iniciar({ papel: 'ATENDENTE' });
+    assert.equal((await executar(h['impressao:definirModo'], ['arquivo'])).erro.mensagem, 'Só o dono da loja muda as impressoras');
+    assert.equal((await h['impressao:loja']()).podeEditar, false);
+
+    loja.iniciar({ papel: 'DONO' });
+    assert.equal((await h['impressao:loja']()).podeEditar, true);
+    assert.equal((await h['impressao:definirModo']('impressora')).modo, 'impressora', 'modo impressora sem impressora local vale');
+    assert.equal((await executar(h['impressao:salvarImpressora'], [2, { tipo: 'REDE', ip: '300.1.1.1' }])).erro.mensagem, 'IP inválido (ex.: 192.168.0.50)');
+    assert.equal((await executar(h['impressao:salvarImpressora'], [null, { tipo: 'USB', nomeWindows: ' ' }])).ok, false);
+    await h['impressao:salvarImpressora'](2, { tipo: 'REDE', ip: '192.168.0.50', porta: null, largura: 32, extra: 'x' });
+    await h['impressao:salvarImpressora'](null, null);
+    assert.deepEqual(chamadas.filter((c) => c[0] === 'PUT'), [
+      ['PUT', '/equipe/impressoras/ilhas/2', { impressora: { tipo: 'REDE', largura: 32, tabela: 'cp860', guilhotina: true, qrMapa: true, ip: '192.168.0.50', porta: 9100 } }],
+      ['PUT', '/equipe/impressoras/principal', { impressora: null }],
+    ]);
+    assert.ok(agente.eventos.includes('recarregar'));
+    assert.deepEqual(await h['impressao:ilhaNaPrincipal'](4), { quantidade: 4 });
+    assert.equal((await executar(h['impressao:ilhaNaPrincipal'], [0])).erro.mensagem, 'Ilha inválida');
+  });
+
   test('impressora: config com padrões, lista do Windows, salvar reconfigura o agente', async () => {
     const { h, agente, caminho } = montar();
     const r = await h['impressao:config']();

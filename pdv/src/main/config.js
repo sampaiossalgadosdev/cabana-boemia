@@ -105,5 +105,11 @@ export function criarConfig({ caminho, apiUrlPadrao, apiUrlSugerido = null }) {
       gravar({ ...salvo, impressao });
       return impressao;
     },
+    /** Só o modo deste computador (imprime / modo teste / não imprime); o resto fica como está. */
+    definirModoImpressao(modo) {
+      const impressao = validarConfigImpressao({ ...lerConfigImpressao(salvo.impressao), modo }, { exigirImpressora: false });
+      gravar({ ...salvo, impressao });
+      return impressao;
+    },
   };
 }

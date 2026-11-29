@@ -15,7 +15,8 @@
     "./taxaKm": "./src/taxaKm.js",
     "./split": "./src/split.js",
     "./formasPagamento": "./src/formasPagamento.js",
-    "./origem": "./src/origem.js"
+    "./origem": "./src/origem.js",
+    "./ilhas": "./src/ilhas.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

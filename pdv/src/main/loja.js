@@ -54,6 +54,8 @@ export function criarEstadoLoja({ servidor, fetch = globalThis.fetch }) {
     /** Valor do X-Loja / auth.loja: só para o ADMIN (DONO e ATENDENTE não mandam). */
     informada: () => (papel === 'ADMIN' ? slugEscolhido : null),
     ehAdmin: () => papel === 'ADMIN',
+    /** Tela "Impressoras": só o dono (e o ADMIN) muda; todos podem imprimir o teste. */
+    podeEditarImpressoras: () => papel === 'DONO' || papel === 'ADMIN',
     identidade: () => identidade,
     /** Precisa escolher a loja antes de trabalhar (ADMIN sem loja). */
     precisaEscolher: () => papel === 'ADMIN' && !slugEscolhido,

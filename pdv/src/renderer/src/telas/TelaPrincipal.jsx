@@ -7,6 +7,7 @@ import { NovoPedido } from '../componentes/novo-pedido/NovoPedido.jsx';
 import { Salao } from '../componentes/salao/Salao.jsx';
 import { TelaAbrirCaixa } from '../componentes/caixa/TelaAbrirCaixa.jsx';
 import { PainelCaixa } from '../componentes/caixa/PainelCaixa.jsx';
+import { AvisoIlhas } from '../componentes/AvisoIlhas.jsx';
 
 const AVISO_MS = 6000;
 
@@ -87,6 +88,8 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
     <div className="principal">
       <BarraSuperior aba={aba} aoTrocarAba={setAba} statusConexao={status} usuario={usuario}
         aoSair={sair} saindo={saindo} caixa={caixa} aoAbrirCaixa={() => setPainelCaixa(true)} aoTrocarLoja={aoTrocarLoja} />
+      {/* Impressora de ilha offline: aviso por cima de tudo, com "Imprimir na principal". */}
+      <AvisoIlhas />
       {/* Novo pedido ocupa a tela toda, sem a margem creme. */}
       <main className={`conteudo ${!semCaixa && aba === 'delivery' && lancando ? 'conteudo--cheio' : ''}`}>
         {aviso && (

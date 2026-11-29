@@ -151,3 +151,98 @@
 .cartao-login__depois {
   justify-self: center;
 }
+
+/* ───────── Tela "Impressoras": principal e ilhas ───────── */
+
+.painel--impressoras {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden; /* só o corpo rola (uma barra) */
+}
+.painel--impressoras .painel__corpo {
+  max-height: calc(100vh - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.destino {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+.destino h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.destino__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.destino__campos {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.destino fieldset.painel__linha {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.destino__rede {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 12px;
+}
+.destino__rede input {
+  width: 100%;
+  min-width: 0;
+}
+.destino__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ───────── Aviso de impressora de ilha offline ───────── */
+
+.aviso-ilhas {
+  position: fixed;
+  top: calc(var(--altura-barra) + 8px);
+  right: 16px;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-left: 4px solid var(--cor-erro);
+  border-radius: var(--raio);
+  background: #fde3e6;
+  color: var(--cor-erro-escuro);
+  box-shadow: var(--sombra);
+}
+.aviso-ilhas__linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aviso-ilhas__linha .conexao__ponto {
+  flex: none;
+  animation: piscar 1s ease-in-out infinite;
+}
+.aviso-ilhas__texto {
+  display: grid;
+  flex: 1;
+}
+.aviso-ilhas__texto small {
+  color: var(--cor-texto-suave);
+}
+.aviso-ilhas__retorno {
+  margin: 0;
+  color: var(--cor-texto);
+  font-weight: 600;
+}

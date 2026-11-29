@@ -18,6 +18,7 @@ import * as adicionalRepo from '../repositories/adicional.repository.js';
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
 import { temSaldo } from './publico.service.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
+import { conferirIlhaDoProduto } from './ilha.service.js';
 
 const naoEncontrado = () => new ErroHttp(404, 'Produto não encontrado', { codigo: 'NAO_ENCONTRADO' });
 const invalido = (mensagem, codigo) => new ErroHttp(422, mensagem, { codigo });
@@ -36,6 +37,8 @@ export function produtoPublico(p) {
     vendidoNoSite: p.vendidoNoSite,
     sugerirNaSacola: p.sugerirNaSacola,
     imagemUrl: p.imagemUrl,
+    // Ilha de impressão própria (null = segue a da categoria, ou a padrão).
+    ilhaId: p.ilhaId ?? null,
     controlaEstoque: p.controlaEstoque,
     estoque: p.estoque,
     estoqueMinimo: p.estoqueMinimo,
@@ -84,6 +87,7 @@ async function conferirReferencias(lojaId, d, tx) {
   if ((await adicionalRepo.contarDaLoja(lojaId, adicionalIds, tx)) !== adicionalIds.length) {
     throw invalido('Adicional não encontrado.', 'ADICIONAL_INVALIDO');
   }
+  if (d.ilhaId != null) await conferirIlhaDoProduto(lojaId, d.ilhaId, tx);
 }
 
 const camposDoProduto = (d) => ({
@@ -99,6 +103,8 @@ const camposDoProduto = (d) => ({
   controlaEstoque: d.controlaEstoque,
   estoqueMinimo: d.estoqueMinimo,
   ordem: d.ordem,
+  // Ausente = não mexe (formulário antigo não apaga a ilha).
+  ...(d.ilhaId !== undefined && { ilhaId: d.ilhaId }),
 });
 
 async function gravar(lojaId, fn) {

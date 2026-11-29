@@ -16,6 +16,7 @@ import { identidade, limparImagensDaLoja } from './identidade.service.js';
 import { pinoDoCorpo } from './endereco.service.js';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { minimoFreteGratisPlataforma } from '../lib/pagamentoOnline.js';
+import { garantirIlhaPadrao } from './ilha.service.js';
 
 /** Loja que o site atual atende (rotas sem slug). */
 export const SLUG_LOJA_PADRAO = 'cabana-boemia';
@@ -170,6 +171,8 @@ export async function criarLoja(dados, turnos = []) {
     const loja = await prisma.$transaction(async (tx) => {
       const criada = await lojaRepo.criar(dados, tx);
       for (const nome of [...new Set(turnos)]) await tx.turno.create({ data: { lojaId: criada.id, nome } });
+      // Ilha de impressão padrão ("Cozinha", sem impressora própria: tudo sai na principal).
+      await garantirIlhaPadrao(criada.id, tx);
       return criada;
     });
     return lojaDaPlataforma(loja);

@@ -9,7 +9,15 @@
  */
 
 /** Eventos da API escutados no main (impressao:nova vai para o agente de impressão). */
-export const EVENTOS_EQUIPE = ['pedido:novo', 'pedido:atualizado', 'impressao:nova', 'caixa:atualizado', 'cardapio:atualizado'];
+export const EVENTOS_EQUIPE = [
+  'pedido:novo',
+  'pedido:atualizado',
+  'impressao:nova',
+  'caixa:atualizado',
+  'cardapio:atualizado',
+  // Ilhas ou impressoras da loja mudaram (retaguarda ou tela "Impressoras" de outro lugar).
+  'impressoras:atualizadas',
+];
 
 const ESPERA_RECONEXAO_MS = 3_000;
 

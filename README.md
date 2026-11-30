@@ -27,6 +27,7 @@ npm run dev:app          # app Taaki Delivery (Expo; abrir no Expo Go pelo QR)
 npm test                 # todos os workspaces
 npm run seed:demo        # dados de demonstração do dia (roteiro em DEMO.md)
 npm run dist -w pdv      # instalador do PDV → pdv/dist/Taaki-PDV-Setup-<versão>.exe
+npm run previa-cupons -w shared   # prévia em texto de todos os papéis impressos (80 e 58 mm), sem gastar papel
 ```
 
 App Taaki Delivery: login (Google Cloud, Apple) em `app/CONFIGURACAO_LOGIN.md`; build, envio às lojas, regra do `versionCode` e formulários de privacidade em `app/PUBLICACAO.md`.
@@ -49,6 +50,7 @@ Atualizar um PDV que se chama "PDV do Abatiá", "PDV do Batiá" ou "Táqui PDV" 
    - **Este computador**: "Imprime".
    - **Impressora principal** (cupom completo do pedido, conta e fechamento de caixa): USB (escolha a impressora instalada no Windows) ou rede. Clique em **Salvar** e depois em **Imprimir teste**.
    - **Cada ilha**: "Sai na impressora principal" (não gera papel separado) ou "Impressora própria". Na impressora própria, USB ou **rede: o IP da impressora (fixo, reservado no roteador, para não mudar) e a porta 9100**. Clique em **Salvar** e em **Imprimir teste**: o cupom de teste sai com "ILHA: <nome>", para conferir que é a impressora certa daquela cozinha.
+   - Acentos saindo errados no "Imprimir teste" (letras estranhas no lugar de "ç", "ã")? Troque a **Tabela de caracteres** para cp850 e teste de novo; se continuar, escolha **Sem acentos** (o papel sai sem acento, mas legível).
    - Se uma impressora de ilha ficar offline, aparece um aviso vermelho com o nome da ilha; os papéis dela esperam e saem quando ela voltar, ou pelo botão **Imprimir na principal**.
 6. Confira: um pedido de teste (Delivery › Novo pedido) cai no painel, o ticket de entrega sai na principal com o nome da loja e cada ilha com impressora própria recebe a ordem de produção só com os itens dela. Loja com uma impressora só que quer também a ordem de produção (dois papéis): retaguarda › Ilhas de impressão › "Imprimir ordem de produção". No salão, "Enviar à cozinha e sair" imprime a ordem de produção dos itens novos em cada ilha.
 7. Cada loja tem **um computador só** com o Taaki PDV, e é ele que imprime tudo, inclusive nas impressoras de rede. Se por engano um segundo computador da loja ficar com a impressão ligada, a API reserva cada cupom para um computador e nada sai duas vezes.

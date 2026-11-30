@@ -149,11 +149,12 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     assert.equal(gravado.subtotalCentavos, 6600);
     assert.equal(gravado.totalCentavos, 7100);
     assert.equal(ticket.pedido.itens.reduce((s, i) => s + i.totalCentavos, 0), gravado.subtotalCentavos);
-    assert.match(texto, /2x .+R\$ 36,00/);
-    assert.match(texto, /Subtotal +R\$ 66,00/);
-    assert.match(texto, /TOTAL +R\$ 71,00/);
+    assert.match(texto, /2 x .+ 36,00$/m);
+    assert.match(texto, /Total de produtos +R\$ 66,00/);
+    assert.match(texto, /Total geral +R\$ 71,00/);
+    assert.match(texto, /COBRAR: R\$ 71,00/);
     assert.match(texto, /Atendente: Bia/);
-    assert.match(texto, /DELIVERY/);
+    assert.match(texto, /DELIVERY #\d+/);
   });
 
   test('opção "Imprimir ordem de produção" ligada: OP também nas ilhas sem impressora própria', async () => {
@@ -221,7 +222,9 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     assert.equal(op.pedido.itens.length, 2);
     assert.deepEqual(op.outrasIlhas, [], 'o Lanche foi no envio anterior');
     const { montarCupom, cupomParaTexto } = await import('@restaurante/shared/cupom');
-    assert.match(cupomParaTexto(montarCupom(op, { colunas: 48 }), 48).replace(/\s+/g, ' '), /ADICIONAL - Comanda Carlos/);
+    const textoOp = cupomParaTexto(montarCupom(op, { colunas: 48 }), 48);
+    assert.match(textoOp, /^ADICIONAL$/m);
+    assert.match(textoOp, /^COMANDA CARLOS$/m);
   });
 
   test('salão: remover item enviado imprime CANCELADO na ilha dele; o não enviado sai sem papel', async () => {

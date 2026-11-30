@@ -339,3 +339,66 @@ export const fechamentoComDesfeitos = {
     ],
   },
 };
+
+/**
+ * Ticket do app com tudo comprido: nome e endereço longos, nome de produto enorme, palavra sem
+ * espaço maior que a linha, valores grandes (R$ 1.234,56), adicionais, OBS, pino e distância.
+ */
+export const ticketLongo = {
+  id: 9301,
+  tipo: 'PEDIDO',
+  criadoEm: baseDelivery.criadoEm,
+  pedido: {
+    ...baseDelivery,
+    numeroDia: 60,
+    canal: 'APP',
+    tempoEstimadoMin: 34,
+    distanciaMetros: 3200,
+    distanciaEstimada: false,
+    linkMapa: 'https://www.google.com/maps/search/?api=1&query=-23.304900,-50.313300',
+    nomeCliente: 'Maria Aparecida dos Santos Oliveira de Albuquerque Wilson Joaquim',
+    enderecoTexto: 'Rua Coronel Joaquim Pedro de Oliveira, 1234 - casa dos fundos (Ref.: em frente à praça da matriz, portão azul)',
+    bairroNome: 'Jardim Primavera',
+    observacao: 'Tocar a campainha do portão azul e esperar, o cachorro é bravo',
+    subtotalCentavos: 122956,
+    taxaEntregaCentavos: 500,
+    totalCentavos: 123456,
+    formaPagamento: 'DINHEIRO',
+    trocoParaCentavos: 130000,
+    itens: [
+      { id: 1, produtoId: 3, nome: 'X-Bacon', quantidade: 2, pesoGramas: null, precoUnitarioCentavos: 2500,
+        totalCentavos: 6200, observacao: 'sem cebola, sem tomate, maionese à parte e pão bem tostadinho por favor',
+        adicionais: [
+          { adicionalId: 4, nome: 'Bacon extra crocante defumado da casa', precoUnitarioCentavos: 300, quantidade: 2 },
+          { adicionalId: 8, nome: 'Molho da casa', precoUnitarioCentavos: 0, quantidade: 1 },
+        ] },
+      { id: 2, produtoId: 9, nome: 'Porção de batata frita com cheddar e bacon (grande) para compartilhar', quantidade: 1,
+        pesoGramas: null, precoUnitarioCentavos: 115556, totalCentavos: 115556, observacao: null, adicionais: [] },
+      { id: 3, produtoId: 30, nome: 'Prato por kg', quantidade: 1, pesoGramas: 1455, precoUnitarioCentavos: 5990,
+        totalCentavos: 8715, observacao: null, adicionais: [] },
+      { id: 4, produtoId: 31, nome: 'Supercalifragilisticexpialidocious', quantidade: 12, pesoGramas: null,
+        precoUnitarioCentavos: 100, totalCentavos: 1200, observacao: null, adicionais: [] },
+    ],
+  },
+};
+
+/** O mesmo pedido longo pago online pelo app (cartão de débito). */
+export const ticketPagoOnline = {
+  ...ticketLongo,
+  id: 9302,
+  pedido: {
+    ...ticketLongo.pedido,
+    numeroDia: 62,
+    formaPagamento: 'DEBITO',
+    trocoParaCentavos: null,
+    pagamentoOnline: { meio: 'CARTAO_ONLINE', tipo: 'DEBITO', situacao: 'PAGO' },
+  },
+};
+
+/** OP da ilha Pastel com o pedido longo e comanda com nome comprido (cancelado na ilha). */
+export const opLonga = { ...ticketLongo, id: 9303, ilha: { id: 2, nome: 'Pastel e Salgados Fritos' }, outrasIlhas: ['Lanche', 'Bebidas', 'Sobremesas'] };
+export const canceladoLongo = {
+  ...cancelamentoItem,
+  id: 9304,
+  pedido: { ...cancelamentoItem.pedido, nomeCliente: 'Mesa da família Albuquerque Wilson Joaquim', mesaRotulo: '12A' },
+};

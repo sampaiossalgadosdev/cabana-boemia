@@ -342,7 +342,7 @@ describe('receber por item no salão: recebimentos parciais, divisão, pré-cont
     assert.equal(pre.pedido.itens.filter((i) => i.recebimentoId).length, 1);
     const { montarCupom, cupomParaTexto } = await import('@restaurante/shared/cupom');
     const texto = cupomParaTexto(montarCupom(pre, { colunas: 48 }), 48);
-    assert.match(texto, /FALTA +R\$ 12,00/);
+    assert.match(texto, /Falta +R\$ 12,00/);
 
     const docs = (await api('GET', `/equipe/comandas/${c.id}/documentos`)).corpo.documentos;
     const doc = docs.find((d) => d.tipo === 'PRE_CONTA');

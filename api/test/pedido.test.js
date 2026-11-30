@@ -519,7 +519,7 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
       for (const colunas of [48, 32]) {
         const texto = cupomParaTexto(montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' }), colunas);
         assert.match(texto, /Taxa de entrega +Grátis/);
-        assert.match(texto, /TOTAL +R\$ 48,00/);
+        assert.match(texto, /Total geral +R\$ 48,00/);
       }
     });
 

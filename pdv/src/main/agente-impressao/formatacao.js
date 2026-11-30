@@ -1,48 +1,88 @@
 /**
  * Cupom (linhas do shared/cupom.js) → bytes ESC/POS ou texto. A montagem do
  * conteúdo fica no shared; aqui só entram as opções da impressora.
+ *
+ * Acentos: a tabela da impressora é fixa (ESC t): cp860 (português, padrão) ou cp850. A letra
+ * que a tabela escolhida não tem sai sem o acento ("ë" → "e"), em vez de "?". Impressora que
+ * imprime lixo mesmo assim: tabela "ascii" ("Sem acentos" na tela), que tira todos os acentos
+ * e usa a tabela básica (ESC t 0), que toda térmica tem.
  */
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import { cupomParaTexto } from '@restaurante/shared/cupom';
+import { semAcentos } from '@restaurante/shared/layoutCupom';
 
 /** Linhas de avanço antes do corte (a guilhotina fica acima da cabeça de impressão). */
 const AVANCO_ANTES_DO_CORTE = 4;
 /** Sem guilhotina: avança o bastante para destacar o papel na serrilha. */
 const AVANCO_SEM_GUILHOTINA = 6;
-/** Tamanho do módulo do QR (pontos): ~4 cm em 80 mm; menor em 58 mm. */
-const TAMANHO_QR = { 48: 6, 32: 5 };
-
 /**
- * @param {{ texto: string, negrito?: boolean, grande?: boolean, alto?: boolean, qr?: string, pequeno?: boolean }[]} linhas
- *   `alto`: só a altura dobrada (itens da ordem de produção; a largura não muda).
- *   `qr`: QR code nativo da térmica (ESC/POS GS ( k, modelo 2), centralizado.
- * @param {{ largura: 48 | 32, tabela: 'cp860' | 'cp850', guilhotina: boolean }} opcoes
- * @returns {Uint8Array}
+ * Módulo do QR em pontos (203 dpi = 8 pontos por mm): 4 = 0,5 mm por módulo, QR do link do
+ * mapa com cerca de 2 cm de lado, o menor que a câmera do celular lê sem esforço.
  */
-export function cupomParaEscPos(linhas, { largura, tabela, guilhotina }) {
-  const e = new ReceiptPrinterEncoder({
+export const TAMANHO_QR = 4;
+export const SEM_ACENTOS = 'ascii';
+/** Tabela enviada à impressora no "sem acentos": a básica (ESC t 0). */
+const TABELA_BASICA = 'cp437';
+
+const novoEncoder = (largura) =>
+  new ReceiptPrinterEncoder({
     language: 'esc-pos',
     columns: largura,
     feedBeforeCut: AVANCO_ANTES_DO_CORTE,
     // Tabela fixa (sem "auto"): o mesmo byte para "ç" em todo cupom.
     codepageMapping: 'epson',
   });
-  e.initialize().codepage(tabela);
+
+/** Caracteres que a tabela tem (cache por tabela): a biblioteca troca o que falta por "?". */
+const suportados = new Map();
+function tabelaTem(tabela, ch) {
+  if (ch.charCodeAt(0) < 128) return true;
+  let mapa = suportados.get(tabela);
+  if (!mapa) suportados.set(tabela, (mapa = new Map()));
+  if (!mapa.has(ch)) {
+    const bytes = novoEncoder(48).codepage(tabela).text(ch).encode();
+    mapa.set(ch, !bytes.includes(0x3f));
+  }
+  return mapa.get(ch);
+}
+
+/**
+ * Texto que a impressora consegue imprimir com a tabela escolhida: sem acentos em
+ * "ascii"; senão, só a letra que a tabela não tem perde o acento. Mantém a largura
+ * (um caractere vira um caractere).
+ */
+export function textoParaTabela(texto, tabela) {
+  if (tabela === SEM_ACENTOS) return [...texto].map((ch) => semAcentos(ch) || '?').join('');
+  return [...texto].map((ch) => (tabelaTem(tabela, ch) ? ch : semAcentos(ch) || '?')).join('');
+}
+
+/**
+ * @param {{ texto: string, negrito?: boolean, grande?: boolean, alto?: boolean, qr?: string, pequeno?: boolean }[]} linhas
+ *   O texto vem do shared com a largura exata da fonte de cada linha (pequena = fonte B, com
+ *   4/3 das colunas; grande = metade). `alto`: só a altura dobrada. `qr`: QR code nativo da
+ *   térmica (ESC/POS GS ( k, modelo 2), centralizado.
+ * @param {{ largura: 48 | 32, tabela: 'cp860' | 'cp850' | 'ascii', guilhotina: boolean }} opcoes
+ * @returns {Uint8Array}
+ */
+export function cupomParaEscPos(linhas, { largura, tabela, guilhotina }) {
+  const e = novoEncoder(largura);
+  e.initialize().codepage(tabela === SEM_ACENTOS ? TABELA_BASICA : tabela);
   for (const l of linhas) {
     if (l.qr) {
-      e.align('center').qrcode(l.qr, { model: 2, size: TAMANHO_QR[largura] ?? 5, errorlevel: 'm' }).align('left');
+      e.align('center').qrcode(l.qr, { model: 2, size: TAMANHO_QR, errorlevel: 'm' }).align('left');
       continue;
     }
-    // Aviso em fonte pequena (rodapé da pré-conta): fonte B, centralizado.
+    const texto = textoParaTabela(l.texto, tabela);
+    // Fonte pequena (fonte B): o texto já vem alinhado na largura dela.
     if (l.pequeno) {
-      e.align('center').font('B').line(l.texto.trim()).font('A').align('left');
+      e.font('B').line(texto.trimEnd()).font('A');
       continue;
     }
     if (l.negrito) e.bold(true);
     if (l.grande) e.size(2, 2);
     else if (l.alto) e.size(1, 2);
     // Texto já vem alinhado e com a largura exata do shared/cupom.js.
-    e.line(l.texto);
+    e.line(texto);
     if (l.grande || l.alto) e.size(1, 1);
     if (l.negrito) e.bold(false);
   }

@@ -185,10 +185,10 @@ describe('agente: ilhas de impressão', () => {
     assert.ok(servidor.reservas.every((r) => r.documentos === 3), 'e os layouts com o CANCELADO do item e a pré-conta (0.3.10)');
 
     const [textoPastel] = imp.obter('192.168.0.50').textos;
-    assert.match(textoPastel, /ILHA: PASTEL/);
-    assert.doesNotMatch(textoPastel, /TOTAL/);
+    assert.match(textoPastel, /Ordem de produção - Pastel/);
+    assert.doesNotMatch(textoPastel, /Total/);
     const textoLanche = imp.obter('BALCAO').textos[1];
-    assert.match(textoLanche.split('\n')[1], /ILHA: LANCHE/, 'destaque no topo, na principal');
+    assert.match(textoLanche.split('\n')[0], /Ordem de produção - Lanche/, 'a ilha no topo, na principal');
   });
 
   test('ilha offline não trava a principal; o aviso diz qual ilha; ao voltar, sai uma vez só', async () => {
@@ -254,7 +254,7 @@ describe('agente: ilhas de impressão', () => {
     assert.deepEqual(await agente.imprimirIlhaNaPrincipal(PASTEL.id), { quantidade: 2 });
     await esperarAte(() => servidor.confirmacoes.length === 2, 'impressos na principal');
     assert.deepEqual(imp.obter('BALCAO').impressos, ids);
-    assert.ok(imp.obter('BALCAO').textos.every((t) => /^=+\n\s+ILHA: PASTEL/.test(t)), 'a OP abre com a ilha no topo');
+    assert.ok(imp.obter('BALCAO').textos.every((t) => /^\s*Ordem de produção - Pastel/.test(t)), 'a OP abre com a ilha no topo');
 
     imp.obter('192.168.0.50').problema = null;
     await agente.sincronizar();
@@ -292,7 +292,7 @@ describe('agente: ilhas de impressão', () => {
     const imp = criarImpressoras();
     const { agente } = montar(servidor, imp);
     await agente.testar({ ...IMPRESSORA_PASTEL, ip: '10.1.1.1' }, { ilha: 'Pastel' });
-    assert.match(imp.obter('10.1.1.1').textos[0], /ILHA: PASTEL/);
+    assert.match(imp.obter('10.1.1.1').textos[0], /Ordem de produção - Pastel/);
   });
 });
 

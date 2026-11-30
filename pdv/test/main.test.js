@@ -6,7 +6,7 @@ import path from 'node:path';
 import { criarConfig, validarApiUrl } from '../src/main/config.js';
 import { criarTempoReal } from '../src/main/tempoReal.js';
 import { criarArmazemRefresh } from '../src/main/armazemRefresh.js';
-import { chaveNfceParaApi, criarHandlers, executar, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
+import { chaveNfceParaApi, criarHandlers, executar, impressoraParaApi, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
 import { criarEstadoLoja } from '../src/main/loja.js';
 
 const pastaTemp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pdv-teste-'));
@@ -711,4 +711,10 @@ describe('Abrir no mapa (IPC)', () => {
     await assert.rejects(h['mapa:abrir']('https://evil.com'), /inválido/);
     assert.deepEqual(abertos, [bom]);
   });
+});
+
+test('impressora para a API: tabela "Sem acentos" (ascii) passa; desconhecida volta ao cp860', () => {
+  const base = { tipo: 'REDE', ip: '192.168.0.50', porta: 9100, largura: 32 };
+  assert.equal(impressoraParaApi({ ...base, tabela: 'ascii' }).tabela, 'ascii');
+  assert.equal(impressoraParaApi({ ...base, tabela: 'utf8' }).tabela, 'cp860');
 });

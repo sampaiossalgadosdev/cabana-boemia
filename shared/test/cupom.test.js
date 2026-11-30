@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MARCA,
   cupomParaTexto,
   formatarDataHora,
   formatarDinheiro,
@@ -8,6 +9,8 @@ import {
   montarCupom,
   quebrar,
 } from '../src/cupom.js';
+import { larguraDaLinha } from '../src/layoutCupom.js';
+import * as fixtures from './fixtures/trabalhos.js';
 import {
   cancelamentoIlha,
   cancelamentoItem,
@@ -24,6 +27,10 @@ import {
   pedidoSite,
   preConta,
   relatorioDia,
+  ticketLongo,
+  ticketPagoOnline,
+  opLonga,
+  canceladoLongo,
   ticketRetirada,
 } from './fixtures/trabalhos.js';
 
@@ -50,99 +57,145 @@ describe('cupom.js', () => {
       ['PRE_CONTA (mesa recebida por item)', preConta],
       ['CONTA recebida por item', contaPorItem],
       ['FECHAMENTO com recebimentos desfeitos', fechamentoComDesfeitos],
+      ['Ticket longo (nomes, endereço, valores grandes, mapa)', ticketLongo],
+      ['Ticket longo pago online', ticketPagoOnline],
+      ['OP longa', opLonga],
+      ['CANCELADO com nome comprido', canceladoLongo],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
-        for (const l of linhas) {
-          assert.equal(l.texto.length, l.grande ? colunas / 2 : colunas, `largura exata: "${l.texto}"`);
-        }
+        for (const l of linhas) assert.equal(l.texto.length, larguraDaLinha(l, colunas), `largura exata: "${l.texto}"`);
         t.assert.snapshot(cupomParaTexto(linhas, colunas), { serializers: comoTexto });
       });
     }
   }
 
-  test('ordem do CLAUDE.md: restaurante, número/origem, cliente, itens, taxa/total, pagamento/troco, data', () => {
+  test('nenhuma linha passa da largura da sua fonte, em todos os papéis das fixtures, em 80 e 58 mm', () => {
+    const trabalhos = Object.entries(fixtures).filter(([, t]) => t?.tipo);
+    assert.ok(trabalhos.length >= 20);
+    for (const colunas of [48, 32]) {
+      for (const [nome, t] of trabalhos) {
+        for (const qrMapa of [true, false]) {
+          for (const l of montarCupom(t, { colunas, qrMapa, restaurante: 'Lanchonete com um nome bem comprido de Abatiá' })) {
+            assert.ok(l.texto.length <= larguraDaLinha(l, colunas), `${nome} em ${colunas}: "${l.texto}" (${l.texto.length})`);
+            assert.equal(l.texto.length, larguraDaLinha(l, colunas), `${nome} em ${colunas}: largura exata`);
+          }
+        }
+      }
+    }
+  });
+
+  test('ordem do ticket: loja, identificação, cliente, itens, pagamento, totais, cobrar, rodapé e marca', () => {
     const texto = cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48);
     const posicoes = [
-      'CABANA BOEMIA',
-      'PEDIDO #12',
-      'Site - Delivery',
-      'Cliente: Maria',
-      'Tel: (43) 99999-0000',
-      'End: Rua Coronel',
-      'X-Bacon',
+      'Cabana Boemia',
+      'Ticket de entrega',
+      'DELIVERY #12',
+      'Tempo previsto: 40 minutos (até 20:55)',
+      'Cliente: MARIA APARECIDA',
+      'Telefone: (43) 99999-0000',
+      'Endereço: RUA CORONEL',
+      'Produto',
+      'X-BACON',
+      'Formas de pagamento',
+      'DINHEIRO',
+      'Troco para: R$ 100,00 | Troco: R$ 28,00',
+      'Total de produtos',
       'Taxa de entrega',
-      'TOTAL',
-      'Pagamento',
-      'Troco para',
-      '14/11/2026 20:15',
+      'Total geral',
+      'COBRAR: R$ 72,00',
+      'Origem: Site · 14/11/2026 20:15',
+      MARCA,
     ].map((trecho) => {
       const i = texto.indexOf(trecho);
       assert.ok(i >= 0, `falta "${trecho}"`);
       return i;
     });
     assert.deepEqual(posicoes, [...posicoes].sort((a, b) => a - b));
+    assert.match(texto, /DA MATRIZ\) - Centro/, 'bairro junto do endereço, sem cidade fixa');
+    assert.doesNotMatch(texto, /Abatiá|Documento auxiliar/);
   });
 
-  test('observação sai em negrito, em linha própria', () => {
+  test('endereço longo: a continuação começa na margem esquerda', () => {
+    const linhas = cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48).split('\n');
+    const i = linhas.findIndex((l) => l.startsWith('Endereço: '));
+    assert.match(linhas[i + 1], /^\S/);
+  });
+
+  test('observação sai em negrito, em linha própria, recuada', () => {
     const linhas = montarCupom(pedidoSite, { colunas: 48 });
     const obs = linhas.filter((l) => l.texto.includes('OBS:'));
     assert.equal(obs.length, 1);
     assert.equal(obs[0].negrito, true);
-    assert.match(obs[0].texto, /^ {3}OBS: sem cebola, "bem passado"\s*$/, 'aspas trocadas e emoji removido');
-    const item = linhas.find((l) => l.texto.includes('X-Bacon'));
-    assert.ok(!item.negrito, 'o item em si não é negrito');
+    assert.match(obs[0].texto, /^ {2}OBS: sem cebola, "bem passado"\s*$/, 'aspas trocadas e emoji removido');
+    assert.ok(!linhas.find((l) => l.texto.includes('X-BACON')).negrito, 'o item em si não é negrito');
   });
 
-  test('observação longa quebra mantendo o negrito em todas as linhas', () => {
+  test('observação longa quebra mantendo o negrito, continuação com o recuo mínimo de 2', () => {
     const trabalho = structuredClone(pedidoSite);
     trabalho.pedido.itens[0].observacao = 'sem cebola, sem tomate, maionese à parte e pão bem tostadinho por favor';
     const linhas = montarCupom(trabalho, { colunas: 32 });
     const i = linhas.findIndex((l) => l.texto.includes('OBS:'));
     const bloco = linhas.slice(i, i + 3);
-    assert.ok(bloco.every((l) => l.negrito), 'todas as linhas da observação em negrito');
-    assert.ok(bloco.slice(1).every((l) => l.texto.startsWith(' '.repeat(8))), 'continuação alinhada após "OBS: "');
+    assert.ok(bloco.every((l) => l.negrito));
+    assert.ok(bloco.slice(1).every((l) => /^ {2}\S/.test(l.texto)), 'continuação com 2 espaços');
   });
 
-  test('CANCELAMENTO: "PEDIDO CANCELADO" grande e em negrito, sem pagamento', () => {
+  test('item de nome longo: valores na 1ª linha, continuação com 2 espaços; nome não empurra as colunas', () => {
+    const linhas = montarCupom(ticketLongo, { colunas: 48 });
+    const i = linhas.findIndex((l) => l.texto.startsWith('1 x PORÇÃO'));
+    assert.match(linhas[i].texto, / 1\.155,56  1\.155,56$/);
+    assert.match(linhas[i + 1].texto, /^ {2}COM CHEDDAR/);
+    const em58 = montarCupom(ticketLongo, { colunas: 32 });
+    assert.match(em58.find((l) => l.texto.startsWith('1 x PORÇÃO')).texto, / 1\.155,56$/);
+    assert.ok(!em58.some((l) => l.texto.includes('Vlr. unit')), '58 mm sem a coluna do unitário');
+  });
+
+  test('palavra maior que o espaço ao lado dos valores desce inteira para a linha de baixo', () => {
+    const linhas = montarCupom(ticketLongo, { colunas: 48 }).map((l) => l.texto);
+    const i = linhas.findIndex((t) => t.startsWith('12 x '));
+    assert.match(linhas[i], /^12 x +1,00 +12,00$/);
+    assert.match(linhas[i + 1], /^ {2}SUPERCALIFRAGILISTICEXPIALIDOCIOUS/);
+  });
+
+  test('CANCELAMENTO completo: "CANCELADO" e a identificação grandes, sem pagamento, cobrança, OBS nem marca', () => {
     for (const colunas of [48, 32]) {
       const linhas = montarCupom(cancelamentoWhatsapp, { colunas });
-      const titulo = linhas.find((l) => l.texto.trim() === 'PEDIDO CANCELADO');
-      assert.ok(titulo?.grande && titulo.negrito, `título grande em ${colunas}`);
-      assert.ok(linhas.some((l) => l.grande && l.texto.trim() === 'CANCELADO'), 'rodapé grande');
-      assert.ok(!linhas.some((l) => l.texto.startsWith('Pagamento')));
-      assert.ok(linhas.some((l) => l.texto.includes('Cancelado em 14/11/2026 20:40')));
+      const grandes = linhas.filter((l) => l.grande).map((l) => l.texto.trim());
+      assert.deepEqual(grandes.slice(0, 2), ['CANCELADO', 'DELIVERY #12']);
+      const texto = cupomParaTexto(linhas, colunas);
+      assert.doesNotMatch(texto, /Formas de pagamento|COBRAR|OBS|taakidelivery/);
+      assert.match(texto, /Cancelado em 14\/11\/2026 20:40/);
+      assert.match(texto.replace(/\s+/g, ' '), /Pedido em 14\/11\/2026 20:15/);
     }
   });
 
-  test('CONTA: nome da comanda, mesa, peso e forma de pagamento; sem telefone nem taxa', () => {
+  test('CONTA: comanda, mesa, peso e a forma; só o Total (sem Pago nem Falta)', () => {
     const texto = cupomParaTexto(montarCupom(contaSalao, { colunas: 48 }), 48);
-    assert.match(texto, /Salão - Mesa 4/);
-    assert.match(texto, /Cliente: Carlos/);
-    assert.match(texto, /0,455 kg Prato por kg +R\$ 27,25/);
-    assert.match(texto, /R\$ 59,90\/kg/);
-    assert.match(texto, /Pagamento +Débito/);
-    assert.match(texto, /4x Refrigerante Lata +R\$ 20,00/, 'toques separados agrupados na conta');
-    assert.match(texto, /R\$ 5,00 cada/);
-    assert.match(texto, /1x Refrigerante Lata +R\$ 5,00\n.*OBS: bem gelado/, 'com observação fica em linha própria');
-    assert.match(texto, /TOTAL +R\$ 63,95/);
-    assert.doesNotMatch(texto, /Tel:|Taxa de entrega|Troco/);
+    assert.match(texto, /COMANDA CARLOS/);
+    assert.match(texto, /Comanda nº 3 - Mesa 4/);
+    assert.match(texto, /0,455 kg x PRATO POR KG +59,90\/kg +27,25/);
+    assert.match(texto, /4 x REFRIGERANTE LATA +5,00 +20,00/, 'toques separados agrupados na conta');
+    assert.match(texto, /1 x REFRIGERANTE LATA +5,00 +5,00\n {2}OBS: bem gelado/);
+    assert.match(texto, /DÉBITO +R\$ 63,95/);
+    assert.match(texto, /Total +R\$ 63,95/);
+    assert.doesNotMatch(texto, /Telefone|Taxa de entrega|Troco|Pago |Falta|cada/);
     assert.match(texto, /Não é documento fiscal/);
+    assert.match(cupomParaTexto(montarCupom(contaSalao, { colunas: 32 }), 32), /R\$ 59,90\/kg/, '58 mm: o preço do quilo embaixo');
   });
 
   test('CONTA: unidades com a mesma observação saem juntas, com a OBS em negrito', () => {
     const obs = contaSalao.pedido.itens.find((i) => i.observacao === 'bem gelado');
     const pedido = { ...contaSalao.pedido, itens: [...contaSalao.pedido.itens, { ...obs, id: 9001 }] };
     const linhas = montarCupom({ ...contaSalao, pedido }, { colunas: 48 });
-    const texto = cupomParaTexto(linhas, 48);
-    assert.match(texto, /2x Refrigerante Lata +R\$ 10,00\n.*R\$ 5,00 cada\n.*OBS: bem gelado/);
+    assert.match(cupomParaTexto(linhas, 48), /2 x REFRIGERANTE LATA +5,00 +10,00\n {2}OBS: bem gelado/);
     assert.equal(linhas.filter((l) => l.texto.includes('OBS: bem gelado')).length, 1);
     assert.ok(linhas.find((l) => l.texto.includes('OBS: bem gelado')).negrito);
   });
 
   test('FECHAMENTO: abertura, movimentos, totais por forma e contado; nunca esperado nem diferença', () => {
     const texto = cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48);
-    assert.match(texto, /FECHAMENTO DE CAIXA/);
+    assert.match(texto, /Fechamento de caixa/);
     assert.match(texto, /Abertura +15\/11\/2026 10:58/);
     assert.match(texto, /Fechado por +Bia/);
     assert.match(texto, /Fundo de troco +R\$ 100,00/);
@@ -152,28 +205,29 @@ describe('cupom.js', () => {
     assert.match(texto, /Total vendido \(4\) +R\$ 121,27/);
     assert.match(texto, /DINHEIRO CONTADO +R\$ 145,00/);
     assert.match(texto, /Obs: Faltou uma moeda/);
-    assert.doesNotMatch(texto, /[Ee]sperado|[Dd]iferen|PEDIDO #/);
+    assert.doesNotMatch(texto, /[Ee]sperado|[Dd]iferen|PEDIDO #|taakidelivery/);
     assert.doesNotMatch(texto, /145,37|-R\$/, 'nem o valor esperado/diferença por extenso');
   });
 
-  test('pagamento sem troco: só a forma', () => {
+  test('pagamento sem troco: só a forma e o valor', () => {
     const trabalho = structuredClone(pedidoSite);
     Object.assign(trabalho.pedido, { formaPagamento: 'PIX', trocoParaCentavos: null });
-    const texto = cupomParaTexto(montarCupom(trabalho, { colunas: 48 }), 48);
-    assert.match(texto, /Pagamento +Pix/);
-    assert.doesNotMatch(texto, /Troco/);
+    const linhas = montarCupom(trabalho, { colunas: 48 });
+    const forma = linhas.find((l) => l.texto.startsWith('PIX '));
+    assert.ok(forma.alto && forma.negrito);
+    assert.match(forma.texto, /R\$ 72,00$/);
+    assert.doesNotMatch(cupomParaTexto(linhas, 48), /Troco/);
   });
 
   test('entrega com taxa 0 (frete grátis) sai "Grátis", não R$ 0,00; total sem taxa', () => {
     const trabalho = structuredClone(pedidoSite);
     Object.assign(trabalho.pedido, { taxaEntregaCentavos: 0, totalCentavos: 6700, trocoParaCentavos: null });
     for (const colunas of [48, 32]) {
-      const linhas = montarCupom(trabalho, { colunas });
-      for (const l of linhas) assert.equal(l.texto.length, l.grande ? colunas / 2 : colunas);
-      const texto = cupomParaTexto(linhas, colunas);
+      const texto = cupomParaTexto(montarCupom(trabalho, { colunas }), colunas);
       assert.match(texto, /Taxa de entrega +Grátis/);
       assert.doesNotMatch(texto, /Taxa de entrega +R\$/);
-      assert.match(texto, /TOTAL +R\$ 67,00/);
+      assert.match(texto, /Total geral +R\$ 67,00/);
+      assert.match(texto, /COBRAR: R\$ 67,00/);
     }
   });
 
@@ -181,6 +235,7 @@ describe('cupom.js', () => {
     const trabalho = structuredClone(pedidoSite);
     Object.assign(trabalho.pedido, {
       canal: 'WHATSAPP',
+      registradoPor: 'Ana',
       encomenda: true,
       agendadoPara: '2026-11-14T23:30:00.000Z', // 20:30 em São Paulo
       retirarNoBalcao: true,
@@ -197,17 +252,15 @@ describe('cupom.js', () => {
     });
     for (const colunas of [48, 32]) {
       const linhas = montarCupom(trabalho, { colunas });
-      for (const l of linhas) assert.equal(l.texto.length, l.grande ? colunas / 2 : colunas);
       const texto = cupomParaTexto(linhas, colunas);
-      assert.match(texto, /PDV - Balcão - Encomenda/);
-      assert.match(texto, /PARA 14\/11\/2026 20:30/);
-      assert.match(texto, /RETIRAR NO BALCÃO/);
-      assert.match(texto, /OBS DO PEDIDO: Bolo/);
+      assert.match(texto, /Ticket de retirada/);
+      assert.ok(linhas.some((l) => l.grande && l.texto.trim() === 'RETIRADA #12'));
+      assert.match(texto, /Encomenda para: 14\/11\/2026 20:30/);
+      assert.match(texto.replace(/\n/g, ' '), /OBS DO PEDIDO: Bolo/);
       assert.match(texto, /Desconto +-R\$ 7,00/);
-      assert.doesNotMatch(texto, /Taxa de entrega/);
-      assert.match(texto, /Pix - JÁ PAGO/);
-      assert.doesNotMatch(texto, /Troco|Previsão/);
-      assert.ok(linhas.some((l) => l.negrito && l.texto.includes('RETIRAR NO BALC')));
+      assert.doesNotMatch(texto, /Taxa de entrega|Endereço|Troco|Tempo previsto/);
+      assert.match(texto, /JÁ PAGO - NÃO COBRAR/);
+      assert.match(texto, /Atendente: Ana/);
     }
     // Cancelamento não repete a observação do pedido.
     const cancel = cupomParaTexto(montarCupom({ ...trabalho, tipo: 'CANCELAMENTO' }, { colunas: 48 }), 48);
@@ -234,35 +287,48 @@ describe('cupom.js', () => {
     assert.deepEqual(quebrar('abc defgh ij', 5), ['abc', 'defgh', 'ij']);
     assert.deepEqual(quebrar('abcdefghijkl', 5), ['abcde', 'fghij', 'kl']);
   });
+
+  test('marca do Taaki só nos papéis do cliente; OP e CANCELADO sem o nome da loja', () => {
+    const tem = (t) => montarCupom(t, { colunas: 48 }).some((l) => l.texto.includes(MARCA));
+    for (const t of [pedidoSite, ticketRetirada, preConta, contaPorItem]) assert.ok(tem(t), t.tipo);
+    for (const t of [pedidoIlha, opSalaoAdicional, cancelamentoItem, cancelamentoIlha, cancelamentoWhatsapp, fechamentoCaixa, relatorioDia]) {
+      assert.ok(!tem(t), `${t.tipo} ${t.id}`);
+    }
+    for (const t of [pedidoIlha, opSalaoAdicional, cancelamentoItem]) {
+      assert.ok(!montarCupom(t, { colunas: 48, restaurante: 'Cabana Boemia' }).some((l) => /cabana boemia/i.test(l.texto)));
+    }
+  });
 });
 
 describe('cupom.js: mapa da entrega', () => {
   const link = 'https://www.google.com/maps/search/?api=1&query=-23.3101,-50.3052';
   const comMapa = { ...pedidoSite, pedido: { ...pedidoSite.pedido, linkMapa: link, distanciaMetros: 3249, distanciaEstimada: false } };
 
-  test('pedido com pino: distância, QR (largura exata) e o link escrito; no texto o QR some', () => {
+  test('pedido com pino: distância, "Mapa da entrega" e o QR depois do COBRAR; sem o link escrito', () => {
     for (const colunas of [48, 32]) {
       const linhas = montarCupom(comMapa, { colunas });
       const qr = linhas.filter((l) => l.qr);
       assert.deepEqual(qr.map((l) => l.qr), [link]);
       assert.equal(qr[0].texto.length, colunas);
+      assert.ok(linhas.findIndex((l) => l.qr) > linhas.findIndex((l) => l.texto.includes('COBRAR:')));
       const texto = cupomParaTexto(linhas, colunas);
       assert.match(texto, /Distância: 3,2 km/);
       assert.match(texto, /Mapa da entrega/);
-      assert.ok(texto.replace(/\s+/g, '').includes(link), 'o link vem escrito (quebrado na largura)');
+      assert.ok(!texto.replace(/\s+/g, '').includes('google.com'), 'o link não vem escrito');
     }
   });
 
-  test('distância estimada aparece marcada; sem pino nem distância o cupom fica como antes', () => {
+  test('distância estimada aparece marcada; sem pino nem distância não há mapa', () => {
     const estimada = { ...comMapa, pedido: { ...comMapa.pedido, distanciaEstimada: true } };
     assert.match(cupomParaTexto(montarCupom(estimada, { colunas: 48 }), 48), /Distância: ~3,2 km \(estimada\)/);
     assert.equal(cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48).includes('Mapa'), false);
   });
 
-  test('QR desligado na impressora: sem QR nem link, a distância continua; cancelamento não leva mapa', () => {
-    const sem = cupomParaTexto(montarCupom(comMapa, { colunas: 48, qrMapa: false }), 48);
-    assert.ok(montarCupom(comMapa, { colunas: 48, qrMapa: false }).every((l) => !l.qr));
-    assert.equal(sem.includes(link), false);
+  test('QR desligado na impressora: sem QR nem "Mapa", a distância continua; cancelamento não leva mapa', () => {
+    const linhas = montarCupom(comMapa, { colunas: 48, qrMapa: false });
+    assert.ok(linhas.every((l) => !l.qr));
+    const sem = cupomParaTexto(linhas, 48);
+    assert.doesNotMatch(sem, /Mapa da entrega/);
     assert.match(sem, /Distância: 3,2 km/);
     const cancel = { ...cancelamentoWhatsapp, pedido: { ...cancelamentoWhatsapp.pedido, linkMapa: link, distanciaMetros: 3249 } };
     const t = cupomParaTexto(montarCupom(cancel, { colunas: 48 }), 48);
@@ -282,22 +348,25 @@ describe('pagamento online (Etapa 5)', () => {
     },
   };
 
-  test('pedido pago online: "Pix - PAGO ONLINE", "NÃO COBRAR NA ENTREGA" e sem troco', () => {
-    const texto = cupomParaTexto(montarCupom(pedidoOnline, { colunas: 48 }), 48);
-    assert.match(texto, /Pix - PAGO ONLINE/);
-    assert.match(texto, /NÃO COBRAR NA ENTREGA/);
-    assert.doesNotMatch(texto, /troco/i);
+  test('pedido pago online: "PAGO ONLINE - NÃO COBRAR" numa linha alta, sem troco', () => {
+    const linhas = montarCupom(pedidoOnline, { colunas: 48 });
+    const texto = cupomParaTexto(linhas, 48);
+    assert.match(texto, /^PIX +R\$ 72,00$/m);
+    const aviso = linhas.find((l) => l.texto.includes('PAGO ONLINE - NÃO COBRAR'));
+    assert.ok(aviso.alto && aviso.negrito);
+    assert.doesNotMatch(texto, /troco|COBRAR:/i);
     assert.doesNotMatch(cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48), /PAGO ONLINE/);
+    assert.equal(montarCupom(pedidoOnline, { colunas: 32 }).filter((l) => l.texto.includes('NÃO COBRAR')).length, 1, 'cabe numa linha em 58 mm');
   });
 
-  test('cartão pelo app: o tipo real no cupom ("Cartão de débito - PAGO ONLINE"); sem tipo = "Cartão"', () => {
+  test('cartão pelo app: o tipo real ("CARTÃO DE DÉBITO"); sem tipo = "CARTÃO"', () => {
     const cartao = (tipo) => ({
       ...pedidoOnline,
       pedido: { ...pedidoOnline.pedido, formaPagamento: 'DEBITO', pagamentoOnline: { ...pedidoOnline.pedido.pagamentoOnline, meio: 'CARTAO_ONLINE', tipo } },
     });
-    assert.match(cupomParaTexto(montarCupom(cartao('DEBITO'), { colunas: 48 }), 48), /Cartão de débito - PAGO ONLINE/);
-    assert.match(cupomParaTexto(montarCupom(cartao('PRE_PAGO'), { colunas: 48 }), 48), /Cartão pré-pago - PAGO ONLINE/);
-    assert.match(cupomParaTexto(montarCupom(cartao(null), { colunas: 48 }), 48), /Cartão - PAGO ONLINE/);
+    assert.match(cupomParaTexto(montarCupom(cartao('DEBITO'), { colunas: 48 }), 48), /^CARTÃO DE DÉBITO +R\$/m);
+    assert.match(cupomParaTexto(montarCupom(cartao('PRE_PAGO'), { colunas: 48 }), 48), /^CARTÃO PRÉ-PAGO +R\$/m);
+    assert.match(cupomParaTexto(montarCupom(cartao(null), { colunas: 48 }), 48), /^CARTÃO +R\$/m);
   });
 
   test('resumo do dia: o cartão pelo app por tipo quando há mais de um (ou não é crédito)', () => {
@@ -331,66 +400,64 @@ describe('pagamento online (Etapa 5)', () => {
     assert.match(texto, /Pix online \(2\)\s+R\$ 50,00/);
     assert.doesNotMatch(texto, /Cartão online/);
     assert.match(texto, /Estornos de entregues \(1\)\s+R\$ 7,00/);
-    // Sem online no dia: como antes.
     assert.match(cupomParaTexto(montarCupom(relatorioDia, { colunas: 48 }), 48), /Por forma de pagamento/);
   });
 });
 
-test('origem do pedido no cupom: App, Site, PDV – Delivery, PDV – Balcão e Salão', () => {
-  const linha = (pedido) =>
-    cupomParaTexto(montarCupom({ ...pedidoSite, pedido: { ...pedidoSite.pedido, ...pedido } }, { colunas: 32 }), 32)
-      .split('\n')
-      .map((l) => l.trim());
-  assert.ok(linha({ canal: 'APP', origem: 'APP' }).includes('App - Delivery'));
-  assert.ok(linha({ canal: 'SITE' }).includes('Site - Delivery'));
-  assert.ok(linha({ canal: 'WHATSAPP', origem: 'PDV_DELIVERY' }).includes('PDV - Delivery'));
-  assert.ok(linha({ canal: 'WHATSAPP', encomenda: true, agendadoPara: '2026-11-14T00:00:00Z' }).includes('PDV - Delivery - Encomenda'));
-  const balcao = linha({ canal: 'WHATSAPP', origem: 'PDV_BALCAO', encomenda: true, retirarNoBalcao: true, agendadoPara: '2026-11-14T00:00:00Z', enderecoTexto: null });
-  assert.ok(balcao.includes('PDV - Balcão - Encomenda'));
-  assert.ok(!balcao.some((l) => /WhatsApp/.test(l)), 'o canal interno não aparece');
+test('origem do pedido no rodapé: Aplicativo, Site ou o atendente do PDV; encomenda marcada', () => {
+  const texto = (pedido) => cupomParaTexto(montarCupom({ ...pedidoSite, pedido: { ...pedidoSite.pedido, ...pedido } }, { colunas: 32 }), 32);
+  assert.match(texto({ canal: 'APP', origem: 'APP' }), /Origem: Aplicativo · 14\/11\/2026 20:15/);
+  assert.match(texto({ canal: 'SITE' }), /Origem: Site ·/);
+  assert.match(texto({ canal: 'WHATSAPP', registradoPor: 'Bia' }), /Atendente: Bia · 14\/11\/2026 20:15/);
+  assert.match(texto({ canal: 'WHATSAPP', encomenda: true, agendadoPara: '2026-11-14T00:00:00Z' }), /Encomenda para: 13\/11\/2026 21:00/);
+  const balcao = texto({ canal: 'WHATSAPP', origem: 'PDV_BALCAO', encomenda: true, retirarNoBalcao: true, agendadoPara: '2026-11-14T00:00:00Z', enderecoTexto: null });
+  assert.match(balcao, /RETIRADA #12/);
+  assert.doesNotMatch(balcao, /WhatsApp/, 'o canal interno não aparece');
 });
 
 test('resumo do dia: "Por origem" com as 5 linhas; sem porOrigem (API antiga) = "Por canal"', () => {
-  const texto = cupomParaTexto(montarCupom(relatorioDia, { colunas: 32 }), 32);
+  const linhas = montarCupom(relatorioDia, { colunas: 32 });
+  const texto = cupomParaTexto(linhas, 32);
   assert.match(texto, /Por origem/);
   assert.match(texto, /PDV - Balcão \(0\)/);
-  for (const l of texto.split('\n')) assert.ok(l.length <= 32, l);
+  for (const l of linhas) assert.ok(l.texto.length <= larguraDaLinha(l, 32), l.texto);
   const { porOrigem, ...antigo } = relatorioDia.relatorio;
   const velho = cupomParaTexto(montarCupom({ ...relatorioDia, relatorio: antigo }, { colunas: 32 }), 32);
   assert.match(velho, /Por canal/);
   assert.doesNotMatch(velho, /Por origem/);
+});
 
-  test('adicionais em negrito abaixo do item, valor por unidade à direita, "cada" com os adicionais, antes da OBS', () => {
+describe('adicionais e ilhas no cupom', () => {
+  test('adicionais em negrito abaixo do item, valor por unidade na coluna do unitário, antes da OBS', () => {
     const linhas = montarCupom(pedidoComAdicionais, { colunas: 48 });
     const i = (trecho) => linhas.findIndex((l) => l.texto.includes(trecho));
     const bacon = linhas[i('+ 2x Bacon extra')];
     assert.ok(bacon.negrito);
-    assert.match(bacon.texto, /^ {3}\+ 2x Bacon extra +R\$ 6,00$/);
-    assert.match(linhas[i('+ 1x Molho da casa')].texto, /grátis$/);
+    assert.match(bacon.texto, /^ {2}\+ 2x Bacon extra +6,00 {10}$/, 'na coluna Vlr. unit');
+    assert.match(linhas[i('+ 1x Molho da casa')].texto, /grátis {10}$/);
     assert.ok(linhas[i('+ 1x Molho da casa')].negrito);
-    assert.match(linhas[i('cada')].texto, /R\$ 31,00 cada/, '25 + 2 × 3 + 0');
-    assert.ok(i('2x X-Bacon') < i('+ 2x Bacon extra') && i('+ 1x Molho da casa') < i('cada') && i('cada') < i('OBS: sem cebola'));
-    assert.match(linhas[i('2x X-Bacon')].texto, /R\$ 62,00$/);
+    assert.ok(i('2 x X-BACON') < i('+ 2x Bacon extra') && i('+ 1x Molho da casa') < i('OBS: sem cebola'));
+    assert.match(linhas[i('2 x X-BACON')].texto, / 25,00 {5}62,00$/, 'unitário = preço do produto; valor = total da linha');
+    assert.equal(i('cada'), -1);
+    const em58 = montarCupom(pedidoComAdicionais, { colunas: 32 });
+    assert.match(em58.find((l) => l.texto.includes('+ 2x Bacon extra')).texto, / 6,00$/);
+    assert.match(em58.find((l) => l.texto.includes('2 x X-BACON')).texto, / 62,00$/);
   });
 
-  test('item sem adicionais sai como antes (pedido antigo sem o campo)', () => {
-    const texto = cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48);
-    assert.doesNotMatch(texto, /^ *\+ /m);
-    assert.match(texto, /R\$ 25,00 cada/);
+  test('item sem adicionais: sem linhas "+" (pedido antigo sem o campo)', () => {
+    assert.doesNotMatch(cupomParaTexto(montarCupom(pedidoSite, { colunas: 48 }), 48), /^ *\+ /m);
   });
 
-  test('OP da ilha: "ILHA: PASTEL", só os itens dela, sem totais, pagamento nem QR', () => {
-    const texto = cupomParaTexto(montarCupom(pedidoIlha, { colunas: 48 }), 48);
-    assert.match(texto, /ILHA: PASTEL/);
-    assert.doesNotMatch(texto, /TOTAL|Pagamento|Troco|Taxa de entrega|Mapa da entrega/i);
-    for (const item of pedidoSite.pedido.itens.slice(1)) assert.ok(!texto.includes(item.nome), item.nome);
+  test('OP da ilha: "Ordem de produção - Pastel", só os itens dela, sem totais, pagamento nem QR', () => {
+    const linhas = montarCupom(pedidoIlha, { colunas: 48 });
+    assert.equal(linhas[0].texto.trim(), 'Ordem de produção - Pastel');
+    const texto = cupomParaTexto(linhas, 48);
+    assert.doesNotMatch(texto, /Total|Formas de pagamento|Troco|Taxa de entrega|Mapa da entrega|COBRAR|R\$/i);
+    for (const item of pedidoSite.pedido.itens.slice(1)) assert.ok(!texto.includes(item.nome.toUpperCase()), item.nome);
   });
 
-  test('OP saindo na principal: o "ILHA: X" no topo identifica; sem o nome da loja nem valores', () => {
-    const linhas = montarCupom(pedidoIlhaNaPrincipal, { colunas: 48, restaurante: 'Cabana Boemia' });
-    assert.equal(linhas[1].texto.trim(), 'ILHA: PASTEL');
-    assert.equal(linhas[1].grande, true);
-    assert.ok(!linhas.some((l) => l.texto.includes('CABANA BOEMIA')));
+  test('OP saindo na principal: o mesmo cabeçalho da ilha identifica', () => {
+    assert.equal(montarCupom(pedidoIlhaNaPrincipal, { colunas: 48 })[0].texto.trim(), 'Ordem de produção - Pastel');
   });
 
   test('cupom sem ilha continua igual (principal)', () => {
@@ -403,80 +470,75 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
   const texto = (t, colunas = 48) => cupomParaTexto(montarCupom(t, { colunas, restaurante: 'Cabana Boemia' }), colunas);
   const linhasDe = (t, colunas = 48) => montarCupom(t, { colunas, restaurante: 'Cabana Boemia' });
 
-  test('OP: número grande, itens altos em negrito, adicionais/OBS em negrito, sem valores nem loja', () => {
+  test('OP: comanda grande, itens altos em negrito, adicionais/OBS em negrito, sem valores', () => {
     const linhas = linhasDe(opSalaoAdicional);
-    const t = cupomParaTexto(linhas, 48);
-    assert.ok(linhas.find((l) => l.texto.trim() === 'COMANDA #7').grande);
-    const item = linhas.find((l) => l.texto.includes('2x X-Burger'));
-    assert.ok(item.alto && item.negrito, 'as duas unidades iguais viram "2x"');
+    assert.ok(linhas.find((l) => l.texto.trim() === 'COMANDA JOÃO').grande);
+    const item = linhas.find((l) => l.texto.includes('2 x X-BURGER'));
+    assert.ok(item.alto && item.negrito, 'as duas unidades iguais viram "2 x"');
     assert.equal(item.texto.length, 48, 'alto não muda a largura');
     assert.ok(linhas.find((l) => l.texto.includes('+ 2x Bacon extra')).negrito);
     assert.ok(linhas.find((l) => l.texto.includes('OBS: sem cebola')).negrito);
-    assert.doesNotMatch(t, /R\$|TOTAL|Pagamento|CABANA BOEMIA/);
+    assert.doesNotMatch(cupomParaTexto(linhas, 48), /R\$|Total|Formas/);
   });
 
-  test('OP do salão: faixa "ADICIONAL - Comanda João" no topo, quem enviou e a hora do envio', () => {
+  test('OP do salão: "ADICIONAL" grande acima da comanda, número e mesa, quem enviou e a hora do envio', () => {
+    const linhas = linhasDe(opSalaoAdicional);
+    assert.deepEqual(linhas.filter((l) => l.grande).map((l) => l.texto.trim()), ['ADICIONAL', 'COMANDA JOÃO']);
     const t = texto(opSalaoAdicional);
-    assert.match(t.split('\n')[1], /ADICIONAL - Comanda/);
-    assert.match(t, /Comanda: João/);
-    assert.match(t, /Mesa: 4/);
-    assert.match(t, /Atendente: Ana/);
-    assert.match(t, /Enviado: 15\/11\/2026 12:20/);
-    assert.doesNotMatch(texto({ ...opSalaoAdicional, adicional: false }), /ADICIONAL/, 'primeiro envio: sem a faixa');
-    // Reimpressão (trabalho novo, mais tarde): a hora continua a do envio.
+    assert.match(t, /Comanda nº 7 - Mesa 4/);
+    assert.match(t, /Atendente: Ana · Enviado em 15\/11\/2026 12:20/);
+    assert.doesNotMatch(texto({ ...opSalaoAdicional, adicional: false }), /ADICIONAL/, 'primeiro envio: sem o ADICIONAL');
     const reimpressa = texto({ ...opSalaoAdicional, criadoEm: '2026-11-15T16:45:00.000Z', enviadoEm: '2026-11-15T15:20:00.000Z' });
-    assert.match(reimpressa, /Enviado: 15\/11\/2026 12:20/);
+    assert.match(reimpressa, /Enviado em 15\/11\/2026 12:20/);
   });
 
-  test('OP: origem "Aplicativo" / "Site"; PDV com o atendente; rodapé das outras ilhas', () => {
+  test('OP: origem "Aplicativo" / "Site"; PDV com o atendente; outras ilhas em negrito', () => {
     assert.match(texto({ ...pedidoIlha, pedido: { ...pedidoIlha.pedido, canal: 'APP' } }), /Origem: Aplicativo/);
     assert.match(texto(pedidoIlha), /Origem: Site/);
-    const pdv = texto(opDeliveryPdv);
-    assert.match(pdv, /Origem: PDV - Delivery/);
-    assert.match(pdv, /Atendente: Ana/);
-    assert.match(pdv, /Pedido: 14\/11\/2026 20:15/);
+    const linhas = linhasDe(opDeliveryPdv);
+    const pdv = cupomParaTexto(linhas, 48);
+    assert.match(pdv, /DELIVERY #12/);
+    assert.match(pdv, /Cliente: MARIA/);
+    assert.match(pdv, /Atendente: Ana · 14\/11\/2026 20:15/);
     assert.match(pdv, /OBS DO PEDIDO: Tocar a campainha/);
-    assert.match(pdv, /Este pedido também tem itens em: Lanche/);
-    assert.doesNotMatch(texto(pedidoIlha), /também tem itens/, 'sem outras ilhas: sem rodapé');
+    assert.ok(linhas.find((l) => l.texto.includes('Também tem itens em: Lanche')).negrito);
+    assert.doesNotMatch(texto(pedidoIlha), /Também tem itens/, 'sem outras ilhas: sem a linha');
   });
 
-  test('CANCELADO na ilha: número da comanda, item e quantidade, quem removeu', () => {
+  test('CANCELADO na ilha: "CANCELADO" e a comanda grandes, item e quantidade, quem removeu', () => {
     const linhas = linhasDe(cancelamentoItem, 32);
     const t = cupomParaTexto(linhas, 32);
-    assert.equal(linhas[1].texto.trim(), 'CANCELADO');
-    assert.match(t, /ILHA: LANCHE/);
-    assert.match(t, /COMANDA #7/);
-    assert.match(t, /1x X-Burger/);
+    assert.equal(linhas[0].texto.trim(), 'Cancelamento - Lanche');
+    assert.deepEqual(linhas.filter((l) => l.grande).map((l) => l.texto.trim()), ['CANCELADO', 'COMANDA JOÃO']);
+    assert.match(t, /1 x X-BURGER/);
     assert.match(t, /\+ 2x Bacon extra/);
     assert.match(t.replace(/\s+/g, ' '), /Cancelado por Ana em 15\/11\/2026 12:30/, 'em 58 mm a linha quebra');
-    for (const l of linhas) assert.equal(l.texto.length, l.grande ? 16 : 32);
   });
 
-  test('ticket de entrega: DELIVERY, origem, cliente, previsão com o horário e a data do pedido', () => {
-    const t = texto(pedidoComAdicionais);
-    assert.match(t, /^ *DELIVERY *$/m);
-    assert.match(t, /App - Delivery/);
-    assert.match(t, /Tel: \(43\) 99999-0000/);
-    assert.match(t, /Previsão de entrega: 40 min \(até 20:55\)/);
-    assert.match(t, /Pedido em 14\/11\/2026 20:15/);
+  test('ticket de entrega: DELIVERY grande, cliente, tempo previsto e rodapé com a origem e a data', () => {
+    const linhas = linhasDe(pedidoComAdicionais);
+    assert.ok(linhas.find((l) => l.texto.trim() === 'DELIVERY #12').grande);
+    const t = cupomParaTexto(linhas, 48);
+    assert.match(t, /Telefone: \(43\) 99999-0000/);
+    assert.match(t, /Tempo previsto: 40 minutos \(até 20:55\)/);
+    assert.match(t, /Origem: Aplicativo · 14\/11\/2026 20:15/);
     assert.doesNotMatch(t, /Atendente/, 'pedido do app não tem atendente');
   });
 
   test('pedido do salão pela principal (reimpressão): sem "DELIVERY" nem "RETIRADA"', () => {
-    const t = texto({ ...opSalaoAdicional, ilha: null, adicional: false });
-    assert.doesNotMatch(t, /DELIVERY|RETIRADA/);
+    assert.doesNotMatch(texto({ ...opSalaoAdicional, ilha: null, adicional: false }), /DELIVERY|RETIRADA/);
   });
 
   test('ticket de retirada: "RETIRADA", atendente do PDV, sem endereço nem taxa de entrega', () => {
     const t = texto(ticketRetirada);
-    assert.match(t, /^ *RETIRADA *$/m);
+    assert.match(t, /^RETIRADA #12/m);
     assert.match(t, /Atendente: Ana/);
-    assert.match(t, /RETIRAR NO BALCÃO/);
-    assert.doesNotMatch(t, /End:|Taxa de entrega|DELIVERY/);
+    assert.match(t, /Encomenda para:/);
+    assert.match(t, /JÁ PAGO - NÃO COBRAR/);
+    assert.doesNotMatch(t, /Endereço|Taxa de entrega|DELIVERY/);
   });
 
-  test('ticket: valor da linha, subtotal e total incluem os adicionais e batem com o pedido gravado', () => {
-    // 2 pastéis de R$ 15,00 com + 1x Catupiry (R$ 3,00 por unidade) = R$ 36,00; entrega R$ 5,00.
+  test('ticket: valor da linha, total de produtos e total geral incluem os adicionais e batem com o pedido', () => {
     const item = {
       id: 1, produtoId: 5, nome: 'Pastel de carne', quantidade: 2, pesoGramas: null, precoUnitarioCentavos: 1500,
       totalCentavos: 3600, observacao: 'bem frito',
@@ -485,37 +547,39 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     const pedido = { ...pedidoComAdicionais.pedido, itens: [item], subtotalCentavos: 3600, taxaEntregaCentavos: 500, totalCentavos: 4100 };
     const linhas = linhasDe({ ...pedidoComAdicionais, pedido });
     const valor = (rotulo) => linhas.find((l) => l.texto.startsWith(rotulo)).texto.trim().split(/ {2,}/).at(-1);
-    assert.match(linhas.find((l) => l.texto.includes('2x Pastel de carne')).texto, /R\$ 36,00$/);
-    assert.match(linhas.find((l) => l.texto.includes('cada')).texto, /R\$ 18,00 cada/);
-    assert.equal(valor('Subtotal'), 'R$ 36,00');
-    assert.equal(valor('TOTAL'), 'R$ 41,00');
+    assert.match(linhas.find((l) => l.texto.includes('2 x PASTEL DE CARNE')).texto, / 15,00 {5}36,00$/);
+    assert.match(linhas.find((l) => l.texto.includes('+ 1x Catupiry')).texto, / 3,00 {10}$/);
+    assert.equal(valor('Total de produtos'), 'R$ 36,00');
+    assert.equal(valor('Total geral'), 'R$ 41,00');
+    assert.ok(linhas.some((l) => l.texto.includes('COBRAR: R$ 41,00')));
   });
 
-  test('PRE_CONTA: itens ativos, a Coca dividida, pagamentos que valem, Total/Pago/Falta e o aviso em fonte pequena', () => {
+  test('PRE_CONTA: itens ativos, a Coca dividida, pagamentos que valem, Total/Pago/Falta e o aviso', () => {
     const linhas = montarCupom(preConta, { colunas: 48 });
     const texto = cupomParaTexto(linhas, 48);
-    assert.match(texto, /PRÉ-CONTA/);
+    assert.match(texto, /Pré-conta/);
+    assert.match(texto, /COMANDA MESA DO JOÃO/);
     assert.match(texto, /Dividido em 3 partes/);
-    assert.match(texto, /2x X-Burger +R\$ 50,00/);
-    assert.doesNotMatch(texto, /Suco/, 'item removido não aparece');
+    assert.match(texto, /2 x X-BURGER +25,00 +50,00/);
+    assert.doesNotMatch(texto, /SUCO/, 'item removido não aparece');
     assert.doesNotMatch(texto, /Crédito/, 'recebimento desfeito não aparece');
     assert.match(texto, /20:00 Pix +R\$ 25,00/);
     assert.match(texto, /20:02 Dinheiro +R\$ 4,67/);
     assert.match(texto, /Total +R\$ 64,00/);
     assert.match(texto, /Pago +R\$ 29,67/);
-    assert.match(texto, /FALTA +R\$ 34,33/);
-    const aviso = linhas.at(-1);
-    assert.equal(aviso.pequeno, true);
-    assert.match(aviso.texto, /Pré-conta - não é comprovante de pagamento/);
+    assert.ok(linhas.find((l) => /^Falta +R\$ 34,33$/.test(l.texto)).alto);
+    assert.equal(linhas.find((l) => l.texto.includes('não é comprovante')).pequeno, true);
+    assert.ok(linhas.at(-1).texto.includes(MARCA));
   });
 
-  test('CONTA recebida por item: pagamentos somados por forma no lugar da forma única', () => {
+  test('CONTA recebida por item: pagamentos somados por forma; só o Total', () => {
     const texto = cupomParaTexto(montarCupom(contaPorItem, { colunas: 48 }), 48);
-    assert.match(texto, /Pagamentos/);
-    assert.match(texto, /Pix +R\$ 50,00/);
-    assert.match(texto, /Dinheiro +R\$ 4,67/);
-    assert.match(texto, /Débito +R\$ 9,33/);
-    assert.doesNotMatch(texto, /Crédito/);
+    assert.match(texto, /Formas de pagamento/);
+    assert.match(texto, /PIX +R\$ 50,00/);
+    assert.match(texto, /DINHEIRO +R\$ 4,67/);
+    assert.match(texto, /DÉBITO +R\$ 9,33/);
+    assert.match(texto, /Total +R\$ 64,00/);
+    assert.doesNotMatch(texto, /CRÉDITO|Pago |Falta/);
   });
 
   test('FECHAMENTO: "Recebimentos desfeitos" só aparece quando houve algum', () => {
@@ -523,7 +587,6 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.match(com, /Recebimentos desfeitos/);
     assert.match(com, /Comanda #12 Mesa do João +R\$ 25,00/);
     assert.match(com, /19:59 Crédito - desfeito por Bia/);
-    const sem = cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48);
-    assert.doesNotMatch(sem, /desfeitos/);
+    assert.doesNotMatch(cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48), /desfeitos/);
   });
 });

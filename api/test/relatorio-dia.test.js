@@ -294,7 +294,7 @@ describe('relatório do dia operacional', { skip: semBancoDeTeste }, () => {
 
     const { montarCupom, cupomParaTexto } = await import('@restaurante/shared/cupom');
     const texto = cupomParaTexto(montarCupom(noFila, { colunas: 48 }), 48);
-    assert.match(texto, /RESUMO DO DIA/);
+    assert.match(texto, /Resumo do dia/);
     assert.match(texto, /R\$ 115,17/);
 
     assert.equal((await api('POST', '/retaguarda/relatorios/dia/imprimir', { corpo: { data: '2026-12-01' } })).status, 400);

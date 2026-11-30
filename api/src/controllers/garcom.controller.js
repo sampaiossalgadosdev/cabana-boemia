@@ -36,18 +36,21 @@ const cardapioSchema = z.object({ turnoId: z.coerce.number().int().positive().op
 export function criarGarcomController(relogio = () => new Date()) {
   return {
     async inicio(req, res) {
-      res.json(await garcomService.inicio(req.lojaId, req.usuario));
+      res.json(await garcomService.inicio(req.lojaId, req.usuario, relogio()));
+    },
+    async pdv(req, res) {
+      res.json(await garcomService.pdv(req.lojaId, relogio()));
     },
     async cardapio(req, res) {
       const { turnoId } = validar(cardapioSchema, req.query);
       res.json(await garcomService.cardapio(req.lojaId, { turnoId }, relogio()));
     },
     async listarComandas(req, res) {
-      res.json({ comandas: await garcomService.listarAbertas(req.lojaId) });
+      res.json({ comandas: await garcomService.listarAbertas(req.lojaId, relogio()) });
     },
     async obterComanda(req, res) {
       const { id } = validar(idSchema, req.params);
-      res.json({ comanda: await garcomService.buscarComanda(req.lojaId, id) });
+      res.json({ comanda: await garcomService.buscarComanda(req.lojaId, id, relogio()) });
     },
     async abrirComanda(req, res) {
       const dados = validar(abrirSchema, req.body ?? {});

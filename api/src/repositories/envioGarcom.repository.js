@@ -35,17 +35,46 @@ export async function travarEstoque(produtoIds, insumoIds, tx) {
   }
 }
 
-/** Situação da impressão das OPs dos itens: itemId → 'IMPRESSO' | 'PENDENTE'. */
+/**
+ * Situação da impressão das OPs dos itens: itemId → { status: 'IMPRESSO' | 'PENDENTE', desde } (`desde` =
+ * quando o item foi para a cozinha, a hora do envio). Item sem OP ligada (anterior às ilhas) não entra.
+ */
 export async function impressaoDosItens(itemIds, db = prisma) {
   if (!itemIds.length) return new Map();
   const vinculos = await db.itemTrabalhoImpressao.findMany({
     where: { itemPedidoId: { in: itemIds }, trabalho: { tipo: 'PEDIDO' } },
-    select: { itemPedidoId: true, trabalho: { select: { status: true } } },
+    select: { itemPedidoId: true, itemPedido: { select: { enviadoCozinhaEm: true } }, trabalho: { select: { status: true } } },
   });
   const situacao = new Map();
   for (const v of vinculos) {
-    if (v.trabalho.status === 'IMPRESSO') situacao.set(v.itemPedidoId, 'IMPRESSO');
-    else if (!situacao.has(v.itemPedidoId)) situacao.set(v.itemPedidoId, 'PENDENTE');
+    const atual = situacao.get(v.itemPedidoId);
+    if (atual?.status === 'IMPRESSO') continue;
+    if (v.trabalho.status === 'IMPRESSO') situacao.set(v.itemPedidoId, { status: 'IMPRESSO', desde: null });
+    else situacao.set(v.itemPedidoId, { status: 'PENDENTE', desde: v.itemPedido.enviadoCozinhaEm });
   }
   return situacao;
+}
+
+/** Comandas (dessas) com ordem de produção pendente de itens enviados antes de `limite` ("Não imprimiu"). */
+export async function comandasComOpAtrasada(lojaId, pedidoIds, limite, db = prisma) {
+  if (!pedidoIds.length) return new Set();
+  const ops = await db.trabalhoImpressao.findMany({
+    where: {
+      lojaId,
+      pedidoId: { in: pedidoIds },
+      tipo: 'PEDIDO',
+      status: 'PENDENTE',
+      itens: { some: { itemPedido: { canceladoEm: null, enviadoCozinhaEm: { lt: limite } } } },
+    },
+    select: { pedidoId: true },
+  });
+  return new Set(ops.map((t) => t.pedidoId));
+}
+
+/** Estoque de agora de um produto (já travado): para "Só N disponíveis". */
+export function estoqueDoProduto(produtoId, db = prisma) {
+  return db.produto.findUnique({
+    where: { id: produtoId },
+    select: { controlaEstoque: true, estoque: true, insumos: { select: { quantidade: true, insumo: { select: { estoque: true } } } } },
+  });
 }

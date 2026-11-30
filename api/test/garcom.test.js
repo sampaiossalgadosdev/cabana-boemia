@@ -15,6 +15,7 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
   const p = {};
   let bacon;
   let outra;
+  let agora = SEXTA_20H;
 
   async function api(metodo, rota, { corpo, token = tk.garcom } = {}) {
     const headers = {};
@@ -54,7 +55,7 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
     const admin = await criarDono({ nome: 'Admin', email: 'admin@teste.com', senha: 'senha-do-admin' });
     await prisma.usuario.update({ where: { id: admin.id }, data: { papel: 'ADMIN', lojaId: null } });
 
-    servidor = http.createServer(criarApp({ log: false, relogio: () => SEXTA_20H }));
+    servidor = http.createServer(criarApp({ log: false, relogio: () => agora }));
     await new Promise((resolve) => servidor.listen(0, resolve));
     base = `http://127.0.0.1:${servidor.address().port}/api`;
     tk.dono = await login('dono@teste.com', 'senha-do-dono');
@@ -70,6 +71,7 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
   });
 
   beforeEach(async () => {
+    agora = SEXTA_20H;
     await prisma.loja.update({ where: { id: 1 }, data: { salaoCelularAtivo: true } });
     await prisma.produto.updateMany({ where: { lojaId: 1, nome: { not: 'Prato por kg' } }, data: { ativo: true } });
     await prisma.produto.updateMany({ where: { lojaId: 1, controlaEstoque: true }, data: { estoque: 50 } });
@@ -174,7 +176,7 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
     const vista = (await api('GET', `/garcom/comandas/${c.id}`)).corpo.comanda;
     const x = vista.itens.find((i) => i.produtoId === p['X-Burguer'].id);
     assert.equal(x.lancadoPor, 'Ana');
-    assert.equal(x.cozinha, 'AGUARDANDO_IMPRESSAO');
+    assert.equal(x.cozinha, 'ENVIADO', 'loja sem impressora salva: só "enviado"');
     assert.equal(vista.itens.find((i) => i.produtoId === p['Suco 300ml'].id).cozinha, 'NAO_ENVIADO');
     assert.equal(vista.itens.find((i) => i.produtoId === p['Suco 300ml'].id).lancadoPor, 'Bia');
     assert.equal(vista.recebimentos, undefined, 'sem pagamentos');
@@ -235,7 +237,8 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
     });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.deepEqual(r.corpo.envio.aceitos.map((a) => a.indice), [1]);
-    assert.deepEqual(r.corpo.envio.recusados.map((x) => [x.indice, x.codigo, x.motivo]), [[0, 'ESTOQUE_INSUFICIENTE', 'Esgotado']]);
+    assert.deepEqual(r.corpo.envio.recusados.map((x) => [x.indice, x.codigo, x.motivo]), [[0, 'ESTOQUE_INSUFICIENTE', 'Só 1 disponível']]);
+    assert.equal(r.corpo.envio.recusados[0].disponivel, 1);
     assert.equal(await estoque('Refrigerante Lata'), 1, 'a linha recusada não baixou nada');
     assert.equal(await pao(), paoAntes - 1);
 
@@ -294,6 +297,105 @@ describe('salão pelo celular (app Taaki Garçom): permissão, loja, interruptor
     assert.equal(r.corpo.erro.codigo, 'PEDIDO_ENCERRADO');
     assert.equal(await prisma.envioGarcom.count({ where: { id: idEnvio } }), 0);
     assert.ok(!(await api('GET', '/garcom/comandas')).corpo.comandas.some((x) => x.id === c.id), 'sai da lista');
+  });
+
+  test('estoque insuficiente na linha: "Só N disponíveis" (também pelo insumo e com o que as linhas anteriores já levaram)', async () => {
+    const c = await abrir('Disponível');
+    await prisma.produto.update({ where: { id: p['Refrigerante Lata'].id }, data: { estoque: 2 } });
+    await prisma.insumo.updateMany({ where: { lojaId: 1, nome: 'Pão de lanche' }, data: { estoque: 3 } });
+    const r = await lancar({
+      comandaId: c.id,
+      itens: [
+        { produtoId: p['Refrigerante Lata'].id, quantidade: 3 },
+        { produtoId: p['X-Burguer'].id, quantidade: 2 },
+        // O pão é dividido entre os lanches: depois de 2 X-Burguer sobra 1.
+        { produtoId: p['X-Salada'].id, quantidade: 2 },
+      ],
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.envio.recusados.map((x) => [x.indice, x.motivo, x.disponivel]), [
+      [0, 'Só 2 disponíveis', 2],
+      [2, 'Só 1 disponível', 1],
+    ]);
+    await prisma.produto.update({ where: { id: p['Refrigerante Lata'].id }, data: { estoque: 0 } });
+    const zero = await lancar({ comandaId: c.id, itens: [{ produtoId: p['Refrigerante Lata'].id, quantidade: 1 }, { produtoId: p['Suco 300ml'].id, quantidade: 1 }] });
+    assert.deepEqual(zero.corpo.envio.recusados.map((x) => [x.motivo, x.disponivel]), [['Esgotado', 0]]);
+  });
+
+  test('PDV da loja: conectado pela reserva do agente nos últimos 75 s; só avisa em loja que usa impressão', async () => {
+    await prisma.impressoraLoja.deleteMany({ where: { lojaId: 1 } });
+    await prisma.loja.update({ where: { id: 1 }, data: { agenteVistoEm: null } });
+    // Sem impressora salva no servidor: a loja não usa impressão (o app não mostra aviso nenhum).
+    let pdv = (await api('GET', '/garcom/pdv')).corpo;
+    assert.deepEqual(pdv, { usaImpressao: false, conectado: false, vistoEm: null });
+
+    await prisma.impressoraLoja.create({ data: { lojaId: 1, tipo: 'USB', nomeWindows: 'Térmica', largura: 48, tabela: 'cp860' } });
+    pdv = (await api('GET', '/garcom/inicio')).corpo.pdv;
+    assert.equal(pdv.usaImpressao, true);
+    assert.equal(pdv.conectado, false, 'nunca teve agente');
+
+    // O agente do PDV reserva: conectado; a outra loja não é afetada.
+    assert.equal((await api('POST', '/equipe/impressoes/reservar', { corpo: { agente: 'pdv-a', ilhas: true, documentos: 3 }, token: tk.bia })).status, 200);
+    assert.equal((await api('GET', '/garcom/pdv')).corpo.conectado, true);
+    assert.equal((await api('GET', '/garcom/pdv', { token: tk.ze })).corpo.conectado, false);
+    agora = new Date(SEXTA_20H.getTime() + 75_000);
+    assert.equal((await api('GET', '/garcom/pdv')).corpo.conectado, true, '75 s ainda conta');
+    agora = new Date(SEXTA_20H.getTime() + 76_000);
+    assert.equal((await api('GET', '/garcom/pdv')).corpo.conectado, false, 'sem reserva há mais de 75 s');
+    await prisma.impressoraLoja.deleteMany({ where: { lojaId: 1 } });
+  });
+
+  test('o agente voltando avisa o app na hora (salao:pdv); reserva seguida não regrava a presença', async () => {
+    const { aoEmitirParaEquipe } = await import('../src/lib/eventos.js');
+    const eventos = [];
+    const parar = aoEmitirParaEquipe((evento, dados, lojaId) => evento === 'salao:pdv' && eventos.push({ dados, lojaId }));
+    try {
+      await prisma.loja.update({ where: { id: 1 }, data: { agenteVistoEm: new Date(SEXTA_20H.getTime() - 10 * 60_000) } });
+      const reservar = () => api('POST', '/equipe/impressoes/reservar', { corpo: { agente: 'pdv-a', ilhas: true, documentos: 3 }, token: tk.bia });
+      await reservar();
+      agora = new Date(SEXTA_20H.getTime() + 5_000);
+      await reservar();
+      assert.equal(eventos.length, 1, 'só quando voltou');
+      assert.equal(eventos[0].lojaId, 1);
+      assert.equal(eventos[0].dados.conectado, true);
+      const loja = await prisma.loja.findUnique({ where: { id: 1 } });
+      assert.equal(loja.agenteVistoEm.getTime(), SEXTA_20H.getTime(), 'a segunda reserva (5 s depois) não grava');
+    } finally {
+      parar();
+    }
+  });
+
+  test('"Não imprimiu": OP pendente há mais de 2 min (só em loja que usa impressão), no item e na lista; impresso some', async () => {
+    await prisma.impressoraLoja.deleteMany({ where: { lojaId: 1 } });
+    const c = await abrir('Cozinha atrasada');
+    await lancar({ comandaId: c.id, itens: [{ produtoId: p['X-Burguer'].id, quantidade: 1 }] });
+    // Do balcão também conta (a cozinha é a mesma).
+    await api('POST', `/equipe/comandas/${c.id}/itens`, { corpo: { produtoId: p['Suco 300ml'].id }, token: tk.bia });
+    await api('POST', `/equipe/comandas/${c.id}/enviar`, { token: tk.bia });
+    agora = new Date(SEXTA_20H.getTime() + 3 * 60_000);
+    // Loja sem impressora salva: nada de alerta (seria falso para sempre).
+    let vista = (await api('GET', `/garcom/comandas/${c.id}`)).corpo.comanda;
+    assert.deepEqual([...new Set(vista.itens.map((i) => i.cozinha))], ['ENVIADO']);
+    assert.equal((await api('GET', '/garcom/comandas')).corpo.comandas.find((x) => x.id === c.id).naoImprimiu, false);
+
+    await prisma.impressoraLoja.create({ data: { lojaId: 1, tipo: 'USB', nomeWindows: 'Térmica', largura: 48, tabela: 'cp860' } });
+    agora = SEXTA_20H;
+    vista = (await api('GET', `/garcom/comandas/${c.id}`)).corpo.comanda;
+    assert.deepEqual([...new Set(vista.itens.map((i) => i.cozinha))], ['AGUARDANDO_IMPRESSAO']);
+    assert.equal((await api('GET', '/garcom/comandas')).corpo.comandas.find((x) => x.id === c.id).naoImprimiu, false);
+    agora = new Date(SEXTA_20H.getTime() + 2 * 60_000 + 1000);
+    vista = (await api('GET', `/garcom/comandas/${c.id}`)).corpo.comanda;
+    assert.deepEqual([...new Set(vista.itens.map((i) => i.cozinha))], ['NAO_IMPRIMIU'], 'garçom e balcão');
+    assert.equal((await api('GET', '/garcom/comandas')).corpo.comandas.find((x) => x.id === c.id).naoImprimiu, true);
+
+    // O PDV imprime: some o alerta.
+    for (const t of await prisma.trabalhoImpressao.findMany({ where: { pedidoId: c.id, tipo: 'PEDIDO' } })) {
+      await api('POST', `/equipe/impressoes/${t.id}/confirmar`, { corpo: { agente: 'pdv-a' }, token: tk.bia });
+    }
+    vista = (await api('GET', `/garcom/comandas/${c.id}`)).corpo.comanda;
+    assert.deepEqual([...new Set(vista.itens.map((i) => i.cozinha))], ['IMPRESSO']);
+    assert.equal((await api('GET', '/garcom/comandas')).corpo.comandas.find((x) => x.id === c.id).naoImprimiu, false);
+    await prisma.impressoraLoja.deleteMany({ where: { lojaId: 1 } });
   });
 
   test('isolamento: o garçom de outra loja não vê nem lança nas comandas desta, e o id de envio não cruza lojas', async () => {

@@ -33,6 +33,7 @@ export function criarGarcomRoutes({ relogio } = {}) {
     await exigirLigado(req.lojaId);
     next();
   }));
+  r.get('/pdv', assincrono(c.pdv));
   r.get('/cardapio', assincrono(c.cardapio));
   r.get('/comandas', assincrono(c.listarComandas));
   r.get('/comandas/:id', assincrono(c.obterComanda));

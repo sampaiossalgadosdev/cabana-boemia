@@ -278,3 +278,10 @@ export function seloDePagamento(linha) {
 
 /** A unidade que "Dividir em partes…" divide: a mais recente da linha (como o ×). */
 export const idParaDividir = (linha) => linha.ids.at(-1);
+
+/**
+ * "← Voltar" e Esc na comanda (o mesmo caminho): com unidades ainda não enviadas à cozinha,
+ * pergunta antes ("Enviar N itens à cozinha?"); sem, volta direto para a grade.
+ * @returns {'perguntar' | 'sair'}
+ */
+export const acaoAoVoltar = (aEnviar) => (aEnviar > 0 ? 'perguntar' : 'sair');

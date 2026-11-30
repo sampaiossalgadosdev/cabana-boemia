@@ -553,3 +553,9 @@
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* Embaixo da comanda: "Enviar à cozinha e sair" acima do "Receber e finalizar" (PDV 0.3.13). */
+.comanda__acoes {
+  display: grid;
+  gap: 8px;
+}

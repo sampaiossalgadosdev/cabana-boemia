@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { linhasDaComanda, seloDoGarcom, textoAbertaPor } from '../src/renderer/src/lib/salao.js';
+import { acaoAoVoltar, linhasDaComanda, seloDoGarcom, textoAbertaPor } from '../src/renderer/src/lib/salao.js';
 import { AVISO_GARCOM_NO_PDV, recusaDoPapel } from '../src/main/loja.js';
 
 const item = (id, extra = {}) => ({ id, produtoId: 1, nome: 'X-Burguer', quantidade: 1, totalCentavos: 1200, precoUnitarioCentavos: 1200, observacao: null, adicionais: [], ...extra });
@@ -23,6 +23,11 @@ describe('salão pelo celular no PDV', () => {
   test('cartão da comanda: quem abriu', () => {
     assert.equal(textoAbertaPor({ abertaPor: 'Ana' }), ' · por Ana');
     assert.equal(textoAbertaPor({}), '');
+  });
+
+  test('"← Voltar" e Esc na comanda: com itens a enviar pergunta; sem, volta direto', () => {
+    assert.equal(acaoAoVoltar(2), 'perguntar');
+    assert.equal(acaoAoVoltar(0), 'sair');
   });
 
   test('o garçom não entra no PDV', () => {

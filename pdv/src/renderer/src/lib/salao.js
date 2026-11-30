@@ -63,6 +63,25 @@ export function aEnviarDaLinha(linha, itens) {
 /** "Enviar 3 itens à cozinha?" / "Enviar 1 item à cozinha?" */
 export const perguntaDoEnvio = (n) => `Enviar ${n} ${n === 1 ? 'item' : 'itens'} à cozinha?`;
 
+/**
+ * Rótulo de um documento do "Reimprimir" da comanda: "1º envio · Lanche · 2 itens",
+ * "2º envio (adicional) · Pastel · 1 item", "Conta", "Pré-conta".
+ * @param {{ tipo: string, envio?: number | null, adicional?: boolean, ilha?: { nome: string } | null, quantidade?: number | null }} doc
+ */
+export function rotuloDoDocumento(doc) {
+  if (doc.tipo === 'CONTA') return 'Conta';
+  if (doc.tipo === 'PRE_CONTA') return 'Pré-conta';
+  const n = doc.quantidade ?? 0;
+  const envio = `${doc.envio}º envio${doc.adicional ? ' (adicional)' : ''}`;
+  return `${envio} · ${doc.ilha?.nome ?? 'Cozinha'} · ${n} ${n === 1 ? 'item' : 'itens'}`;
+}
+
+/** Aviso depois de mandar reimprimir. */
+export const mensagemDaReimpressao = (doc) =>
+  doc.tipo === 'ORDEM_PRODUCAO'
+    ? `Ordem de produção enviada para a ilha ${doc.ilha?.nome ?? 'Cozinha'}.`
+    : `${rotuloDoDocumento(doc)} enviada para a impressora.`;
+
 /** "3 a enviar" (rótulo do botão e do cartão da comanda). */
 export const textoAEnviar = (n) => `${n} a enviar`;
 

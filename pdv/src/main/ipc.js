@@ -472,6 +472,11 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     // "Enviar à cozinha e sair": os itens ainda não enviados vão para as ilhas (ordem de produção).
     'comandas:enviar': async (id) => api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/enviar`),
 
+    // "Reimprimir" da comanda: o que dá para reimprimir (OPs por envio e ilha, conta) e o escolhido.
+    'comandas:documentos': async (id) => api.requisitar('GET', `/equipe/comandas/${idValido(id, 'comanda')}/documentos`),
+    'comandas:reimprimir': async (id, trabalhoId) =>
+      api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/reimprimir`, { trabalhoId: idValido(trabalhoId, 'documento') }),
+
     'comandas:fechar': async (id, dados) =>
       api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/fechar`, fechamentoParaApi(dados)),
 

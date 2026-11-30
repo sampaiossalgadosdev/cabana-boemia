@@ -19,7 +19,9 @@ import {
   tempoAberta,
   valorPorPeso,
   aEnviarDaLinha,
+  mensagemDaReimpressao,
   perguntaDoEnvio,
+  rotuloDoDocumento,
   textoAEnviar,
   unidadesAEnviar,
 } from '../src/renderer/src/lib/salao.js';
@@ -253,5 +255,21 @@ describe('salão: envio à cozinha', () => {
     assert.equal(perguntaDoEnvio(1), 'Enviar 1 item à cozinha?');
     assert.equal(perguntaDoEnvio(3), 'Enviar 3 itens à cozinha?');
     assert.equal(textoAEnviar(2), '2 a enviar');
+  });
+});
+
+describe('salão: reimprimir na comanda', () => {
+  const op = (envio, ilha, quantidade, adicional = false) => ({ trabalhoId: envio, tipo: 'ORDEM_PRODUCAO', envio, adicional, ilha: { id: 1, nome: ilha }, quantidade });
+
+  test('rótulos: envio, adicional, ilha e unidades; conta e pré-conta', () => {
+    assert.equal(rotuloDoDocumento(op(1, 'Lanche', 2)), '1º envio · Lanche · 2 itens');
+    assert.equal(rotuloDoDocumento(op(2, 'Pastel', 1, true)), '2º envio (adicional) · Pastel · 1 item');
+    assert.equal(rotuloDoDocumento({ tipo: 'CONTA' }), 'Conta');
+    assert.equal(rotuloDoDocumento({ tipo: 'PRE_CONTA' }), 'Pré-conta');
+  });
+
+  test('aviso depois de reimprimir', () => {
+    assert.equal(mensagemDaReimpressao(op(1, 'Lanche', 2)), 'Ordem de produção enviada para a ilha Lanche.');
+    assert.equal(mensagemDaReimpressao({ tipo: 'CONTA' }), 'Conta enviada para a impressora.');
   });
 });

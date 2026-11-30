@@ -317,3 +317,21 @@
   margin-left: 0;
   justify-self: start;
 }
+
+/* Cabeçalho da comanda: nome e o "Reimprimir". */
+.comanda__titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aviso-comanda {
+  margin: 0;
+  color: var(--cor-texto);
+  font-weight: 600;
+}
+.reimprimir__lista {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}

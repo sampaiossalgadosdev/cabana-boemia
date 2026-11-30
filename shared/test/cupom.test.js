@@ -417,6 +417,9 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.match(t, /Atendente: Ana/);
     assert.match(t, /Enviado: 15\/11\/2026 12:20/);
     assert.doesNotMatch(texto({ ...opSalaoAdicional, adicional: false }), /ADICIONAL/, 'primeiro envio: sem a faixa');
+    // Reimpressão (trabalho novo, mais tarde): a hora continua a do envio.
+    const reimpressa = texto({ ...opSalaoAdicional, criadoEm: '2026-11-15T16:45:00.000Z', enviadoEm: '2026-11-15T15:20:00.000Z' });
+    assert.match(reimpressa, /Enviado: 15\/11\/2026 12:20/);
   });
 
   test('OP: origem "Aplicativo" / "Site"; PDV com o atendente; rodapé das outras ilhas', () => {

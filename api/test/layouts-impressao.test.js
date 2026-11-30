@@ -310,4 +310,60 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     assert.equal(r.status, 409);
     assert.equal(r.corpo.erro.codigo, 'PEDIDO_ENCERRADO');
   });
+  test('reimprimir na comanda: OPs por envio e ilha (sem repetir as reimpressões), com a hora do envio', async () => {
+    const c = await abrir('Nina');
+    await lancar(c.id, A);
+    await lancar(c.id, B);
+    await enviar(c.id);
+    const c2 = await lancar(c.id, A);
+    await enviar(c.id);
+    const docs = async () => (await api('GET', `/equipe/comandas/${c.id}/documentos`)).corpo.documentos;
+    let lista = await docs();
+    assert.deepEqual(
+      lista.map((d) => [d.tipo, d.envio, d.ilha.nome, d.adicional, d.quantidade]),
+      [['ORDEM_PRODUCAO', 1, 'Lanche', false, 1], ['ORDEM_PRODUCAO', 1, 'Pastel', false, 1], ['ORDEM_PRODUCAO', 2, 'Pastel', true, 1]],
+    );
+
+    await limparFila();
+    const segundo = lista[2];
+    const r = await api('POST', `/equipe/comandas/${c.id}/reimprimir`, { corpo: { trabalhoId: segundo.trabalhoId } });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const novo = await prisma.trabalhoImpressao.findUnique({ where: { id: r.corpo.trabalho.id }, include: { itens: true } });
+    assert.equal(novo.tipo, 'PEDIDO');
+    assert.equal(novo.ilhaId, ilha.pastel.id);
+    assert.equal(novo.adicional, true);
+    assert.deepEqual(novo.itens.map((i) => i.itemPedidoId), [idsDe(c2, A).at(-1)]);
+    assert.equal((await docs()).length, 3, 'a reimpressão não aparece como documento novo');
+    const [doc] = (await reservar()).corpo.trabalhos.filter((t) => t.id === novo.id);
+    assert.equal(new Date(doc.enviadoEm).getTime(), new Date(segundo.enviadoEm).getTime(), 'a hora é a do envio');
+    assert.equal(doc.pedido.itens.length, 1);
+
+    // O item do 2º envio saiu da comanda: o envio some da lista e reimprimir dá 422.
+    await api('DELETE', `/equipe/comandas/${c.id}/itens/${idsDe(c2, A).at(-1)}`);
+    lista = await docs();
+    assert.deepEqual(lista.map((d) => d.envio), [1, 1]);
+    const vazio = await api('POST', `/equipe/comandas/${c.id}/reimprimir`, { corpo: { trabalhoId: segundo.trabalhoId } });
+    assert.equal(vazio.status, 422);
+    assert.equal(vazio.corpo.erro.codigo, 'NADA_A_REIMPRIMIR');
+  });
+
+  test('reimprimir na comanda: a conta aparece quando existe; documento de outra comanda ou pedido do delivery = 404', async () => {
+    const c = await abrir('Otto');
+    await lancar(c.id, C);
+    const f = await api('POST', `/equipe/comandas/${c.id}/fechar`, { corpo: { formaPagamento: 'PIX', imprimirConta: true } });
+    const lista = (await api('GET', `/equipe/comandas/${c.id}/documentos`)).corpo.documentos;
+    assert.deepEqual(lista.map((d) => d.tipo), ['ORDEM_PRODUCAO', 'CONTA']);
+    assert.equal(lista[1].trabalhoId, f.corpo.trabalho.id);
+    const conta = await api('POST', `/equipe/comandas/${c.id}/reimprimir`, { corpo: { trabalhoId: lista[1].trabalhoId } });
+    assert.equal(conta.status, 201);
+    assert.equal(conta.corpo.trabalho.tipo, 'CONTA');
+
+    const outra = await abrir('Pia');
+    const deOutra = await api('POST', `/equipe/comandas/${outra.id}/reimprimir`, { corpo: { trabalhoId: lista[0].trabalhoId } });
+    assert.equal(deOutra.status, 404);
+    const d = await pedirDelivery();
+    assert.equal((await api('GET', `/equipe/comandas/${d.corpo.pedido.id}/documentos`)).status, 404);
+    assert.equal((await api('POST', `/equipe/comandas/${c.id}/reimprimir`, { corpo: {} })).status, 400);
+    assert.deepEqual((await api('GET', `/equipe/comandas/${outra.id}/documentos`)).corpo.documentos, [], 'nada enviado: lista vazia');
+  });
 });

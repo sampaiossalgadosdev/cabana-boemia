@@ -91,6 +91,27 @@ export function buscarVarios(lojaId, ids, db = prisma) {
 }
 
 /**
+ * Papéis da comanda que dá para reimprimir: as ordens de produção (PEDIDO com ilha, com os itens
+ * vinculados e o envio deles) e a conta. Em ordem de id (o original vem antes das reimpressões).
+ */
+export function documentosDoPedido(lojaId, pedidoId, db = prisma) {
+  return db.trabalhoImpressao.findMany({
+    where: { lojaId, pedidoId, OR: [{ tipo: 'PEDIDO', ilhaId: { not: null } }, { tipo: 'CONTA' }] },
+    select: {
+      id: true,
+      tipo: true,
+      ilhaId: true,
+      adicional: true,
+      usuarioId: true,
+      criadoEm: true,
+      ilha: { select: { id: true, nome: true } },
+      itens: { select: { itemPedido: { select: { id: true, quantidade: true, pesoGramas: true, canceladoEm: true, enviadoCozinhaEm: true } } } },
+    },
+    orderBy: { id: 'asc' },
+  });
+}
+
+/**
  * "Imprimir na principal": os pendentes da ilha (livres ou deste agente) passam a sair na
  * principal, com o destaque da ilha; a reserva fica com o agente que apertou o botão.
  * @returns {Promise<number[]>} ids

@@ -104,6 +104,8 @@ contextBridge.exposeInMainWorld('pdv', {
           : [],
       }),
     enviar: (id) => chamar('comandas:enviar', Number(id)),
+    documentos: (id) => chamar('comandas:documentos', Number(id)),
+    reimprimir: (id, trabalhoId) => chamar('comandas:reimprimir', Number(id), Number(trabalhoId)),
     fechar: (id, dados) =>
       chamar('comandas:fechar', Number(id), {
         formaPagamento: String(dados?.formaPagamento ?? ''),

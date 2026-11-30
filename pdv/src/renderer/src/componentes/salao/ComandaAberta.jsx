@@ -6,6 +6,7 @@ import {
   adicionaisDoProduto,
   filtrarProdutos,
   idParaRemover,
+  mensagemDaReimpressao,
   opcoesDoItem,
   primeiroLancavel,
   teclaVaiParaBusca,
@@ -16,7 +17,7 @@ import {
 import { agruparItens } from '@restaurante/shared/itens';
 import { TecladoPeso } from './TecladoPeso.jsx';
 import { FecharConta } from './FecharConta.jsx';
-import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade } from './DialogosItem.jsx';
+import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade, DialogoReimprimir } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 
@@ -52,6 +53,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   const campoBusca = useRef(null);
   const [perguntarEnvio, setPerguntarEnvio] = useState(false);
   const [enviandoCozinha, setEnviandoCozinha] = useState(false);
+  const [documentos, setDocumentos] = useState(null); // "Reimprimir" com mais de um documento
+  const [aviso, setAviso] = useState('');
+  const [buscandoDocumentos, setBuscandoDocumentos] = useState(false);
   const aEnviar = unidadesAEnviar(comanda.itens);
   // Sair por outro caminho (aba Delivery, F2, Sair): a tela principal pergunta pela guarda.
   const aEnviarRef = useRef(aEnviar);
@@ -129,6 +133,28 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     const { comanda: atual, enviados } = await chamar(pdv.comandas.enviar(comanda.id));
     aoMudar(atual);
     aoFechada(atual, enviados > 0 ? `${textoEnviados(enviados)} para a cozinha: ${atual.nomeCliente}.` : '');
+  }
+
+  /** "Reimprimir": um documento = reimprime direto; mais de um = pergunta qual (como no delivery). */
+  async function reimprimir() {
+    setErro('');
+    setAviso('');
+    setBuscandoDocumentos(true);
+    try {
+      const { documentos: lista } = await chamar(pdv.comandas.documentos(comanda.id));
+      if (!lista.length) setAviso('Nada para reimprimir: nenhum item foi para a cozinha ainda.');
+      else if (lista.length === 1) await reimprimirDocumento(lista[0]);
+      else setDocumentos(lista);
+    } catch (err) {
+      tratarErro(err);
+    } finally {
+      setBuscandoDocumentos(false);
+    }
+  }
+
+  async function reimprimirDocumento(doc) {
+    await chamar(pdv.comandas.reimprimir(comanda.id, doc.trabalhoId));
+    setAviso(mensagemDaReimpressao(doc));
   }
 
   async function clicarEnviarESair() {
@@ -379,7 +405,13 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
 
       <aside className="carrinho comanda__painel" aria-label={`Comanda de ${comanda.nomeCliente}`}>
         <header className="comanda__cabecalho">
-          <h2>{comanda.nomeCliente}</h2>
+          <div className="comanda__titulo">
+            <h2>{comanda.nomeCliente}</h2>
+            <button type="button" className="botao botao--contorno botao--pequeno" disabled={buscandoDocumentos}
+              onClick={reimprimir}>
+              {buscandoDocumentos ? '…' : 'Reimprimir'}
+            </button>
+          </div>
           <span className="texto-suave">
             #{comanda.numeroDia}
             {comanda.mesaRotulo ? ` · Mesa ${comanda.mesaRotulo}` : ''} · aberta há {tempoAberta(comanda.criadoEm, agora)}
@@ -387,6 +419,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
         </header>
 
         {erro && <p className="erro" role="alert">{erro}</p>}
+        {aviso && <p className="aviso-comanda" role="status">{aviso}</p>}
 
         {vazia ? (
           <p className="texto-suave">Nenhum item. Toque no prato ou nos produtos para lançar.</p>
@@ -492,6 +525,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
       )}
       {editando?.tipo === 'quantidade' && (
         <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />
+      )}
+      {documentos && (
+        <DialogoReimprimir documentos={documentos} aoEscolher={reimprimirDocumento} aoFechar={() => setDocumentos(null)} />
       )}
       {perguntarEnvio && (
         <DialogoEnviarCozinha quantidade={aEnviar} aoEnviar={enviarESair}

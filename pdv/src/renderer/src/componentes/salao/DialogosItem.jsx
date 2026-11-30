@@ -7,7 +7,7 @@ import {
   quantidadeDoAdicional,
   valorDaUnidade,
 } from '@restaurante/shared/adicionais';
-import { QUANTIDADE_MAX_LINHA, idsDasUnidades, lerInteiro, perguntaDoEnvio } from '../../lib/salao.js';
+import { QUANTIDADE_MAX_LINHA, idsDasUnidades, lerInteiro, perguntaDoEnvio, rotuloDoDocumento } from '../../lib/salao.js';
 
 export const OBSERVACAO_MAX = 140;
 
@@ -62,6 +62,50 @@ export function DialogoEnviarCozinha({ quantidade, aoEnviar, aoSairSemEnviar, ao
           </button>
           <button type="button" className="botao botao--grande" disabled={enviando} onClick={enviar} data-foco>
             {enviando ? 'Enviando…' : 'Enviar'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/**
+ * "Reimprimir" da comanda com mais de um documento: escolhe qual (as ordens de produção de cada
+ * envio e ilha e, quando existir, a conta). O primeiro já vem focado; Esc ou "Voltar" fecha.
+ */
+export function DialogoReimprimir({ documentos, aoEscolher, aoFechar }) {
+  const dialogo = useDialogo();
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  async function escolher(doc) {
+    setEnviando(true);
+    setErro('');
+    try {
+      await aoEscolher(doc);
+      dialogo.current?.close();
+    } catch (err) {
+      setErro(err.message);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-reimprimir">
+      <div className="painel__corpo">
+        <h2 id="titulo-reimprimir">Reimprimir qual documento?</h2>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        <div className="reimprimir__lista">
+          {documentos.map((d, i) => (
+            <button key={d.trabalhoId} type="button" className="botao botao--contorno botao--largo" disabled={enviando}
+              data-foco={i === 0 || undefined} onClick={() => escolher(d)}>
+              {rotuloDoDocumento(d)}
+            </button>
+          ))}
+        </div>
+        <div className="painel__acoes">
+          <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => dialogo.current?.close()}>
+            Voltar
           </button>
         </div>
       </div>

@@ -187,6 +187,8 @@ describe('handlers IPC', () => {
     await h['comandas:quantidade'](5, { itemIds: [11, 12], quantidade: 0, produtoId: 9 });
     await h['comandas:fechar'](5, { formaPagamento: 'PIX', imprimirConta: 'sim', status: 'ABERTO' });
     await h['comandas:enviar'](5, { itemIds: [1] });
+    await h['comandas:documentos'](5);
+    await h['comandas:reimprimir'](5, 42);
     assert.deepEqual(chamadas, [
       ['GET', '/equipe/comandas'],
       ['POST', '/equipe/comandas', { nomeCliente: 'Maria', mesaRotulo: null }],
@@ -198,6 +200,8 @@ describe('handlers IPC', () => {
       ['PATCH', '/equipe/comandas/5/itens/quantidade', { itemIds: [11, 12], quantidade: 0 }],
       ['POST', '/equipe/comandas/5/fechar', { formaPagamento: 'PIX', imprimirConta: false }],
       ['POST', '/equipe/comandas/5/enviar'],
+      ['GET', '/equipe/comandas/5/documentos'],
+      ['POST', '/equipe/comandas/5/reimprimir', { trabalhoId: 42 }],
     ]);
   });
 
@@ -219,6 +223,9 @@ describe('handlers IPC', () => {
       ['comandas:quantidade', [0, { itemIds: [2], quantidade: 1 }]],
       ['comandas:fechar', [1, {}]],
       ['comandas:fechar', [1, { formaPagamento: 'FIADO' }]],
+      ['comandas:reimprimir', [1, 0]],
+      ['comandas:reimprimir', [1, 'x']],
+      ['comandas:documentos', [0]],
     ];
     for (const [canal, args] of ruins) {
       const r = await executar(h[canal], args);

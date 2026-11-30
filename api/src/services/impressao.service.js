@@ -63,6 +63,12 @@ function outrasIlhasDaOp(t, itens, nomes, padraoId) {
   return outrasIlhas(t.ilhaId, base, nomes, padraoId);
 }
 
+/** Quando os itens do documento foram para a cozinha (o primeiro; reimpressão mantém a hora do envio). */
+function envioDoTrabalho(t) {
+  const datas = (t.itens ?? []).map((v) => v.itemPedido?.enviadoCozinhaEm).filter(Boolean).map((d) => new Date(d).getTime());
+  return datas.length ? new Date(Math.min(...datas)) : null;
+}
+
 const trabalhoPublico = (t, { nomes = new Map(), padraoId = null } = {}) => {
   const itens = t.pedido ? itensDoTrabalho(t) : [];
   return {
@@ -85,6 +91,8 @@ const trabalhoPublico = (t, { nomes = new Map(), padraoId = null } = {}) => {
     adicional: Boolean(t.adicional),
     // Quem enviou à cozinha ou removeu o item.
     usuario: t.usuario ? { nome: t.usuario.nome } : null,
+    // Hora do envio à cozinha (OP do salão; a reimpressão mostra a do envio, não a de agora).
+    enviadoEm: envioDoTrabalho(t),
     outrasIlhas: t.pedido ? outrasIlhasDaOp(t, itens, nomes, padraoId) : [],
     ...(t.pedido
       ? {
@@ -246,4 +254,82 @@ export async function imprimirIlhaNaPrincipal(lojaId, ilhaId, agente, agora = ne
   });
   if (ids.length) emitirParaEquipe(lojaId, 'impressao:nova', { ilhaId, naPrincipal: true });
   return { ids };
+}
+
+// ───────── Reimprimir na comanda do salão ─────────
+
+const unidades = (itens) => itens.reduce((s, i) => s + (i.pesoGramas ? 1 : i.quantidade), 0);
+
+/**
+ * Documentos da comanda que dá para reimprimir (puro): uma linha por ordem de produção ORIGINAL
+ * (envio × ilha; a reimpressão tem os mesmos itens e o mesmo envio e não aparece de novo), com o
+ * número do envio (1º, 2º…) e as unidades ainda na comanda (envio sem nenhuma = fora da lista),
+ * e a conta (a mais recente), quando existir. Ordem: envios, ilhas por nome, conta no fim.
+ * @param {Awaited<ReturnType<typeof impressaoRepo.documentosDoPedido>>} trabalhos
+ */
+export function documentosDaComanda(trabalhos) {
+  const ops = [];
+  const vistos = new Set();
+  for (const t of trabalhos) {
+    if (t.tipo !== 'PEDIDO' || !t.ilhaId) continue;
+    const itens = (t.itens ?? []).map((v) => v.itemPedido);
+    const datas = itens.map((i) => i.enviadoCozinhaEm).filter(Boolean).map((d) => new Date(d).getTime());
+    if (!datas.length) continue;
+    const envio = Math.min(...datas);
+    const chave = `${envio}:${t.ilhaId}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    ops.push({ t, envio, ativos: itens.filter((i) => !i.canceladoEm) });
+  }
+  const envios = [...new Set(ops.map((o) => o.envio))].sort((a, b) => a - b);
+  const documentos = ops
+    .filter((o) => o.ativos.length)
+    .map((o) => ({
+      trabalhoId: o.t.id,
+      tipo: 'ORDEM_PRODUCAO',
+      ilha: o.t.ilha ? { id: o.t.ilha.id, nome: o.t.ilha.nome } : null,
+      envio: envios.indexOf(o.envio) + 1,
+      adicional: Boolean(o.t.adicional),
+      enviadoEm: new Date(o.envio),
+      quantidade: unidades(o.ativos),
+    }))
+    .sort((a, b) => a.envio - b.envio || String(a.ilha?.nome).localeCompare(String(b.ilha?.nome), 'pt-BR'));
+  const conta = trabalhos.filter((t) => t.tipo === 'CONTA').at(-1);
+  if (conta) documentos.push({ trabalhoId: conta.id, tipo: 'CONTA', ilha: null, envio: null, adicional: false, enviadoEm: null, quantidade: null });
+  return documentos;
+}
+
+async function comandaDaLoja(lojaId, pedidoId) {
+  const pedido = await pedidoRepo.buscarStatus(pedidoId);
+  if (!ehDaLoja(pedido, lojaId) || pedido.canal !== 'SALAO') throw new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  return pedido;
+}
+
+/** `GET /equipe/comandas/:id/documentos`: o que o "Reimprimir" da comanda oferece. */
+export async function documentosParaReimprimir(lojaId, pedidoId) {
+  await comandaDaLoja(lojaId, pedidoId);
+  return documentosDaComanda(await impressaoRepo.documentosDoPedido(lojaId, pedidoId));
+}
+
+/**
+ * "Reimprimir" da comanda: um trabalho NOVO igual ao escolhido. Ordem de produção = a mesma ilha,
+ * o mesmo envio ("ADICIONAL" e quem enviou) e só os itens dela que continuam na comanda; conta =
+ * a conta de novo. Documento que não é da lista (outra comanda, cancelamento…) = 404; envio sem
+ * itens na comanda = 422 NADA_A_REIMPRIMIR.
+ */
+export async function reimprimirDaComanda(lojaId, pedidoId, trabalhoId) {
+  await comandaDaLoja(lojaId, pedidoId);
+  const original = (await impressaoRepo.documentosDoPedido(lojaId, pedidoId)).find((t) => t.id === trabalhoId);
+  if (!original) throw new ErroHttp(404, 'Documento não encontrado nesta comanda', { codigo: 'NAO_ENCONTRADO' });
+  let dados = { lojaId, pedidoId, tipo: original.tipo, status: 'PENDENTE' };
+  if (original.tipo === 'PEDIDO') {
+    const itemIds = original.itens.map((v) => v.itemPedido).filter((i) => !i.canceladoEm).map((i) => i.id);
+    if (!itemIds.length) {
+      throw new ErroHttp(422, 'Os itens deste envio já saíram da comanda', { codigo: 'NADA_A_REIMPRIMIR' });
+    }
+    dados = { ...dados, ilhaId: original.ilhaId, adicional: original.adicional, usuarioId: original.usuarioId, itemIds };
+  }
+  const trabalho = await pedidoRepo.criarTrabalhoImpressao(dados);
+  emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
+  return trabalho;
 }

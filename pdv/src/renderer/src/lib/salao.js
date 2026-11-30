@@ -1,3 +1,6 @@
+import { agruparItens } from '@restaurante/shared/itens';
+import { itemComPagamento } from '@restaurante/shared/recebimento';
+
 /**
  * Salão: comandas abertas, busca pelo nome, tempo aberta e teclado de peso.
  * Lógica pura (testada com node:test). Os valores aqui são só para mostrar:
@@ -217,16 +220,51 @@ export function adicionaisDoProduto(cardapio, produtoId) {
 }
 
 /**
- * Opções do botão direito numa linha da comanda (e do item do delivery). Lista
- * aberta: "Dividir" entra aqui depois. Prato por kg não altera quantidade (é o
- * peso) nem tem adicionais. "Adicionais" aparece quando o produto oferece algum
- * (`comAdicionais`) ou a linha já tem (para tirar).
+ * Opções do botão direito numa linha da comanda (e do item do delivery). Prato por kg não altera
+ * quantidade (é o peso) nem tem adicionais. "Adicionais" aparece quando o produto oferece algum
+ * (`comAdicionais`) ou a linha já tem (para tirar). Só no salão (`salao`): "Dividir em partes…"
+ * (uma unidade não paga) e "Desfazer divisão"; linha paga (ou dividida com parte paga) = nenhuma
+ * opção ("Item já pago."); dividida sem parte paga = observação, desfazer a divisão e remover.
  * @returns {{ id: string, rotulo: string, perigo?: boolean }[]}
  */
-export function opcoesDoItem(linha, { comAdicionais = false } = {}) {
+export function opcoesDoItem(linha, { comAdicionais = false, salao = false } = {}) {
+  if (salao && itemComPagamento(linha)) return [];
   const opcoes = [{ id: 'observacao', rotulo: linha.observacao ? 'Editar observação' : 'Adicionar observação' }];
+  if (salao && linha.partes?.length) {
+    opcoes.push({ id: 'desfazerDivisao', rotulo: 'Desfazer divisão' });
+    opcoes.push({ id: 'remover', rotulo: 'Remover item', perigo: true });
+    return opcoes;
+  }
   if (!linha.pesoGramas && (comAdicionais || linha.adicionais?.length)) opcoes.push({ id: 'adicionais', rotulo: 'Adicionais' });
   if (!linha.pesoGramas) opcoes.push({ id: 'quantidade', rotulo: 'Alterar quantidade' });
+  if (salao && (linha.totalCentavos ?? 0) > 0) opcoes.push({ id: 'dividir', rotulo: 'Dividir em partes…' });
   opcoes.push({ id: 'remover', rotulo: 'Remover item', perigo: true });
   return opcoes;
 }
+
+// ───────── Pagamento na comanda (receber por item) ─────────
+
+/**
+ * Parte da chave de agrupamento da comanda: unidade paga não se junta com a não paga, e a
+ * dividida fica sozinha (a ordem de produção e o cupom continuam com a chave padrão).
+ */
+export const extraDaComanda = (i) => (i.partes?.length ? `d${i.id}` : itemComPagamento(i) ? 'pago' : '');
+
+/** Linhas da comanda na tela (agrupadas, com pago/dividido à parte). */
+export const linhasDaComanda = (itens) => agruparItens(itens ?? [], { extra: extraDaComanda });
+
+/**
+ * Selo da linha na comanda: "Pago", "Dividida em 3", "Dividida em 3 · 1 paga" ou null.
+ * @param {{ recebimentoId?: number | null, partes?: { recebimentoId?: number | null }[] }} linha
+ */
+export function seloDePagamento(linha) {
+  if (linha.recebimentoId != null) return 'Pago';
+  const partes = linha.partes ?? [];
+  if (!partes.length) return null;
+  const pagas = partes.filter((pt) => pt.recebimentoId != null).length;
+  if (pagas === partes.length) return 'Pago';
+  return `Dividida em ${partes.length}${pagas ? ` · ${pagas} ${pagas === 1 ? 'paga' : 'pagas'}` : ''}`;
+}
+
+/** A unidade que "Dividir em partes…" divide: a mais recente da linha (como o ×). */
+export const idParaDividir = (linha) => linha.ids.at(-1);

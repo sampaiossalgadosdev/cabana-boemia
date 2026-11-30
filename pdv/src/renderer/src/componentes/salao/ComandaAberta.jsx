@@ -5,18 +5,22 @@ import {
   aEnviarDaLinha,
   adicionaisDoProduto,
   filtrarProdutos,
+  idParaDividir,
   idParaRemover,
+  linhasDaComanda,
   mensagemDaReimpressao,
   opcoesDoItem,
   primeiroLancavel,
+  seloDePagamento,
   teclaVaiParaBusca,
   tempoAberta,
   textoAEnviar,
   unidadesAEnviar,
 } from '../../lib/salao.js';
-import { agruparItens } from '@restaurante/shared/itens';
+import { itemComPagamento } from '@restaurante/shared/recebimento';
 import { TecladoPeso } from './TecladoPeso.jsx';
-import { FecharConta } from './FecharConta.jsx';
+import { TelaReceber } from './TelaReceber.jsx';
+import { DialogoDividir } from './DialogosReceber.jsx';
 import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade, DialogoReimprimir } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
@@ -31,7 +35,9 @@ import { MenuContexto } from '../MenuContexto.jsx';
  *
  * Lançar não imprime: "Enviar à cozinha e sair" manda as unidades ainda não enviadas
  * (ordem de produção em cada ilha). Esc com itens a enviar pergunta antes de sair.
- * "Receber e finalizar" recebe o pagamento (e envia o que faltava).
+ * "Receber e finalizar" abre a tela de receber por item (pagamentos parciais em formas diferentes,
+ * divisão de uma unidade em partes, pré-conta) e finaliza com tudo pago (enviando o que faltava).
+ * Item pago não sai nem muda ("Item já pago."); "Imprimir pré-conta" não fecha nada.
  */
 export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, guardaSaida }) {
   const [cardapio, setCardapio] = useState(null);
@@ -56,6 +62,8 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   const [documentos, setDocumentos] = useState(null); // "Reimprimir" com mais de um documento
   const [aviso, setAviso] = useState('');
   const [buscandoDocumentos, setBuscandoDocumentos] = useState(false);
+  const [opcaoTicket, setOpcaoTicket] = useState('PERGUNTAR');
+  const [imprimindoPreConta, setImprimindoPreConta] = useState(false);
   const aEnviar = unidadesAEnviar(comanda.itens);
   // Sair por outro caminho (aba Delivery, F2, Sair): a tela principal pergunta pela guarda.
   const aEnviarRef = useRef(aEnviar);
@@ -88,6 +96,13 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   useEffect(() => {
     carregarCardapio(turnoId);
   }, [turnoId, carregarCardapio]);
+
+  // Ticket da conta ao finalizar (opção da loja: sempre, nunca ou perguntar). Sem resposta: perguntar.
+  useEffect(() => {
+    chamar(pdv.salao.opcoes())
+      .then((o) => setOpcaoTicket(o?.ticketContaSalao ?? 'PERGUNTAR'))
+      .catch(() => setOpcaoTicket('PERGUNTAR'));
+  }, []);
 
   // A retaguarda mudou produtos, preços, estoque ou turnos: recarrega a grade.
   useEffect(() => pdv.aoEvento('cardapio:atualizado', () => carregarCardapio(turnoId)), [turnoId, carregarCardapio]);
@@ -246,7 +261,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     } catch (err) {
       if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
       else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
-      else if (err.codigo === 'ITEM_JA_REMOVIDO' || err.status === 404) recarregarComanda();
+      else if (['ITEM_JA_REMOVIDO', 'ITEM_PAGO', 'ITEM_DIVIDIDO'].includes(err.codigo) || err.status === 404) recarregarComanda();
       throw err;
     }
   }
@@ -277,9 +292,17 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     }
   }
 
+  /** Opções do botão direito desta linha (vazia = linha paga). */
+  const opcoesDaLinhaNoMenu = (linha) =>
+    opcoesDoItem(linha, { comAdicionais: Boolean(opcoesDeAdicionais(linha)?.length), salao: true });
+
   function abrirMenu(e, linha) {
     e.preventDefault();
     if (confirmarRemocao || removerLinha) return;
+    if (!opcoesDaLinhaNoMenu(linha).length) {
+      setAviso('Item já pago.');
+      return;
+    }
     const origem = e.currentTarget;
     origemMenu.current = origem;
     if (e.type === 'contextmenu' && e.clientX) setMenu({ linha, x: e.clientX, y: e.clientY });
@@ -301,6 +324,10 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     if (opcao === 'remover') {
       setConfirmarRemocao(null);
       setRemoverLinha(linha.ids[0]);
+    } else if (opcao === 'desfazerDivisao') {
+      mudarLinha(() => pdv.comandas.desfazerDivisao(comanda.id, linha.ids[0]))
+        .then(() => setAviso(`Divisão de ${linha.nome} desfeita.`))
+        .catch((err) => setErro(err.message));
     } else {
       setEditando({ tipo: opcao, linha });
     }
@@ -317,12 +344,50 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     }
   }
 
-  async function fechar(dados) {
+  /** Ação da tela de receber: espera a fila de lançamentos, chama a API e atualiza a comanda. Erro sobe. */
+  async function naComanda(acao) {
     await fila.current;
-    const { comanda: fechada } = await chamar(pdv.comandas.fechar(comanda.id, dados));
-    const conta = dados.imprimirConta ? ' Conta enviada para a impressora.' : '';
-    aoFechada(fechada, `Comanda de ${fechada.nomeCliente} finalizada: ${formatarPreco(fechada.totalCentavos)}.${conta}`);
+    try {
+      const { comanda: atual } = await chamar(acao());
+      aoMudar(atual);
+    } catch (err) {
+      if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
+      else recarregarComanda();
+      throw err;
+    }
   }
+
+  async function imprimirPreConta() {
+    setErro('');
+    setAviso('');
+    setImprimindoPreConta(true);
+    try {
+      await fila.current;
+      await chamar(pdv.comandas.preConta(comanda.id));
+      setAviso('Pré-conta enviada para a impressora.');
+    } catch (err) {
+      tratarErro(err);
+    } finally {
+      setImprimindoPreConta(false);
+    }
+  }
+
+  const acoesDeReceber = {
+    receber: (dados) => naComanda(() => pdv.comandas.receber(comanda.id, dados)),
+    desfazer: (recebimentoId) => naComanda(() => pdv.comandas.desfazerRecebimento(comanda.id, recebimentoId)),
+    dividir: (itemId, partes) => naComanda(() => pdv.comandas.dividir(comanda.id, itemId, partes)),
+    desfazerDivisao: (itemId) => naComanda(() => pdv.comandas.desfazerDivisao(comanda.id, itemId)),
+    preConta: async () => {
+      await fila.current;
+      await chamar(pdv.comandas.preConta(comanda.id));
+    },
+    finalizar: async (imprimirConta) => {
+      await fila.current;
+      const { comanda: fechada, trabalho } = await chamar(pdv.comandas.fechar(comanda.id, { imprimirConta }));
+      const conta = trabalho ? ' Ticket da conta enviado para a impressora.' : '';
+      aoFechada(fechada, `Comanda de ${fechada.nomeCliente} finalizada: ${formatarPreco(fechada.totalCentavos)}.${conta}`);
+    },
+  };
 
   const porKg = cardapio?.porKg ?? [];
   const vazia = comanda.itens.length === 0;
@@ -407,10 +472,16 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
         <header className="comanda__cabecalho">
           <div className="comanda__titulo">
             <h2>{comanda.nomeCliente}</h2>
-            <button type="button" className="botao botao--contorno botao--pequeno" disabled={buscandoDocumentos}
-              onClick={reimprimir}>
-              {buscandoDocumentos ? '…' : 'Reimprimir'}
-            </button>
+            <span className="comanda__botoes">
+              <button type="button" className="botao botao--contorno botao--pequeno" disabled={imprimindoPreConta || vazia}
+                onClick={imprimirPreConta}>
+                {imprimindoPreConta ? '…' : 'Imprimir pré-conta'}
+              </button>
+              <button type="button" className="botao botao--contorno botao--pequeno" disabled={buscandoDocumentos}
+                onClick={reimprimir}>
+                {buscandoDocumentos ? '…' : 'Reimprimir'}
+              </button>
+            </span>
           </div>
           <span className="texto-suave">
             #{comanda.numeroDia}
@@ -428,7 +499,8 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
             {/* Um ItemPedido por toque no banco; aqui "4× Refrigerante Lata" (mesmo produto,
                 preço e observação). O × tira um (o lançamento mais recente da linha), com
                 confirmação; o botão direito abre o menu da linha inteira. */}
-            {agruparItens(comanda.itens).map((l) => (
+            {/* Pago e não pago não se juntam; a unidade dividida fica sozinha. */}
+            {linhasDaComanda(comanda.itens).map((l) => (
               <li key={l.ids[0]} className="linha comanda__linha" tabIndex={0}
                 title="Botão direito: observação, adicionais, quantidade e remover"
                 onContextMenu={(e) => abrirMenu(e, l)}
@@ -461,11 +533,18 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
                       {aEnviarDaLinha(l, comanda.itens) > 0 && (
                         <span className="selo selo--a-enviar">{textoAEnviar(aEnviarDaLinha(l, comanda.itens))}</span>
                       )}
+                      {seloDePagamento(l) && (
+                        <span className={`selo ${seloDePagamento(l) === 'Pago' ? 'selo--pago' : 'selo--dividida'}`}>{seloDePagamento(l)}</span>
+                      )}
                     </span>
                     <span className="linha__total">{formatarPreco(l.totalCentavos)}</span>
-                    <button type="button" className="linha__remover"
-                      aria-label={l.ids.length > 1 ? `Remover um ${l.nome}` : `Remover ${l.nome}`}
-                      onClick={() => setConfirmarRemocao(l.ids[0])}>×</button>
+                    {itemComPagamento(l) ? (
+                      <span className="linha__remover linha__remover--travado" title="Item já pago." aria-hidden="true" />
+                    ) : (
+                      <button type="button" className="linha__remover"
+                        aria-label={l.ids.length > 1 ? `Remover um ${l.nome}` : `Remover ${l.nome}`}
+                        onClick={() => setConfirmarRemocao(l.ids[0])}>×</button>
+                    )}
                   </div>
                 )}
                 <ListaAdicionais adicionais={l.adicionais} />
@@ -513,7 +592,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
           } />
       )}
       {menu && (
-        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`} opcoes={opcoesDoItem(menu.linha, { comAdicionais: Boolean(opcoesDeAdicionais(menu.linha)?.length) })}
+        <MenuContexto x={menu.x} y={menu.y} rotulo={`Opções de ${menu.linha.nome}`} opcoes={opcoesDaLinhaNoMenu(menu.linha)}
           aoEscolher={escolherNoMenu} aoFechar={fecharMenu} />
       )}
       {editando?.tipo === 'observacao' && (
@@ -522,6 +601,15 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
       {editando?.tipo === 'adicionais' && (
         <DialogoAdicionais linha={editando.linha} itens={comanda.itens} opcoes={opcoesDeAdicionais(editando.linha) ?? opcoesDaLinha(editando.linha)}
           aoSalvar={salvarAdicionais} aoFechar={() => setEditando(null)} />
+      )}
+      {editando?.tipo === 'dividir' && (
+        <DialogoDividir nome={editando.linha.nome}
+          valorCentavos={comanda.itens.find((i) => i.id === idParaDividir(editando.linha))?.totalCentavos ?? 0}
+          aoConfirmar={async (partes) => {
+            await mudarLinha(() => pdv.comandas.dividir(comanda.id, idParaDividir(editando.linha), partes));
+            setAviso(`${editando.linha.nome} dividido em ${partes} partes.`);
+          }}
+          aoFechar={() => setEditando(null)} />
       )}
       {editando?.tipo === 'quantidade' && (
         <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />
@@ -533,7 +621,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
         <DialogoEnviarCozinha quantidade={aEnviar} aoEnviar={enviarESair}
           aoSairSemEnviar={aoVoltar} aoFechar={() => setPerguntarEnvio(false)} />
       )}
-      {fechando && <FecharConta comanda={comanda} aoConfirmar={fechar} aoFechar={() => setFechando(false)} />}
+      {fechando && (
+        <TelaReceber comanda={comanda} opcaoTicket={opcaoTicket} acoes={acoesDeReceber} aoFechar={() => setFechando(false)} />
+      )}
     </div>
   );
 }

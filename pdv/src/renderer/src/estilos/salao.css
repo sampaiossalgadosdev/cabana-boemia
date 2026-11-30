@@ -335,3 +335,200 @@
   gap: 8px;
   margin: 12px 0;
 }
+
+/* ───────── Receber por item (PDV 0.3.10) ───────── */
+
+.comanda__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.selo--pago {
+  margin-left: 8px;
+  background: var(--cor-ok);
+  color: #ffffff;
+  font-size: 12px;
+}
+.selo--dividida {
+  margin-left: 8px;
+  background: transparent;
+  color: var(--cor-primaria-na-base);
+  box-shadow: inset 0 0 0 1.5px var(--cor-primaria-na-base);
+  font-size: 12px;
+}
+.linha__remover--travado {
+  display: inline-block;
+  cursor: default;
+}
+.linha__remover--travado:hover {
+  background: transparent;
+}
+
+.painel--receber {
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: hidden; /* só a lista rola */
+}
+.receber {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+}
+.receber__ferramentas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.receber__pre-conta {
+  margin-left: auto;
+}
+.receber__lista {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.receber__linha {
+  padding: 8px 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+}
+.receber__linha--marcada {
+  border-color: var(--cor-vermelho);
+  background: var(--cor-aviso-fundo);
+}
+.receber__linha--paga {
+  background: var(--cor-fundo);
+  color: var(--cor-texto-suave);
+}
+.receber__topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.receber__nome {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.receber__nome input,
+.receber__parte input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--cor-vermelho);
+}
+.receber__valor {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.receber__partes {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0 32px;
+  padding: 0;
+  list-style: none;
+}
+.receber__partes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.receber__parte {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.receber__parte--paga {
+  color: var(--cor-texto-suave);
+}
+.contador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.contador input {
+  width: 72px;
+  text-align: center;
+}
+.contador--pequeno span {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 600;
+}
+.receber__recebimentos h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.receber__recebimentos ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.receber__recebimentos li {
+  display: grid;
+  grid-template-columns: 56px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.receber__confirmar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.receber__troco {
+  color: var(--cor-ok);
+  font-weight: 700;
+}
+.receber__rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cor-borda);
+}
+.receber__totais {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+.receber__totais div {
+  display: grid;
+}
+.receber__totais dt {
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+.receber__totais dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+.receber__falta dd {
+  color: var(--cor-erro-escuro);
+}
+.receber__quitada dd {
+  color: var(--cor-ok);
+}
+.receber__acoes {
+  display: flex;
+  gap: 8px;
+}
+.botao--finalizar:not(:disabled) {
+  background: var(--cor-ok);
+  border-color: var(--cor-ok);
+  color: #ffffff;
+}

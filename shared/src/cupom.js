@@ -217,9 +217,9 @@ function linhaCobrar(l, pedido) {
 }
 
 /** Rodapé numa linha (fonte pequena): "Origem: Aplicativo · 14/11/2026 20:15" ou "Atendente: Ana · …". */
-function rodape(l, pedido, { usuario = null, quando, prefixoData = '' } = {}) {
+function rodape(l, pedido, { usuario = null, quando, prefixoData = '', rotulo = 'Atendente' } = {}) {
   const { origem, atendente } = responsavelDoPedido(pedido, usuario);
-  const quem = origem ? `Origem: ${origem}` : atendente ? `Atendente: ${atendente}` : '';
+  const quem = origem ? `Origem: ${origem}` : atendente ? `${rotulo}: ${atendente}` : '';
   const data = `${prefixoData}${formatarDataHora(quando)}`;
   l.pequeno(quem ? `${quem} · ${data}` : data);
 }
@@ -317,7 +317,15 @@ function ordemDeProducao(l, trabalho) {
   l.separador();
   if (trabalho.outrasIlhas?.length) l.texto(`Também tem itens em: ${trabalho.outrasIlhas.join(', ')}`, { negrito: true });
   // Salão: a hora do envio à cozinha (na reimpressão continua a do envio, não a de agora).
-  if (salao) rodape(l, pedido, { usuario: trabalho.usuario, quando: trabalho.enviadoEm ?? trabalho.criadoEm, prefixoData: 'Enviado em ' });
+  // Lote do app do garçom: "Garçom: Ana" (a cozinha sabe de onde veio).
+  if (salao) {
+    rodape(l, pedido, {
+      usuario: trabalho.usuario,
+      quando: trabalho.enviadoEm ?? trabalho.criadoEm,
+      prefixoData: 'Enviado em ',
+      rotulo: trabalho.garcom ? 'Garçom' : 'Atendente',
+    });
+  }
   else rodape(l, pedido, { usuario: trabalho.usuario, quando: pedido.criadoEm });
   return l.linhas;
 }
@@ -519,7 +527,7 @@ function cupomRelatorioDia(l, trabalho, restaurante) {
 }
 
 /**
- * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'PRE_CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA' | 'CANCELAMENTO_ITEM', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean, adicional?: boolean, usuario?: { nome: string } | null, outrasIlhas?: string[], enviadoEm?: string }} trabalho
+ * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'PRE_CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA' | 'CANCELAMENTO_ITEM', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean, adicional?: boolean, garcom?: boolean, usuario?: { nome: string } | null, outrasIlhas?: string[], enviadoEm?: string }} trabalho
  *   `ilha` (PEDIDO/CANCELAMENTO) = documento da ilha: só os itens dela, sem valores
  *   (ordem de produção ou "CANCELADO"); CANCELAMENTO_ITEM traz só os itens removidos;
  *   `adicional` = envio do salão depois do primeiro; `usuario` = quem enviou ou removeu;

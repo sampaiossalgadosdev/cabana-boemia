@@ -3,10 +3,18 @@ import { verificarAccessToken } from './tokens.js';
 import { aoEmitirParaEquipe, aoEventoInterno } from './eventos.js';
 import { buscarPorId } from '../repositories/usuario.repository.js';
 import { lojaDoUsuario } from '../services/loja.service.js';
+import { PAPEIS_DO_GARCOM, resumoDaComanda, salaoCelularAtivo } from '../services/garcom.service.js';
 
 export const CAMINHO_SOCKET = '/api/socket.io';
 /** Sala da equipe de uma loja: recebe só os pedidos, impressões, caixa e cardápio dela. */
 export const salaDaLoja = (lojaId) => `equipe:${lojaId}`;
+/**
+ * Sala do app do garçom de uma loja: recebe só as comandas do salão (resumo, sem pagamentos),
+ * `cardapio:atualizado` e `salao:configurado`. Nunca delivery, caixa nem impressão.
+ */
+export const salaDoSalao = (lojaId) => `salao:${lojaId}`;
+/** Eventos repassados à sala do salão (o de pedido só com comanda do salão, como resumo). */
+const PARA_O_SALAO = new Set(['pedido:novo', 'pedido:atualizado', 'cardapio:atualizado', 'salao:configurado']);
 /** Sala só com as conexões de um usuário (para derrubá-las ao desativar). */
 export const salaDoUsuario = (id) => `usuario:${id}`;
 
@@ -39,6 +47,13 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
       if (!usuario?.ativo) return next(new Error('NAO_AUTENTICADO'));
       socket.data.usuario = { id: usuario.id, papel: usuario.papel };
       socket.data.lojaId = await lojaDoUsuario(usuario, socket.handshake.auth?.loja ?? null);
+      // App do garçom (auth.app = "garcom"; o papel GARCOM sempre): só a sala do salão, com o
+      // recurso ligado na loja. O GARCOM nunca entra na sala da equipe.
+      socket.data.salao = usuario.papel === 'GARCOM' || socket.handshake.auth?.app === 'garcom';
+      if (socket.data.salao) {
+        if (!PAPEIS_DO_GARCOM.includes(usuario.papel)) return next(new Error('SEM_PERMISSAO'));
+        if (!(await salaoCelularAtivo(socket.data.lojaId))) return next(new Error('SALAO_CELULAR_DESLIGADO'));
+      }
       next();
     } catch (err) {
       // Loja proibida/inexistente: o PDV mostra o motivo (o token em si era válido).
@@ -48,11 +63,20 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
   });
 
   io.on('connection', (socket) => {
-    socket.join([salaDaLoja(socket.data.lojaId), salaDoUsuario(socket.data.usuario.id)]);
+    const sala = socket.data.salao ? salaDoSalao(socket.data.lojaId) : salaDaLoja(socket.data.lojaId);
+    socket.join([sala, salaDoUsuario(socket.data.usuario.id)]);
   });
 
   const pararEquipe = aoEmitirParaEquipe((evento, dados, lojaId) => {
     io.to(salaDaLoja(lojaId)).emit(evento, dados);
+    if (!PARA_O_SALAO.has(evento)) return;
+    if (evento === 'pedido:novo' || evento === 'pedido:atualizado') {
+      if (dados?.canal === 'SALAO') io.to(salaDoSalao(lojaId)).emit('comanda:atualizada', resumoDaComanda(dados));
+      return;
+    }
+    io.to(salaDoSalao(lojaId)).emit(evento, dados);
+    // Desligado: avisa e derruba as conexões do app do garçom (a reconexão é recusada).
+    if (evento === 'salao:configurado' && !dados?.ativo) io.in(salaDoSalao(lojaId)).disconnectSockets(true);
   });
   // Desativado perde o acesso na hora também no tempo real (a reconexão é
   // recusada pelo middleware, que lê o usuário do banco).

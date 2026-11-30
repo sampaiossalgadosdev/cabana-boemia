@@ -77,7 +77,8 @@ export function trabalhoDeTeste(agora = new Date(), { ilha = null } = {}) {
           pesoGramas: null,
           precoUnitarioCentavos: 2500,
           totalCentavos: 2500,
-          observacao: 'observação em negrito',
+          // Minúsculas acentuadas aqui: o nome e o endereço saem em maiúsculas.
+          observacao: 'negrito: ç ã õ á é í ó ú â ê ô à ü',
         },
       ],
     },

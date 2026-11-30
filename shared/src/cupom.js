@@ -528,7 +528,8 @@ function ordemDeProducao(m, trabalho) {
   if (deOnde) m.texto(deOnde, { primeiraLinha: 'Origem: ', recuo: 8 });
   else if (!salao) m.texto(nomeDaOrigem(pedido, { curto: true }), { primeiraLinha: 'Origem: ', recuo: 8 });
   if (atendente) m.texto(atendente, { primeiraLinha: 'Atendente: ', recuo: 11 });
-  const quando = formatarDataHora(salao ? trabalho.criadoEm : pedido.criadoEm);
+  // Salão: a hora do envio à cozinha (na reimpressão continua a do envio, não a de agora).
+  const quando = formatarDataHora(salao ? (trabalho.enviadoEm ?? trabalho.criadoEm) : pedido.criadoEm);
   m.texto(quando, { primeiraLinha: salao ? 'Enviado: ' : 'Pedido: ', recuo: salao ? 9 : 8 });
   m.separador();
   blocoEncomenda(m, pedido);

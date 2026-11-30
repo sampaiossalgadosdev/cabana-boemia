@@ -210,6 +210,11 @@ export const api = {
     criarInsumo: (dados) => post('/retaguarda/insumos', dados),
     alterarInsumo: (id, dados) => put(`/retaguarda/insumos/${id}`, dados),
   },
+  /** "Salão pelo celular" (app Taaki Garçom) da loja. */
+  salaoCelular: {
+    obter: () => get('/retaguarda/salao-celular'),
+    definir: (ativo) => put('/retaguarda/salao-celular', { ativo }),
+  },
   usuarios: {
     listar: () => get('/usuarios'),
     criar: (dados) => post('/usuarios', dados),

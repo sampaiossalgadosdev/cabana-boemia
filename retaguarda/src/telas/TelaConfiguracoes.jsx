@@ -16,7 +16,52 @@ export function TelaConfiguracoes() {
         </div>
       </div>
       <EstadoCarga carga={carga}>{({ config }) => <FormConfig config={config} aoSalvar={carga.recarregar} />}</EstadoCarga>
+      <SalaoPeloCelular />
     </>
+  );
+}
+
+/** Endereço do app do garçom: o mesmo domínio da retaguarda, em /garcom/. */
+const enderecoDoApp = () => `${window.location.origin}/garcom/`;
+
+/**
+ * "Salão pelo celular": liga o app Taaki Garçom na loja (salva na hora, à parte do formulário).
+ * Desligado, o app mostra o aviso e a API recusa abrir comanda e lançar itens.
+ */
+function SalaoPeloCelular() {
+  const carga = useCarregar(() => api.salaoCelular.obter());
+  const avisar = useAvisar();
+  const [salvando, setSalvando] = useState(false);
+  async function mudar(ativo) {
+    setSalvando(true);
+    try {
+      await api.salaoCelular.definir(ativo);
+      avisar(ativo ? 'Salão pelo celular ligado.' : 'Salão pelo celular desligado.');
+      await carga.recarregar();
+    } catch (err) {
+      avisar(err.message, 'erro');
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <section className="cartao">
+      <EstadoCarga carga={carga}>
+        {({ ativo }) => (
+          <div className="cartao__topo">
+            <div>
+              <h2 className="cartao__titulo">Salão pelo celular</h2>
+              <p className="pagina__sub">
+                Garçons abrem comandas e lançam itens pelo celular, no app Taaki Garçom ({enderecoDoApp()}). Tudo
+                aparece na hora no PDV e vai para a cozinha. Fechar, receber e cancelar item continuam só no PDV.
+                Quem entra: garçons, atendentes e o dono (Equipe).
+              </p>
+            </div>
+            <Interruptor ligado={ativo} desabilitado={salvando} rotulo="Salão pelo celular" aoMudar={mudar} />
+          </div>
+        )}
+      </EstadoCarga>
+    </section>
   );
 }
 

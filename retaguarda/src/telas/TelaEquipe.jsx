@@ -4,9 +4,14 @@ import { errosPorCampo } from '../lib/formatar.js';
 import { Campo, Confirmar, Dialogo, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 /**
- * Equipe: criar atendente, desativar/reativar e trocar senha. Desativar e
- * trocar senha derrubam as sessões dessa pessoa (o PDV pede login de novo).
+ * Equipe: criar atendente ou garçom, desativar/reativar e trocar senha. Desativar e
+ * trocar senha derrubam as sessões dessa pessoa (o PDV ou o app pede login de novo).
  */
+
+/** Papel na tabela: atendente entra no PDV; garçom só no app Taaki Garçom. */
+const NOME_PAPEL = { DONO: 'Dono', ATENDENTE: 'Atendente', GARCOM: 'Garçom' };
+const GERENCIAVEIS = ['ATENDENTE', 'GARCOM'];
+const ondeEntra = (papel) => (papel === 'GARCOM' ? 'no app Taaki Garçom' : 'no PDV');
 export function TelaEquipe() {
   const carga = useCarregar(() => api.usuarios.listar());
   const [criando, setCriando] = useState(false);
@@ -19,7 +24,7 @@ export function TelaEquipe() {
       u.ativo
         ? {
             titulo: `Desativar ${u.nome}`,
-            texto: `${u.nome} sai do PDV na hora e não consegue mais entrar. Os pedidos lançados continuam no histórico.`,
+            texto: `${u.nome} sai ${ondeEntra(u.papel)} na hora e não consegue mais entrar. Os pedidos lançados continuam no histórico.`,
             confirmar: 'Desativar',
             acao: async () => {
               await api.usuarios.desativar(u.id);
@@ -29,7 +34,7 @@ export function TelaEquipe() {
           }
         : {
             titulo: `Reativar ${u.nome}`,
-            texto: `${u.nome} volta a poder entrar no PDV com a senha atual.`,
+            texto: `${u.nome} volta a poder entrar ${ondeEntra(u.papel)} com a senha atual.`,
             confirmar: 'Reativar',
             acao: async () => {
               await api.usuarios.reativar(u.id);
@@ -45,10 +50,13 @@ export function TelaEquipe() {
       <div className="pagina__topo">
         <div>
           <h1 className="pagina__titulo">Equipe</h1>
-          <p className="pagina__sub">Atendentes entram só no PDV. Ninguém é excluído: desative quem saiu.</p>
+          <p className="pagina__sub">
+            Atendentes entram no PDV (e no app do garçom); garçons entram só no app Taaki Garçom. Ninguém é excluído:
+            desative quem saiu.
+          </p>
         </div>
         <button type="button" className="botao botao--primario" onClick={() => setCriando(true)}>
-          + Novo atendente
+          + Nova pessoa
         </button>
       </div>
       <EstadoCarga carga={carga}>
@@ -71,12 +79,12 @@ export function TelaEquipe() {
                   <tr key={u.id} className={u.ativo ? undefined : 'linha--inativa'}>
                     <td className="produto-nome">{u.nome}</td>
                     <td>{u.email}</td>
-                    <td>{u.papel === 'DONO' ? <span className="etiqueta etiqueta--ouro">Dono</span> : 'Atendente'}</td>
+                    <td>{u.papel === 'DONO' ? <span className="etiqueta etiqueta--ouro">Dono</span> : NOME_PAPEL[u.papel] ?? u.papel}</td>
                     <td>
                       {u.ativo ? <span className="etiqueta etiqueta--ok">Ativo</span> : <span className="etiqueta">Desativado</span>}
                     </td>
                     <td className="fim">
-                      {u.papel === 'ATENDENTE' && (
+                      {GERENCIAVEIS.includes(u.papel) && (
                         <div className="acoes" style={{ justifyContent: 'flex-end' }}>
                           <button type="button" className="botao botao--pequeno" onClick={() => setSenhaDe(u)}>
                             Trocar senha
@@ -102,9 +110,9 @@ export function TelaEquipe() {
       <FormAtendente
         aberto={criando}
         aoFechar={() => setCriando(false)}
-        aoSalvar={async (nome) => {
+        aoSalvar={async (nome, papel) => {
           setCriando(false);
-          avisar(`${nome} criado. Já pode entrar no PDV.`);
+          avisar(`${nome} criado. Já pode entrar ${ondeEntra(papel)}.`);
           await carga.recarregar();
         }}
       />
@@ -113,7 +121,7 @@ export function TelaEquipe() {
         aoFechar={() => setSenhaDe(null)}
         aoSalvar={(nome) => {
           setSenhaDe(null);
-          avisar(`Senha de ${nome} trocada. O PDV vai pedir login de novo.`);
+          avisar(`Senha de ${nome} trocada. O PDV ou o app vai pedir login de novo.`);
         }}
       />
       <Confirmar pedido={confirmar} aoFechar={() => setConfirmar(null)} />
@@ -124,7 +132,7 @@ export function TelaEquipe() {
 const MIN_SENHA = 8;
 
 function FormAtendente({ aberto, aoFechar, aoSalvar }) {
-  const [f, setF] = useState({ nome: '', email: '', senha: '' });
+  const [f, setF] = useState({ nome: '', email: '', senha: '', papel: 'ATENDENTE' });
   const [erros, setErros] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -132,7 +140,7 @@ function FormAtendente({ aberto, aoFechar, aoSalvar }) {
   if (aberto !== estava) {
     setEstava(aberto);
     if (aberto) {
-      setF({ nome: '', email: '', senha: '' });
+      setF({ nome: '', email: '', senha: '', papel: 'ATENDENTE' });
       setErros({});
       setErroGeral('');
       setSalvando(false);
@@ -149,8 +157,8 @@ function FormAtendente({ aberto, aoFechar, aoSalvar }) {
     setSalvando(true);
     setErroGeral('');
     try {
-      await api.usuarios.criar({ nome: f.nome.trim(), email: f.email.trim(), senha: f.senha });
-      await aoSalvar(f.nome.trim());
+      await api.usuarios.criar({ nome: f.nome.trim(), email: f.email.trim(), senha: f.senha, papel: f.papel });
+      await aoSalvar(f.nome.trim(), f.papel);
     } catch (err) {
       setErros(errosPorCampo(err));
       setErroGeral(err.message);
@@ -180,7 +188,7 @@ function FormAtendente({ aberto, aoFechar, aoSalvar }) {
   return (
     <Dialogo
       aberto={aberto}
-      titulo="Novo atendente"
+      titulo="Nova pessoa na equipe"
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -196,7 +204,18 @@ function FormAtendente({ aberto, aoFechar, aoSalvar }) {
     >
       {erroGeral && <div className="alerta">{erroGeral}</div>}
       {campo('nome', 'Nome', { input: { maxLength: 100, autoFocus: true, autoComplete: 'off' } })}
-      {campo('email', 'Email (login do PDV)', { input: { type: 'email', autoComplete: 'off' } })}
+      <Campo
+        rotulo="Papel"
+        ajuda={f.papel === 'GARCOM' ? 'Entra só no app Taaki Garçom (celular): abre comandas e lança itens.' : 'Entra no PDV e no app do garçom.'}
+      >
+        {(id, d) => (
+          <select id={id} className="entrada" value={f.papel} aria-describedby={d} onChange={(e) => setF((x) => ({ ...x, papel: e.target.value }))}>
+            <option value="ATENDENTE">Atendente</option>
+            <option value="GARCOM">Garçom</option>
+          </select>
+        )}
+      </Campo>
+      {campo('email', 'Email (login)', { input: { type: 'email', autoComplete: 'off' } })}
       {campo('senha', 'Senha inicial', {
         ajuda: `Pelo menos ${MIN_SENHA} caracteres. Entregue a senha pessoalmente.`,
         input: { type: 'password', autoComplete: 'new-password', maxLength: 72 },

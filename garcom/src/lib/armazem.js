@@ -90,6 +90,19 @@ export function criarArmazemIndexedDB({ indexedDB = globalThis.indexedDB, nome =
         else sacolas.delete(chave);
       }),
 
+    /** Apaga as sacolas cuja chave começa com `prefixo` (as de um usuário: "<id>|"). */
+    apagarSacolas: (prefixo) =>
+      transacao(['sacolas'], 'readwrite', async ({ sacolas }) => {
+        const chaves = await pedir(sacolas.getAllKeys());
+        for (const k of chaves) if (String(k).startsWith(prefixo)) sacolas.delete(k);
+      }),
+
+    /** Apaga só estas chaves do kv (ex.: cardápio e comandas de outra loja). */
+    esquecer: (chaves) =>
+      transacao(['kv'], 'readwrite', ({ kv }) => {
+        for (const k of chaves) kv.delete(k);
+      }),
+
     /** A comanda aberta offline chegou ao servidor: a sacola dela passa para a chave nova. */
     moverSacola: (de, para) =>
       transacao(['sacolas'], 'readwrite', async ({ sacolas }) => {
@@ -137,6 +150,12 @@ export function criarArmazemMemoria() {
     gravarSacola: async (chave, itens) => {
       if (itens.length) sacolas.set(chave, copia(itens));
       else sacolas.delete(chave);
+    },
+    apagarSacolas: async (prefixo) => {
+      for (const k of [...sacolas.keys()]) if (k.startsWith(prefixo)) sacolas.delete(k);
+    },
+    esquecer: async (chaves) => {
+      for (const k of chaves) kv.delete(k);
     },
     moverSacola: async (de, para) => {
       if (!sacolas.has(de)) return;

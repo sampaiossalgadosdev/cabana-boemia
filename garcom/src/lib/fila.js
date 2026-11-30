@@ -15,6 +15,10 @@
  *   registro RECUSADO com o motivo de cada uma.
  * - Abertura recusada: os lançamentos daquela comanda também ficam recusados ("a comanda não foi
  *   aberta").
+ * - Cada envio guarda o AUTOR (quem estava logado). Só vão os envios de quem está logado agora: se a
+ *   sessão expirar e outra pessoa entrar no mesmo celular, os envios da anterior ficam parados
+ *   ("N envios pendentes de Ana": entrar como Ana para enviar, ou descartar), nunca vão no nome errado.
+ *   Envio sem autor (fila de antes desta regra) vale como de quem está logado.
  */
 
 export const PENDENTE = 'PENDENTE';
@@ -29,16 +33,31 @@ export const ESPERA_MAXIMA_MS = 60_000;
  * @typedef {{ produtoId: number, nome: string, precoCentavos: number, quantidade: number,
  *   observacao?: string | null, adicionais?: { adicionalId: number, nome: string, precoCentavos: number, quantidade: number }[],
  *   motivo?: string }} ItemDoEnvio
+ * @typedef {{ id: number, nome: string, email?: string }} Autor
  * @typedef {{ id: string, tipo: 'ABRIR' | 'LANCAR', criadoEm: number, situacao: 'PENDENTE' | 'RECUSADO',
- *   tentativas: number, proximaTentativaEm: number, ultimoErro: string | null, motivo: string | null,
+ *   autor?: Autor, tentativas: number, proximaTentativaEm: number, ultimoErro: string | null, motivo: string | null,
  *   dados: { nomeCliente?: string, mesaRotulo?: string | null, comandaId?: number, comandaIdEnvio?: string,
  *     nomeComanda?: string, itens?: ItemDoEnvio[] } }} Entrada
  */
 
 /** @returns {Entrada} */
-export function novaEntrada({ id, tipo, dados, agora }) {
-  return { id, tipo, dados, criadoEm: agora, situacao: PENDENTE, tentativas: 0, proximaTentativaEm: 0, ultimoErro: null, motivo: null };
+export function novaEntrada({ id, tipo, dados, agora, autor = null }) {
+  return {
+    id,
+    tipo,
+    dados,
+    criadoEm: agora,
+    situacao: PENDENTE,
+    ...(autor && { autor: { id: autor.id, nome: autor.nome, email: autor.email ?? null } }),
+    tentativas: 0,
+    proximaTentativaEm: 0,
+    ultimoErro: null,
+    motivo: null,
+  };
 }
+
+/** O envio é de quem está logado? (sem autor = da fila antiga: vale como de quem está logado) */
+export const ehDoUsuario = (e, usuarioId) => !e.autor || e.autor.id === usuarioId;
 
 /**
  * O que fazer com o erro de um envio:
@@ -62,18 +81,20 @@ export function esperaDoBackoff(tentativas) {
 export const ordenar = (fila) => [...fila].sort((a, b) => a.criadoEm - b.criadoEm || (a.id < b.id ? -1 : 1));
 
 /**
- * O próximo a enviar: o pendente mais antigo. Se ele ainda está esperando o backoff, ninguém vai
- * (a ordem nunca é furada). null = nada a enviar agora.
+ * O próximo a enviar: o pendente mais antigo DE QUEM ESTÁ LOGADO (`usuarioId`; sem usuário, nenhum).
+ * Se ele ainda está esperando o backoff, ninguém vai (a ordem nunca é furada). null = nada agora.
  */
-export function proximaParaEnviar(fila, agora) {
-  const primeiro = ordenar(fila).find((e) => e.situacao === PENDENTE);
+export function proximaParaEnviar(fila, agora, usuarioId) {
+  if (usuarioId == null) return null;
+  const primeiro = ordenar(fila).find((e) => e.situacao === PENDENTE && ehDoUsuario(e, usuarioId));
   if (!primeiro || primeiro.proximaTentativaEm > agora) return null;
   return primeiro;
 }
 
-/** Quando o próximo envio pendente pode ir (para agendar o timer); null = nenhum pendente. */
-export function proximoHorario(fila) {
-  const primeiro = ordenar(fila).find((e) => e.situacao === PENDENTE);
+/** Quando o próximo envio pendente de quem está logado pode ir (timer); null = nenhum. */
+export function proximoHorario(fila, usuarioId) {
+  if (usuarioId == null) return null;
+  const primeiro = ordenar(fila).find((e) => e.situacao === PENDENTE && ehDoUsuario(e, usuarioId));
   return primeiro ? primeiro.proximaTentativaEm : null;
 }
 
@@ -202,17 +223,42 @@ export const chaveDaComanda = ({ comandaId, comandaIdEnvio }) => (comandaId ? `c
  * comanda pelo celular, se houver (os lançamentos feitos antes de ela chegar ao servidor apontam
  * para ele).
  */
-export function enviosDaComanda(fila, { comandaId = null, idAbertura = null }) {
+export function enviosDaComanda(fila, { comandaId = null, idAbertura = null, usuarioId }) {
   return ordenar(fila).filter(
-    (e) => e.tipo === LANCAR && ((comandaId && e.dados.comandaId === comandaId) || (idAbertura && e.dados.comandaIdEnvio === idAbertura)),
+    (e) =>
+      e.tipo === LANCAR &&
+      ehDoUsuario(e, usuarioId) &&
+      ((comandaId && e.dados.comandaId === comandaId) || (idAbertura && e.dados.comandaIdEnvio === idAbertura)),
   );
 }
 
-/** Comandas abertas no celular que ainda não chegaram ao servidor (pendentes ou recusadas). */
-export const comandasLocais = (fila) => ordenar(fila).filter((e) => e.tipo === ABRIR);
+/**
+ * Comandas abertas neste celular que ainda não chegaram ao servidor (pendentes ou recusadas), de quem
+ * está logado (as de outro usuário ficam fora: ninguém lança numa comanda que depende de um envio parado).
+ */
+export const comandasLocais = (fila, usuarioId) => ordenar(fila).filter((e) => e.tipo === ABRIR && ehDoUsuario(e, usuarioId));
 
-export const pendentes = (fila) => fila.filter((e) => e.situacao === PENDENTE);
-export const recusados = (fila) => fila.filter((e) => e.situacao === RECUSADO);
+/** Pendentes e recusados de quem está logado. */
+export const pendentes = (fila, usuarioId) => fila.filter((e) => e.situacao === PENDENTE && ehDoUsuario(e, usuarioId));
+export const recusados = (fila, usuarioId) => fila.filter((e) => e.situacao === RECUSADO && ehDoUsuario(e, usuarioId));
+
+/** Envios pendentes de OUTROS usuários (sessão anterior neste celular), por autor: [{ autor, quantidade }]. */
+export function pendentesDeOutros(fila, usuarioId) {
+  const porAutor = new Map();
+  for (const e of fila) {
+    if (e.situacao !== PENDENTE || ehDoUsuario(e, usuarioId)) continue;
+    const g = porAutor.get(e.autor.id) ?? { autor: e.autor, quantidade: 0 };
+    g.quantidade += 1;
+    porAutor.set(e.autor.id, g);
+  }
+  return [...porAutor.values()];
+}
+
+/** Tira da fila todos os envios (pendentes e recusados) de um autor. */
+export const descartarDoAutor = (fila, autorId) => fila.filter((e) => e.autor?.id !== autorId);
+
+/** Sair com "Descartar e sair": tira os envios de quem está logado (os de outros ficam). */
+export const descartarDoUsuario = (fila, usuarioId) => fila.filter((e) => !ehDoUsuario(e, usuarioId));
 
 /** Corpo da requisição de cada envio (só ids, quantidades e textos: preço nunca sai do celular). */
 export function corpoDoEnvio(e) {

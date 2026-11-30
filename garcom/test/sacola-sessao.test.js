@@ -11,6 +11,10 @@ import {
   tempoAberta,
   totalDaSacola,
   unidades,
+  chaveDaSacola,
+  juntarResumo,
+  mostrarFaixaPdv,
+  TEXTO_COZINHA,
 } from '../src/lib/sacola.js';
 import { CHAVE_REFRESH, CHAVE_USUARIO, criarSessao, podeEntrar } from '../src/lib/sessao.js';
 import { gerarUuid } from '../src/lib/uuid.js';
@@ -70,6 +74,29 @@ describe('sacola do garçom', () => {
   });
 });
 
+describe('avisos do PDV e da cozinha', () => {
+  test('faixa "PDV desconectado": só em loja que usa impressão, com o PDV sem contato e o app online', () => {
+    assert.equal(mostrarFaixaPdv({ usaImpressao: true, conectado: false }, true), true);
+    assert.equal(mostrarFaixaPdv({ usaImpressao: true, conectado: true }, true), false);
+    assert.equal(mostrarFaixaPdv({ usaImpressao: false, conectado: false }, true), false, 'loja sem impressão: nunca');
+    assert.equal(mostrarFaixaPdv({ usaImpressao: true, conectado: false }, false), false, 'sem rede no celular: não dá para saber');
+    assert.equal(mostrarFaixaPdv(null, true), false);
+  });
+
+  test('textos da cozinha e o "Não imprimiu" que não some com o resumo do socket', () => {
+    assert.equal(TEXTO_COZINHA.NAO_IMPRIMIU, 'Não imprimiu — avise o balcão');
+    assert.equal(TEXTO_COZINHA.ENVIADO, 'Enviado à cozinha');
+    assert.equal(juntarResumo({ naoImprimiu: true }, { id: 1 }).naoImprimiu, true);
+    assert.equal(juntarResumo({ naoImprimiu: true }, { id: 1, naoImprimiu: false }).naoImprimiu, false);
+    assert.equal(juntarResumo(undefined, { id: 1 }).naoImprimiu, false);
+  });
+
+  test('sacola por usuário', () => {
+    assert.equal(chaveDaSacola(7, 'c:12'), '7|c:12');
+    assert.notEqual(chaveDaSacola(7, 'c:12'), chaveDaSacola(8, 'c:12'));
+  });
+});
+
 describe('sessão do garçom', () => {
   const armazenamento = () => {
     const m = new Map();
@@ -101,7 +128,7 @@ describe('sessão do garçom', () => {
       armazenamento: a,
       enviar: async (m, rota) => {
         if (!online) throw new Error('Sem conexão com o servidor.');
-        if (rota === '/auth/login') return { accessToken: token(9e9), refreshToken: 'r1', usuario: { id: 2, nome: 'Ana', papel: 'GARCOM' } };
+        if (rota === '/auth/login') return { accessToken: token(9e9), refreshToken: 'r1', usuario: { id: 2, nome: 'Ana', papel: 'GARCOM', email: 'ana@x', loja: { id: 3 } } };
         return {};
       },
     });
@@ -109,7 +136,7 @@ describe('sessão do garçom', () => {
     assert.ok(a.m.get(CHAVE_USUARIO));
     online = false;
     const reaberta = criarSessao({ armazenamento: a, enviar: async () => Promise.reject(new Error('Sem conexão com o servidor.')) });
-    assert.deepEqual(await reaberta.restaurar(), { id: 2, nome: 'Ana', papel: 'GARCOM' });
+    assert.deepEqual(await reaberta.restaurar(), { id: 2, nome: 'Ana', papel: 'GARCOM', email: 'ana@x', lojaId: 3 });
     assert.equal(a.m.get(CHAVE_REFRESH), 'r1');
   });
 

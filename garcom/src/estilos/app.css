@@ -603,3 +603,62 @@ h2 {
   font-weight: 600;
   box-shadow: var(--sombra);
 }
+
+/* ───────── Avisos do PDV e da cozinha ───────── */
+
+/* "PDV da loja desconectado": fixa no topo, acima do cabeçalho (que desce a altura dela). */
+:root {
+  --altura-faixa: 48px;
+}
+.faixa-pdv {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  min-height: var(--altura-faixa);
+  padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  background: var(--cor-vermelho);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+body:has(.faixa-pdv) .cabecalho,
+body:has(.faixa-pdv) .catalogo__topo {
+  top: var(--altura-faixa);
+  padding-top: 10px;
+}
+
+/* "Não imprimiu — avise o balcão": item e cartão da comanda. */
+.alerta-forte {
+  display: block;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--cor-vermelho);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+}
+.cartao-comanda .alerta-forte {
+  grid-column: 1 / -1;
+}
+.cartao-comanda--alerta,
+.item--alerta {
+  border-color: var(--cor-vermelho);
+  box-shadow: inset 4px 0 0 var(--cor-vermelho);
+}
+.cozinha--ENVIADO {
+  color: var(--cor-ok);
+  font-weight: 700;
+}
+.recusado--outro {
+  border-color: var(--cor-aviso);
+}
+.recusado--outro .recusado__motivo {
+  color: var(--cor-texto-suave);
+}
+.recusado__botoes {
+  flex-wrap: wrap;
+}

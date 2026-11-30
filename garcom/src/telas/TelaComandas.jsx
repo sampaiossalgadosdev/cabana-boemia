@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { comandasLocais, pendentes, recusados } from '../lib/fila.js';
+import { comandasLocais, pendentes, pendentesDeOutros, recusados } from '../lib/fila.js';
 import { filtrarComandas, formatarDinheiro, tempoAberta } from '../lib/sacola.js';
 import { Cabecalho } from '../componentes/Cabecalho.jsx';
 import { ListaRecusados } from '../componentes/ListaRecusados.jsx';
 
 /** Comandas abertas da loja (do servidor e as abertas neste celular que ainda não chegaram). */
 export function TelaComandas({ app }) {
-  const { comandas, fila, acoes } = app;
+  const { comandas, fila, acoes, usuario } = app;
   const [busca, setBusca] = useState('');
   const [abrindo, setAbrindo] = useState(false);
   const [agora, setAgora] = useState(Date.now());
@@ -16,14 +16,16 @@ export function TelaComandas({ app }) {
     return () => clearInterval(id);
   }, []);
 
-  const locais = comandasLocais(fila).filter((e) => filtrarComandas([e.dados], busca).length);
+  const locais = comandasLocais(fila, usuario.id).filter((e) => filtrarComandas([e.dados], busca).length);
   const visiveis = filtrarComandas(comandas, busca);
-  const naFila = pendentes(fila).length;
+  const naFila = pendentes(fila, usuario.id).length;
+  const deOutros = pendentesDeOutros(fila, usuario.id);
 
   return (
     <main className="tela">
       <Cabecalho app={app} naFila={naFila} />
-      <ListaRecusados entradas={recusados(fila).filter((e) => e.tipo === 'ABRIR')} acoes={acoes} />
+      <EnviosDeOutros grupos={deOutros} acoes={acoes} />
+      <ListaRecusados entradas={recusados(fila, usuario.id).filter((e) => e.tipo === 'ABRIR')} acoes={acoes} />
 
       <input
         className="entrada entrada--busca"
@@ -48,7 +50,7 @@ export function TelaComandas({ app }) {
         ))}
         {visiveis.map((c) => (
           <li key={c.id}>
-            <button type="button" className="cartao-comanda" onClick={() => acoes.ir(`c:${c.id}`)}>
+            <button type="button" className={`cartao-comanda${c.naoImprimiu ? ' cartao-comanda--alerta' : ''}`} onClick={() => acoes.ir(`c:${c.id}`)}>
               <span className="cartao-comanda__nome">{c.nomeCliente}</span>
               <span className="cartao-comanda__total">{formatarDinheiro(c.totalCentavos)}</span>
               <span className="cartao-comanda__info">
@@ -60,6 +62,7 @@ export function TelaComandas({ app }) {
                 {c.quantidadeItens === 0 ? 'sem itens' : `${c.quantidadeItens} ${c.quantidadeItens === 1 ? 'item' : 'itens'}`} · ⏱{' '}
                 {tempoAberta(c.criadoEm, agora)}
               </span>
+              {c.naoImprimiu && <span className="alerta-forte">Não imprimiu — avise o balcão</span>}
             </button>
           </li>
         ))}
@@ -87,6 +90,48 @@ export function TelaComandas({ app }) {
         />
       )}
     </main>
+  );
+}
+
+/**
+ * Envios de outro usuário que ficaram neste celular (a sessão expirou e outra pessoa entrou). Nunca vão
+ * no nome de quem está logado: "Entrar como Ana para enviar" ou "Descartar".
+ */
+function EnviosDeOutros({ grupos, acoes }) {
+  const [ocupado, setOcupado] = useState(false);
+  if (!grupos.length) return null;
+  return (
+    <section className="recusados" aria-label="Envios de outro usuário">
+      {grupos.map(({ autor, quantidade }) => (
+        <div key={autor.id} className="recusado recusado--outro">
+          <p className="recusado__titulo">
+            {quantidade} {quantidade === 1 ? 'envio pendente' : 'envios pendentes'} de {autor.nome}
+          </p>
+          <p className="recusado__motivo">Ficaram neste celular. Só vão com {autor.nome} logado.</p>
+          <div className="recusado__botoes">
+            <button type="button" className="botao" disabled={ocupado} onClick={() => acoes.entrarComo(autor)}>
+              Entrar como {autor.nome} para enviar
+            </button>
+            <button
+              type="button"
+              className="botao botao--perigo"
+              disabled={ocupado}
+              onClick={async () => {
+                if (!window.confirm(`Descartar ${quantidade} ${quantidade === 1 ? 'envio' : 'envios'} de ${autor.nome}? Não vão para as comandas.`)) return;
+                setOcupado(true);
+                try {
+                  await acoes.descartarDe(autor);
+                } finally {
+                  setOcupado(false);
+                }
+              }}
+            >
+              Descartar
+            </button>
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 

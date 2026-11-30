@@ -122,7 +122,8 @@ export async function totaisPorForma(caixaId, db = prisma) {
     linha.totalCentavos += total;
     por.set(forma, linha);
   };
-  for (const g of pedidos) somar(g.formaPagamento, g._count._all, g._sum.totalCentavos ?? 0);
+  // Comanda só de itens grátis finaliza sem forma (nada recebido): fica fora dos totais por forma.
+  for (const g of pedidos) if (g.formaPagamento) somar(g.formaPagamento, g._count._all, g._sum.totalCentavos ?? 0);
   for (const g of recebidos) somar(g.formaPagamento, g._count._all, g._sum.valorCentavos ?? 0);
   return [...por.values()];
 }

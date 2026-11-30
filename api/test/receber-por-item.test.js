@@ -419,6 +419,23 @@ describe('receber por item no salão: recebimentos parciais, divisão, pré-cont
     assert.match(texto, /Total vendido \(4\) +R\$ 50,00/);
   });
 
+  test('comanda só de itens grátis finaliza sem receber e fica fora dos totais por forma do caixa', async () => {
+    // O teste do caixa fechou o caixa dele: abre outro.
+    if (!(await prisma.caixa.findFirst({ where: { fechadoEm: null } }))) {
+      assert.equal((await api('POST', '/equipe/caixa/abrir', { corpo: { valorInicialCentavos: 0 } })).status, 201);
+    }
+    const lata = await prisma.produto.update({ where: { id: p['Refrigerante Lata'].id }, data: { precoCentavos: 0 } });
+    const c = await abrir('Cortesia');
+    await lancar(c.id, 'Refrigerante Lata');
+    const r = await fechar(c.id);
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.comanda.formaPagamento, null);
+    const pedido = await prisma.pedido.findUnique({ where: { id: c.id } });
+    const { totaisPorForma } = await import('../src/repositories/caixa.repository.js');
+    assert.ok((await totaisPorForma(pedido.caixaId)).every((t) => t.forma), 'nenhuma forma vazia');
+    await prisma.produto.update({ where: { id: lata.id }, data: { precoCentavos: 500 } });
+  });
+
   test('migration: comanda finalizada antes do lote ganha um recebimento com a forma, o total e o caixa', async () => {
     const caixa = await prisma.caixa.findFirst({ orderBy: { id: 'asc' } });
     const antiga = await prisma.pedido.create({

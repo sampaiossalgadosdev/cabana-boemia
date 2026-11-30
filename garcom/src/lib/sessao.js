@@ -135,7 +135,8 @@ export function criarSessao({ armazenamento, enviar, travar = (fn) => fn(), agor
   }
 
   function guardarUsuario(u) {
-    usuario = { id: u.id, nome: u.nome, papel: u.papel };
+    // Email (para "Entrar como Ana") e loja (trocar de loja apaga o cardápio e as comandas guardados).
+    usuario = { id: u.id, nome: u.nome, papel: u.papel, email: u.email ?? null, lojaId: u.loja?.id ?? u.lojaId ?? null };
     gravar(CHAVE_USUARIO, JSON.stringify(usuario));
     return usuario;
   }

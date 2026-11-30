@@ -15,6 +15,11 @@ import {
   novaEntrada,
   proximaParaEnviar,
   tentarDeNovo,
+  descartarDoAutor,
+  descartarDoUsuario,
+  pendentesDeOutros,
+  comandasLocais,
+  pendentes,
 } from '../src/lib/fila.js';
 import { criarArmazemIndexedDB, criarArmazemMemoria } from '../src/lib/armazem.js';
 import { criarSincronizador } from '../src/lib/sincronizador.js';
@@ -34,6 +39,7 @@ function cenario({ respostas = () => ({}) } = {}) {
     armazem,
     gerarId: () => `id-${++n}`,
     agora: () => t,
+    usuarioAtual: () => 1,
     enviar: async (metodo, rota, corpo) => {
       chamadas.push({ rota, corpo });
       return respostas(rota, corpo, chamadas.length);
@@ -75,9 +81,10 @@ describe('fila de envios do celular (pura)', () => {
   test('nunca fura a ordem: o mais antigo esperando o backoff segura os outros', () => {
     const a = { ...novaEntrada({ id: 'a', tipo: LANCAR, dados: {}, agora: 1 }), proximaTentativaEm: 500 };
     const b = novaEntrada({ id: 'b', tipo: LANCAR, dados: {}, agora: 2 });
-    assert.equal(proximaParaEnviar([b, a], 100), null);
-    assert.equal(proximaParaEnviar([b, a], 500).id, 'a');
-    assert.equal(proximaParaEnviar([{ ...a, situacao: RECUSADO }, b], 100).id, 'b', 'recusado não segura a fila');
+    assert.equal(proximaParaEnviar([b, a], 100, 1), null);
+    assert.equal(proximaParaEnviar([b, a], 500, 1).id, 'a');
+    assert.equal(proximaParaEnviar([{ ...a, situacao: RECUSADO }, b], 100, 1).id, 'b', 'recusado não segura a fila');
+    assert.equal(proximaParaEnviar([b], 100, null), null, 'ninguém logado: nada vai');
   });
 
   test('corpo do envio: sem preço nem nome (só ids, quantidades e textos)', () => {
@@ -149,6 +156,7 @@ describe('sincronizador: enfileirar, reenviar, remover após sucesso e marcar re
       armazem,
       gerarId: () => 'n',
       agora: () => 0,
+      usuarioAtual: () => 1,
       enviar: async () => {
         throw erro(status);
       },
@@ -289,6 +297,53 @@ describe('sincronizador: enfileirar, reenviar, remover após sucesso e marcar re
   });
 });
 
+describe('envios de outro usuário no mesmo celular', () => {
+  const ana = { id: 7, nome: 'Ana', email: 'ana@loja.test' };
+  const bia = { id: 8, nome: 'Bia', email: 'bia@loja.test' };
+  const e = (id, autor, tipo = LANCAR, dados = { comandaId: 1, itens: [item(1)] }, agora = 1) => novaEntrada({ id, tipo, dados, agora, autor });
+
+  test('só vão os de quem está logado; os da Ana ficam parados (sem tentativa) e aparecem como "de Ana"', async () => {
+    let logado = bia.id;
+    const armazem = criarArmazemMemoria();
+    const chamadas = [];
+    const sinc = criarSincronizador({
+      armazem,
+      gerarId: () => 'x',
+      agora: () => 10,
+      usuarioAtual: () => logado,
+      enviar: async (m, rota, corpo) => {
+        chamadas.push(corpo.idEnvio);
+        return { comanda: { id: 1 }, envio: { aceitos: [{}], recusados: [] } };
+      },
+      agendar: () => 1,
+      cancelar: () => {},
+    });
+    await armazem.enfileirar(e('a1', ana, LANCAR, { comandaId: 1, itens: [item(1)] }, 1));
+    await armazem.enfileirar(e('a2', ana, ABRIR, { nomeCliente: 'Mesa da Ana' }, 2));
+    await armazem.enfileirar(e('b1', bia, LANCAR, { comandaId: 1, itens: [item(2)] }, 3));
+    await sinc.processar();
+    assert.deepEqual(chamadas, ['b1'], 'nunca no nome da Bia');
+    let fila = await armazem.listarFila();
+    assert.deepEqual(fila.map((x) => [x.id, x.tentativas]), [['a1', 0], ['a2', 0]]);
+    assert.deepEqual(pendentesDeOutros(fila, bia.id), [{ autor: { ...ana }, quantidade: 2 }]);
+    assert.deepEqual(pendentes(fila, bia.id), []);
+    assert.deepEqual(comandasLocais(fila, bia.id), [], 'a comanda aberta offline pela Ana não aparece para a Bia');
+    // A Ana entra de novo: vão os dela, em ordem.
+    logado = ana.id;
+    await sinc.processar();
+    assert.deepEqual(chamadas, ['b1', 'a1', 'a2']);
+    fila = await armazem.listarFila();
+    assert.deepEqual(fila, []);
+  });
+
+  test('descartar os da Ana tira só os dela; "Descartar e sair" tira só os de quem sai', () => {
+    const f = [e('a1', ana), e('b1', bia), e('velho', null)];
+    assert.deepEqual(descartarDoAutor(f, ana.id).map((x) => x.id), ['b1', 'velho']);
+    assert.deepEqual(descartarDoUsuario(f, bia.id).map((x) => x.id), ['a1'], 'sem autor (fila antiga) vale como de quem está logado');
+    assert.deepEqual(pendentesDeOutros(f, bia.id).map((g) => [g.autor.nome, g.quantidade]), [['Ana', 1]]);
+  });
+});
+
 describe('armazém no IndexedDB: a fila e a sacola sobrevivem a fechar o app', () => {
   test('grava, "fecha" e reabre: a fila e a sacola continuam; enfileirar apaga a sacola junto', async () => {
     const nome = `teste-${Date.now()}`;
@@ -311,5 +366,17 @@ describe('armazém no IndexedDB: a fila e a sacola sobrevivem a fechar o app', (
     await reaberto.moverSacola('e:ab', 'c:12');
     assert.deepEqual(await reaberto.lerSacola('c:12'), [item(5)]);
     assert.deepEqual(await reaberto.lerSacola('e:ab'), []);
+
+    // Sacolas por usuário: apagar as de um usuário não mexe nas do outro.
+    await reaberto.gravarSacola('7|c:12', [item(1)]);
+    await reaberto.gravarSacola('8|c:12', [item(2)]);
+    await reaberto.apagarSacolas('8|');
+    assert.deepEqual(await reaberto.lerSacola('7|c:12'), [item(1)]);
+    assert.deepEqual(await reaberto.lerSacola('8|c:12'), []);
+    // Trocar de loja: esquece o cardápio e as comandas guardados.
+    await reaberto.gravar('comandas', [1]);
+    await reaberto.esquecer(['cardapio', 'comandas']);
+    assert.equal(await reaberto.ler('cardapio'), null);
+    assert.equal(await reaberto.ler('comandas'), null);
   });
 });

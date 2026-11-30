@@ -138,6 +138,9 @@ model Loja {
   ticketContaSalao          TicketContaSalao @default(PERGUNTAR)
   /// "Salão pelo celular" (app Taaki Garçom): desligado = as rotas /garcom recusam (403).
   salaoCelularAtivo         Boolean          @default(false)
+  /// Última reserva de um agente de impressão da loja (PDV logado e imprimindo). O app do garçom
+  /// avisa "PDV da loja desconectado" sem reserva há mais de 75 s.
+  agenteVistoEm             DateTime?
   criadoEm                  DateTime         @default(now())
   atualizadoEm              DateTime         @updatedAt
 

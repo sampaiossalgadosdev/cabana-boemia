@@ -13,6 +13,7 @@ import {
   aposSucesso,
   classificarErro,
   corpoDoEnvio,
+  ehDoUsuario,
   proximaParaEnviar,
   proximoHorario,
 } from './fila.js';
@@ -26,6 +27,7 @@ import {
  *   aoMudar?: (fila: object[]) => void,
  *   aoEnviado?: (entrada: object, resposta: any) => void,
  *   aoSessaoPerdida?: (err: Error) => void,
+ *   usuarioAtual?: () => number | null,
  *   agendar?: typeof setTimeout,
  *   cancelar?: typeof clearTimeout,
  * }} deps `enviar` lança erro com `status` (e `codigo`, `detalhes`) em resposta ≠ 2xx; sem
@@ -39,6 +41,8 @@ export function criarSincronizador({
   aoMudar = () => {},
   aoEnviado = () => {},
   aoSessaoPerdida = () => {},
+  // Só vão os envios de quem está logado (os de outro usuário ficam parados; ver fila.js).
+  usuarioAtual = () => null,
   agendar = setTimeout,
   cancelar = clearTimeout,
 }) {
@@ -50,7 +54,7 @@ export function criarSincronizador({
   function programar(fila) {
     if (timer) cancelar(timer);
     timer = null;
-    const quando = proximoHorario(fila);
+    const quando = proximoHorario(fila, usuarioAtual());
     if (quando == null || parado) return;
     timer = agendar(() => {
       timer = null;
@@ -67,7 +71,7 @@ export function criarSincronizador({
   async function rodada() {
     for (;;) {
       const fila = await armazem.listarFila();
-      const entrada = proximaParaEnviar(fila, agora());
+      const entrada = proximaParaEnviar(fila, agora(), usuarioAtual());
       if (!entrada) {
         programar(fila);
         return;
@@ -93,7 +97,8 @@ export function criarSincronizador({
         const mapa = (await armazem.ler('comandasDoCelular')) ?? {};
         mapa[entrada.id] = resposta.comanda.id;
         await armazem.gravar('comandasDoCelular', mapa);
-        await armazem.moverSacola(`e:${entrada.id}`, `c:${resposta.comanda.id}`);
+        const dono = entrada.autor?.id ?? usuarioAtual();
+        await armazem.moverSacola(`${dono}|e:${entrada.id}`, `${dono}|c:${resposta.comanda.id}`);
       }
       await atualizar((f) => aposSucesso(f, entrada.id, resposta, { gerarId, agora: agora() }));
       aoEnviado(entrada, resposta);
@@ -122,7 +127,8 @@ export function criarSincronizador({
 
   /** Internet de volta, app na frente, socket reconectado: tenta já, sem esperar o backoff. */
   async function agoraMesmo() {
-    await atualizar((f) => f.map((e) => (e.situacao === 'PENDENTE' ? { ...e, proximaTentativaEm: 0 } : e)));
+    const eu = usuarioAtual();
+    await atualizar((f) => f.map((e) => (e.situacao === 'PENDENTE' && ehDoUsuario(e, eu) ? { ...e, proximaTentativaEm: 0 } : e)));
     return processar();
   }
 
@@ -133,6 +139,11 @@ export function criarSincronizador({
       parado = true;
       if (timer) cancelar(timer);
       timer = null;
+    },
+    /** Depois de entrar de novo (outro usuário ou o mesmo): volta a enviar. */
+    retomar() {
+      parado = false;
+      return processar();
     },
   };
 }

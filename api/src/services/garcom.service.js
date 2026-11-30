@@ -34,6 +34,8 @@ import { criarComanda, travarAberta } from './comanda.service.js';
 import { cardapioDaEquipe } from './equipe.service.js';
 import { identidadeDaLoja } from './identidade.service.js';
 import * as ilhaService from './ilha.service.js';
+import { saldoDisponivel } from './publico.service.js';
+import { NAO_IMPRIMIU_MS, naoImprimiu, situacaoDoPdv, usaImpressao } from './presencaPdv.service.js';
 
 /** Papéis que entram no app do garçom (o ADMIN trabalha pela retaguarda). */
 export const PAPEIS_DO_GARCOM = ['GARCOM', 'DONO', 'ATENDENTE'];
@@ -52,11 +54,17 @@ export async function exigirLigado(lojaId) {
   if (!(await salaoCelularAtivo(lojaId))) throw desligado();
 }
 
-/** Tela inicial do app: quem entrou, a loja (nome, cor, logo) e se o recurso está ligado. */
-export async function inicio(lojaId, usuario) {
-  const [loja, ativo] = await Promise.all([identidadeDaLoja(lojaId), salaoCelularAtivo(lojaId)]);
-  return { usuario: { id: usuario.id, nome: usuario.nome, papel: usuario.papel }, loja, ativo };
+/**
+ * Tela inicial do app: quem entrou, a loja (nome, cor, logo), se o recurso está ligado e a situação do
+ * PDV (`pdv: { usaImpressao, conectado, vistoEm }`, para a faixa "PDV da loja desconectado").
+ */
+export async function inicio(lojaId, usuario, agora = new Date()) {
+  const [loja, ativo, pdv] = await Promise.all([identidadeDaLoja(lojaId), salaoCelularAtivo(lojaId), situacaoDoPdv(lojaId, agora)]);
+  return { usuario: { id: usuario.id, nome: usuario.nome, papel: usuario.papel }, loja, ativo, pdv };
 }
+
+/** Só a situação do PDV (o app pergunta de tempos em tempos). */
+export const pdv = (lojaId, agora = new Date()) => situacaoDoPdv(lojaId, agora);
 
 /** Liga/desliga (retaguarda, DONO). Avisa o app do garçom na hora. */
 export async function definirAtivo(lojaId, ativo) {
@@ -89,8 +97,20 @@ export function resumoDaComanda(c) {
   };
 }
 
+/**
+ * Situação de um item na cozinha: NAO_ENVIADO (lançado no balcão, ainda não enviado), ENVIADO (loja sem
+ * impressão, ou item sem OP ligada), AGUARDANDO_IMPRESSAO (OP na fila do PDV), NAO_IMPRIMIU (OP pendente
+ * há mais de 2 minutos) ou IMPRESSO.
+ */
+export function situacaoNaCozinha(item, op, { agora = new Date(), imprime = true } = {}) {
+  if (!item.enviadoCozinha) return 'NAO_ENVIADO';
+  if (!imprime || !op) return 'ENVIADO';
+  if (op.status === 'IMPRESSO') return 'IMPRESSO';
+  return naoImprimiu(op.desde, agora) ? 'NAO_IMPRIMIU' : 'AGUARDANDO_IMPRESSAO';
+}
+
 /** Comanda com os itens, quem lançou, de onde e a situação na cozinha. Sem pagamentos. */
-export function comandaDoGarcom(c, impressao = new Map()) {
+export function comandaDoGarcom(c, impressao = new Map(), opcoes = {}) {
   return {
     ...resumoDaComanda(c),
     itens: c.itens.map((i) => ({
@@ -105,29 +125,36 @@ export function comandaDoGarcom(c, impressao = new Map()) {
       adicionais: i.adicionais,
       origemLancamento: i.origemLancamento ?? 'PDV',
       lancadoPor: i.lancadoPor ?? null,
-      // Cozinha: NAO_ENVIADO (lançado no balcão e ainda não enviado), AGUARDANDO_IMPRESSAO
-      // (OP na fila do PDV) ou IMPRESSO.
-      cozinha: !i.enviadoCozinha ? 'NAO_ENVIADO' : impressao.get(i.id) === 'IMPRESSO' ? 'IMPRESSO' : 'AGUARDANDO_IMPRESSAO',
+      cozinha: situacaoNaCozinha(i, impressao.get(i.id), opcoes),
     })),
   };
 }
 
-async function comandaComImpressao(pedido) {
+async function comandaComImpressao(pedido, agora = new Date()) {
   const publica = pedidoPublico(pedido);
-  return comandaDoGarcom(publica, await envioRepo.impressaoDosItens(publica.itens.map((i) => i.id)));
+  const [ops, imprime] = await Promise.all([envioRepo.impressaoDosItens(publica.itens.map((i) => i.id)), usaImpressao(pedido.lojaId)]);
+  return comandaDoGarcom(publica, ops, { agora, imprime });
 }
 
 const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
 
-export async function listarAbertas(lojaId) {
-  return (await comandaRepo.listarAbertas(lojaId)).map((p) => resumoDaComanda(pedidoPublico(p)));
+/** Comandas abertas; `naoImprimiu` = alguma OP pendente há mais de 2 min (só em loja que imprime). */
+export async function listarAbertas(lojaId, agora = new Date()) {
+  const abertas = await comandaRepo.listarAbertas(lojaId);
+  const atrasadas = (await usaImpressao(lojaId))
+    ? await envioRepo.comandasComOpAtrasada(lojaId, abertas.map((p) => p.id), new Date(agora.getTime() - NAO_IMPRIMIU_MS))
+    : new Set();
+  return abertas.map((p) => ({ ...resumoDaComanda(pedidoPublico(p)), naoImprimiu: atrasadas.has(p.id) }));
 }
 
-export async function buscarComanda(lojaId, id) {
+export async function buscarComanda(lojaId, id, agora = new Date()) {
   const p = await pedidoRepo.buscarPorId(id);
   if (!p || p.lojaId !== lojaId || p.canal !== 'SALAO') throw naoEncontrada();
-  return comandaComImpressao(p);
+  return comandaComImpressao(p, agora);
 }
+
+/** "Esgotado" (0), "Só 1 disponível", "Só 2 disponíveis". */
+export const textoDisponivel = (n) => (n <= 0 ? 'Esgotado' : n === 1 ? 'Só 1 disponível' : `Só ${n} disponíveis`);
 
 // ───────── Envios (idempotentes) ─────────
 
@@ -158,7 +185,7 @@ export async function abrirComanda(lojaId, usuario, { idEnvio, nomeCliente, mesa
     return { pedido, repetido: false };
   }, OPCOES_TRANSACAO);
   if (!r.repetido) emitirParaEquipe(lojaId, 'pedido:novo', pedidoPublico(r.pedido));
-  return { comanda: await comandaComImpressao(r.pedido), repetido: r.repetido };
+  return { comanda: await comandaComImpressao(r.pedido, agora), repetido: r.repetido };
 }
 
 /** Motivo para recusar a linha antes da baixa (produto e adicionais), ou null. */
@@ -240,7 +267,13 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
       } catch (err) {
         if (!(err instanceof ErroHttp)) throw err;
         await tx.$executeRaw`ROLLBACK TO SAVEPOINT linha_garcom`;
-        recusados.push({ ...base, codigo: err.codigo, motivo: err.codigo === 'ESTOQUE_INSUFICIENTE' ? 'Esgotado' : err.message });
+        if (err.codigo !== 'ESTOQUE_INSUFICIENTE') {
+          recusados.push({ ...base, codigo: err.codigo, motivo: err.message });
+          continue;
+        }
+        // Quanto há agora (os registros já estão travados): "Só 2 disponíveis" / "Esgotado".
+        const disponivel = saldoDisponivel(await envioRepo.estoqueDoProduto(produto.id, tx)) ?? 0;
+        recusados.push({ ...base, codigo: err.codigo, motivo: textoDisponivel(disponivel), disponivel });
         continue;
       }
       await tx.$executeRaw`RELEASE SAVEPOINT linha_garcom`;
@@ -269,7 +302,7 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
     emitirParaEquipe(lojaId, 'pedido:atualizado', pedidoPublico(pedido));
     if (r.trabalhos.length) emitirParaEquipe(lojaId, 'impressao:nova', r.trabalhos[0]);
   }
-  const comanda = await comandaComImpressao(pedido);
+  const comanda = await comandaComImpressao(pedido, agora);
   if (!r.resultado.aceitos.length) {
     throw new ErroHttp(409, 'Nenhum item foi lançado: todos foram recusados.', {
       codigo: 'LOTE_RECUSADO',

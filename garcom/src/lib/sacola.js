@@ -80,8 +80,20 @@ export function tempoAberta(criadoEm, agora = Date.now()) {
 export const TEXTO_COZINHA = {
   IMPRESSO: 'Impresso na cozinha',
   AGUARDANDO_IMPRESSAO: 'Aguardando a impressora',
+  NAO_IMPRIMIU: 'Não imprimiu — avise o balcão',
+  ENVIADO: 'Enviado à cozinha',
   NAO_ENVIADO: 'No balcão, ainda não enviado',
 };
+
+/** Faixa do topo: a loja imprime e o PDV está sem contato (o app online; sem rede, não dá para saber). */
+export const mostrarFaixaPdv = (pdv, online) => Boolean(online && pdv?.usaImpressao && !pdv.conectado);
+export const TEXTO_PDV_DESCONECTADO = 'PDV da loja desconectado — os pedidos não estão sendo impressos';
+
+/** Sacola de cada usuário em cada comanda: "<usuário>|c:12" ou "<usuário>|e:<id do envio>". */
+export const chaveDaSacola = (usuarioId, chaveComanda) => `${usuarioId}|${chaveComanda}`;
+
+/** Juntar o resumo de uma comanda (do socket) sem perder o "Não imprimiu" que veio da lista. */
+export const juntarResumo = (anterior, novo) => ({ ...novo, naoImprimiu: novo.naoImprimiu ?? anterior?.naoImprimiu ?? false });
 
 /** Linhas da comanda: mesmos item, quem lançou e situação na cozinha viram uma linha. */
 export const linhasDaComanda = (itens) =>

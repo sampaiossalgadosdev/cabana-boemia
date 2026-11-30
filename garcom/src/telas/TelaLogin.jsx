@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
 /** Login com o usuário que a loja criou (retaguarda › Equipe). Garçom, atendente ou dono. */
-export function TelaLogin({ aoEntrar }) {
-  const [email, setEmail] = useState('');
+export function TelaLogin({ aoEntrar, emailInicial = '' }) {
+  const [email, setEmail] = useState(emailInicial);
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [entrando, setEntrando] = useState(false);

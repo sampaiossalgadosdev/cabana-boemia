@@ -10,11 +10,11 @@ export const CAMINHO_SOCKET = '/api/socket.io';
 export const salaDaLoja = (lojaId) => `equipe:${lojaId}`;
 /**
  * Sala do app do garçom de uma loja: recebe só as comandas do salão (resumo, sem pagamentos),
- * `cardapio:atualizado` e `salao:configurado`. Nunca delivery, caixa nem impressão.
+ * `cardapio:atualizado`, `salao:configurado` e `salao:pdv` (o PDV voltou). Nunca delivery, caixa nem impressão.
  */
 export const salaDoSalao = (lojaId) => `salao:${lojaId}`;
 /** Eventos repassados à sala do salão (o de pedido só com comanda do salão, como resumo). */
-const PARA_O_SALAO = new Set(['pedido:novo', 'pedido:atualizado', 'cardapio:atualizado', 'salao:configurado']);
+const PARA_O_SALAO = new Set(['pedido:novo', 'pedido:atualizado', 'cardapio:atualizado', 'salao:configurado', 'salao:pdv']);
 /** Sala só com as conexões de um usuário (para derrubá-las ao desativar). */
 export const salaDoUsuario = (id) => `usuario:${id}`;
 

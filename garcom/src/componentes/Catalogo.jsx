@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { mudarAdicional, quantidadeDoAdicional, valorDaLinha } from '@restaurante/shared/adicionais';
 import { QUANTIDADE_MAX, filtrarProdutos, formatarDinheiro } from '../lib/sacola.js';
+import { FaixaPdv } from './FaixaPdv.jsx';
 
 /**
  * Escolher itens: busca (nome ou código), categorias e os produtos do turno em botões grandes.
@@ -32,6 +33,7 @@ export function Catalogo({ app, aoFechar, aoAdicionar }) {
   return (
     <div className="catalogo" role="dialog" aria-modal="true" aria-label="Adicionar itens">
       <header className="catalogo__topo">
+        <FaixaPdv mostrar={app.pdvDesconectado} />
         <button type="button" className="cabecalho__voltar" onClick={aoFechar} aria-label="Voltar à comanda">
           ←
         </button>

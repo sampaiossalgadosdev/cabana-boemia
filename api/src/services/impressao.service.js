@@ -15,6 +15,7 @@ import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as lojaService from './loja.service.js';
 import { entregaNoMapa, pedidoPublico, ehDaLoja } from './pedido.service.js';
 import { resumoParaCupom } from './caixa.service.js';
+import { registrarAgente } from './presencaPdv.service.js';
 import * as ilhaRepo from '../repositories/ilha.repository.js';
 import { ilhasDasOrdens, itensDaIlha, outrasIlhas } from '@restaurante/shared/ilhas';
 
@@ -134,6 +135,8 @@ async function comResumo(lojaId, t, agora, contexto) {
  */
 export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false, documentos = 1 } = {}) {
   const loja = await lojaService.buscar(lojaId);
+  // Presença do PDV (aviso "PDV da loja desconectado" no app do garçom).
+  await registrarAgente(lojaId, agora);
   const ids = await impressaoRepo.reservarPendentes({
     lojaId,
     agente,

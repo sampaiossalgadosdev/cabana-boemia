@@ -24,7 +24,7 @@ const CONSULTAR_IMPRESSAO_MS = 10_000;
  * acrescenta: fechar, receber e tirar item ficam no PDV.
  */
 export function TelaComanda({ app, chave }) {
-  const { comandas, fila, mapa, versao, acoes } = app;
+  const { comandas, fila, mapa, versao, acoes, usuario } = app;
   const [tipo, ref] = chave.split(':');
   // Aberta offline e já aceita pelo servidor: passa para a comanda do servidor.
   const idServidor = tipo === 'c' ? Number(ref) : mapa[ref] ?? null;
@@ -39,7 +39,7 @@ export function TelaComanda({ app, chave }) {
   const [catalogo, setCatalogo] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
-  const abertura = tipo === 'e' ? comandasLocais(fila).find((e) => e.id === ref) : null;
+  const abertura = tipo === 'e' ? comandasLocais(fila, usuario.id).find((e) => e.id === ref) : null;
   const resumo = idServidor ? comandas.find((c) => c.id === idServidor) : null;
   const nome = detalhe?.nomeCliente ?? resumo?.nomeCliente ?? abertura?.dados.nomeCliente ?? 'Comanda';
   const mesa = detalhe?.mesaRotulo ?? resumo?.mesaRotulo ?? abertura?.dados.mesaRotulo ?? null;
@@ -63,7 +63,7 @@ export function TelaComanda({ app, chave }) {
   }, [carregar, versao]);
 
   // Enquanto há OP na fila da impressora, confere de tempos em tempos (a impressão é no PDV).
-  const aguardando = detalhe?.itens.some((i) => i.cozinha === 'AGUARDANDO_IMPRESSAO');
+  const aguardando = detalhe?.itens.some((i) => i.cozinha === 'AGUARDANDO_IMPRESSAO' || i.cozinha === 'NAO_IMPRIMIU');
   useEffect(() => {
     if (!aguardando) return undefined;
     const id = setInterval(carregar, CONSULTAR_IMPRESSAO_MS);
@@ -83,7 +83,7 @@ export function TelaComanda({ app, chave }) {
     acoes.gravarSacola(chave, nova);
   };
 
-  const envios = enviosDaComanda(fila, { comandaId: idServidor, idAbertura });
+  const envios = enviosDaComanda(fila, { comandaId: idServidor, idAbertura, usuarioId: usuario.id });
   const naFila = envios.filter((e) => e.situacao === PENDENTE);
   const recusadosAqui = [...(abertura?.situacao === RECUSADO ? [abertura] : []), ...envios.filter((e) => e.situacao === RECUSADO)];
 
@@ -151,7 +151,7 @@ export function TelaComanda({ app, chave }) {
           ) : (
             <ul className="itens">
               {linhasDaComanda(detalhe.itens).map((l) => (
-                <li key={l.ids[0]} className="item">
+                <li key={l.ids[0]} className={`item${l.cozinha === 'NAO_IMPRIMIU' ? ' item--alerta' : ''}`}>
                   <span className="item__qtd">{l.pesoGramas ? `${l.pesoGramas} g` : `${l.quantidade}×`}</span>
                   <span className="item__nome">
                     {l.nome}
@@ -159,8 +159,15 @@ export function TelaComanda({ app, chave }) {
                     {l.observacao && <small className="item__extra">OBS: {l.observacao}</small>}
                     <small className="item__quem">
                       {l.origemLancamento === 'GARCOM' ? '📱 ' : 'Balcão · '}
-                      {l.lancadoPor ?? 'PDV'} · <span className={`cozinha cozinha--${l.cozinha}`}>{TEXTO_COZINHA[l.cozinha]}</span>
+                      {l.lancadoPor ?? 'PDV'}
+                      {l.cozinha !== 'NAO_IMPRIMIU' && (
+                        <>
+                          {' · '}
+                          <span className={`cozinha cozinha--${l.cozinha}`}>{TEXTO_COZINHA[l.cozinha]}</span>
+                        </>
+                      )}
                     </small>
+                    {l.cozinha === 'NAO_IMPRIMIU' && <span className="alerta-forte">{TEXTO_COZINHA.NAO_IMPRIMIU}</span>}
                   </span>
                   <span className="item__total">{formatarDinheiro(l.totalCentavos)}</span>
                 </li>

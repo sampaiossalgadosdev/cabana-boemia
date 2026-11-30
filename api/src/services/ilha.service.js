@@ -4,16 +4,20 @@
  * - Toda loja tem uma ilha padrão ("Cozinha", criada sozinha): produto sem ilha (e de
  *   categoria sem ilha) imprime nela. O dono renomeia e escolhe outra como padrão.
  * - A ilha do item é gravada no lançamento (`ItemPedido.ilhaId`): produto > categoria > padrão.
- * - Documentos do pedido: o cupom completo na impressora PRINCIPAL (como antes) e um documento
- *   por ilha com impressora PRÓPRIA que tem itens. Ilha sem impressora própria não gera nada a
- *   mais: loja com uma impressora só imprime exatamente como antes.
+ * - Documentos do pedido: o ticket de entrega na impressora PRINCIPAL e uma ordem de produção (OP)
+ *   por ilha com impressora PRÓPRIA que tem itens. Ilha sem impressora própria só ganha OP (na
+ *   principal) com a opção da loja "Imprimir ordem de produção": loja com uma impressora só e a
+ *   opção desligada imprime um papel só, como antes.
+ * - Salão: "Enviar à cozinha" manda os itens ainda não enviados, numa OP por ilha (sempre, mesmo
+ *   sem impressora própria: é o único papel da cozinha). Item removido depois de enviado = aviso
+ *   "CANCELADO" (CANCELAMENTO_ITEM) na ilha dele.
  * - Sem excluir: desativar tira a ilha do roteamento (os itens vão para a seguinte).
  * Mudanças avisam o PDV (`impressoras:atualizadas`): o agente recarrega a configuração.
  */
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { emitirParaEquipe } from '../lib/eventos.js';
-import { ilhaDoProduto, ilhasDosDocumentos } from '@restaurante/shared/ilhas';
+import { ilhaDoProduto, ilhasDasOrdens, itensPorIlha } from '@restaurante/shared/ilhas';
 import * as ilhaRepo from '../repositories/ilha.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 
@@ -143,22 +147,86 @@ export async function resolvedorDeIlhas(lojaId, db = prisma) {
   return (produto) => ilhaDoProduto({ ilhaId: produto.ilhaId, categoriaIlhaId: produto.categoria?.ilhaId }, ctx);
 }
 
+/** Uma OP (ou aviso) por ilha, cada uma com os seus itens. Item sem ilha = a padrão. */
+async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usuarioId = null, adicional = false }) {
+  const { padraoId } = await ilhaRepo.contexto(lojaId, tx);
+  const porIlha = itensPorIlha(itens, padraoId);
+  const trabalhos = [];
+  for (const ilhaId of ilhas) {
+    const itemIds = (porIlha.get(ilhaId) ?? []).map((i) => i.id);
+    if (!itemIds.length) continue;
+    trabalhos.push(
+      await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId, itemIds, usuarioId, adicional }, tx),
+    );
+  }
+  return trabalhos;
+}
+
 /**
- * Trabalhos de impressão do pedido (PEDIDO ou CANCELAMENTO), dentro da transação de quem chama:
- * o da principal (cupom completo, como antes) e um por ilha. PEDIDO: ilhas com impressora
- * própria que têm itens. CANCELAMENTO: as ilhas que receberam o pedido, só com os itens delas.
+ * Trabalhos de impressão do pedido (PEDIDO ou CANCELAMENTO), dentro da transação de quem chama.
+ * PEDIDO: o ticket de entrega na principal e uma OP por ilha (as com impressora própria; todas
+ * com a opção da loja ligada); os itens ficam marcados como enviados à cozinha.
+ * CANCELAMENTO: o cancelamento completo na principal e o "CANCELADO" nas ilhas com impressora
+ * própria que receberam a OP (a que imprimiu na principal já tem o cancelamento completo ali).
  * @returns {Promise<object>} o trabalho da principal (o que os chamadores já emitiam)
  */
-export async function criarDocumentos(tx, { lojaId, pedidoId, tipo }) {
+export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new Date(), usuarioId = null }) {
   const principal = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE' }, tx);
-  const ilhas =
-    tipo === 'CANCELAMENTO'
-      ? await ilhaRepo.ilhasQueReceberam(pedidoId, tx)
-      : ilhasDosDocumentos(await ilhaRepo.ilhasDosItens(pedidoId, tx), (await ilhaRepo.contexto(lojaId, tx)).comImpressora);
-  for (const ilhaId of ilhas) {
-    await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId }, tx);
+  const ctx = await ilhaRepo.contexto(lojaId, tx);
+  if (tipo === 'CANCELAMENTO') {
+    const ilhas = (await ilhaRepo.ilhasQueReceberam(pedidoId, tx)).filter((id) => ctx.comImpressora.has(id));
+    // Com quem cancelou ("Cancelado por …" no papel da ilha).
+    for (const ilhaId of ilhas) await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId, usuarioId }, tx);
+    return principal;
   }
+  const itens = await ilhaRepo.ilhasDosItens(pedidoId, tx);
+  const todas = await ilhaRepo.imprimeOrdemProducao(lojaId, tx);
+  const ilhas = ilhasDasOrdens(itens, { comImpressora: ctx.comImpressora, todas, padraoId: ctx.padraoId });
+  await documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'PEDIDO', itens, ilhas });
+  await ilhaRepo.marcarEnviados(itens.map((i) => i.id), agora, tx);
   return principal;
+}
+
+/**
+ * Salão: os itens ainda não enviados vão para a cozinha, numa OP por ilha (todas as ilhas com
+ * item, com ou sem impressora própria). Do segundo envio em diante, "ADICIONAL". Dentro da
+ * transação de quem chama (comanda travada). Nada a enviar = [].
+ * @returns {Promise<object[]>} os trabalhos criados
+ */
+export async function enviarItensACozinha(tx, { lojaId, pedidoId, usuarioId = null, agora = new Date() }) {
+  const itens = await ilhaRepo.itensParaEnviar(pedidoId, tx);
+  if (!itens.length) return [];
+  const adicional = await ilhaRepo.jaEnviouAlgum(pedidoId, tx);
+  const { padraoId } = await ilhaRepo.contexto(lojaId, tx);
+  const ilhas = ilhasDasOrdens(itens, { comImpressora: [], todas: true, padraoId });
+  const trabalhos = await documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'PEDIDO', itens, ilhas, usuarioId, adicional });
+  await ilhaRepo.marcarEnviados(itens.map((i) => i.id), agora, tx);
+  return trabalhos;
+}
+
+/**
+ * Itens removidos (já marcados) que tinham ido para a cozinha: um "CANCELADO" por ilha, só com
+ * eles. Os não enviados saem sem papel. Dentro da transação de quem chama.
+ * @returns {Promise<object[]>}
+ */
+export async function avisarItensCancelados(tx, { lojaId, pedidoId, itemIds, usuarioId = null }) {
+  if (!itemIds?.length) return [];
+  const itens = await ilhaRepo.itensEnviados(pedidoId, itemIds, tx);
+  if (!itens.length) return [];
+  const { padraoId } = await ilhaRepo.contexto(lojaId, tx);
+  const ilhas = ilhasDasOrdens(itens, { comImpressora: [], todas: true, padraoId });
+  return documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'CANCELAMENTO_ITEM', itens, ilhas, usuarioId });
+}
+
+/** Opção da loja (retaguarda › Ilhas de impressão). */
+export async function opcoesDeImpressao(lojaId) {
+  return { imprimirOrdemProducao: await ilhaRepo.imprimeOrdemProducao(lojaId) };
+}
+
+export async function definirOpcoesDeImpressao(lojaId, { imprimirOrdemProducao }) {
+  const r = await ilhaRepo.definirImprimeOrdemProducao(lojaId, imprimirOrdemProducao);
+  avisarImpressoras(lojaId);
+  return r;
 }
 
 // ───────── Impressoras (tela "Impressoras" do PDV) ─────────

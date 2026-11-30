@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { DESTINO_PRINCIPAL, chaveDaIlha, destinoDoTrabalho, ilhaDoProduto, ilhasDosDocumentos, itensDaIlha } from '../src/ilhas.js';
+import { DESTINO_PRINCIPAL, chaveDaIlha, destinoDoTrabalho, ilhaDoProduto, ilhasDasOrdens, ilhasDosDocumentos, itensDaIlha, itensPorIlha, outrasIlhas } from '../src/ilhas.js';
 
 describe('ilhas.js', () => {
   const ilhas = { ativas: [1, 2, 3], padraoId: 1 };
@@ -48,5 +48,33 @@ describe('ilhas.js', () => {
   test('destino: impressora da ilha removida ou botão "Imprimir na principal" = principal com destaque', () => {
     assert.deepEqual(destinoDoTrabalho({ ilha: { id: 2 } }, []), { chave: DESTINO_PRINCIPAL, naPrincipal: true });
     assert.deepEqual(destinoDoTrabalho({ ilha: { id: 2 }, naPrincipal: true }, [2]), { chave: DESTINO_PRINCIPAL, naPrincipal: true });
+  });
+});
+
+describe('ilhas.js: ordem de produção', () => {
+  const itens = [{ ilhaId: 1 }, { ilhaId: 2 }, { ilhaId: 3, canceladoEm: new Date() }, { ilhaId: null }];
+
+  test('opção desligada: só as ilhas com impressora própria recebem a OP', () => {
+    assert.deepEqual(ilhasDasOrdens(itens, { comImpressora: [2], padraoId: 1 }), [2]);
+    assert.deepEqual(ilhasDasOrdens(itens, { comImpressora: [], padraoId: 1 }), [], 'uma impressora só: nenhuma OP');
+  });
+
+  test('opção ligada (ou salão): toda ilha com item recebe; item sem ilha conta na padrão; cancelado não', () => {
+    assert.deepEqual(ilhasDasOrdens(itens, { comImpressora: [2], todas: true, padraoId: 1 }), [1, 2]);
+    assert.deepEqual(ilhasDasOrdens([{ ilhaId: null }], { comImpressora: [], todas: true, padraoId: 7 }), [7]);
+    assert.deepEqual(ilhasDasOrdens([{ ilhaId: null }], { comImpressora: [], todas: true }), [], 'sem padrão: nada');
+  });
+
+  test('itens por ilha, em ordem de id', () => {
+    const mapa = itensPorIlha([{ id: 1, ilhaId: 3 }, { id: 2, ilhaId: null }, { id: 3, ilhaId: 3 }], 1);
+    assert.deepEqual([...mapa.keys()], [1, 3]);
+    assert.deepEqual(mapa.get(3).map((i) => i.id), [1, 3]);
+  });
+
+  test('outras ilhas do rodapé: sem a própria, sem repetir, só as com nome', () => {
+    const nomes = new Map([[1, 'Cozinha'], [2, 'Lanche'], [3, 'Pastel']]);
+    const lista = [{ ilhaId: 3 }, { ilhaId: 2 }, { ilhaId: 2 }, { ilhaId: null }, { ilhaId: 9 }];
+    assert.deepEqual(outrasIlhas(3, lista, nomes, 1), ['Cozinha', 'Lanche']);
+    assert.deepEqual(outrasIlhas(2, [{ ilhaId: 2 }], nomes), []);
   });
 });

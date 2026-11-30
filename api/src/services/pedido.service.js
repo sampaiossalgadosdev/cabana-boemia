@@ -431,6 +431,8 @@ export function pedidoPublico(p) {
       precoUnitarioCentavos: i.precoUnitarioCentavos,
       totalCentavos: i.totalCentavos,
       observacao: i.observacao,
+      // Já foi para a cozinha (OP)? A comanda do salão mostra o que falta enviar.
+      enviadoCozinha: i.enviadoCozinhaEm != null,
       // Por unidade do item, com o nome e o preço da compra (snapshot).
       adicionais: (i.adicionais ?? []).map((a) => ({
         adicionalId: a.adicionalId,
@@ -968,7 +970,7 @@ async function criarNaTransacao(tx, d) {
     return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split, lojaSemPino };
   }
   // Cupom completo na principal e um documento por ilha com impressora própria.
-  const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO' });
+  const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', agora: d.agora });
 
   return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split, lojaSemPino };
 }
@@ -1249,8 +1251,8 @@ export function somarDevolucoes(vendas) {
  * Cancela um pedido aberto numa transação: muda o status (UPDATE condicionado;
  * já encerrado = 409), devolve EXATAMENTE o que foi baixado na venda (as
  * movimentações VENDA dos itens, não a receita atual), grava ESTORNO por
- * movimentação e cria o TrabalhoImpressao CANCELAMENTO. Comanda do salão não
- * imprime cancelamento (nada dela foi impresso). Eventos depois do commit.
+ * movimentação e cria o TrabalhoImpressao CANCELAMENTO. Comanda do salão: só o
+ * "CANCELADO" nas ilhas dos itens que já tinham ido para a cozinha. Eventos depois do commit.
  */
 export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
   const { pedido, trabalho } = await prisma.$transaction(async (tx) => {
@@ -1286,8 +1288,8 @@ export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, ag
   const pedido = await pedidoRepo.buscarPorId(id, tx);
   const trabalho =
     pedido.canal === 'SALAO'
-      ? null
-      : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO' });
+      ? ((await ilhaService.avisarItensCancelados(tx, { lojaId, pedidoId: id, itemIds: pedido.itens.map((i) => i.id), usuarioId }))[0] ?? null)
+      : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO', usuarioId });
   return { pedido, trabalho };
 }
 

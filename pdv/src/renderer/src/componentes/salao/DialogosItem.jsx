@@ -7,7 +7,7 @@ import {
   quantidadeDoAdicional,
   valorDaUnidade,
 } from '@restaurante/shared/adicionais';
-import { QUANTIDADE_MAX_LINHA, idsDasUnidades, lerInteiro } from '../../lib/salao.js';
+import { QUANTIDADE_MAX_LINHA, idsDasUnidades, lerInteiro, perguntaDoEnvio } from '../../lib/salao.js';
 
 export const OBSERVACAO_MAX = 140;
 
@@ -25,6 +25,48 @@ function useDialogo() {
     dialogo.current?.querySelector('[data-foco]')?.focus();
   }, []);
   return dialogo;
+}
+
+/**
+ * Sair da comanda (Esc) com itens que ainda não foram para a cozinha. "Enviar" já vem
+ * selecionado (Enter confirma); Esc fecha o diálogo e continua na comanda.
+ */
+export function DialogoEnviarCozinha({ quantidade, aoEnviar, aoSairSemEnviar, aoFechar }) {
+  const dialogo = useDialogo();
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  async function enviar() {
+    setEnviando(true);
+    setErro('');
+    try {
+      await aoEnviar();
+    } catch (err) {
+      setErro(err.message);
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-enviar-cozinha">
+      <div className="painel__corpo">
+        <h2 id="titulo-enviar-cozinha">{perguntaDoEnvio(quantidade)}</h2>
+        <p className="texto-suave">Eles ainda não foram impressos na cozinha.</p>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        <div className="painel__acoes">
+          <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => dialogo.current?.close()}>
+            Continuar na comanda
+          </button>
+          <button type="button" className="botao botao--contorno" disabled={enviando} onClick={aoSairSemEnviar}>
+            Sair sem enviar
+          </button>
+          <button type="button" className="botao botao--grande" disabled={enviando} onClick={enviar} data-foco>
+            {enviando ? 'Enviando…' : 'Enviar'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
 }
 
 /** Campo numérico com − e + (sem tela touch: também aceita digitar e ↑ ↓). */

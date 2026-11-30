@@ -103,6 +103,7 @@ const ilhaCriarSchema = z.object({ nome: nome(40), ordem: ordem.default(0) });
 const ilhaAlterarSchema = z
   .object({ nome: nome(40).optional(), ordem: ordem.optional(), ativa: ativo.optional(), padrao: z.literal(true).optional() })
   .superRefine(naoVazio);
+const opcoesImpressaoSchema = z.object({ imprimirOrdemProducao: z.boolean({ error: 'Informe se imprime a ordem de produção' }) });
 const ilhaIdOuNulo = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable() });
 const ilhaDosProdutosSchema = ilhaIdOuNulo.extend({
   produtoIds: z
@@ -271,6 +272,13 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     // Ilhas de impressão
     async listarIlhas(req, res) {
       res.json({ ilhas: await ilhaService.listar(req.lojaId) });
+    },
+    /** Opção da loja: ordem de produção também nas ilhas sem impressora própria. */
+    async opcoesImpressao(req, res) {
+      res.json(await ilhaService.opcoesDeImpressao(req.lojaId));
+    },
+    async alterarOpcoesImpressao(req, res) {
+      res.json(await ilhaService.definirOpcoesDeImpressao(req.lojaId, validar(opcoesImpressaoSchema, req.body ?? {})));
     },
     async criarIlha(req, res) {
       res.status(201).json({ ilha: await ilhaService.criar(req.lojaId, validar(ilhaCriarSchema, req.body)) });

@@ -5,19 +5,21 @@ import { alternar, ilhaDoProduto, resumoDaImpressora, textoDaIlha } from '../lib
 import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
-  const [{ ilhas }, { categorias }, { produtos }] = await Promise.all([
+  const [{ ilhas }, { categorias }, { produtos }, opcoes] = await Promise.all([
     api.ilhas.listar(),
     api.categorias.listar(),
     api.produtos.listar(),
+    api.ilhas.opcoes(),
   ]);
-  return { ilhas, categorias, produtos };
+  return { ilhas, categorias, produtos, opcoes };
 }
 
 /**
- * Ilhas de impressão (cozinhas: "Pastel", "Lanche"…). Cada pedido sai completo na impressora
- * principal e, em cada ilha com impressora própria, um documento só com os itens dela.
- * A impressora de cada ilha se escolhe no PDV (tela "Impressoras"). Loja com uma impressora só
- * não precisa configurar nada: tudo sai na ilha padrão, que imprime na principal.
+ * Ilhas de impressão (cozinhas: "Pastel", "Lanche"…). O ticket de entrega sai na impressora
+ * principal e cada ilha com impressora própria recebe a ordem de produção (só os itens dela).
+ * "Imprimir ordem de produção" liga a OP também nas ilhas sem impressora própria (sai na
+ * principal, junto do ticket). O salão sempre imprime a OP ao enviar à cozinha.
+ * A impressora de cada ilha se escolhe no PDV (tela "Impressoras").
  */
 export function TelaIlhas() {
   const carga = useCarregar(carregarTudo);
@@ -44,9 +46,9 @@ export function TelaIlhas() {
         <div>
           <h1 className="pagina__titulo">Ilhas de impressão</h1>
           <p className="pagina__sub">
-            Cada pedido sai completo na impressora principal. A ilha com impressora própria recebe também um
-            papel só com os itens dela (ex.: pastéis na cozinha do pastel). A impressora de cada ilha se escolhe
-            no PDV, em Impressoras.
+            O ticket de entrega sai na impressora principal. A ilha com impressora própria recebe a ordem de
+            produção, só com os itens dela (ex.: pastéis na cozinha do pastel). A impressora de cada ilha se
+            escolhe no PDV, em Impressoras.
           </p>
         </div>
         <button type="button" className="botao botao--primario" onClick={() => setEditando('nova')}>
@@ -56,6 +58,7 @@ export function TelaIlhas() {
       <EstadoCarga carga={carga}>
         {(dados) => (
           <>
+            <OrdemDeProducao dados={dados} ocupado={ocupado} executar={executar} />
             <ListaIlhas dados={dados} ocupado={ocupado} executar={executar} aoEditar={setEditando} />
             <IlhasDasCategorias dados={dados} ocupado={ocupado} executar={executar} />
             <IlhasEmLote dados={dados} ocupado={ocupado} executar={executar} />
@@ -135,8 +138,8 @@ function ListaIlhas({ dados, ocupado, executar, aoEditar }) {
       </table>
       <div className="cartao__corpo">
         <p className="pagina__sub">
-          A ilha padrão recebe os produtos sem ilha (e de categoria sem ilha). Ilha sem impressora própria sai só no
-          cupom completo da impressora principal.
+          A ilha padrão recebe os produtos sem ilha (e de categoria sem ilha). Ilha sem impressora própria recebe a
+          ordem de produção na impressora principal só com "Imprimir ordem de produção" ligado (o salão, sempre).
         </p>
       </div>
     </section>
@@ -153,6 +156,40 @@ function SelectIlha({ id, valor, ilhas, vazio, aoMudar, desabilitado, rotulo }) 
         <option key={i.id} value={i.id}>{i.nome}</option>
       ))}
     </select>
+  );
+}
+
+/**
+ * "Imprimir ordem de produção": desligada, só as ilhas com impressora própria recebem a OP (loja
+ * com uma impressora só imprime um papel por pedido). Ligada, as outras ilhas também recebem,
+ * na impressora principal.
+ */
+function OrdemDeProducao({ dados, ocupado, executar }) {
+  const ligado = Boolean(dados.opcoes?.imprimirOrdemProducao);
+  return (
+    <section className="cartao">
+      <div className="cartao__topo">
+        <div>
+          <h2 className="cartao__titulo">Ordem de produção</h2>
+          <p className="pagina__sub">
+            Ligado: as ilhas sem impressora própria também recebem a ordem de produção, que sai na impressora
+            principal junto do ticket de entrega (dois papéis). Desligado: na impressora principal sai só o
+            ticket. As ilhas com impressora própria e o salão recebem a ordem de produção sempre.
+          </p>
+        </div>
+        <Interruptor
+          ligado={ligado}
+          desabilitado={ocupado}
+          rotulo="Imprimir ordem de produção"
+          aoMudar={(v) =>
+            executar(
+              () => api.ilhas.definirOpcoes({ imprimirOrdemProducao: v }),
+              v ? 'Ordem de produção ligada.' : 'Ordem de produção desligada.',
+            )
+          }
+        />
+      </div>
+    </section>
   );
 }
 

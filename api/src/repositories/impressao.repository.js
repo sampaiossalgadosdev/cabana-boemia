@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js';
-import { SELECT_PEDIDO } from './pedido.repository.js';
+import { SELECT_ITEM, SELECT_PEDIDO } from './pedido.repository.js';
 
 const SELECT_TRABALHO = {
   id: true,
@@ -16,7 +16,9 @@ const SELECT_TRABALHO = {
   reservadoAte: true,
   ilhaId: true,
   naPrincipal: true,
+  adicional: true,
   ilha: { select: { id: true, nome: true } },
+  usuario: { select: { nome: true } },
 };
 
 /** Livre para pegar: sem reserva ou com a reserva vencida. */
@@ -46,16 +48,19 @@ export async function confirmarSeNaoImpresso(lojaId, id, agora, db = prisma) {
  * como o Prisma grava) e um Date cru viraria timestamptz, convertido pelo fuso da sessão.
  * @returns {Promise<number[]>} ids reservados, em ordem
  */
-export async function reservarPendentes({ lojaId, agente, desde, agora, ate, limite, ilhas = false }, db = prisma) {
+export async function reservarPendentes({ lojaId, agente, desde, agora, ate, limite, ilhas = false, documentos = 1 }, db = prisma) {
   const utc = (d) => d.toISOString().replace('Z', '');
   // Agente antigo (não sabe de ilhas): só os da principal; os das ilhas esperam o PDV novo.
   const soPrincipal = !ilhas;
+  // Agente anterior aos layouts (PDV 0.3.8): não conhece o CANCELAMENTO_ITEM (travaria a fila).
+  const semAvisoDeItem = documentos < 2;
   const linhas = await db.$queryRaw`
     UPDATE "TrabalhoImpressao" SET "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
     WHERE "id" IN (
       SELECT "id" FROM "TrabalhoImpressao"
       WHERE "lojaId" = ${lojaId} AND "status" = 'PENDENTE' AND "criadoEm" >= ${utc(desde)}::timestamp
         AND (${soPrincipal} = false OR "ilhaId" IS NULL)
+        AND (${semAvisoDeItem} = false OR "tipo"::text <> 'CANCELAMENTO_ITEM')
         AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
       ORDER BY "id"
       LIMIT ${limite}
@@ -69,7 +74,18 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
 export function buscarVarios(lojaId, ids, db = prisma) {
   return db.trabalhoImpressao.findMany({
     where: { lojaId, id: { in: ids } },
-    select: { ...SELECT_TRABALHO, pedido: { select: SELECT_PEDIDO } },
+    select: {
+      ...SELECT_TRABALHO,
+      pedido: {
+        select: {
+          ...SELECT_PEDIDO,
+          // Rodapé da OP ("também tem itens em"): os itens ativos com a ilha e o envio.
+          itens: { where: { canceladoEm: null }, select: SELECT_ITEM, orderBy: { id: 'asc' } },
+        },
+      },
+      // Itens do documento (OP ou CANCELAMENTO_ITEM, inclusive os já removidos).
+      itens: { select: { itemPedido: { select: SELECT_ITEM } }, orderBy: { itemPedidoId: 'asc' } },
+    },
     orderBy: { id: 'asc' },
   });
 }

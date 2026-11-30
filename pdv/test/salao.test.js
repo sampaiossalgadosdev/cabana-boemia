@@ -18,6 +18,10 @@ import {
   teclarPeso,
   tempoAberta,
   valorPorPeso,
+  aEnviarDaLinha,
+  perguntaDoEnvio,
+  textoAEnviar,
+  unidadesAEnviar,
 } from '../src/renderer/src/lib/salao.js';
 
 const comanda = (id, nomeCliente, extra = {}) => ({
@@ -221,5 +225,33 @@ describe('salão: menu do item da comanda', () => {
     assert.deepEqual(adicionaisDoProduto(cardapio, 1), [], 'produto sem adicionais');
     assert.equal(adicionaisDoProduto(cardapio, 9), null, 'fora do turno carregado: não se sabe');
     assert.equal(adicionaisDoProduto(null, 2), null);
+  });
+});
+
+describe('salão: envio à cozinha', () => {
+  const itens = [
+    { id: 1, produtoId: 3, nome: 'X', quantidade: 1, precoUnitarioCentavos: 100, totalCentavos: 100, enviadoCozinha: true },
+    { id: 2, produtoId: 3, nome: 'X', quantidade: 1, precoUnitarioCentavos: 100, totalCentavos: 100, enviadoCozinha: false },
+    { id: 3, produtoId: 3, nome: 'X', quantidade: 2, precoUnitarioCentavos: 100, totalCentavos: 200, enviadoCozinha: false },
+    { id: 4, produtoId: 9, nome: 'Prato', quantidade: 1, pesoGramas: 450, precoUnitarioCentavos: 5990, totalCentavos: 2696, enviadoCozinha: false },
+  ];
+
+  test('unidades a enviar: soma as não enviadas (prato por kg conta 1); sem o campo = enviado', () => {
+    assert.equal(unidadesAEnviar(itens), 4);
+    assert.equal(unidadesAEnviar([{ id: 1, quantidade: 3 }]), 0, 'API antiga: não pergunta nada');
+    assert.equal(unidadesAEnviar([]), 0);
+  });
+
+  test('por linha da tela (agrupada): só as unidades da linha que faltam', () => {
+    const [linha, prato] = agruparItens(itens);
+    assert.deepEqual(linha.ids, [1, 2, 3]);
+    assert.equal(aEnviarDaLinha(linha, itens), 3);
+    assert.equal(aEnviarDaLinha(prato, itens), 1);
+  });
+
+  test('textos: pergunta no singular e no plural, contador', () => {
+    assert.equal(perguntaDoEnvio(1), 'Enviar 1 item à cozinha?');
+    assert.equal(perguntaDoEnvio(3), 'Enviar 3 itens à cozinha?');
+    assert.equal(textoAEnviar(2), '2 a enviar');
   });
 });

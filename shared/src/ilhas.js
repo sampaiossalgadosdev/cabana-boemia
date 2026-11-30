@@ -8,6 +8,9 @@
  *   própria (a padrão de uma loja com uma impressora só) já está no cupom completo.
  * - Documento de ilha cuja impressora sumiu, ou mandado à principal pelo botão
  *   "Imprimir na principal", sai na principal com o destaque "ILHA: <nome>".
+ * - Ordem de produção (OP): a ilha com impressora própria recebe sempre. A ilha SEM impressora
+ *   própria só recebe com a opção da loja "Imprimir ordem de produção" ligada (sai na principal,
+ *   junto do ticket) ou no salão (a OP é o único papel da cozinha).
  */
 
 /** Chave do destino da impressora principal (a das ilhas é `ilha-<id>`). */
@@ -37,6 +40,53 @@ export function ilhasDosDocumentos(itens, ilhasComImpressora) {
   const ids = new Set();
   for (const i of itens ?? []) if (!i?.canceladoEm && i?.ilhaId != null && com.has(i.ilhaId)) ids.add(i.ilhaId);
   return [...ids].sort((a, b) => a - b);
+}
+
+/**
+ * Ilhas que recebem ordem de produção: as que têm item (não cancelado) e impressora própria,
+ * ou todas as que têm item quando `todas` (opção da loja ligada ou salão). Em ordem de id.
+ * Item sem ilha (anterior às ilhas) conta na `padraoId`.
+ * @param {{ ilhaId?: number | null, canceladoEm?: unknown }[]} itens
+ * @param {{ comImpressora: Iterable<number>, todas?: boolean, padraoId?: number | null }} opcoes
+ */
+export function ilhasDasOrdens(itens, { comImpressora, todas = false, padraoId = null }) {
+  const com = comImpressora instanceof Set ? comImpressora : new Set(comImpressora ?? []);
+  const ids = new Set();
+  for (const i of itens ?? []) {
+    if (i?.canceladoEm) continue;
+    const ilha = i?.ilhaId ?? padraoId;
+    if (ilha != null && (todas || com.has(ilha))) ids.add(ilha);
+  }
+  return [...ids].sort((a, b) => a - b);
+}
+
+/**
+ * Itens agrupados por ilha (item sem ilha = a padrão), na ordem de id da ilha.
+ * @returns {Map<number, object[]>}
+ */
+export function itensPorIlha(itens, padraoId = null) {
+  const mapa = new Map();
+  for (const i of itens ?? []) {
+    const ilha = i?.ilhaId ?? padraoId;
+    if (ilha == null) continue;
+    if (!mapa.has(ilha)) mapa.set(ilha, []);
+    mapa.get(ilha).push(i);
+  }
+  return new Map([...mapa].sort((a, b) => a[0] - b[0]));
+}
+
+/**
+ * Nomes das OUTRAS ilhas com itens (rodapé da OP: "Este pedido também tem itens em: …"),
+ * na ordem de id, sem repetir. Ilha sem nome conhecido (desativada e fora da lista) fica de fora.
+ * @param {number} ilhaId a ilha da OP
+ * @param {{ ilhaId?: number | null }[]} itens itens do pedido (ou do envio do salão)
+ * @param {Map<number, string>} nomes
+ */
+export function outrasIlhas(ilhaId, itens, nomes, padraoId = null) {
+  const ids = [...new Set((itens ?? []).map((i) => i?.ilhaId ?? padraoId))]
+    .filter((id) => id != null && id !== ilhaId && nomes.has(id))
+    .sort((a, b) => a - b);
+  return ids.map((id) => nomes.get(id));
 }
 
 /** Só os itens da ilha (o documento da ilha não mostra os outros). */

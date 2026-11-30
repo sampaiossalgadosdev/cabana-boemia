@@ -62,6 +62,8 @@ enum TipoTrabalhoImpressao {
   CONTA
   FECHAMENTO
   RELATORIO_DIA
+  /// Aviso "CANCELADO" na ilha: itens removidos depois de enviados à cozinha (itens em ItemTrabalhoImpressao).
+  CANCELAMENTO_ITEM
 }
 
 enum TipoMovimentoCaixa {
@@ -119,6 +121,9 @@ model Loja {
   modoEntrega               ModoEntrega @default(PROPRIO)
   /// A loja aceita pagamento online no app (vale só com a flag global e a conexão CONECTADA).
   pagamentoOnlineAtivo      Boolean     @default(false)
+  /// Ordem de produção também nas ilhas SEM impressora própria (sai na principal, junto do ticket).
+  /// Desligada: só as ilhas com impressora própria recebem a OP. O salão imprime a OP sempre.
+  imprimirOrdemProducao     Boolean     @default(false)
   criadoEm                  DateTime    @default(now())
   atualizadoEm              DateTime    @updatedAt
 
@@ -185,6 +190,7 @@ model Usuario {
   alertasResolvidos   AlertaPlataforma[]
   estornos            Estorno[]             @relation("EstornoUsuario")
   estornosResolvidos  Estorno[]             @relation("EstornoResolvidoPor")
+  impressoes          TrabalhoImpressao[]
 
   @@index([lojaId])
 }
@@ -561,12 +567,15 @@ model ItemPedido {
   canceladoEm           DateTime?
   /// Ilha de impressão do item no lançamento (produto > categoria > padrão); null = pedido antigo.
   ilhaId                Int?
+  /// Quando foi para a cozinha (OP). null = ainda não enviado (comanda do salão antes do "Enviar à cozinha").
+  enviadoCozinhaEm      DateTime?
 
-  pedido        Pedido                @relation(fields: [pedidoId], references: [id])
-  produto       Produto               @relation(fields: [produtoId], references: [id])
-  ilha          IlhaImpressao?        @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
+  pedido        Pedido                  @relation(fields: [pedidoId], references: [id])
+  produto       Produto                 @relation(fields: [produtoId], references: [id])
+  ilha          IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
   adicionais    ItemPedidoAdicional[]
+  impressoes    ItemTrabalhoImpressao[]
 
   @@index([pedidoId])
   @@index([produtoId])
@@ -625,16 +634,35 @@ model TrabalhoImpressao {
   ilhaId        Int?
   /// Documento de ilha mandado à principal pelo botão "Imprimir na principal" (CHECK: só com ilha).
   naPrincipal   Boolean                 @default(false)
+  /// OP de um envio do salão depois do primeiro: cabeçalho "ADICIONAL – Comanda <nome>".
+  adicional     Boolean                 @default(false)
+  /// Quem enviou à cozinha ou removeu o item (OP do salão e CANCELAMENTO_ITEM).
+  usuarioId     Int?
 
-  loja   Loja           @relation(fields: [lojaId], references: [id])
-  pedido Pedido?        @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
-  caixa  Caixa?         @relation(fields: [caixaId], references: [id], onDelete: Restrict)
-  ilha   IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
+  loja    Loja                    @relation(fields: [lojaId], references: [id])
+  usuario Usuario?                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  itens   ItemTrabalhoImpressao[]
+  pedido  Pedido?                 @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  caixa   Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  ilha    IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
 
   @@index([lojaId, status, criadoEm])
   @@index([pedidoId])
   @@index([caixaId])
   @@index([ilhaId])
+}
+
+/// Itens de um documento de ilha (OP ou CANCELAMENTO_ITEM). Trabalho sem vínculo (antigo ou
+/// reimpressão) = todos os itens ativos daquela ilha, como antes.
+model ItemTrabalhoImpressao {
+  trabalhoId   Int
+  itemPedidoId Int
+
+  trabalho   TrabalhoImpressao @relation(fields: [trabalhoId], references: [id], onDelete: Cascade)
+  itemPedido ItemPedido        @relation(fields: [itemPedidoId], references: [id], onDelete: Restrict)
+
+  @@id([trabalhoId, itemPedidoId])
+  @@index([itemPedidoId])
 }
 
 /// Ilha de impressão da loja (ex.: "Pastel", "Lanche", "Cozinha"). Uma é a padrão (índice único

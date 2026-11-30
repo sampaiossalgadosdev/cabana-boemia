@@ -469,6 +469,9 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     'comandas:adicionais': async (id, dados) =>
       api.requisitar('PATCH', `/equipe/comandas/${idValido(id, 'comanda')}/itens/adicionais`, adicionaisItensParaApi(dados)),
 
+    // "Enviar à cozinha e sair": os itens ainda não enviados vão para as ilhas (ordem de produção).
+    'comandas:enviar': async (id) => api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/enviar`),
+
     'comandas:fechar': async (id, dados) =>
       api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/fechar`, fechamentoParaApi(dados)),
 

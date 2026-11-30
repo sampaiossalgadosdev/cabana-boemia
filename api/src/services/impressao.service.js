@@ -16,7 +16,7 @@ import * as lojaService from './loja.service.js';
 import { entregaNoMapa, pedidoPublico, ehDaLoja } from './pedido.service.js';
 import { resumoParaCupom } from './caixa.service.js';
 import * as ilhaRepo from '../repositories/ilha.repository.js';
-import { ilhasDosDocumentos, itensDaIlha } from '@restaurante/shared/ilhas';
+import { ilhasDasOrdens, itensDaIlha, outrasIlhas } from '@restaurante/shared/ilhas';
 
 /** Quantos trabalhos por busca (o agente busca de novo enquanto vier cheio). */
 export const LIMITE_PENDENTES = 50;
@@ -39,34 +39,72 @@ export function inicioDaJanela(agora, horaVirada = HORA_VIRADA_PADRAO) {
   return new Date(Math.min(inicioDoDia.getTime(), agora.getTime() - HORAS_ANTES_DO_DIA * 3_600_000));
 }
 
-/** Documento de ilha: o pedido vai só com os itens dela (o cupom da ilha não mostra os outros). */
-const pedidoDoTrabalho = (t) => (t.ilhaId ? { ...t.pedido, itens: itensDaIlha(t.pedido.itens, t.ilhaId) } : t.pedido);
+/**
+ * Itens do documento: os vinculados (OP ou CANCELAMENTO_ITEM); sem vínculo (trabalho antigo ou
+ * reimpressão) e com ilha, os itens ativos dela; da principal, o pedido inteiro.
+ */
+function itensDoTrabalho(t) {
+  const vinculados = (t.itens ?? []).map((v) => v.itemPedido);
+  if (vinculados.length) return vinculados;
+  return t.ilhaId ? itensDaIlha(t.pedido.itens, t.ilhaId) : t.pedido.itens;
+}
 
-const trabalhoPublico = (t) => ({
-  id: t.id,
-  tipo: t.tipo,
-  status: t.status,
-  tentativas: t.tentativas,
-  ultimoErro: t.ultimoErro,
-  criadoEm: t.criadoEm,
-  impressoEm: t.impressoEm,
-  pedidoId: t.pedidoId,
-  caixaId: t.caixaId,
-  dataRelatorio: t.dataRelatorio ? t.dataRelatorio.toISOString().slice(0, 10) : null,
-  reservadoPor: t.reservadoPor ?? null,
-  reservadoAte: t.reservadoAte ?? null,
-  // Destino: sem ilha = impressora principal (cupom completo); com ilha = documento da ilha.
-  ilha: t.ilha ? { id: t.ilha.id, nome: t.ilha.nome } : null,
-  naPrincipal: Boolean(t.naPrincipal),
-  ...(t.pedido ? { pedido: { ...pedidoPublico(pedidoDoTrabalho(t)), ...entregaNoMapa(t.pedido) } } : {}),
-});
+/**
+ * Rodapé da OP: as outras ilhas com itens no pedido (no salão, no mesmo envio à cozinha: os
+ * itens enviados no mesmo instante).
+ */
+function outrasIlhasDaOp(t, itens, nomes, padraoId) {
+  if (t.tipo !== 'PEDIDO' || !t.ilhaId) return [];
+  let base = t.pedido.itens;
+  if (t.pedido.canal === 'SALAO') {
+    const envios = new Set(itens.map((i) => i.enviadoCozinhaEm?.getTime?.() ?? null));
+    base = base.filter((i) => envios.has(i.enviadoCozinhaEm?.getTime?.() ?? null));
+  }
+  return outrasIlhas(t.ilhaId, base, nomes, padraoId);
+}
+
+const trabalhoPublico = (t, { nomes = new Map(), padraoId = null } = {}) => {
+  const itens = t.pedido ? itensDoTrabalho(t) : [];
+  return {
+    id: t.id,
+    tipo: t.tipo,
+    status: t.status,
+    tentativas: t.tentativas,
+    ultimoErro: t.ultimoErro,
+    criadoEm: t.criadoEm,
+    impressoEm: t.impressoEm,
+    pedidoId: t.pedidoId,
+    caixaId: t.caixaId,
+    dataRelatorio: t.dataRelatorio ? t.dataRelatorio.toISOString().slice(0, 10) : null,
+    reservadoPor: t.reservadoPor ?? null,
+    reservadoAte: t.reservadoAte ?? null,
+    // Destino: sem ilha = impressora principal (cupom completo); com ilha = documento da ilha.
+    ilha: t.ilha ? { id: t.ilha.id, nome: t.ilha.nome } : null,
+    naPrincipal: Boolean(t.naPrincipal),
+    // OP do salão do segundo envio em diante ("ADICIONAL – Comanda <nome>").
+    adicional: Boolean(t.adicional),
+    // Quem enviou à cozinha ou removeu o item.
+    usuario: t.usuario ? { nome: t.usuario.nome } : null,
+    outrasIlhas: t.pedido ? outrasIlhasDaOp(t, itens, nomes, padraoId) : [],
+    ...(t.pedido
+      ? {
+          pedido: {
+            ...pedidoPublico({ ...t.pedido, itens }),
+            ...entregaNoMapa(t.pedido),
+            // Atendente do PDV (ticket e OP); a fila só vai para a equipe.
+            registradoPor: t.pedido.criadoPor?.nome ?? null,
+          },
+        }
+      : {}),
+  };
+};
 
 /**
  * FECHAMENTO não tem pedido: leva o resumo do caixa (sem esperado nem
  * diferença). RELATORIO_DIA leva o relatório do dia operacional, calculado agora.
  */
-async function comResumo(lojaId, t, agora) {
-  const publico = trabalhoPublico(t);
+async function comResumo(lojaId, t, agora, contexto) {
+  const publico = trabalhoPublico(t, contexto);
   if (t.caixaId) publico.caixa = await resumoParaCupom(t.caixaId);
   if (t.dataRelatorio) publico.relatorio = await relatorioDoDia(lojaId, publico.dataRelatorio, agora);
   return publico;
@@ -78,11 +116,12 @@ async function comResumo(lojaId, t, agora) {
  * `{ restaurante: { nome }, limite, reservaMs, trabalhos }`.
  * Chamar de novo com o mesmo `agente` renova a reserva dos que ele ainda tem.
  * @param {string} agente identificador do PDV (estável por computador)
- * @param {{ limite?: number, ilhas?: boolean }} [opcoes] `ilhas`: o agente entende documentos de
- *   ilha (PDV 0.3.8+). Sem isso, só os da principal: o PDV antigo nunca imprime um documento de
- *   ilha na impressora do balcão.
+ * @param {{ limite?: number, ilhas?: boolean, documentos?: number }} [opcoes] `ilhas`: o agente entende
+ *   documentos de ilha (PDV 0.3.8+). Sem isso, só os da principal: o PDV antigo nunca imprime um
+ *   documento de ilha na impressora do balcão. `documentos` >= 2 (PDV 0.3.9+): entende o
+ *   CANCELAMENTO_ITEM; sem isso, ele fica na fila esperando o PDV novo.
  */
-export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false } = {}) {
+export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false, documentos = 1 } = {}) {
   const loja = await lojaService.buscar(lojaId);
   const ids = await impressaoRepo.reservarPendentes({
     lojaId,
@@ -92,14 +131,22 @@ export async function reservarPendentes(lojaId, agente, agora = new Date(), { li
     ate: new Date(agora.getTime() + RESERVA_MS),
     limite: Math.min(limite, LIMITE_PENDENTES),
     ilhas,
+    documentos,
   });
   const trabalhos = ids.length ? await impressaoRepo.buscarVarios(lojaId, ids) : [];
+  const contexto = trabalhos.some((t) => t.ilhaId) ? await contextoDasIlhas(lojaId) : undefined;
   return {
     restaurante: { nome: loja.nome },
     limite: LIMITE_PENDENTES,
     reservaMs: RESERVA_MS,
-    trabalhos: await Promise.all(trabalhos.map((t) => comResumo(lojaId, t, agora))),
+    trabalhos: await Promise.all(trabalhos.map((t) => comResumo(lojaId, t, agora, contexto))),
   };
+}
+
+/** Nomes das ilhas (todas, inclusive desativadas) e a padrão, para o rodapé da OP. */
+async function contextoDasIlhas(lojaId) {
+  const ilhas = await ilhaRepo.listar(lojaId);
+  return { nomes: new Map(ilhas.map((i) => [i.id, i.nome])), padraoId: ilhas.find((i) => i.padrao)?.id ?? null };
 }
 
 /** Reservado por OUTRO agente, com a reserva valendo: este não pode confirmar nem falhar. */
@@ -140,21 +187,25 @@ export async function registrarFalha(lojaId, id, erro, { agente, agora = new Dat
 }
 
 /**
- * Para onde o "Reimprimir" do PDV pode mandar: a principal (cupom completo) e cada ilha com
- * impressora própria que tem itens no pedido. `[{ ilhaId: null | number, nome }]`.
+ * Para onde o "Reimprimir" do PDV pode mandar: a principal (ticket) e cada ilha que recebe a
+ * ordem de produção e tem itens no pedido (com impressora própria; com a opção da loja ligada,
+ * todas). `[{ ilhaId: null | number, nome }]`.
  */
 export async function destinosDeReimpressao(lojaId, pedidoId) {
   const pedido = await pedidoRepo.buscarStatus(pedidoId);
   if (!ehDaLoja(pedido, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
-  const [itens, ctx, ilhas] = await Promise.all([
+  const [itens, ctx, ilhas, todas] = await Promise.all([
     ilhaRepo.ilhasDosItens(pedidoId),
     ilhaRepo.contexto(lojaId),
     ilhaRepo.listar(lojaId),
+    ilhaRepo.imprimeOrdemProducao(lojaId),
   ]);
   const nomes = new Map(ilhas.map((i) => [i.id, i.nome]));
+  const salao = pedido.canal === 'SALAO';
+  const ordens = ilhasDasOrdens(itens, { comImpressora: ctx.comImpressora, todas: todas || salao, padraoId: ctx.padraoId });
   return [
     { ilhaId: null, nome: 'Impressora principal' },
-    ...ilhasDosDocumentos(itens, ctx.comImpressora).map((id) => ({ ilhaId: id, nome: nomes.get(id) })),
+    ...ordens.filter((id) => nomes.has(id)).map((id) => ({ ilhaId: id, nome: nomes.get(id) })),
   ];
 }
 

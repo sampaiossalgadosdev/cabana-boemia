@@ -182,6 +182,7 @@ describe('agente: ilhas de impressão', () => {
     assert.deepEqual(imp.obter('BALCAO').impressos, [doBalcao, doLanche]);
     assert.deepEqual(imp.obter('192.168.0.50').impressos, [doPastel]);
     assert.ok(servidor.reservas.every((r) => r.ilhas === true), 'o agente avisa que entende ilhas');
+    assert.ok(servidor.reservas.every((r) => r.documentos === 2), 'e os layouts com o aviso CANCELADO do item');
 
     const [textoPastel] = imp.obter('192.168.0.50').textos;
     assert.match(textoPastel, /ILHA: PASTEL/);
@@ -253,7 +254,7 @@ describe('agente: ilhas de impressão', () => {
     assert.deepEqual(await agente.imprimirIlhaNaPrincipal(PASTEL.id), { quantidade: 2 });
     await esperarAte(() => servidor.confirmacoes.length === 2, 'impressos na principal');
     assert.deepEqual(imp.obter('BALCAO').impressos, ids);
-    assert.ok(imp.obter('BALCAO').textos.every((t) => /^\*+\n\s+ILHA: PASTEL/.test(t)), 'destaque no topo');
+    assert.ok(imp.obter('BALCAO').textos.every((t) => /^=+\n\s+ILHA: PASTEL/.test(t)), 'a OP abre com a ilha no topo');
 
     imp.obter('192.168.0.50').problema = null;
     await agente.sincronizar();

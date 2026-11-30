@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CAIXA_FECHADO_EVENTO, chamar, pdv } from '../lib/pdv.js';
 import { definirHoraVirada } from '../lib/caixa.js';
 import { BarraSuperior } from '../componentes/BarraSuperior.jsx';
@@ -8,6 +8,8 @@ import { Salao } from '../componentes/salao/Salao.jsx';
 import { TelaAbrirCaixa } from '../componentes/caixa/TelaAbrirCaixa.jsx';
 import { PainelCaixa } from '../componentes/caixa/PainelCaixa.jsx';
 import { AvisoIlhas } from '../componentes/AvisoIlhas.jsx';
+import { DialogoEnviarCozinha } from '../componentes/salao/DialogosItem.jsx';
+import { criarGuardaDeSaida, tentarSair } from '../lib/guardaSaida.js';
 
 const AVISO_MS = 6000;
 
@@ -22,6 +24,17 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
   const [painelCaixa, setPainelCaixa] = useState(false);
   // Aumenta a cada pedido lançado: o painel recarrega a lista (além do evento do socket).
   const [recarga, setRecarga] = useState(0);
+  // Comanda aberta com itens a enviar: sair por outro caminho pergunta antes (como o Esc).
+  const guarda = useMemo(criarGuardaDeSaida, []);
+  const [perguntaSaida, setPerguntaSaida] = useState(null); // { quantidade, enviar, acao }
+  const navegar = useCallback(
+    (acao) => {
+      const r = tentarSair(guarda, acao);
+      if (r.sair) acao();
+      else setPerguntaSaida(r.pergunta);
+    },
+    [guarda],
+  );
 
   const carregarCaixa = useCallback(async () => {
     try {
@@ -62,12 +75,25 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
       // Com o painel da impressora aberto (modal), F2 não abre nada por trás.
       if (e.key !== 'F2' || document.querySelector('dialog[open]')) return;
       e.preventDefault();
-      setAba('delivery');
-      setLancando(true);
+      navegar(() => {
+        setAba('delivery');
+        setLancando(true);
+      });
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, []);
+  }, [navegar]);
+
+  /** Troca de aba (sair do Salão com a comanda aberta passa pela guarda). */
+  const trocarAba = useCallback((nova) => (nova === aba ? undefined : navegar(() => setAba(nova))), [aba, navegar]);
+
+  async function enviarESeguir() {
+    const { quantidade, enviar, acao } = perguntaSaida;
+    await enviar();
+    setPerguntaSaida(null);
+    setAviso(`${quantidade} ${quantidade === 1 ? 'item enviado' : 'itens enviados'} para a cozinha.`);
+    acao();
+  }
 
   useEffect(() => {
     if (!aviso) return undefined;
@@ -86,8 +112,9 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
 
   return (
     <div className="principal">
-      <BarraSuperior aba={aba} aoTrocarAba={setAba} statusConexao={status} usuario={usuario}
-        aoSair={sair} saindo={saindo} caixa={caixa} aoAbrirCaixa={() => setPainelCaixa(true)} aoTrocarLoja={aoTrocarLoja} />
+      <BarraSuperior aba={aba} aoTrocarAba={trocarAba} statusConexao={status} usuario={usuario}
+        aoSair={() => navegar(sair)} saindo={saindo} caixa={caixa} aoAbrirCaixa={() => setPainelCaixa(true)}
+        aoTrocarLoja={aoTrocarLoja && (() => navegar(aoTrocarLoja))} />
       {/* Impressora de ilha offline: aviso por cima de tudo, com "Imprimir na principal". */}
       <AvisoIlhas />
       {/* Novo pedido ocupa a tela toda, sem a margem creme. */}
@@ -119,8 +146,17 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
             }}
           />
         )}
-        {!semCaixa && aba === 'salao' && <Salao statusConexao={status} />}
+        {!semCaixa && aba === 'salao' && <Salao statusConexao={status} guardaSaida={guarda} />}
       </main>
+      {perguntaSaida && (
+        <DialogoEnviarCozinha quantidade={perguntaSaida.quantidade} aoEnviar={enviarESeguir}
+          aoSairSemEnviar={() => {
+            const { acao } = perguntaSaida;
+            setPerguntaSaida(null);
+            acao();
+          }}
+          aoFechar={() => setPerguntaSaida(null)} />
+      )}
       {painelCaixa && caixa && (
         <PainelCaixa caixa={caixa} aoMudar={setCaixa} aoFechar={() => setPainelCaixa(false)}
           aoFechado={(mensagem) => {

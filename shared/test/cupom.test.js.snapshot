@@ -66,56 +66,72 @@ TOTAL                                   R$ 72,00
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO da ilha Pastel em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-          ILHA: PASTEL
-        PEDIDO CANCELADO
-           PEDIDO #12
-         PDV - Delivery
---------------------------------
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
---------------------------------
-2x X-Bacon              R$ 50,00
-   R$ 25,00 cada
---------------------------------
-   Pedido em 14/11/2026 20:15
- Cancelado em 14/11/2026 20:40
 ********************************
            CANCELADO
 ********************************
+================================
+          ILHA: PASTEL
+================================
+           PEDIDO #12
+Cliente: Maria Aparecida dos
+         Santos Oliveira
+--------------------------------
+2x X-Bacon
+--------------------------------
+Cancelado em 14/11/2026 20:40
 
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO da ilha Pastel em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                  ILHA: PASTEL
-                PEDIDO CANCELADO
-                   PEDIDO #12
-                 PDV - Delivery
-------------------------------------------------
-Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
-------------------------------------------------
-2x X-Bacon                              R$ 50,00
-   R$ 25,00 cada
-------------------------------------------------
-           Pedido em 14/11/2026 20:15
-         Cancelado em 14/11/2026 20:40
 ************************************************
                    CANCELADO
 ************************************************
+================================================
+                  ILHA: PASTEL
+================================================
+                   PEDIDO #12
+Cliente: Maria Aparecida dos Santos Oliveira
+------------------------------------------------
+2x X-Bacon
+------------------------------------------------
+Cancelado em 14/11/2026 20:40
+
+`;
+
+exports[`cupom.js > snapshot CANCELAMENTO_ITEM do salão em 32 colunas 1`] = `
+********************************
+           CANCELADO
+********************************
+================================
+          ILHA: LANCHE
+================================
+           COMANDA #7
+Comanda: João
+Mesa: 4
+--------------------------------
+1x X-Burger
+   + 2x Bacon extra
+--------------------------------
+Cancelado por Ana em 15/11/2026
+12:30
+
+`;
+
+exports[`cupom.js > snapshot CANCELAMENTO_ITEM do salão em 48 colunas 1`] = `
+************************************************
+                   CANCELADO
+************************************************
+================================================
+                  ILHA: LANCHE
+================================================
+                   COMANDA #7
+Comanda: João
+Mesa: 4
+------------------------------------------------
+1x X-Burger
+   + 2x Bacon extra
+------------------------------------------------
+Cancelado por Ana em 15/11/2026 12:30
 
 `;
 
@@ -230,10 +246,89 @@ Obs: Faltou uma moeda de R$ 0,50
 
 `;
 
+exports[`cupom.js > snapshot OP de adicional do salão em 32 colunas 1`] = `
+********************************
+          ADICIONAL -
+          Comanda João
+********************************
+================================
+          ILHA: LANCHE
+================================
+           COMANDA #7
+Comanda: João
+Mesa: 4
+Atendente: Ana
+Enviado: 15/11/2026 12:20
+--------------------------------
+2x X-Burger
+   + 2x Bacon extra
+   OBS: sem cebola
+
+`;
+
+exports[`cupom.js > snapshot OP de adicional do salão em 48 colunas 1`] = `
+************************************************
+            ADICIONAL - Comanda João
+************************************************
+================================================
+                  ILHA: LANCHE
+================================================
+                   COMANDA #7
+Comanda: João
+Mesa: 4
+Atendente: Ana
+Enviado: 15/11/2026 12:20
+------------------------------------------------
+2x X-Burger
+   + 2x Bacon extra
+   OBS: sem cebola
+
+`;
+
+exports[`cupom.js > snapshot OP do delivery do PDV com outras ilhas em 32 colunas 1`] = `
+================================
+          ILHA: PASTEL
+================================
+           PEDIDO #12
+Cliente: Maria Aparecida dos
+         Santos Oliveira
+Origem: PDV - Delivery
+Atendente: Ana
+Pedido: 14/11/2026 20:15
+--------------------------------
+2x X-Bacon
+   OBS: sem cebola, "bem
+        passado"
+OBS DO PEDIDO: Tocar a campainha
+--------------------------------
+Este pedido também tem itens em:
+Lanche
+
+`;
+
+exports[`cupom.js > snapshot OP do delivery do PDV com outras ilhas em 48 colunas 1`] = `
+================================================
+                  ILHA: PASTEL
+================================================
+                   PEDIDO #12
+Cliente: Maria Aparecida dos Santos Oliveira
+Origem: PDV - Delivery
+Atendente: Ana
+Pedido: 14/11/2026 20:15
+------------------------------------------------
+2x X-Bacon
+   OBS: sem cebola, "bem passado"
+OBS DO PEDIDO: Tocar a campainha
+------------------------------------------------
+Este pedido também tem itens em: Lanche
+
+`;
+
 exports[`cupom.js > snapshot PEDIDO (app, com adicionais) em 32 colunas 1`] = `
          CABANA BOEMIA
 ================================
            PEDIDO #12
+            DELIVERY
          App - Delivery
 --------------------------------
 Cliente: Maria Aparecida dos
@@ -259,8 +354,9 @@ Pagamento               Dinheiro
 Troco para             R$ 100,00
 Levar de troco          R$ 21,00
 --------------------------------
-        Previsão: 40 min
-        14/11/2026 20:15
+Previsão de entrega: 40 min (até
+             20:55)
+   Pedido em 14/11/2026 20:15
 
 `;
 
@@ -268,6 +364,7 @@ exports[`cupom.js > snapshot PEDIDO (app, com adicionais) em 48 colunas 1`] = `
                  CABANA BOEMIA
 ================================================
                    PEDIDO #12
+                    DELIVERY
                  App - Delivery
 ------------------------------------------------
 Cliente: Maria Aparecida dos Santos Oliveira
@@ -291,8 +388,8 @@ Pagamento                               Dinheiro
 Troco para                             R$ 100,00
 Levar de troco                          R$ 21,00
 ------------------------------------------------
-                Previsão: 40 min
-                14/11/2026 20:15
+    Previsão de entrega: 40 min (até 20:55)
+           Pedido em 14/11/2026 20:15
 
 `;
 
@@ -300,6 +397,7 @@ exports[`cupom.js > snapshot PEDIDO (site, dinheiro com troco) em 32 colunas 1`]
          CABANA BOEMIA
 ================================
            PEDIDO #12
+            DELIVERY
         Site - Delivery
 --------------------------------
 Cliente: Maria Aparecida dos
@@ -327,8 +425,9 @@ Pagamento               Dinheiro
 Troco para             R$ 100,00
 Levar de troco          R$ 28,00
 --------------------------------
-        Previsão: 40 min
-        14/11/2026 20:15
+Previsão de entrega: 40 min (até
+             20:55)
+   Pedido em 14/11/2026 20:15
 
 `;
 
@@ -336,6 +435,7 @@ exports[`cupom.js > snapshot PEDIDO (site, dinheiro com troco) em 48 colunas 1`]
                  CABANA BOEMIA
 ================================================
                    PEDIDO #12
+                    DELIVERY
                 Site - Delivery
 ------------------------------------------------
 Cliente: Maria Aparecida dos Santos Oliveira
@@ -359,110 +459,68 @@ Pagamento                               Dinheiro
 Troco para                             R$ 100,00
 Levar de troco                          R$ 28,00
 ------------------------------------------------
-                Previsão: 40 min
-                14/11/2026 20:15
+    Previsão de entrega: 40 min (até 20:55)
+           Pedido em 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel em 32 colunas 1`] = `
-         CABANA BOEMIA
 ================================
           ILHA: PASTEL
+================================
            PEDIDO #12
-        Site - Delivery
---------------------------------
 Cliente: Maria Aparecida dos
          Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
+Origem: Site
+Pedido: 14/11/2026 20:15
 --------------------------------
-2x X-Bacon              R$ 50,00
-   R$ 25,00 cada
+2x X-Bacon
    OBS: sem cebola, "bem
         passado"
---------------------------------
-        Previsão: 40 min
-        14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel em 48 colunas 1`] = `
-                 CABANA BOEMIA
 ================================================
                   ILHA: PASTEL
+================================================
                    PEDIDO #12
-                Site - Delivery
-------------------------------------------------
 Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
+Origem: Site
+Pedido: 14/11/2026 20:15
 ------------------------------------------------
-2x X-Bacon                              R$ 50,00
-   R$ 25,00 cada
+2x X-Bacon
    OBS: sem cebola, "bem passado"
-------------------------------------------------
-                Previsão: 40 min
-                14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel na principal em 32 colunas 1`] = `
-********************************
+================================
           ILHA: PASTEL
-********************************
-         CABANA BOEMIA
 ================================
            PEDIDO #12
-        Site - Delivery
---------------------------------
 Cliente: Maria Aparecida dos
          Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
+Origem: Site
+Pedido: 14/11/2026 20:15
 --------------------------------
-2x X-Bacon              R$ 50,00
-   R$ 25,00 cada
+2x X-Bacon
    OBS: sem cebola, "bem
         passado"
---------------------------------
-        Previsão: 40 min
-        14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel na principal em 48 colunas 1`] = `
-************************************************
+================================================
                   ILHA: PASTEL
-************************************************
-                 CABANA BOEMIA
 ================================================
                    PEDIDO #12
-                Site - Delivery
-------------------------------------------------
 Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
+Origem: Site
+Pedido: 14/11/2026 20:15
 ------------------------------------------------
-2x X-Bacon                              R$ 50,00
-   R$ 25,00 cada
+2x X-Bacon
    OBS: sem cebola, "bem passado"
-------------------------------------------------
-                Previsão: 40 min
-                14/11/2026 20:15
 
 `;
 
@@ -545,5 +603,62 @@ Pedidos cancelados (1)                  R$ 55,00
 Itens removidos (1)                      R$ 5,00
 ------------------------------------------------
           Emitido em 14/11/2026 10:05
+
+`;
+
+exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 32 colunas 1`] = `
+         CABANA BOEMIA
+================================
+           PEDIDO #12
+            RETIRADA
+    PDV - Balcão - Encomenda
+         Atendente: Ana
+--------------------------------
+     PARA 14/11/2026 21:30
+       RETIRAR NO BALCÃO
+--------------------------------
+Cliente: Maria Aparecida dos
+         Santos Oliveira
+Tel: (43) 99999-0000
+--------------------------------
+2x X-Bacon              R$ 62,00
+   + 2x Bacon extra      R$ 6,00
+   + 1x Molho da casa     grátis
+   R$ 31,00 cada
+   OBS: sem cebola
+1x Coca-Cola 1L         R$ 12,00
+--------------------------------
+TOTAL                   R$ 74,00
+Pagamento          Pix - JÁ PAGO
+--------------------------------
+   Pedido em 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 48 colunas 1`] = `
+                 CABANA BOEMIA
+================================================
+                   PEDIDO #12
+                    RETIRADA
+            PDV - Balcão - Encomenda
+                 Atendente: Ana
+------------------------------------------------
+             PARA 14/11/2026 21:30
+               RETIRAR NO BALCÃO
+------------------------------------------------
+Cliente: Maria Aparecida dos Santos Oliveira
+Tel: (43) 99999-0000
+------------------------------------------------
+2x X-Bacon                              R$ 62,00
+   + 2x Bacon extra                      R$ 6,00
+   + 1x Molho da casa                     grátis
+   R$ 31,00 cada
+   OBS: sem cebola
+1x Coca-Cola 1L                         R$ 12,00
+------------------------------------------------
+TOTAL                                   R$ 74,00
+Pagamento                          Pix - JÁ PAGO
+------------------------------------------------
+           Pedido em 14/11/2026 20:15
 
 `;

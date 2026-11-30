@@ -59,6 +59,7 @@ export function buscarItens(pedidoId, ids, tx) {
       observacao: true,
       precoUnitarioCentavos: true,
       canceladoEm: true,
+      enviadoCozinhaEm: true,
       adicionais: { select: { adicionalId: true, quantidade: true }, orderBy: { adicionalId: 'asc' } },
     },
     orderBy: { id: 'asc' },

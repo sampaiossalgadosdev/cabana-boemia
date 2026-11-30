@@ -109,7 +109,48 @@ export function apagarImpressora(lojaId, ilhaId, db = prisma) {
 // ───────── Documentos do pedido ─────────
 
 export function ilhasDosItens(pedidoId, db = prisma) {
-  return db.itemPedido.findMany({ where: { pedidoId, canceladoEm: null }, select: { ilhaId: true } });
+  return db.itemPedido.findMany({
+    where: { pedidoId, canceladoEm: null },
+    select: { id: true, ilhaId: true, enviadoCozinhaEm: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+/** Itens ativos que ainda não foram para a cozinha (comanda do salão), na ordem de lançamento. */
+export function itensParaEnviar(pedidoId, db = prisma) {
+  return db.itemPedido.findMany({
+    where: { pedidoId, canceladoEm: null, enviadoCozinhaEm: null },
+    select: { id: true, ilhaId: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+/** Algum item (mesmo removido depois) já foi para a cozinha: o próximo envio é "ADICIONAL". */
+export async function jaEnviouAlgum(pedidoId, db = prisma) {
+  return (await db.itemPedido.count({ where: { pedidoId, enviadoCozinhaEm: { not: null } } })) > 0;
+}
+
+export function marcarEnviados(ids, agora, db = prisma) {
+  return db.itemPedido.updateMany({ where: { id: { in: ids }, enviadoCozinhaEm: null }, data: { enviadoCozinhaEm: agora } });
+}
+
+/** Dos itens dados, os que já tinham ido para a cozinha (precisam do aviso CANCELADO). */
+export function itensEnviados(pedidoId, ids, db = prisma) {
+  return db.itemPedido.findMany({
+    where: { pedidoId, id: { in: ids }, enviadoCozinhaEm: { not: null } },
+    select: { id: true, ilhaId: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+/** Opção da loja: OP também nas ilhas sem impressora própria. */
+export async function imprimeOrdemProducao(lojaId, db = prisma) {
+  const loja = await db.loja.findUnique({ where: { id: lojaId }, select: { imprimirOrdemProducao: true } });
+  return Boolean(loja?.imprimirOrdemProducao);
+}
+
+export function definirImprimeOrdemProducao(lojaId, imprimirOrdemProducao, db = prisma) {
+  return db.loja.update({ where: { id: lojaId }, data: { imprimirOrdemProducao }, select: { imprimirOrdemProducao: true } });
 }
 
 /** Ilhas que já receberam o documento do pedido (para o cancelamento ir a elas). */

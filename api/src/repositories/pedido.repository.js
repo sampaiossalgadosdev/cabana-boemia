@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 
 /** Itens do pedido devolvidos (snapshot gravado na criação). */
-const SELECT_ITEM = {
+export const SELECT_ITEM = {
   id: true,
   produtoId: true,
   nomeSnapshot: true,
@@ -12,6 +12,8 @@ const SELECT_ITEM = {
   observacao: true,
   // Ilha de impressão do item (o documento da ilha só leva os itens dela; não vai ao cliente).
   ilhaId: true,
+  // Quando foi para a cozinha (null = comanda do salão ainda não enviou).
+  enviadoCozinhaEm: true,
   // Adicionais por unidade do item, com nome e preço da compra.
   adicionais: {
     select: { adicionalId: true, nomeSnapshot: true, precoUnitarioCentavos: true, quantidade: true },
@@ -145,8 +147,12 @@ export function criarMovimentacoes(dados, db = prisma) {
 }
 
 /** `dados.lojaId` obrigatório: a fila de impressão é por loja. */
-export function criarTrabalhoImpressao(dados, db = prisma) {
-  return db.trabalhoImpressao.create({ data: dados, select: { id: true, pedidoId: true, caixaId: true, tipo: true, status: true } });
+/** `itemIds`: itens do documento de ilha (OP ou CANCELAMENTO_ITEM); sem eles, todos os da ilha. */
+export function criarTrabalhoImpressao({ itemIds, ...dados }, db = prisma) {
+  return db.trabalhoImpressao.create({
+    data: { ...dados, ...(itemIds?.length && { itens: { create: itemIds.map((itemPedidoId) => ({ itemPedidoId })) } }) },
+    select: { id: true, pedidoId: true, caixaId: true, tipo: true, status: true, ilhaId: true },
+  });
 }
 
 export function buscarPorId(id, db = prisma) {

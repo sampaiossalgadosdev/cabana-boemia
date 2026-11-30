@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('pdv', {
           ? dados.adicionais.map((a) => ({ adicionalId: Number(a?.adicionalId), quantidade: Number(a?.quantidade) }))
           : [],
       }),
+    enviar: (id) => chamar('comandas:enviar', Number(id)),
     fechar: (id, dados) =>
       chamar('comandas:fechar', Number(id), {
         formaPagamento: String(dados?.formaPagamento ?? ''),

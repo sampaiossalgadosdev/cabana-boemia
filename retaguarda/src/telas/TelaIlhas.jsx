@@ -202,7 +202,7 @@ function OpcoesDeImpressao({ dados, ocupado, executar }) {
           }
         />
       </div>
-      <div className="campo">
+      <div className="campo cartao__corpo">
         <span className="campo__rotulo" id="rotulo-ticket-conta">Ticket da conta ao finalizar comanda do salão</span>
         <div className="opcoes" role="radiogroup" aria-labelledby="rotulo-ticket-conta">
           {OPCOES_TICKET_CONTA.map(([valor, rotulo, dica]) => (

@@ -138,8 +138,8 @@ function ListaIlhas({ dados, ocupado, executar, aoEditar }) {
       </table>
       <div className="cartao__corpo">
         <p className="pagina__sub">
-          A ilha padrão recebe os produtos sem ilha (e de categoria sem ilha). Ilha sem impressora própria sai só no
-          cupom completo da impressora principal.
+          A ilha padrão recebe os produtos sem ilha (e de categoria sem ilha). Ilha sem impressora própria recebe a
+          ordem de produção na impressora principal só com "Imprimir ordem de produção" ligado (o salão, sempre).
         </p>
       </div>
     </section>

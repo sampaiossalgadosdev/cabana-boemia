@@ -67,7 +67,7 @@ export function acoesDoPendente(p) {
   const comandaVazia = p.canal === 'SALAO' && p.quantidadeItens === 0;
   return {
     finalizar: !comandaVazia,
-    rotuloFinalizar: p.canal === 'SALAO' ? 'Fechar conta' : 'Finalizar',
+    rotuloFinalizar: p.canal === 'SALAO' ? 'Receber e finalizar' : 'Finalizar',
     rotuloCancelar: comandaVazia ? 'Excluir' : 'Cancelar',
     avisoCancelar:
       p.canal === 'SALAO' ? 'O estoque dos itens volta.' : 'O estoque volta e sai um cupom de cancelamento.',

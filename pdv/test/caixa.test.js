@@ -49,7 +49,7 @@ describe('caixa no PDV', () => {
     assert.equal(descreverPendente({ ...zap, canal: 'APP', origem: 'APP' }), 'App #5 · João');
     assert.deepEqual(acoesDoPendente(comanda), {
       finalizar: true,
-      rotuloFinalizar: 'Fechar conta',
+      rotuloFinalizar: 'Receber e finalizar',
       rotuloCancelar: 'Cancelar',
       avisoCancelar: 'O estoque dos itens volta.',
     });

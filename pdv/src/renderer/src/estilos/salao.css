@@ -338,10 +338,20 @@
 
 /* ───────── Receber por item (PDV 0.3.10) ───────── */
 
+.comanda__titulo {
+  flex-wrap: wrap;
+}
 .comanda__botoes {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.selo--pago {
+  white-space: nowrap;
+}
+/* Pode quebrar por dentro (coluna estreita da comanda), mas continua uma caixa só. */
+.selo--dividida {
+  display: inline-block;
 }
 .selo--pago {
   margin-left: 8px;

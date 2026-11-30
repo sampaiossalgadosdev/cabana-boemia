@@ -97,7 +97,9 @@ export function TelaReceber({ comanda, opcaoTicket, acoes, aoFechar }) {
   }
 
   return (
-    <dialog ref={dialogo} className="painel painel--receber" onClose={aoFechar} aria-labelledby="titulo-receber">
+    <dialog ref={dialogo} className="painel painel--receber" aria-labelledby="titulo-receber"
+      // O `close` dos diálogos de dentro (forma, dividir, ticket) sobe pela árvore do React: só o dela fecha a tela.
+      onClose={(e) => e.target === e.currentTarget && aoFechar()}>
       <div className="painel__corpo receber">
         <div className="painel__topo">
           <h2 id="titulo-receber">Receber · {comanda.nomeCliente}</h2>
@@ -183,7 +185,14 @@ export function TelaReceber({ comanda, opcaoTicket, acoes, aoFechar }) {
       </div>
 
       {receber && (
-        <DialogoFormaRecebimento valorCentavos={valor} aoConfirmar={confirmarRecebimento} aoFechar={() => setReceber(false)} />
+        <DialogoFormaRecebimento valorCentavos={valor} aoConfirmar={confirmarRecebimento}
+          aoFechar={() => {
+            setReceber(false);
+            // Ao fechar, o navegador devolve o foco ao "Receber" (já desabilitado): tudo pago vai para o "Finalizar".
+            requestAnimationFrame(() => {
+              if (botaoFinalizar.current && !botaoFinalizar.current.disabled) botaoFinalizar.current.focus();
+            });
+          }} />
       )}
       {dividindo && (
         <DialogoDividir nome={dividindo.nome}

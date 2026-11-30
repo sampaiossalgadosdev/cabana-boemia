@@ -43,7 +43,7 @@ export function DialogoFormaRecebimento({ valorCentavos, aoConfirmar, aoFechar }
   }
 
   return (
-    <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-forma-recebimento">
+    <dialog ref={dialogo} className="painel" onClose={(e) => e.target === e.currentTarget && aoFechar()} aria-labelledby="titulo-forma-recebimento">
       <form className="painel__corpo" onSubmit={confirmar}>
         <div className="painel__topo">
           <h2 id="titulo-forma-recebimento">Receber</h2>
@@ -122,7 +122,7 @@ export function DialogoDividir({ nome, valorCentavos, aoConfirmar, aoFechar }) {
   }
 
   return (
-    <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-dividir">
+    <dialog ref={dialogo} className="painel" onClose={(e) => e.target === e.currentTarget && aoFechar()} aria-labelledby="titulo-dividir">
       <form className="painel__corpo" onSubmit={confirmar}>
         <div className="painel__topo">
           <h2 id="titulo-dividir">Dividir {nome}</h2>
@@ -176,7 +176,7 @@ export function DialogoTicketConta({ aoResponder, aoFechar }) {
   }
 
   return (
-    <dialog ref={dialogo} className="painel" onClose={aoFechar} aria-labelledby="titulo-ticket-conta">
+    <dialog ref={dialogo} className="painel" onClose={(e) => e.target === e.currentTarget && aoFechar()} aria-labelledby="titulo-ticket-conta">
       <div className="painel__corpo">
         <h2 id="titulo-ticket-conta">Imprimir o ticket da conta?</h2>
         <p className="texto-suave">Com os itens, os pagamentos por forma e o total.</p>

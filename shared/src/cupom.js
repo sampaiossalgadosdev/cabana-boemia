@@ -7,7 +7,8 @@
  * telefone, endereço); itens com adicionais e observação em destaque; taxa de entrega e
  * total; pagamento e troco; data e hora.
  *
- * Cada linha: { texto, negrito?, grande?, alto?, qr? }. `texto` já vem com a largura
+ * Cada linha: { texto, negrito?, grande?, alto?, qr?, pequeno? }. `pequeno` = fonte menor, centralizada
+ * (aviso do rodapé da pré-conta). `texto` já vem com a largura
  * exata: `colunas` caracteres, ou `colunas / 2` quando `grande` (a fonte
  * dupla ocupa duas colunas por caractere). `alto` = só a altura dobrada (a
  * largura não muda: itens da ordem de produção). Linha com `qr` (link do mapa da
@@ -25,9 +26,10 @@ import { valorDaUnidade } from './adicionais.js';
 import { formatarDistancia } from './mapa.js';
 import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo, nomeDoPagamentoOnline } from './formasPagamento.js';
 import { NOME_ORIGEM_CURTO, nomeDaOrigem } from './origem.js';
+import { pagamentosPorForma, recebimentosValidos, resumoDoPagamento } from './recebimento.js';
 
 export const LARGURAS = [48, 32];
-export const TIPOS_CUPOM = ['PEDIDO', 'CANCELAMENTO', 'CONTA', 'FECHAMENTO', 'RELATORIO_DIA', 'CANCELAMENTO_ITEM'];
+export const TIPOS_CUPOM = ['PEDIDO', 'CANCELAMENTO', 'CONTA', 'FECHAMENTO', 'RELATORIO_DIA', 'CANCELAMENTO_ITEM', 'PRE_CONTA'];
 
 const FUSO = 'America/Sao_Paulo';
 const NOME_CANAL = { SITE: 'Site', APP: 'App', WHATSAPP: 'WhatsApp', SALAO: 'Salão' };
@@ -135,6 +137,11 @@ function criarMontador(colunas) {
       });
       return m;
     },
+    /** Texto curto em fonte pequena, centralizado (a térmica usa a fonte B; no .txt fica centralizado). */
+    pequeno(t) {
+      for (const parte of quebrar(t, colunas)) linhas.push({ texto: centralizar(parte, colunas), pequeno: true });
+      return m;
+    },
     centro(t, { negrito = false } = {}) {
       for (const parte of quebrar(t, colunas)) linhas.push({ texto: centralizar(parte, colunas), negrito });
       return m;
@@ -226,6 +233,8 @@ function blocoItens(m, pedido, { observacoes = true, itens = pedido.itens } = {}
     }
     if (item.pesoGramas) m.texto(`${formatarDinheiro(item.precoUnitarioCentavos)}/kg`, { recuo: qtd.length });
     else if (item.quantidade > 1) m.texto(`${formatarDinheiro(valorDaUnidade(item.precoUnitarioCentavos, adicionais))} cada`, { recuo: qtd.length });
+    // Nota da conta (ex.: "Dividido em 3 partes"): não é observação do cliente.
+    if (item.nota) m.texto(item.nota, { recuo: qtd.length });
     // Observação em destaque: negrito e em linha própria.
     if (observacoes && item.observacao) {
       m.texto(item.observacao, { negrito: true, primeiraLinha: `${' '.repeat(qtd.length)}OBS: `, recuo: qtd.length + 5 });
@@ -349,6 +358,16 @@ function cupomFechamento(m, trabalho, restaurante) {
   const qtd = totais.reduce((s, t) => s + t.quantidade, 0);
   const total = totais.reduce((s, t) => s + t.totalCentavos, 0);
   m.valor(`Total vendido (${qtd})`, formatarDinheiro(total), { negrito: true });
+  // Recebimentos de comanda desfeitos neste caixa (só aparece quando houve algum).
+  const desfeitos = c.recebimentosDesfeitos ?? [];
+  if (desfeitos.length) {
+    m.separador();
+    m.texto('Recebimentos desfeitos', { negrito: true });
+    for (const r of desfeitos) {
+      m.valor(`Comanda #${r.comanda?.numeroDia ?? '-'} ${r.comanda?.nomeCliente ?? ''}`.trim(), formatarDinheiro(r.valorCentavos));
+      m.texto(`${hora(r.desfeitoEm)} ${NOME_PAGAMENTO[r.formaPagamento] ?? r.formaPagamento} - desfeito por ${r.desfeitoPor?.nome ?? '-'}`, { recuo: 2 });
+    }
+  }
   m.separador();
   m.valor('DINHEIRO CONTADO', formatarDinheiro(c.valorContadoCentavos), { negrito: true });
   if (c.observacao) m.texto(c.observacao, { primeiraLinha: 'Obs: ', recuo: 5 });
@@ -425,7 +444,7 @@ function cupomRelatorioDia(m, trabalho, restaurante) {
 }
 
 /**
- * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA' | 'CANCELAMENTO_ITEM', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean, adicional?: boolean, usuario?: { nome: string } | null, outrasIlhas?: string[] }} trabalho
+ * @param {{ id: number, tipo: 'PEDIDO' | 'CANCELAMENTO' | 'CONTA' | 'PRE_CONTA' | 'FECHAMENTO' | 'RELATORIO_DIA' | 'CANCELAMENTO_ITEM', criadoEm: string | Date, pedido?: object, caixa?: object, relatorio?: object, ilha?: { id: number, nome: string } | null, naPrincipal?: boolean, adicional?: boolean, usuario?: { nome: string } | null, outrasIlhas?: string[] }} trabalho
  *   `ilha` (PEDIDO/CANCELAMENTO) = documento da ilha: só os itens dela, sem valores
  *   (ordem de produção ou "CANCELADO"); CANCELAMENTO_ITEM traz só os itens removidos;
  *   `adicional` = envio do salão depois do primeiro; `usuario` = quem enviou ou removeu;
@@ -466,14 +485,24 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
     m.texto(pedido.nomeCliente, { negrito: true, primeiraLinha: 'Cliente: ', recuo: 9 });
     m.separador();
     // Um ItemPedido por toque no banco; na conta, "4x Refrigerante Lata".
-    blocoItens(m, pedido, { itens: agruparItens(pedido.itens) });
+    blocoItens(m, pedido, { itens: itensDaConta(pedido) });
     blocoTotais(m, pedido);
-    blocoPagamento(m, pedido);
+    // Recebido por item (vários pagamentos): por forma; comanda antiga: a forma do pedido.
+    if (recebimentosValidos(pedido.recebimentos).length) {
+      m.texto('Pagamentos', { negrito: true });
+      for (const f of pagamentosPorForma(pedido.recebimentos)) {
+        m.valor(NOME_PAGAMENTO[f.formaPagamento] ?? f.formaPagamento, formatarDinheiro(f.valorCentavos));
+      }
+    } else {
+      blocoPagamento(m, pedido);
+    }
     m.separador();
     m.centro(`Emitida em ${formatarDataHora(trabalho.criadoEm)}`);
     m.centro('Não é documento fiscal');
     return m.linhas;
   }
+
+  if (tipo === 'PRE_CONTA') return preConta(m, trabalho, restaurante);
 
   // Ticket de entrega (delivery ou retirada). QR do mapa só aqui (o cancelamento não sai para a rua).
   cabecalhoDoTicket(m, restaurante, pedido);
@@ -484,6 +513,45 @@ export function montarCupom(trabalho, { colunas = 48, restaurante = 'Cabana Boem
   m.separador();
   linhaPrevisao(m, pedido);
   m.centro(`Pedido em ${formatarDataHora(pedido.criadoEm)}`);
+  return m.linhas;
+}
+
+/**
+ * Itens da conta e da pré-conta agrupados ("4x Coca"); a unidade dividida fica numa linha própria
+ * com "Dividido em 3 partes".
+ */
+function itensDaConta(pedido) {
+  const ativos = (pedido.itens ?? []).filter((i) => !i.canceladoEm);
+  return agruparItens(ativos, { extra: (i) => (i.partes?.length ? `d${i.id}` : '') }).map((l) =>
+    l.partes?.length ? { ...l, nota: `Dividido em ${l.partes.length} partes` } : l,
+  );
+}
+
+/**
+ * Pré-conta do salão: itens com valores, pagamentos já recebidos (hora, forma e valor) e
+ * "Total", "Pago" e "Falta". Não fecha nada; não é comprovante de pagamento.
+ */
+function preConta(m, trabalho, restaurante) {
+  const { pedido } = trabalho;
+  cabecalho(m, restaurante, 'PRÉ-CONTA', pedido);
+  m.texto(pedido.nomeCliente, { negrito: true, primeiraLinha: 'Comanda: ', recuo: 9 });
+  m.separador();
+  blocoItens(m, pedido, { itens: itensDaConta(pedido) });
+  const recebidos = recebimentosValidos(pedido.recebimentos);
+  if (recebidos.length) {
+    m.texto('Pagamentos recebidos', { negrito: true });
+    for (const r of recebidos) {
+      m.valor(`${hora(r.criadoEm)} ${NOME_PAGAMENTO[r.formaPagamento] ?? r.formaPagamento}`, formatarDinheiro(r.valorCentavos));
+    }
+    m.separador();
+  }
+  const { totalCentavos, pagoCentavos, faltaCentavos } = resumoDoPagamento(pedido);
+  m.valor('Total', formatarDinheiro(totalCentavos), { negrito: true });
+  m.valor('Pago', formatarDinheiro(pagoCentavos));
+  m.valor('FALTA', formatarDinheiro(faltaCentavos), { negrito: true });
+  m.separador();
+  m.centro(`Emitida em ${formatarDataHora(trabalho.criadoEm)}`);
+  m.pequeno('Pré-conta - não é comprovante de pagamento');
   return m.linhas;
 }
 

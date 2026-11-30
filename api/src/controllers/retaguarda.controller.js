@@ -103,7 +103,14 @@ const ilhaCriarSchema = z.object({ nome: nome(40), ordem: ordem.default(0) });
 const ilhaAlterarSchema = z
   .object({ nome: nome(40).optional(), ordem: ordem.optional(), ativa: ativo.optional(), padrao: z.literal(true).optional() })
   .superRefine(naoVazio);
-const opcoesImpressaoSchema = z.object({ imprimirOrdemProducao: z.boolean({ error: 'Informe se imprime a ordem de produção' }) });
+/** Ticket da conta ao finalizar comanda do salão. */
+export const TICKET_CONTA_SALAO = ['SEMPRE', 'NUNCA', 'PERGUNTAR'];
+const opcoesImpressaoSchema = z
+  .object({
+    imprimirOrdemProducao: z.boolean({ error: 'Informe se imprime a ordem de produção' }).optional(),
+    ticketContaSalao: z.enum(TICKET_CONTA_SALAO, { error: 'Escolha sempre, nunca ou perguntar' }).optional(),
+  })
+  .superRefine(naoVazio);
 const ilhaIdOuNulo = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable() });
 const ilhaDosProdutosSchema = ilhaIdOuNulo.extend({
   produtoIds: z

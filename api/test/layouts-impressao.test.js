@@ -158,8 +158,8 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
 
   test('opção "Imprimir ordem de produção" ligada: OP também nas ilhas sem impressora própria', async () => {
     const put = await api('PUT', '/retaguarda/impressao', { corpo: { imprimirOrdemProducao: true } });
-    assert.deepEqual(put.corpo, { imprimirOrdemProducao: true });
-    assert.deepEqual((await api('GET', '/retaguarda/impressao')).corpo, { imprimirOrdemProducao: true });
+    assert.deepEqual(put.corpo, { imprimirOrdemProducao: true, ticketContaSalao: 'PERGUNTAR' });
+    assert.deepEqual((await api('GET', '/retaguarda/impressao')).corpo, { imprimirOrdemProducao: true, ticketContaSalao: 'PERGUNTAR' });
     const r = await pedirDelivery();
     const ilhas = (await trabalhosDo(r.corpo.pedido.id)).map((t) => t.ilhaId);
     assert.deepEqual(ilhas, [null, ...[ilha.cozinha.id, ilha.pastel.id, ilha.lanche.id].sort((a, b) => a - b)]);

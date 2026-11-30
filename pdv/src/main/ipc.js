@@ -208,9 +208,51 @@ export function quantidadeItensParaApi(d) {
   return { itemIds: idsDeItens(d?.itemIds), quantidade: q };
 }
 
+/**
+ * Finalizar a comanda. Sem a forma (vazia ou ausente): a API só finaliza com tudo recebido.
+ * Com ela (atalho do fechamento do caixa): recebe o que falta nela antes.
+ */
 export function fechamentoParaApi(d) {
+  const forma = d?.formaPagamento ?? '';
+  if (forma !== '' && !FORMAS_PAGAMENTO.includes(forma)) throw new ErroEntrada('Escolha a forma de pagamento');
+  return { ...(forma && { formaPagamento: forma }), imprimirConta: d?.imprimirConta === true };
+}
+
+/** Ids opcionais (itens ou partes) para receber: lista, sem repetir, até 200. */
+function idsOpcionais(lista, nome) {
+  if (lista == null) return [];
+  if (!Array.isArray(lista) || lista.length > 200) throw new ErroEntrada(`${nome} inválidos`);
+  const ids = lista.map((v) => idValido(v, nome.toLowerCase()));
+  if (new Set(ids).size !== ids.length) throw new ErroEntrada(`${nome} repetidos`);
+  return ids;
+}
+
+/** "Receber": itens e partes escolhidos, forma, troco (só dinheiro) e o valor que a tela mostrou. */
+export function recebimentoParaApi(d) {
+  const itemIds = idsOpcionais(d?.itemIds, 'Itens');
+  const parteIds = idsOpcionais(d?.parteIds, 'Partes');
+  if (!itemIds.length && !parteIds.length) throw new ErroEntrada('Escolha o que receber');
   if (!FORMAS_PAGAMENTO.includes(d?.formaPagamento)) throw new ErroEntrada('Escolha a forma de pagamento');
-  return { formaPagamento: d.formaPagamento, imprimirConta: d.imprimirConta === true };
+  const corpo = { itemIds, parteIds, formaPagamento: d.formaPagamento };
+  const troco = d?.trocoParaCentavos;
+  if (troco != null) {
+    if (d.formaPagamento !== 'DINHEIRO' || !Number.isInteger(troco) || troco <= 0 || troco > 10_000_000) {
+      throw new ErroEntrada('Valor recebido inválido');
+    }
+    corpo.trocoParaCentavos = troco;
+  }
+  const esperado = d?.valorEsperadoCentavos;
+  if (esperado != null) {
+    if (!Number.isInteger(esperado) || esperado < 0) throw new ErroEntrada('Valor inválido');
+    corpo.valorEsperadoCentavos = esperado;
+  }
+  return corpo;
+}
+
+/** "Dividir em N partes": de 2 a 20. */
+export function divisaoParaApi(partes) {
+  if (!Number.isInteger(partes) || partes < 2 || partes > 20) throw new ErroEntrada('Divida em 2 a 20 partes');
+  return { partes };
 }
 
 /** Teto de sanidade para valores do caixa (R$ 100.000,00), igual ao da API. */
@@ -479,6 +521,18 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     'comandas:fechar': async (id, dados) =>
       api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/fechar`, fechamentoParaApi(dados)),
+
+    // Receber por item, divisão e pré-conta (PDV 0.3.10).
+    'comandas:receber': async (id, dados) =>
+      api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/recebimentos`, recebimentoParaApi(dados)),
+    'comandas:desfazerRecebimento': async (id, recebimentoId) =>
+      api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/recebimentos/${idValido(recebimentoId, 'recebimento')}/desfazer`),
+    'comandas:dividir': async (id, itemId, partes) =>
+      api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/itens/${idValido(itemId, 'item')}/dividir`, divisaoParaApi(partes)),
+    'comandas:desfazerDivisao': async (id, itemId) =>
+      api.requisitar('DELETE', `/equipe/comandas/${idValido(id, 'comanda')}/itens/${idValido(itemId, 'item')}/divisao`),
+    'comandas:preConta': async (id) => api.requisitar('POST', `/equipe/comandas/${idValido(id, 'comanda')}/pre-conta`),
+    'salao:opcoes': async () => api.requisitar('GET', '/equipe/salao/opcoes'),
 
     'cardapio:obter': async (turnoId) =>
       api.requisitar('GET', turnoId == null ? '/equipe/cardapio' : `/equipe/cardapio?turnoId=${idValido(turnoId, 'turno')}`),

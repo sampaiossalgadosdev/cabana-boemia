@@ -45,6 +45,12 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/comandas/:id/itens/adicionais', assincrono(c.adicionaisItensComanda));
   r.delete('/comandas/:id/itens/:itemId', assincrono(c.removerItemComanda));
   r.post('/comandas/:id/fechar', assincrono(c.fecharComanda));
+  r.post('/comandas/:id/recebimentos', assincrono(c.receberComanda));
+  r.post('/comandas/:id/recebimentos/:recebimentoId/desfazer', assincrono(c.desfazerRecebimentoComanda));
+  r.post('/comandas/:id/itens/:itemId/dividir', assincrono(c.dividirItemComanda));
+  r.delete('/comandas/:id/itens/:itemId/divisao', assincrono(c.desfazerDivisaoComanda));
+  r.post('/comandas/:id/pre-conta', assincrono(c.preContaComanda));
+  r.get('/salao/opcoes', assincrono(c.opcoesDoSalao));
   r.post('/comandas/:id/enviar', assincrono(c.enviarComanda));
   r.get('/comandas/:id/documentos', assincrono(c.documentosComanda));
   r.post('/comandas/:id/reimprimir', assincrono(c.reimprimirComanda));

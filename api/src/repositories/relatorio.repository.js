@@ -15,14 +15,35 @@ export function resumo(lojaId, inicio, fim, db = prisma) {
   });
 }
 
-/** Formas pagas NA ENTREGA (o pago online fica à parte, Decisão 19). */
-export function porFormaPagamento(lojaId, inicio, fim, db = prisma) {
-  return db.pedido.groupBy({
-    by: ['formaPagamento'],
-    where: { ...finalizadosEntre(lojaId, inicio, fim), meioOnline: null },
-    _count: { _all: true },
-    _sum: { totalCentavos: true },
-  });
+/**
+ * Formas pagas NA ENTREGA (o pago online fica à parte, Decisão 19), no formato do groupBy.
+ * Pedido sem recebimento conta pela forma do pedido (quantidade = pedidos); comanda do salão
+ * conta pelos recebimentos que valem (quantidade = pagamentos), no dia em que foi FINALIZADA.
+ */
+export async function porFormaPagamento(lojaId, inicio, fim, db = prisma) {
+  const [pedidos, recebidos] = await Promise.all([
+    db.pedido.groupBy({
+      by: ['formaPagamento'],
+      where: { ...finalizadosEntre(lojaId, inicio, fim), meioOnline: null, recebimentos: { none: { desfeitoEm: null } } },
+      _count: { _all: true },
+      _sum: { totalCentavos: true },
+    }),
+    db.recebimento.groupBy({
+      by: ['formaPagamento'],
+      where: { desfeitoEm: null, pedido: finalizadosEntre(lojaId, inicio, fim) },
+      _count: { _all: true },
+      _sum: { valorCentavos: true },
+    }),
+  ]);
+  const por = new Map();
+  for (const g of pedidos) por.set(g.formaPagamento, { formaPagamento: g.formaPagamento, _count: { _all: g._count._all }, _sum: { totalCentavos: g._sum.totalCentavos ?? 0 } });
+  for (const g of recebidos) {
+    const linha = por.get(g.formaPagamento) ?? { formaPagamento: g.formaPagamento, _count: { _all: 0 }, _sum: { totalCentavos: 0 } };
+    linha._count._all += g._count._all;
+    linha._sum.totalCentavos += g._sum.valorCentavos ?? 0;
+    por.set(g.formaPagamento, linha);
+  }
+  return [...por.values()];
 }
 
 /** Pago online (Pix e cartão pelo app), por meio e, no cartão, pelo tipo real (crédito, débito…). */

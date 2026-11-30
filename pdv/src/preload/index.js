@@ -111,6 +111,21 @@ contextBridge.exposeInMainWorld('pdv', {
         formaPagamento: String(dados?.formaPagamento ?? ''),
         imprimirConta: dados?.imprimirConta === true,
       }),
+    receber: (id, dados) =>
+      chamar('comandas:receber', Number(id), {
+        itemIds: Array.isArray(dados?.itemIds) ? dados.itemIds.map(Number) : [],
+        parteIds: Array.isArray(dados?.parteIds) ? dados.parteIds.map(Number) : [],
+        formaPagamento: String(dados?.formaPagamento ?? ''),
+        trocoParaCentavos: dados?.trocoParaCentavos == null ? null : Number(dados.trocoParaCentavos),
+        valorEsperadoCentavos: dados?.valorEsperadoCentavos == null ? null : Number(dados.valorEsperadoCentavos),
+      }),
+    desfazerRecebimento: (id, recebimentoId) => chamar('comandas:desfazerRecebimento', Number(id), Number(recebimentoId)),
+    dividir: (id, itemId, partes) => chamar('comandas:dividir', Number(id), Number(itemId), Number(partes)),
+    desfazerDivisao: (id, itemId) => chamar('comandas:desfazerDivisao', Number(id), Number(itemId)),
+    preConta: (id) => chamar('comandas:preConta', Number(id)),
+  },
+  salao: {
+    opcoes: () => chamar('salao:opcoes'),
   },
   cardapio: {
     obter: (turnoId) => chamar('cardapio:obter', turnoId == null ? null : Number(turnoId)),

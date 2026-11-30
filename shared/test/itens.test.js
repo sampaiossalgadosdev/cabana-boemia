@@ -78,5 +78,11 @@ describe('agruparItens com adicionais', () => {
     ]);
     assert.deepEqual(linhas.map((l) => l.ids), [[1, 2], [3], [4, 5], [6]], 'preço do snapshot diferente também separa');
   });
+
+  test('extra: separa por mais um atributo só naquela tela (pago e não pago não se juntam)', () => {
+    const itens = [item(1, 22, { pago: true }), item(2, 22), item(3, 22, { pago: true }), item(4, 22)];
+    assert.deepEqual(agruparItens(itens).map((l) => l.ids), [[1, 2, 3, 4]], 'sem extra: como antes');
+    assert.deepEqual(agruparItens(itens, { extra: (i) => Boolean(i.pago) }).map((l) => l.ids), [[1, 3], [2, 4]]);
+  });
 });
 

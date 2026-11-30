@@ -218,13 +218,22 @@ export async function avisarItensCancelados(tx, { lojaId, pedidoId, itemIds, usu
   return documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'CANCELAMENTO_ITEM', itens, ilhas, usuarioId });
 }
 
-/** Opção da loja (retaguarda › Ilhas de impressão). */
+/**
+ * Opções da loja (retaguarda › Ilhas de impressão › Impressão): ordem de produção nas ilhas sem
+ * impressora e o ticket da conta ao finalizar comanda do salão (SEMPRE | NUNCA | PERGUNTAR).
+ */
 export async function opcoesDeImpressao(lojaId) {
-  return { imprimirOrdemProducao: await ilhaRepo.imprimeOrdemProducao(lojaId) };
+  const o = await ilhaRepo.opcoesDeImpressao(lojaId);
+  return { imprimirOrdemProducao: Boolean(o?.imprimirOrdemProducao), ticketContaSalao: o?.ticketContaSalao ?? 'PERGUNTAR' };
 }
 
-export async function definirOpcoesDeImpressao(lojaId, { imprimirOrdemProducao }) {
-  const r = await ilhaRepo.definirImprimeOrdemProducao(lojaId, imprimirOrdemProducao);
+/** Grava só os campos que vieram. */
+export async function definirOpcoesDeImpressao(lojaId, { imprimirOrdemProducao, ticketContaSalao }) {
+  const dados = {
+    ...(imprimirOrdemProducao !== undefined && { imprimirOrdemProducao }),
+    ...(ticketContaSalao !== undefined && { ticketContaSalao }),
+  };
+  const r = await ilhaRepo.definirOpcoesDeImpressao(lojaId, dados);
   avisarImpressoras(lojaId);
   return r;
 }

@@ -3,7 +3,8 @@
  * delivery, site). Um caixa aberto por loja (índice único parcial).
  *
  * esperado = valorInicial
- *          + Σ totalCentavos dos pedidos FINALIZADOS em DINHEIRO neste caixa
+ *          + Σ totalCentavos dos pedidos FINALIZADOS em DINHEIRO neste caixa (sem recebimentos)
+ *          + Σ recebimentos de comanda em DINHEIRO que valem (contam no recebimento)
  *          + Σ suprimentos − Σ sangrias
  * diferença = contado − esperado (positiva = sobrou; negativa = faltou)
  *
@@ -188,7 +189,11 @@ export async function fecharCaixa(lojaId, { valorContadoCentavos, observacao = n
 export async function resumoParaCupom(caixaId) {
   const caixa = await caixaRepo.buscarPorId(caixaId);
   if (!caixa) return null;
-  return { ...caixaDaEquipe(caixa), totaisPorForma: await caixaRepo.totaisPorForma(caixaId) };
+  const [totaisPorForma, recebimentosDesfeitos] = await Promise.all([
+    caixaRepo.totaisPorForma(caixaId),
+    caixaRepo.recebimentosDesfeitos(caixaId),
+  ]);
+  return { ...caixaDaEquipe(caixa), totaisPorForma, recebimentosDesfeitos };
 }
 
 // ───────── Retaguarda (DONO) ─────────
@@ -216,6 +221,8 @@ export async function caixasDoDia(lojaId, data, agora = new Date()) {
       esperadoCentavos: aberto ? valores.esperadoCentavos : c.esperadoCentavos,
       diferencaCentavos: c.diferencaCentavos,
       totaisPorForma: await caixaRepo.totaisPorForma(c.id),
+      // Recebimentos de comanda desfeitos (comanda, valor, forma, quem e quando).
+      recebimentosDesfeitos: await caixaRepo.recebimentosDesfeitos(c.id),
     });
   }
   return { data: dia, caixas: saida };

@@ -13,7 +13,7 @@ const AVANCO_SEM_GUILHOTINA = 6;
 const TAMANHO_QR = { 48: 6, 32: 5 };
 
 /**
- * @param {{ texto: string, negrito?: boolean, grande?: boolean, alto?: boolean, qr?: string }[]} linhas
+ * @param {{ texto: string, negrito?: boolean, grande?: boolean, alto?: boolean, qr?: string, pequeno?: boolean }[]} linhas
  *   `alto`: só a altura dobrada (itens da ordem de produção; a largura não muda).
  *   `qr`: QR code nativo da térmica (ESC/POS GS ( k, modelo 2), centralizado.
  * @param {{ largura: 48 | 32, tabela: 'cp860' | 'cp850', guilhotina: boolean }} opcoes
@@ -31,6 +31,11 @@ export function cupomParaEscPos(linhas, { largura, tabela, guilhotina }) {
   for (const l of linhas) {
     if (l.qr) {
       e.align('center').qrcode(l.qr, { model: 2, size: TAMANHO_QR[largura] ?? 5, errorlevel: 'm' }).align('left');
+      continue;
+    }
+    // Aviso em fonte pequena (rodapé da pré-conta): fonte B, centralizado.
+    if (l.pequeno) {
+      e.align('center').font('B').line(l.texto.trim()).font('A').align('left');
       continue;
     }
     if (l.negrito) e.bold(true);

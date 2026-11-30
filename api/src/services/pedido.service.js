@@ -16,6 +16,7 @@ import { emitirParaEquipe } from '../lib/eventos.js';
 import { freteGratisDaConfig, taxaDeEntrega } from '@restaurante/shared/frete';
 import { linkDoMapa, pinDe } from '@restaurante/shared/mapa';
 import { formaNaEntregaPermitida, formasDePagamento } from '@restaurante/shared/formasPagamento';
+import * as comandaRepo from '../repositories/comanda.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
@@ -440,6 +441,26 @@ export function pedidoPublico(p) {
         precoUnitarioCentavos: a.precoUnitarioCentavos,
         quantidade: a.quantidade,
       })),
+      // Comanda do salão: pago inteiro (recebimentoId) ou dividido em partes pagas à parte.
+      recebimentoId: i.recebimentoId ?? null,
+      partes: (i.partes ?? []).map((pt) => ({
+        id: pt.id,
+        numero: pt.numero,
+        partes: pt.partes,
+        valorCentavos: pt.valorCentavos,
+        recebimentoId: pt.recebimentoId ?? null,
+      })),
+    })),
+    // Pagamentos recebidos na comanda do salão (desfeitos também, com quem desfez).
+    recebimentos: (p.recebimentos ?? []).map((r) => ({
+      id: r.id,
+      formaPagamento: r.formaPagamento,
+      valorCentavos: r.valorCentavos,
+      trocoParaCentavos: r.trocoParaCentavos ?? null,
+      criadoEm: r.criadoEm,
+      usuario: r.usuario ? { nome: r.usuario.nome } : null,
+      desfeitoEm: r.desfeitoEm ?? null,
+      desfeitoPor: r.desfeitoPor ? { nome: r.desfeitoPor.nome } : null,
     })),
   };
 }
@@ -1260,6 +1281,15 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
     // Pago online cancela pelo serviço de pagamentos (estorno; pagamento.service.cancelarPelaLoja).
     if (ehDaLoja(atual, lojaId) && atual.meioOnline) {
       throw new ErroHttp(409, 'Pedido pago online: cancele pelo painel (o valor volta ao cliente).', { codigo: 'CANCELAR_COM_ESTORNO' });
+    }
+    // Comanda com pagamento recebido: desfazer os recebimentos antes (trava a comanda, como o receber).
+    if (ehDaLoja(atual, lojaId) && atual.canal === 'SALAO') {
+      await comandaRepo.travar(lojaId, id, tx);
+      if ((await comandaRepo.recebimentosValidos(id, tx)).length) {
+        throw new ErroHttp(409, 'A comanda tem pagamento recebido. Desfaça os recebimentos antes de cancelar.', {
+          codigo: 'COMANDA_COM_RECEBIMENTO',
+        });
+      }
     }
     return cancelarNaTransacao(tx, lojaId, id, { usuarioId, agora });
   }, OPCOES_TRANSACAO);

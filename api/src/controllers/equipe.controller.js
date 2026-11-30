@@ -202,9 +202,43 @@ const quantidadeItensSchema = z.object({
 /** Adicionais das unidades escolhidas de uma linha (lista vazia = tira todos). */
 const adicionaisItensSchema = z.object({ itemIds, adicionais: adicionaisSchema });
 
+/**
+ * Finalizar. Sem a forma: só com tudo pago (receber por item). Com ela (PDV 0.3.9, atalho do
+ * fechamento do caixa): recebe o que falta nessa forma antes. `imprimirConta` = resposta do
+ * "perguntar" (a opção da loja SEMPRE/NUNCA vale mais).
+ */
 const fecharComandaSchema = z.object({
-  formaPagamento: z.enum(FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }),
+  formaPagamento: z.enum(FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }).optional(),
   imprimirConta: z.boolean().default(false),
+});
+
+/** Ids sem repetir (itens ou partes) para receber; pode vir vazio de um lado. */
+const idsParaReceber = (rotulo) =>
+  z
+    .array(z.number({ error: `${rotulo} inválido` }).int().positive(), { error: `${rotulo} inválido` })
+    .max(200)
+    .refine((ids) => new Set(ids).size === ids.length, `${rotulo} repetido`)
+    .default([]);
+
+const receberSchema = z
+  .object({
+    itemIds: idsParaReceber('Item'),
+    parteIds: idsParaReceber('Parte'),
+    formaPagamento: z.enum(FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }),
+    trocoParaCentavos: z.number({ error: 'Valor recebido inválido' }).int().positive().max(10_000_000).nullish(),
+    valorEsperadoCentavos: z.number({ error: 'Valor inválido' }).int().min(0).optional(),
+  })
+  .superRefine(trocoSoEmDinheiro)
+  .superRefine((d, ctx) => {
+    if (!d.itemIds.length && !d.parteIds.length) ctx.addIssue({ code: 'custom', path: ['itemIds'], message: 'Escolha o que receber' });
+  });
+
+const recebimentoParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  recebimentoId: z.coerce.number().int().positive(),
+});
+const dividirSchema = z.object({
+  partes: z.number({ error: 'Informe em quantas partes' }).int('Use um número inteiro').min(2, 'De 2 a 20 partes').max(20, 'De 2 a 20 partes'),
 });
 
 /** Identificador do agente de impressão (um por computador; gerado pelo PDV). */
@@ -449,7 +483,40 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       res.json(await comandaService.fecharComanda(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }));
     },
 
-    /** "Reimprimir" da comanda: ordens de produção (por envio e ilha) e a conta. */
+    /** "Receber": itens e partes escolhidos ficam pagos nesta forma (gravado na hora). */
+    async receberComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const dados = validar(receberSchema, req.body ?? {});
+      res.status(201).json({ comanda: await comandaService.receber(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async desfazerRecebimentoComanda(req, res) {
+      const { id, recebimentoId } = validar(recebimentoParamSchema, req.params);
+      res.json({ comanda: await comandaService.desfazerRecebimento(req.lojaId, id, recebimentoId, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async dividirItemComanda(req, res) {
+      const { id, itemId } = validar(itemIdSchema, req.params);
+      const { partes } = validar(dividirSchema, req.body ?? {});
+      res.json({ comanda: await comandaService.dividirItem(req.lojaId, id, itemId, { partes }) });
+    },
+
+    async desfazerDivisaoComanda(req, res) {
+      const { id, itemId } = validar(itemIdSchema, req.params);
+      res.json({ comanda: await comandaService.desfazerDivisao(req.lojaId, id, itemId) });
+    },
+
+    async preContaComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const t = await comandaService.imprimirPreConta(req.lojaId, id);
+      res.status(201).json({ trabalho: { id: t.id, tipo: t.tipo, status: t.status } });
+    },
+
+    async opcoesDoSalao(req, res) {
+      res.json(await comandaService.opcoesDoSalao(req.lojaId));
+    },
+
+    /** "Reimprimir" da comanda: ordens de produção (por envio e ilha), a conta e a pré-conta. */
     async documentosComanda(req, res) {
       const { id } = validar(idSchema, req.params);
       res.json({ documentos: await impressaoService.documentosParaReimprimir(req.lojaId, id) });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPreco } from '../../lib/formatar.js';
-import { aplicarComanda, contarItens, filtrarComandas, tempoAberta, textoAEnviar, unidadesAEnviar } from '../../lib/salao.js';
+import { aplicarComanda, contarItens, filtrarComandas, tempoAberta, textoAbertaPor, textoAEnviar, unidadesAEnviar } from '../../lib/salao.js';
 import { ComandaAberta } from './ComandaAberta.jsx';
 
 const RECARREGAR_MS = 5 * 60_000;
@@ -193,6 +193,7 @@ export function Salao({ statusConexao, guardaSaida }) {
                 <span className="cartao-comanda__info">
                   #{c.numeroDia}
                   {c.mesaRotulo ? ` · Mesa ${c.mesaRotulo}` : ''}
+                  {textoAbertaPor(c)}
                 </span>
                 <span className="cartao-comanda__total">{formatarPreco(c.totalCentavos)}</span>
                 {/* Saiu da comanda sem enviar (outra aba, "Sair sem enviar"): fica à vista na grade. */}

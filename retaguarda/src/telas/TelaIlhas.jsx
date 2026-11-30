@@ -58,7 +58,7 @@ export function TelaIlhas() {
       <EstadoCarga carga={carga}>
         {(dados) => (
           <>
-            <OrdemDeProducao dados={dados} ocupado={ocupado} executar={executar} />
+            <OpcoesDeImpressao dados={dados} ocupado={ocupado} executar={executar} />
             <ListaIlhas dados={dados} ocupado={ocupado} executar={executar} aoEditar={setEditando} />
             <IlhasDasCategorias dados={dados} ocupado={ocupado} executar={executar} />
             <IlhasEmLote dados={dados} ocupado={ocupado} executar={executar} />
@@ -159,18 +159,31 @@ function SelectIlha({ id, valor, ilhas, vazio, aoMudar, desabilitado, rotulo }) 
   );
 }
 
+/** Opções do ticket da conta ao finalizar comanda do salão (o padrão é perguntar). */
+export const OPCOES_TICKET_CONTA = [
+  ['PERGUNTAR', 'Perguntar', 'O PDV pergunta ao finalizar.'],
+  ['SEMPRE', 'Sempre', 'Imprime sempre, sem perguntar.'],
+  ['NUNCA', 'Nunca', 'Não imprime.'],
+];
+
 /**
- * "Imprimir ordem de produção": desligada, só as ilhas com impressora própria recebem a OP (loja
- * com uma impressora só imprime um papel por pedido). Ligada, as outras ilhas também recebem,
- * na impressora principal.
+ * Cartão "Impressão": "Imprimir ordem de produção" (desligada, só as ilhas com impressora própria
+ * recebem a OP; ligada, as outras também, na principal) e o ticket da conta ao finalizar comanda
+ * do salão (sempre, nunca ou perguntar).
  */
-function OrdemDeProducao({ dados, ocupado, executar }) {
+function OpcoesDeImpressao({ dados, ocupado, executar }) {
   const ligado = Boolean(dados.opcoes?.imprimirOrdemProducao);
+  const ticket = dados.opcoes?.ticketContaSalao ?? 'PERGUNTAR';
   return (
     <section className="cartao">
       <div className="cartao__topo">
         <div>
-          <h2 className="cartao__titulo">Ordem de produção</h2>
+          <h2 className="cartao__titulo">Impressão</h2>
+        </div>
+      </div>
+      <div className="cartao__topo">
+        <div>
+          <h3 className="cartao__titulo">Imprimir ordem de produção</h3>
           <p className="pagina__sub">
             Ligado: as ilhas sem impressora própria também recebem a ordem de produção, que sai na impressora
             principal junto do ticket de entrega (dois papéis). Desligado: na impressora principal sai só o
@@ -188,6 +201,23 @@ function OrdemDeProducao({ dados, ocupado, executar }) {
             )
           }
         />
+      </div>
+      <div className="campo">
+        <span className="campo__rotulo" id="rotulo-ticket-conta">Ticket da conta ao finalizar comanda do salão</span>
+        <div className="opcoes" role="radiogroup" aria-labelledby="rotulo-ticket-conta">
+          {OPCOES_TICKET_CONTA.map(([valor, rotulo, dica]) => (
+            <label key={valor} className="opcao" title={dica}>
+              <input type="radio" name="ticket-conta" value={valor} checked={ticket === valor} disabled={ocupado}
+                onChange={() =>
+                  executar(() => api.ilhas.definirOpcoes({ ticketContaSalao: valor }), `Ticket da conta: ${rotulo.toLowerCase()}.`)
+                } />{' '}
+              {rotulo}
+            </label>
+          ))}
+        </div>
+        <p className="pagina__sub">
+          {OPCOES_TICKET_CONTA.find(([v]) => v === ticket)?.[2]} O ticket mostra os itens, os pagamentos por forma e o total.
+        </p>
       </div>
     </section>
   );

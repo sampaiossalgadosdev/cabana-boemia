@@ -149,14 +149,14 @@ function Conteudo({ r, caixas }) {
           </div>
           <ul className="barras">
             {r.porFormaPagamento.map((f) => (
-              <li key={f.forma} className="barra" title={`${NOME_FORMA[f.forma]}: ${f.quantidade} pedido(s), ${formatarReais(f.totalCentavos)}`}>
+              <li key={f.forma} className="barra" title={`${NOME_FORMA[f.forma]}: ${f.quantidade} pagamento(s), ${formatarReais(f.totalCentavos)}`}>
                 <span className="barra__rotulo">{NOME_FORMA[f.forma]}</span>
                 <span className="barra__trilho">
                   <span className="barra__marca" style={{ width: `${larguraBarra(f.totalCentavos, maiorForma)}%` }} />
                 </span>
                 <span className="barra__valor">
                   {formatarReais(f.totalCentavos)}
-                  <small>{f.quantidade} ped.</small>
+                  <small>{f.quantidade} pag.</small>
                 </span>
               </li>
             ))}
@@ -334,6 +334,21 @@ function CartaoCaixa({ c }) {
               </ul>
             </div>
           ))}
+          {/* Recebimentos de comanda desfeitos neste caixa (só aparece quando houve algum). */}
+          {c.recebimentosDesfeitos?.length > 0 && (
+            <div>
+              <h4>Recebimentos desfeitos</h4>
+              <ul>
+                {c.recebimentosDesfeitos.map((r) => (
+                  <li key={r.id}>
+                    <span className="suave">{formatarHora(r.desfeitoEm)}</span> Comanda #{r.comanda?.numeroDia} {r.comanda?.nomeCliente}
+                    <span className="suave"> · {NOME_FORMA[r.formaPagamento] ?? r.formaPagamento} · desfeito por {r.desfeitoPor?.nome}</span>
+                    <strong>{formatarReais(r.valorCentavos)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {c.observacao && (
             <p className="suave">
               <strong>Observação do fechamento:</strong> {c.observacao}

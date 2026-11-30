@@ -9,17 +9,19 @@
     "retaguarda",
     "site",
     "shared",
-    "app"
+    "app",
+    "garcom"
   ],
   "engines": {
     "node": "24.x"
   },
   "scripts": {
-    "build": "npm run build -w site && npm run build -w retaguarda && node scripts/copiar-builds.mjs && npm run prisma:generate -w api",
+    "build": "npm run build -w site && npm run build -w retaguarda && npm run build -w garcom && node scripts/copiar-builds.mjs && npm run prisma:generate -w api",
     "start": "npm run start:producao -w api",
     "dev:api": "npm run dev -w api",
     "dev:site": "npm run dev -w site",
     "dev:retaguarda": "npm run dev -w retaguarda",
+    "dev:garcom": "npm run dev -w garcom",
     "dev:pdv": "npm run dev -w pdv",
     "dev:app": "npm run start -w app",
     "test": "npm test --workspaces --if-present",

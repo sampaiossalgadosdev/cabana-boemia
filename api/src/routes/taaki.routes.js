@@ -25,7 +25,7 @@ import {
 /**
  * Raiz dos domínios do Taaki (TAAKI_HOSTS). Montado no app.js depois da API, de
  * /excluir-conta e das páginas legais do app e ANTES do site da Cabana: em host
- * do Taaki responde tudo que não é /api, /admin ou /socket.io, então nada do
+ * do Taaki responde tudo que não é /api, /admin, /garcom ou /socket.io, então nada do
  * site da Cabana (index.html, /assets, manifest, sw.js, ícones, splash,
  * /privacidade, /termos, rotas da SPA) aparece ali. Em outro host não faz nada.
  *
@@ -54,7 +54,7 @@ const ARQUIVOS = {
 };
 
 /** Caminhos que continuam iguais em todos os hosts. */
-const COMPARTILHADOS = /^\/(api|admin|socket\.io)(\/|$)/;
+const COMPARTILHADOS = /^\/(api|admin|garcom|socket\.io)(\/|$)/;
 
 /** Apaga os caches do site da Cabana e cancela o próprio registro. */
 export const SW_QUE_SE_DESFAZ = `self.addEventListener('install', () => self.skipWaiting());

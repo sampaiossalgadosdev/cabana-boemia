@@ -1,6 +1,6 @@
 /**
- * Copia os builds do site e da retaguarda para dentro da API, que os serve
- * em / e /admin (`api/src/lib/estaticos.js`). Roda no `npm run build` da raiz.
+ * Copia os builds do site, da retaguarda e do app do garçom para dentro da API, que os serve
+ * em /, /admin e /garcom (`api/src/lib/estaticos.js`). Roda no `npm run build` da raiz.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +10,7 @@ const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const copias = [
   ['site/dist', 'api/public/site'],
   ['retaguarda/dist', 'api/public/admin'],
+  ['garcom/dist', 'api/public/garcom'],
 ];
 
 for (const [de, para] of copias) {

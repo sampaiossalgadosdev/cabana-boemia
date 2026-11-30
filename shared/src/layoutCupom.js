@@ -58,6 +58,9 @@ export function quebrar(texto, largura) {
       linhas.push(atual);
       atual = '';
     }
+    // Não coube na linha (mais curta: rótulo ou valores na frente), mas cabe inteira na
+    // próxima: a linha fica vazia e a palavra desce, sem ser cortada.
+    if (palavra.length > w() && palavra.length <= Math.max(1, larg(linhas.length + 1))) linhas.push('');
     while (palavra.length > w()) {
       const n = w();
       linhas.push(palavra.slice(0, n));

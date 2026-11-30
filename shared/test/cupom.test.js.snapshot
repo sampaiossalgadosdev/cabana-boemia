@@ -1,116 +1,132 @@
+exports[`cupom.js > snapshot CANCELADO com nome comprido em 32 colunas 1`] = `
+     Cancelamento - Lanche
+--------------------------------
+CANCELADO
+COMANDA MESA DA
+FAMÍLIA
+ALBUQUERQUE
+WILSON JOAQUIM
+Comanda nº 7 - Mesa 12A
+--------------------------------
+1 x X-BURGER
+  + 2x Bacon extra
+--------------------------------
+Cancelado por Ana em 15/11/2026
+12:30
+
+`;
+
+exports[`cupom.js > snapshot CANCELADO com nome comprido em 48 colunas 1`] = `
+             Cancelamento - Lanche
+------------------------------------------------
+CANCELADO
+COMANDA MESA DA FAMÍLIA
+ALBUQUERQUE WILSON
+JOAQUIM
+Comanda nº 7 - Mesa 12A
+------------------------------------------------
+1 x X-BURGER
+  + 2x Bacon extra
+------------------------------------------------
+Cancelado por Ana em 15/11/2026 12:30
+
+`;
+
 exports[`cupom.js > snapshot CANCELAMENTO (WhatsApp) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-        PEDIDO CANCELADO
-           PEDIDO #12
-         PDV - Delivery
+         Cabana Boemia
+        Pedido cancelado
 --------------------------------
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
+CANCELADO
+DELIVERY #12
 --------------------------------
-2x X-Bacon              R$ 50,00
-   R$ 25,00 cada
-1x Porção de batata
-   frita com cheddar e
-   bacon (grande)        R$ 5,00
-1x Coca-Cola 1L         R$ 12,00
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ) - Centro
+Produto                    Valor
 --------------------------------
-Subtotal                R$ 67,00
+2 x X-BACON                50,00
+1 x PORÇÃO DE BATATA        5,00
+  FRITA COM CHEDDAR E BACON
+  (GRANDE)
+1 x COCA-COLA 1L           12,00
+--------------------------------
+Total de produtos       R$ 67,00
 Taxa de entrega          R$ 5,00
-TOTAL                   R$ 72,00
+Total geral             R$ 72,00
 --------------------------------
-   Pedido em 14/11/2026 20:15
- Cancelado em 14/11/2026 20:40
-********************************
-           CANCELADO
-********************************
+Cancelado em 14/11/2026 20:40
+Pedido em 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO (WhatsApp) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                PEDIDO CANCELADO
-                   PEDIDO #12
-                 PDV - Delivery
+                 Cabana Boemia
+                Pedido cancelado
 ------------------------------------------------
-Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
+CANCELADO
+DELIVERY #12
 ------------------------------------------------
-2x X-Bacon                              R$ 50,00
-   R$ 25,00 cada
-1x Porção de batata frita com cheddar e
-   bacon (grande)                        R$ 5,00
-1x Coca-Cola 1L                         R$ 12,00
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ) - Centro
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-Subtotal                                R$ 67,00
+2 x X-BACON                      25,00     50,00
+1 x PORÇÃO DE BATATA FRITA        5,00      5,00
+  COM CHEDDAR E BACON (GRANDE)
+1 x COCA-COLA 1L                 12,00     12,00
+------------------------------------------------
+Total de produtos                       R$ 67,00
 Taxa de entrega                          R$ 5,00
-TOTAL                                   R$ 72,00
+Total geral                             R$ 72,00
 ------------------------------------------------
-           Pedido em 14/11/2026 20:15
-         Cancelado em 14/11/2026 20:40
-************************************************
-                   CANCELADO
-************************************************
+Cancelado em 14/11/2026 20:40
+Pedido em 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO da ilha Pastel em 32 colunas 1`] = `
-********************************
-           CANCELADO
-********************************
-================================
-          ILHA: PASTEL
-================================
-           PEDIDO #12
-Cliente: Maria Aparecida dos
-         Santos Oliveira
+     Cancelamento - Pastel
 --------------------------------
-2x X-Bacon
+CANCELADO
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+2 x X-BACON
 --------------------------------
 Cancelado em 14/11/2026 20:40
 
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO da ilha Pastel em 48 colunas 1`] = `
-************************************************
-                   CANCELADO
-************************************************
-================================================
-                  ILHA: PASTEL
-================================================
-                   PEDIDO #12
-Cliente: Maria Aparecida dos Santos Oliveira
+             Cancelamento - Pastel
 ------------------------------------------------
-2x X-Bacon
+CANCELADO
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+2 x X-BACON
 ------------------------------------------------
 Cancelado em 14/11/2026 20:40
 
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO_ITEM do salão em 32 colunas 1`] = `
-********************************
-           CANCELADO
-********************************
-================================
-          ILHA: LANCHE
-================================
-           COMANDA #7
-Comanda: João
-Mesa: 4
+     Cancelamento - Lanche
 --------------------------------
-1x X-Burger
-   + 2x Bacon extra
+CANCELADO
+COMANDA JOÃO
+Comanda nº 7 - Mesa 4
+--------------------------------
+1 x X-BURGER
+  + 2x Bacon extra
 --------------------------------
 Cancelado por Ana em 15/11/2026
 12:30
@@ -118,132 +134,127 @@ Cancelado por Ana em 15/11/2026
 `;
 
 exports[`cupom.js > snapshot CANCELAMENTO_ITEM do salão em 48 colunas 1`] = `
-************************************************
-                   CANCELADO
-************************************************
-================================================
-                  ILHA: LANCHE
-================================================
-                   COMANDA #7
-Comanda: João
-Mesa: 4
+             Cancelamento - Lanche
 ------------------------------------------------
-1x X-Burger
-   + 2x Bacon extra
+CANCELADO
+COMANDA JOÃO
+Comanda nº 7 - Mesa 4
+------------------------------------------------
+1 x X-BURGER
+  + 2x Bacon extra
 ------------------------------------------------
 Cancelado por Ana em 15/11/2026 12:30
 
 `;
 
 exports[`cupom.js > snapshot CONTA (salão, por kg) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-             CONTA
-           PEDIDO #3
-         Salão - Mesa 4
+         Cabana Boemia
+             Conta
 --------------------------------
-Cliente: Carlos
+COMANDA CARLOS
+Comanda nº 3 - Mesa 4
+Produto                    Valor
 --------------------------------
-0,455 kg Prato por kg   R$ 27,25
-         R$ 59,90/kg
-2x Suco de laranja      R$ 11,70
-   R$ 5,85 cada
-   OBS: sem gelo
-4x Refrigerante Lata    R$ 20,00
-   R$ 5,00 cada
-1x Refrigerante Lata     R$ 5,00
-   OBS: bem gelado
+0,455 kg x PRATO POR       27,25
+  KG
+  R$ 59,90/kg
+2 x SUCO DE LARANJA        11,70
+  OBS: sem gelo
+4 x REFRIGERANTE LATA      20,00
+1 x REFRIGERANTE LATA       5,00
+  OBS: bem gelado
 --------------------------------
-TOTAL                   R$ 63,95
-Pagamento                 Débito
+Formas de pagamento
+DÉBITO                  R$ 63,95
 --------------------------------
-  Emitida em 15/11/2026 12:05
-     Não é documento fiscal
+Total                   R$ 63,95
+--------------------------------
+Emitida em 15/11/2026 12:05
+Não é documento fiscal
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot CONTA (salão, por kg) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                     CONTA
-                   PEDIDO #3
-                 Salão - Mesa 4
+                 Cabana Boemia
+                     Conta
 ------------------------------------------------
-Cliente: Carlos
+COMANDA CARLOS
+Comanda nº 3 - Mesa 4
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-0,455 kg Prato por kg                   R$ 27,25
-         R$ 59,90/kg
-2x Suco de laranja                      R$ 11,70
-   R$ 5,85 cada
-   OBS: sem gelo
-4x Refrigerante Lata                    R$ 20,00
-   R$ 5,00 cada
-1x Refrigerante Lata                     R$ 5,00
-   OBS: bem gelado
+0,455 kg x PRATO POR KG       59,90/kg     27,25
+2 x SUCO DE LARANJA               5,85     11,70
+  OBS: sem gelo
+4 x REFRIGERANTE LATA             5,00     20,00
+1 x REFRIGERANTE LATA             5,00      5,00
+  OBS: bem gelado
 ------------------------------------------------
-TOTAL                                   R$ 63,95
-Pagamento                                 Débito
+Formas de pagamento
+DÉBITO                                  R$ 63,95
 ------------------------------------------------
-          Emitida em 15/11/2026 12:05
-             Não é documento fiscal
+Total                                   R$ 63,95
+------------------------------------------------
+Emitida em 15/11/2026 12:05
+Não é documento fiscal
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot CONTA recebida por item em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-             CONTA
-           PEDIDO #12
-         Salão - Mesa 7
+         Cabana Boemia
+             Conta
 --------------------------------
-Cliente: Mesa do João
+COMANDA MESA DO
+JOÃO
+Comanda nº 12 - Mesa 7
+Produto                    Valor
 --------------------------------
-1x Coca-Cola 2L         R$ 14,00
-   Dividido em 3 partes
-2x X-Burger             R$ 50,00
-   R$ 25,00 cada
+1 x COCA-COLA 2L           14,00
+  Dividido em 3 partes
+2 x X-BURGER               50,00
 --------------------------------
-TOTAL                   R$ 64,00
-Pagamentos
-Pix                     R$ 50,00
-Dinheiro                 R$ 4,67
-Débito                   R$ 9,33
+Formas de pagamento
+PIX                     R$ 50,00
+DINHEIRO                 R$ 4,67
+DÉBITO                   R$ 9,33
 --------------------------------
-  Emitida em 29/11/2026 20:30
-     Não é documento fiscal
+Total                   R$ 64,00
+--------------------------------
+Emitida em 29/11/2026 20:30
+Não é documento fiscal
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot CONTA recebida por item em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                     CONTA
-                   PEDIDO #12
-                 Salão - Mesa 7
+                 Cabana Boemia
+                     Conta
 ------------------------------------------------
-Cliente: Mesa do João
+COMANDA MESA DO JOÃO
+Comanda nº 12 - Mesa 7
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-1x Coca-Cola 2L                         R$ 14,00
-   Dividido em 3 partes
-2x X-Burger                             R$ 50,00
-   R$ 25,00 cada
+1 x COCA-COLA 2L                 14,00     14,00
+  Dividido em 3 partes
+2 x X-BURGER                     25,00     50,00
 ------------------------------------------------
-TOTAL                                   R$ 64,00
-Pagamentos
-Pix                                     R$ 50,00
-Dinheiro                                 R$ 4,67
-Débito                                   R$ 9,33
+Formas de pagamento
+PIX                                     R$ 50,00
+DINHEIRO                                 R$ 4,67
+DÉBITO                                   R$ 9,33
 ------------------------------------------------
-          Emitida em 29/11/2026 20:30
-             Não é documento fiscal
+Total                                   R$ 64,00
+------------------------------------------------
+Emitida em 29/11/2026 20:30
+Não é documento fiscal
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot FECHAMENTO (caixa) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-         FECHAMENTO DE
-             CAIXA
+         Cabana Boemia
+      Fechamento de caixa
 --------------------------------
 Abertura        15/11/2026 10:58
 Aberto por                   Ana
@@ -264,14 +275,13 @@ Total vendido (4)      R$ 121,27
 DINHEIRO CONTADO       R$ 145,00
 Obs: Faltou uma moeda de R$ 0,50
 --------------------------------
-  Emitido em 15/11/2026 23:31
+Emitido em 15/11/2026 23:31
 
 `;
 
 exports[`cupom.js > snapshot FECHAMENTO (caixa) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-              FECHAMENTO DE CAIXA
+                 Cabana Boemia
+              Fechamento de caixa
 ------------------------------------------------
 Abertura                        15/11/2026 10:58
 Aberto por                                   Ana
@@ -292,15 +302,13 @@ Total vendido (4)                      R$ 121,27
 DINHEIRO CONTADO                       R$ 145,00
 Obs: Faltou uma moeda de R$ 0,50
 ------------------------------------------------
-          Emitido em 15/11/2026 23:31
+Emitido em 15/11/2026 23:31
 
 `;
 
 exports[`cupom.js > snapshot FECHAMENTO com recebimentos desfeitos em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-         FECHAMENTO DE
-             CAIXA
+         Cabana Boemia
+      Fechamento de caixa
 --------------------------------
 Abertura        15/11/2026 10:58
 Aberto por                   Ana
@@ -319,22 +327,21 @@ Pix (1)                 R$ 45,90
 Total vendido (4)      R$ 121,27
 --------------------------------
 Recebimentos desfeitos
-Comanda #12 Mesa do
-João                    R$ 25,00
+Comanda #12 Mesa do João
+                        R$ 25,00
   19:59 Crédito - desfeito por
   Bia
 --------------------------------
 DINHEIRO CONTADO       R$ 145,00
 Obs: Faltou uma moeda de R$ 0,50
 --------------------------------
-  Emitido em 15/11/2026 23:31
+Emitido em 15/11/2026 23:31
 
 `;
 
 exports[`cupom.js > snapshot FECHAMENTO com recebimentos desfeitos em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-              FECHAMENTO DE CAIXA
+                 Cabana Boemia
+              Fechamento de caixa
 ------------------------------------------------
 Abertura                        15/11/2026 10:58
 Aberto por                                   Ana
@@ -359,301 +366,341 @@ Comanda #12 Mesa do João                R$ 25,00
 DINHEIRO CONTADO                       R$ 145,00
 Obs: Faltou uma moeda de R$ 0,50
 ------------------------------------------------
-          Emitido em 15/11/2026 23:31
+Emitido em 15/11/2026 23:31
 
 `;
 
 exports[`cupom.js > snapshot OP de adicional do salão em 32 colunas 1`] = `
-********************************
-          ADICIONAL -
-          Comanda João
-********************************
-================================
-          ILHA: LANCHE
-================================
-           COMANDA #7
-Comanda: João
-Mesa: 4
-Atendente: Ana
-Enviado: 15/11/2026 12:20
+   Ordem de produção - Lanche
 --------------------------------
-2x X-Burger
-   + 2x Bacon extra
-   OBS: sem cebola
+ADICIONAL
+COMANDA JOÃO
+Comanda nº 7 - Mesa 4
+--------------------------------
+2 x X-BURGER
+  + 2x Bacon extra
+  OBS: sem cebola
+--------------------------------
+Atendente: Ana · Enviado em 15/11/2026
+12:20
 
 `;
 
 exports[`cupom.js > snapshot OP de adicional do salão em 48 colunas 1`] = `
-************************************************
-            ADICIONAL - Comanda João
-************************************************
-================================================
-                  ILHA: LANCHE
-================================================
-                   COMANDA #7
-Comanda: João
-Mesa: 4
-Atendente: Ana
-Enviado: 15/11/2026 12:20
+           Ordem de produção - Lanche
 ------------------------------------------------
-2x X-Burger
-   + 2x Bacon extra
-   OBS: sem cebola
+ADICIONAL
+COMANDA JOÃO
+Comanda nº 7 - Mesa 4
+------------------------------------------------
+2 x X-BURGER
+  + 2x Bacon extra
+  OBS: sem cebola
+------------------------------------------------
+Atendente: Ana · Enviado em 15/11/2026 12:20
 
 `;
 
 exports[`cupom.js > snapshot OP do delivery do PDV com outras ilhas em 32 colunas 1`] = `
-================================
-          ILHA: PASTEL
-================================
-           PEDIDO #12
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Origem: PDV - Delivery
-Atendente: Ana
-Pedido: 14/11/2026 20:15
+   Ordem de produção - Pastel
 --------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem
-        passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
 OBS DO PEDIDO: Tocar a campainha
 --------------------------------
-Este pedido também tem itens em:
-Lanche
+Também tem itens em: Lanche
+Atendente: Ana · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot OP do delivery do PDV com outras ilhas em 48 colunas 1`] = `
-================================================
-                  ILHA: PASTEL
-================================================
-                   PEDIDO #12
-Cliente: Maria Aparecida dos Santos Oliveira
-Origem: PDV - Delivery
-Atendente: Ana
-Pedido: 14/11/2026 20:15
+           Ordem de produção - Pastel
 ------------------------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
 OBS DO PEDIDO: Tocar a campainha
 ------------------------------------------------
-Este pedido também tem itens em: Lanche
+Também tem itens em: Lanche
+Atendente: Ana · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP longa em 32 colunas 1`] = `
+  Ordem de produção - Pastel e
+        Salgados Fritos
+--------------------------------
+DELIVERY #60
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA DE ALBUQUERQUE
+WILSON JOAQUIM
+--------------------------------
+2 x X-BACON
+  + 2x Bacon extra crocante
+  defumado da casa
+  + 1x Molho da casa
+  OBS: sem cebola, sem tomate,
+  maionese à parte e pão bem
+  tostadinho por favor
+1 x PORÇÃO DE BATATA FRITA COM
+  CHEDDAR E BACON (GRANDE) PARA
+  COMPARTILHAR
+1,455 kg x PRATO POR KG
+12 x SUPERCALIFRAGILISTICEXPIALI
+  DOCIOUS
+OBS DO PEDIDO: Tocar a campainha
+do portão azul e esperar, o
+cachorro é bravo
+--------------------------------
+Também tem itens em: Lanche,
+Bebidas, Sobremesas
+Origem: Aplicativo · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP longa em 48 colunas 1`] = `
+  Ordem de produção - Pastel e Salgados Fritos
+------------------------------------------------
+DELIVERY #60
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA DE
+ALBUQUERQUE WILSON JOAQUIM
+------------------------------------------------
+2 x X-BACON
+  + 2x Bacon extra crocante defumado da casa
+  + 1x Molho da casa
+  OBS: sem cebola, sem tomate, maionese à parte
+  e pão bem tostadinho por favor
+1 x PORÇÃO DE BATATA FRITA COM CHEDDAR E BACON
+  (GRANDE) PARA COMPARTILHAR
+1,455 kg x PRATO POR KG
+12 x SUPERCALIFRAGILISTICEXPIALIDOCIOUS
+OBS DO PEDIDO: Tocar a campainha do portão azul
+e esperar, o cachorro é bravo
+------------------------------------------------
+Também tem itens em: Lanche, Bebidas, Sobremesas
+Origem: Aplicativo · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO (app, com adicionais) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-           PEDIDO #12
-            DELIVERY
-         App - Delivery
+         Cabana Boemia
+       Ticket de entrega
 --------------------------------
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
 --------------------------------
-2x X-Bacon              R$ 62,00
-   + 2x Bacon extra      R$ 6,00
-   + 1x Molho da casa     grátis
-   R$ 31,00 cada
-   OBS: sem cebola
-1x Coca-Cola 1L         R$ 12,00
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ) - Centro
+Produto                    Valor
 --------------------------------
-Subtotal                R$ 74,00
+2 x X-BACON                62,00
+  + 2x Bacon extra          6,00
+  + 1x Molho da casa      grátis
+  OBS: sem cebola
+1 x COCA-COLA 1L           12,00
+--------------------------------
+Formas de pagamento
+DINHEIRO                R$ 79,00
+Troco para: R$ 100,00
+Troco: R$ 21,00
+--------------------------------
+Total de produtos       R$ 74,00
 Taxa de entrega          R$ 5,00
-TOTAL                   R$ 79,00
-Pagamento               Dinheiro
-Troco para             R$ 100,00
-Levar de troco          R$ 21,00
+Total geral             R$ 79,00
 --------------------------------
-Previsão de entrega: 40 min (até
-             20:55)
-   Pedido em 14/11/2026 20:15
+        COBRAR: R$ 79,00
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO (app, com adicionais) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                   PEDIDO #12
-                    DELIVERY
-                 App - Delivery
+                 Cabana Boemia
+               Ticket de entrega
 ------------------------------------------------
-Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
 ------------------------------------------------
-2x X-Bacon                              R$ 62,00
-   + 2x Bacon extra                      R$ 6,00
-   + 1x Molho da casa                     grátis
-   R$ 31,00 cada
-   OBS: sem cebola
-1x Coca-Cola 1L                         R$ 12,00
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ) - Centro
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-Subtotal                                R$ 74,00
+2 x X-BACON                      25,00     62,00
+  + 2x Bacon extra                6,00
+  + 1x Molho da casa            grátis
+  OBS: sem cebola
+1 x COCA-COLA 1L                 12,00     12,00
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                                R$ 79,00
+Troco para: R$ 100,00 | Troco: R$ 21,00
+------------------------------------------------
+Total de produtos                       R$ 74,00
 Taxa de entrega                          R$ 5,00
-TOTAL                                   R$ 79,00
-Pagamento                               Dinheiro
-Troco para                             R$ 100,00
-Levar de troco                          R$ 21,00
+Total geral                             R$ 79,00
 ------------------------------------------------
-    Previsão de entrega: 40 min (até 20:55)
-           Pedido em 14/11/2026 20:15
+                COBRAR: R$ 79,00
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO (site, dinheiro com troco) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-           PEDIDO #12
-            DELIVERY
-        Site - Delivery
+         Cabana Boemia
+       Ticket de entrega
 --------------------------------
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro
-     de Oliveira, 1234 - casa
-     dos fundos (Ref.: em frente
-     à praça da matriz)
-Bairro: Centro
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
 --------------------------------
-2x X-Bacon              R$ 50,00
-   R$ 25,00 cada
-   OBS: sem cebola, "bem
-        passado"
-1x Porção de batata
-   frita com cheddar e
-   bacon (grande)        R$ 5,00
-1x Coca-Cola 1L         R$ 12,00
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ) - Centro
+Produto                    Valor
 --------------------------------
-Subtotal                R$ 67,00
+2 x X-BACON                50,00
+  OBS: sem cebola, "bem passado"
+1 x PORÇÃO DE BATATA        5,00
+  FRITA COM CHEDDAR E BACON
+  (GRANDE)
+1 x COCA-COLA 1L           12,00
+--------------------------------
+Formas de pagamento
+DINHEIRO                R$ 72,00
+Troco para: R$ 100,00
+Troco: R$ 28,00
+--------------------------------
+Total de produtos       R$ 67,00
 Taxa de entrega          R$ 5,00
-TOTAL                   R$ 72,00
-Pagamento               Dinheiro
-Troco para             R$ 100,00
-Levar de troco          R$ 28,00
+Total geral             R$ 72,00
 --------------------------------
-Previsão de entrega: 40 min (até
-             20:55)
-   Pedido em 14/11/2026 20:15
+        COBRAR: R$ 72,00
+--------------------------------
+Origem: Site · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO (site, dinheiro com troco) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                   PEDIDO #12
-                    DELIVERY
-                Site - Delivery
+                 Cabana Boemia
+               Ticket de entrega
 ------------------------------------------------
-Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
-End: Rua Coronel Joaquim Pedro de Oliveira, 1234
-     - casa dos fundos (Ref.: em frente à praça
-     da matriz)
-Bairro: Centro
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
 ------------------------------------------------
-2x X-Bacon                              R$ 50,00
-   R$ 25,00 cada
-   OBS: sem cebola, "bem passado"
-1x Porção de batata frita com cheddar e
-   bacon (grande)                        R$ 5,00
-1x Coca-Cola 1L                         R$ 12,00
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ) - Centro
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-Subtotal                                R$ 67,00
+2 x X-BACON                      25,00     50,00
+  OBS: sem cebola, "bem passado"
+1 x PORÇÃO DE BATATA FRITA        5,00      5,00
+  COM CHEDDAR E BACON (GRANDE)
+1 x COCA-COLA 1L                 12,00     12,00
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                                R$ 72,00
+Troco para: R$ 100,00 | Troco: R$ 28,00
+------------------------------------------------
+Total de produtos                       R$ 67,00
 Taxa de entrega                          R$ 5,00
-TOTAL                                   R$ 72,00
-Pagamento                               Dinheiro
-Troco para                             R$ 100,00
-Levar de troco                          R$ 28,00
+Total geral                             R$ 72,00
 ------------------------------------------------
-    Previsão de entrega: 40 min (até 20:55)
-           Pedido em 14/11/2026 20:15
+                COBRAR: R$ 72,00
+------------------------------------------------
+Origem: Site · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel em 32 colunas 1`] = `
-================================
-          ILHA: PASTEL
-================================
-           PEDIDO #12
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Origem: Site
-Pedido: 14/11/2026 20:15
+   Ordem de produção - Pastel
 --------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem
-        passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+--------------------------------
+Origem: Site · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel em 48 colunas 1`] = `
-================================================
-                  ILHA: PASTEL
-================================================
-                   PEDIDO #12
-Cliente: Maria Aparecida dos Santos Oliveira
-Origem: Site
-Pedido: 14/11/2026 20:15
+           Ordem de produção - Pastel
 ------------------------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+------------------------------------------------
+Origem: Site · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel na principal em 32 colunas 1`] = `
-================================
-          ILHA: PASTEL
-================================
-           PEDIDO #12
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Origem: Site
-Pedido: 14/11/2026 20:15
+   Ordem de produção - Pastel
 --------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem
-        passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+--------------------------------
+Origem: Site · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PEDIDO da ilha Pastel na principal em 48 colunas 1`] = `
-================================================
-                  ILHA: PASTEL
-================================================
-                   PEDIDO #12
-Cliente: Maria Aparecida dos Santos Oliveira
-Origem: Site
-Pedido: 14/11/2026 20:15
+           Ordem de produção - Pastel
 ------------------------------------------------
-2x X-Bacon
-   OBS: sem cebola, "bem passado"
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+------------------------------------------------
+Origem: Site · 14/11/2026 20:15
 
 `;
 
 exports[`cupom.js > snapshot PRE_CONTA (mesa recebida por item) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-           PRÉ-CONTA
-           PEDIDO #12
-         Salão - Mesa 7
+         Cabana Boemia
+           Pré-conta
 --------------------------------
-Comanda: Mesa do João
+COMANDA MESA DO
+JOÃO
+Comanda nº 12 - Mesa 7
+Produto                    Valor
 --------------------------------
-1x Coca-Cola 2L         R$ 14,00
-   Dividido em 3 partes
-2x X-Burger             R$ 50,00
-   R$ 25,00 cada
+1 x COCA-COLA 2L           14,00
+  Dividido em 3 partes
+2 x X-BURGER               50,00
 --------------------------------
 Pagamentos recebidos
 20:00 Pix               R$ 25,00
@@ -661,27 +708,25 @@ Pagamentos recebidos
 --------------------------------
 Total                   R$ 64,00
 Pago                    R$ 29,67
-FALTA                   R$ 34,33
+Falta                   R$ 34,33
 --------------------------------
-  Emitida em 29/11/2026 20:05
-Pré-conta - não é comprovante de
-           pagamento
+Emitida em 29/11/2026 20:05
+Pré-conta - não é comprovante de pagamento
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot PRE_CONTA (mesa recebida por item) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                   PRÉ-CONTA
-                   PEDIDO #12
-                 Salão - Mesa 7
+                 Cabana Boemia
+                   Pré-conta
 ------------------------------------------------
-Comanda: Mesa do João
+COMANDA MESA DO JOÃO
+Comanda nº 12 - Mesa 7
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-1x Coca-Cola 2L                         R$ 14,00
-   Dividido em 3 partes
-2x X-Burger                             R$ 50,00
-   R$ 25,00 cada
+1 x COCA-COLA 2L                 14,00     14,00
+  Dividido em 3 partes
+2 x X-BURGER                     25,00     50,00
 ------------------------------------------------
 Pagamentos recebidos
 20:00 Pix                               R$ 25,00
@@ -689,21 +734,21 @@ Pagamentos recebidos
 ------------------------------------------------
 Total                                   R$ 64,00
 Pago                                    R$ 29,67
-FALTA                                   R$ 34,33
+Falta                                   R$ 34,33
 ------------------------------------------------
-          Emitida em 29/11/2026 20:05
-   Pré-conta - não é comprovante de pagamento
+Emitida em 29/11/2026 20:05
+Pré-conta - não é comprovante de pagamento
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot RELATORIO_DIA (sexta, virada 04:00) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-         RESUMO DO DIA
+         Cabana Boemia
+         Resumo do dia
 --------------------------------
        13/11/2026 (sexta)
-Expediente das 04:00 às 04:00 do
-          dia seguinte
+Expediente das 04:00 às 04:00 do dia
+            seguinte
 --------------------------------
 Pedidos finalizados            3
 TOTAL VENDIDO          R$ 115,17
@@ -725,8 +770,8 @@ Salão (1)               R$ 46,17
 Mais vendidos
 2x X-Bacon              R$ 32,00
 2x Refrigerante Lata    R$ 10,00
-1x Prato por kg (0,487
-kg)                     R$ 29,17
+1x Prato por kg (0,487 kg)
+                        R$ 29,17
 1x X-Salada             R$ 13,00
 1x X-Burguer            R$ 12,00
 1x Coca-Cola 1L          R$ 9,00
@@ -734,14 +779,13 @@ kg)                     R$ 29,17
 Pedidos cancelados (1)  R$ 55,00
 Itens removidos (1)      R$ 5,00
 --------------------------------
-  Emitido em 14/11/2026 10:05
+Emitido em 14/11/2026 10:05
 
 `;
 
 exports[`cupom.js > snapshot RELATORIO_DIA (sexta, virada 04:00) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                 RESUMO DO DIA
+                 Cabana Boemia
+                 Resumo do dia
 ------------------------------------------------
                13/11/2026 (sexta)
  Expediente das 04:00 às 04:00 do dia seguinte
@@ -774,63 +818,264 @@ Mais vendidos
 Pedidos cancelados (1)                  R$ 55,00
 Itens removidos (1)                      R$ 5,00
 ------------------------------------------------
-          Emitido em 14/11/2026 10:05
+Emitido em 14/11/2026 10:05
 
 `;
 
 exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 32 colunas 1`] = `
-         CABANA BOEMIA
-================================
-           PEDIDO #12
-            RETIRADA
-    PDV - Balcão - Encomenda
-         Atendente: Ana
+         Cabana Boemia
+       Ticket de retirada
 --------------------------------
-     PARA 14/11/2026 21:30
-       RETIRAR NO BALCÃO
+RETIRADA #12
+Encomenda para: 14/11/2026 21:30
 --------------------------------
-Cliente: Maria Aparecida dos
-         Santos Oliveira
-Tel: (43) 99999-0000
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Produto                    Valor
 --------------------------------
-2x X-Bacon              R$ 62,00
-   + 2x Bacon extra      R$ 6,00
-   + 1x Molho da casa     grátis
-   R$ 31,00 cada
-   OBS: sem cebola
-1x Coca-Cola 1L         R$ 12,00
+2 x X-BACON                62,00
+  + 2x Bacon extra          6,00
+  + 1x Molho da casa      grátis
+  OBS: sem cebola
+1 x COCA-COLA 1L           12,00
 --------------------------------
-TOTAL                   R$ 74,00
-Pagamento          Pix - JÁ PAGO
+Formas de pagamento
+PIX                     R$ 74,00
 --------------------------------
-   Pedido em 14/11/2026 20:15
+Total geral             R$ 74,00
+--------------------------------
+      JÁ PAGO - NÃO COBRAR
+--------------------------------
+Atendente: Ana · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
 
 `;
 
 exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 48 colunas 1`] = `
-                 CABANA BOEMIA
-================================================
-                   PEDIDO #12
-                    RETIRADA
-            PDV - Balcão - Encomenda
-                 Atendente: Ana
+                 Cabana Boemia
+               Ticket de retirada
 ------------------------------------------------
-             PARA 14/11/2026 21:30
-               RETIRAR NO BALCÃO
+RETIRADA #12
+Encomenda para: 14/11/2026 21:30
 ------------------------------------------------
-Cliente: Maria Aparecida dos Santos Oliveira
-Tel: (43) 99999-0000
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Produto                      Vlr. unit     Valor
 ------------------------------------------------
-2x X-Bacon                              R$ 62,00
-   + 2x Bacon extra                      R$ 6,00
-   + 1x Molho da casa                     grátis
-   R$ 31,00 cada
-   OBS: sem cebola
-1x Coca-Cola 1L                         R$ 12,00
+2 x X-BACON                      25,00     62,00
+  + 2x Bacon extra                6,00
+  + 1x Molho da casa            grátis
+  OBS: sem cebola
+1 x COCA-COLA 1L                 12,00     12,00
 ------------------------------------------------
-TOTAL                                   R$ 74,00
-Pagamento                          Pix - JÁ PAGO
+Formas de pagamento
+PIX                                     R$ 74,00
 ------------------------------------------------
-           Pedido em 14/11/2026 20:15
+Total geral                             R$ 74,00
+------------------------------------------------
+              JÁ PAGO - NÃO COBRAR
+------------------------------------------------
+Atendente: Ana · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket longo (nomes, endereço, valores grandes, mapa) em 32 colunas 1`] = `
+         Cabana Boemia
+       Ticket de entrega
+--------------------------------
+DELIVERY #60
+Tempo previsto: 34 minutos (até 20:49)
+--------------------------------
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA DE ALBUQUERQUE
+WILSON JOAQUIM
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ, PORTÃO AZUL) -
+Jardim Primavera
+Distância: 3,2 km
+Produto                    Valor
+--------------------------------
+2 x X-BACON                62,00
+  + 2x Bacon extra          6,00
+    crocante defumado da casa
+  + 1x Molho da casa      grátis
+  OBS: sem cebola, sem tomate,
+  maionese à parte e pão bem
+  tostadinho por favor
+1 x PORÇÃO DE BATATA    1.155,56
+  FRITA COM CHEDDAR E BACON
+  (GRANDE) PARA COMPARTILHAR
+1,455 kg x PRATO POR       87,15
+  KG
+  R$ 59,90/kg
+12 x SUPERCALIFRAGILIS     12,00
+  TICEXPIALIDOCIOUS
+OBS DO PEDIDO: Tocar a campainha
+do portão azul e esperar, o
+cachorro é bravo
+--------------------------------
+Formas de pagamento
+DINHEIRO             R$ 1.234,56
+Troco para: R$ 1.300,00
+Troco: R$ 65,44
+--------------------------------
+Total de produtos    R$ 1.229,56
+Taxa de entrega          R$ 5,00
+Total geral          R$ 1.234,56
+--------------------------------
+      COBRAR: R$ 1.234,56
+        Mapa da entrega
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket longo (nomes, endereço, valores grandes, mapa) em 48 colunas 1`] = `
+                 Cabana Boemia
+               Ticket de entrega
+------------------------------------------------
+DELIVERY #60
+Tempo previsto: 34 minutos (até 20:49)
+------------------------------------------------
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA DE
+ALBUQUERQUE WILSON JOAQUIM
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ, PORTÃO AZUL) - Jardim Primavera
+Distância: 3,2 km
+Produto                      Vlr. unit     Valor
+------------------------------------------------
+2 x X-BACON                      25,00     62,00
+  + 2x Bacon extra crocante       6,00
+    defumado da casa
+  + 1x Molho da casa            grátis
+  OBS: sem cebola, sem tomate, maionese à parte
+  e pão bem tostadinho por favor
+1 x PORÇÃO DE BATATA FRITA    1.155,56  1.155,56
+  COM CHEDDAR E BACON (GRANDE) PARA COMPARTILHAR
+1,455 kg x PRATO POR KG       59,90/kg     87,15
+12 x                              1,00     12,00
+  SUPERCALIFRAGILISTICEXPIALIDOCIOUS
+OBS DO PEDIDO: Tocar a campainha do portão azul
+e esperar, o cachorro é bravo
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                             R$ 1.234,56
+Troco para: R$ 1.300,00 | Troco: R$ 65,44
+------------------------------------------------
+Total de produtos                    R$ 1.229,56
+Taxa de entrega                          R$ 5,00
+Total geral                          R$ 1.234,56
+------------------------------------------------
+              COBRAR: R$ 1.234,56
+                Mapa da entrega
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket longo pago online em 32 colunas 1`] = `
+         Cabana Boemia
+       Ticket de entrega
+--------------------------------
+DELIVERY #62
+Tempo previsto: 34 minutos (até 20:49)
+--------------------------------
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA DE ALBUQUERQUE
+WILSON JOAQUIM
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ, PORTÃO AZUL) -
+Jardim Primavera
+Distância: 3,2 km
+Produto                    Valor
+--------------------------------
+2 x X-BACON                62,00
+  + 2x Bacon extra          6,00
+    crocante defumado da casa
+  + 1x Molho da casa      grátis
+  OBS: sem cebola, sem tomate,
+  maionese à parte e pão bem
+  tostadinho por favor
+1 x PORÇÃO DE BATATA    1.155,56
+  FRITA COM CHEDDAR E BACON
+  (GRANDE) PARA COMPARTILHAR
+1,455 kg x PRATO POR       87,15
+  KG
+  R$ 59,90/kg
+12 x SUPERCALIFRAGILIS     12,00
+  TICEXPIALIDOCIOUS
+OBS DO PEDIDO: Tocar a campainha
+do portão azul e esperar, o
+cachorro é bravo
+--------------------------------
+Formas de pagamento
+CARTÃO DE DÉBITO     R$ 1.234,56
+--------------------------------
+Total de produtos    R$ 1.229,56
+Taxa de entrega          R$ 5,00
+Total geral          R$ 1.234,56
+--------------------------------
+    PAGO ONLINE - NÃO COBRAR
+        Mapa da entrega
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket longo pago online em 48 colunas 1`] = `
+                 Cabana Boemia
+               Ticket de entrega
+------------------------------------------------
+DELIVERY #62
+Tempo previsto: 34 minutos (até 20:49)
+------------------------------------------------
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA DE
+ALBUQUERQUE WILSON JOAQUIM
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ, PORTÃO AZUL) - Jardim Primavera
+Distância: 3,2 km
+Produto                      Vlr. unit     Valor
+------------------------------------------------
+2 x X-BACON                      25,00     62,00
+  + 2x Bacon extra crocante       6,00
+    defumado da casa
+  + 1x Molho da casa            grátis
+  OBS: sem cebola, sem tomate, maionese à parte
+  e pão bem tostadinho por favor
+1 x PORÇÃO DE BATATA FRITA    1.155,56  1.155,56
+  COM CHEDDAR E BACON (GRANDE) PARA COMPARTILHAR
+1,455 kg x PRATO POR KG       59,90/kg     87,15
+12 x                              1,00     12,00
+  SUPERCALIFRAGILISTICEXPIALIDOCIOUS
+OBS DO PEDIDO: Tocar a campainha do portão azul
+e esperar, o cachorro é bravo
+------------------------------------------------
+Formas de pagamento
+CARTÃO DE DÉBITO                     R$ 1.234,56
+------------------------------------------------
+Total de produtos                    R$ 1.229,56
+Taxa de entrega                          R$ 5,00
+Total geral                          R$ 1.234,56
+------------------------------------------------
+            PAGO ONLINE - NÃO COBRAR
+                Mapa da entrega
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
 
 `;

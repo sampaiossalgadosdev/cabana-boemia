@@ -22,6 +22,7 @@
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "previa-cupons": "node scripts/previa-cupons.js"
   }
 }

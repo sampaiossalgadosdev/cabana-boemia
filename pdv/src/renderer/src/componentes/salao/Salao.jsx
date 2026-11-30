@@ -13,7 +13,7 @@ const AVISO_MS = 6000;
  * busca pelo nome e "+ Nova comanda". Segue os eventos do socket (outro PDV
  * lançando) e recarrega ao (re)conectar e a cada 5 min.
  */
-export function Salao({ statusConexao }) {
+export function Salao({ statusConexao, guardaSaida }) {
   const [comandas, setComandas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -132,7 +132,7 @@ export function Salao({ statusConexao }) {
           setAviso(mensagem);
           voltar();
         }}
-        aoVoltar={voltar} />
+        aoVoltar={voltar} guardaSaida={guardaSaida} />
     );
   }
 

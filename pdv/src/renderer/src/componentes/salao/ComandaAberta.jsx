@@ -32,7 +32,7 @@ import { MenuContexto } from '../MenuContexto.jsx';
  * (ordem de produção em cada ilha). Esc com itens a enviar pergunta antes de sair.
  * "Receber e finalizar" recebe o pagamento (e envia o que faltava).
  */
-export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) {
+export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, guardaSaida }) {
   const [cardapio, setCardapio] = useState(null);
   const [turnoId, setTurnoId] = useState(null);
   const [categoriaId, setCategoriaId] = useState(null);
@@ -53,6 +53,23 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar }) 
   const [perguntarEnvio, setPerguntarEnvio] = useState(false);
   const [enviandoCozinha, setEnviandoCozinha] = useState(false);
   const aEnviar = unidadesAEnviar(comanda.itens);
+  // Sair por outro caminho (aba Delivery, F2, Sair): a tela principal pergunta pela guarda.
+  const aEnviarRef = useRef(aEnviar);
+  aEnviarRef.current = aEnviar;
+  const aoMudarRef = useRef(aoMudar);
+  aoMudarRef.current = aoMudar;
+  useEffect(
+    () =>
+      guardaSaida?.registrar({
+        aEnviar: () => aEnviarRef.current,
+        enviar: async () => {
+          await fila.current;
+          const { comanda: atual } = await chamar(pdv.comandas.enviar(comanda.id));
+          aoMudarRef.current(atual);
+        },
+      }),
+    [guardaSaida, comanda.id],
+  );
 
   const carregarCardapio = useCallback(async (id) => {
     try {

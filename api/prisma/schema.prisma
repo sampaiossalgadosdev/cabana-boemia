@@ -64,6 +64,15 @@ enum TipoTrabalhoImpressao {
   RELATORIO_DIA
   /// Aviso "CANCELADO" na ilha: itens removidos depois de enviados à cozinha (itens em ItemTrabalhoImpressao).
   CANCELAMENTO_ITEM
+  /// Pré-conta do salão: itens, pagamentos recebidos e "Falta", sem fechar nada (impressora principal).
+  PRE_CONTA
+}
+
+/// Ticket da conta ao finalizar comanda do salão (opção da loja, retaguarda › Ilhas de impressão).
+enum TicketContaSalao {
+  SEMPRE
+  NUNCA
+  PERGUNTAR
 }
 
 enum TipoMovimentoCaixa {
@@ -91,41 +100,43 @@ enum TipoImpressora {
 /// CHECKs (só na migration): slug, documento (11 ou 14 dígitos), cores #RRGGBB,
 /// horaViradaDia 0–12, frete grátis ligado exige mínimo > 0.
 model Loja {
-  id                        Int         @id @default(autoincrement())
-  slug                      String      @unique @db.VarChar(60) // minúsculas, números e hífen
-  nome                      String      @db.VarChar(100)
-  razaoSocial               String?     @db.VarChar(150)
-  documento                 String?     @db.VarChar(14) // CNPJ (14) ou CPF (11), só dígitos
-  endereco                  String?     @db.VarChar(200)
-  whatsapp                  String      @default("") // só dígitos com o 55 (wa.me); vazio = não configurado
-  logoUrl                   String?     @db.VarChar(500)
-  corPrimaria               String?     @db.VarChar(7) // "#RRGGBB"
-  corFundo                  String?     @db.VarChar(7)
-  corPrimariaPadrao         String?     @db.VarChar(7) // definida pelo ADMIN; "Voltar ao padrão" do dono
-  logoUrlPadrao             String?     @db.VarChar(500)
-  descricao                 String?     @db.VarChar(500)
-  ativa                     Boolean     @default(true)
-  ordem                     Int         @default(0)
-  tempoEstimadoPadraoMin    Int         @default(40)
+  id                        Int              @id @default(autoincrement())
+  slug                      String           @unique @db.VarChar(60) // minúsculas, números e hífen
+  nome                      String           @db.VarChar(100)
+  razaoSocial               String?          @db.VarChar(150)
+  documento                 String?          @db.VarChar(14) // CNPJ (14) ou CPF (11), só dígitos
+  endereco                  String?          @db.VarChar(200)
+  whatsapp                  String           @default("") // só dígitos com o 55 (wa.me); vazio = não configurado
+  logoUrl                   String?          @db.VarChar(500)
+  corPrimaria               String?          @db.VarChar(7) // "#RRGGBB"
+  corFundo                  String?          @db.VarChar(7)
+  corPrimariaPadrao         String?          @db.VarChar(7) // definida pelo ADMIN; "Voltar ao padrão" do dono
+  logoUrlPadrao             String?          @db.VarChar(500)
+  descricao                 String?          @db.VarChar(500)
+  ativa                     Boolean          @default(true)
+  ordem                     Int              @default(0)
+  tempoEstimadoPadraoMin    Int              @default(40)
   tempoEstimadoManualMin    Int?
   tempoManualDefinidoEm     DateTime?
-  horaViradaDia             Int         @default(4) // dia operacional vira às HH:00 local (0–12; CHECK)
-  freteGratisAtivo          Boolean     @default(false)
+  horaViradaDia             Int              @default(4) // dia operacional vira às HH:00 local (0–12; CHECK)
+  freteGratisAtivo          Boolean          @default(false)
   freteGratisMinimoCentavos Int? // frete grátis a partir deste subtotal (centavos); CHECK: ligado exige > 0
-  freteGratisWhatsapp       Boolean     @default(true) // frete grátis vale também no delivery lançado pelo PDV
+  freteGratisWhatsapp       Boolean          @default(true) // frete grátis vale também no delivery lançado pelo PDV
   /// Pino da loja (origem da distância até o cliente). Os dois ou nenhum (CHECK).
   latitude                  Float?
   longitude                 Float?
   /// Quem entrega: PROPRIO (motoboy da loja, taxa da área é da loja) ou PLATAFORMA
   /// (entregador do Taaki, taxa por km é da plataforma). Só o ADMIN altera.
-  modoEntrega               ModoEntrega @default(PROPRIO)
+  modoEntrega               ModoEntrega      @default(PROPRIO)
   /// A loja aceita pagamento online no app (vale só com a flag global e a conexão CONECTADA).
-  pagamentoOnlineAtivo      Boolean     @default(false)
+  pagamentoOnlineAtivo      Boolean          @default(false)
   /// Ordem de produção também nas ilhas SEM impressora própria (sai na principal, junto do ticket).
   /// Desligada: só as ilhas com impressora própria recebem a OP. O salão imprime a OP sempre.
-  imprimirOrdemProducao     Boolean     @default(false)
-  criadoEm                  DateTime    @default(now())
-  atualizadoEm              DateTime    @updatedAt
+  imprimirOrdemProducao     Boolean          @default(false)
+  /// Ticket da conta ao finalizar comanda do salão: sempre, nunca ou o PDV pergunta (padrão).
+  ticketContaSalao          TicketContaSalao @default(PERGUNTAR)
+  criadoEm                  DateTime         @default(now())
+  atualizadoEm              DateTime         @updatedAt
 
   conexaoMercadoPago ConexaoMercadoPago?
   alertas            AlertaPlataforma[]
@@ -144,6 +155,7 @@ model Loja {
   impressoes         TrabalhoImpressao[]
   ilhas              IlhaImpressao[]
   impressoras        ImpressoraLoja[]
+  recebimentos       Recebimento[]
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
 }
@@ -178,19 +190,21 @@ model Usuario {
 
   loja Loja? @relation(fields: [lojaId], references: [id], onDelete: Restrict)
 
-  refreshTokens       RefreshToken[]
-  pedidosCriados      Pedido[]
-  movimentacoes       MovimentacaoEstoque[]
-  caixasAbertos       Caixa[]               @relation("CaixaAbertoPor")
-  caixasFechados      Caixa[]               @relation("CaixaFechadoPor")
-  movimentosCaixa     MovimentoCaixa[]
-  anuncios            Anuncio[]
-  lancamentos         LancamentoLoja[]
-  fechamentosQuitados FechamentoSemanal[]
-  alertasResolvidos   AlertaPlataforma[]
-  estornos            Estorno[]             @relation("EstornoUsuario")
-  estornosResolvidos  Estorno[]             @relation("EstornoResolvidoPor")
-  impressoes          TrabalhoImpressao[]
+  refreshTokens         RefreshToken[]
+  pedidosCriados        Pedido[]
+  movimentacoes         MovimentacaoEstoque[]
+  caixasAbertos         Caixa[]               @relation("CaixaAbertoPor")
+  caixasFechados        Caixa[]               @relation("CaixaFechadoPor")
+  movimentosCaixa       MovimentoCaixa[]
+  anuncios              Anuncio[]
+  lancamentos           LancamentoLoja[]
+  fechamentosQuitados   FechamentoSemanal[]
+  alertasResolvidos     AlertaPlataforma[]
+  estornos              Estorno[]             @relation("EstornoUsuario")
+  estornosResolvidos    Estorno[]             @relation("EstornoResolvidoPor")
+  impressoes            TrabalhoImpressao[]
+  recebimentos          Recebimento[]         @relation("RecebimentoPor")
+  recebimentosDesfeitos Recebimento[]         @relation("RecebimentoDesfeitoPor")
 
   @@index([lojaId])
 }
@@ -535,16 +549,17 @@ model Pedido {
   /// crédito da campanha no livro-razão (loja com motoboy próprio).
   taxaEntregaCheiaCentavos       Int?
 
-  loja        Loja                    @relation(fields: [lojaId], references: [id])
-  cliente     Cliente?                @relation(fields: [clienteId], references: [id])
-  caixa       Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
-  criadoPor   Usuario?                @relation(fields: [criadoPorId], references: [id])
-  itens       ItemPedido[]
-  impressoes  TrabalhoImpressao[]
-  pagamentos  Pagamento[]
-  lancamentos LancamentoLoja[]
-  usoCampanha UsoCampanhaFreteGratis?
-  alertas     AlertaPlataforma[]
+  loja         Loja                    @relation(fields: [lojaId], references: [id])
+  cliente      Cliente?                @relation(fields: [clienteId], references: [id])
+  caixa        Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  criadoPor    Usuario?                @relation(fields: [criadoPorId], references: [id])
+  itens        ItemPedido[]
+  impressoes   TrabalhoImpressao[]
+  pagamentos   Pagamento[]
+  recebimentos Recebimento[]
+  lancamentos  LancamentoLoja[]
+  usoCampanha  UsoCampanhaFreteGratis?
+  alertas      AlertaPlataforma[]
 
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
@@ -569,8 +584,12 @@ model ItemPedido {
   ilhaId                Int?
   /// Quando foi para a cozinha (OP). null = ainda não enviado (comanda do salão antes do "Enviar à cozinha").
   enviadoCozinhaEm      DateTime?
+  /// Comanda do salão: a unidade inteira foi paga neste recebimento (item dividido paga pelas partes).
+  recebimentoId         Int?
 
   pedido        Pedido                  @relation(fields: [pedidoId], references: [id])
+  recebimento   Recebimento?            @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
+  partes        ParteItem[]
   produto       Produto                 @relation(fields: [produtoId], references: [id])
   ilha          IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
@@ -579,6 +598,55 @@ model ItemPedido {
 
   @@index([pedidoId])
   @@index([produtoId])
+  @@index([recebimentoId])
+}
+
+/// Pagamento recebido numa comanda do salão (uma forma, um valor), na hora em que o atendente
+/// clica em "Receber". Conta no CAIXA no recebimento (caixaId) e no relatório na finalização da
+/// comanda. Desfeito (desfeitoEm) = os itens voltam a não pagos; a linha fica como registro.
+/// CHECKs (migration): valor > 0; troco só em DINHEIRO e maior que o valor; desfeito = data e quem.
+model Recebimento {
+  id                Int            @id @default(autoincrement())
+  lojaId            Int
+  pedidoId          Int
+  caixaId           Int
+  formaPagamento    FormaPagamento
+  valorCentavos     Int
+  trocoParaCentavos Int?
+  usuarioId         Int? // nulo só nos recebimentos criados pela migration (comandas antigas)
+  criadoEm          DateTime       @default(now())
+  desfeitoEm        DateTime?
+  desfeitoPorId     Int?
+
+  loja        Loja         @relation(fields: [lojaId], references: [id])
+  pedido      Pedido       @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  caixa       Caixa        @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  usuario     Usuario?     @relation("RecebimentoPor", fields: [usuarioId], references: [id], onDelete: Restrict)
+  desfeitoPor Usuario?     @relation("RecebimentoDesfeitoPor", fields: [desfeitoPorId], references: [id], onDelete: Restrict)
+  itens       ItemPedido[]
+  partes      ParteItem[]
+
+  @@index([pedidoId])
+  @@index([caixaId])
+}
+
+/// Parte de uma unidade dividida ("Dividir em N partes"): só para receber o dinheiro. O ItemPedido
+/// continua igual (estoque, relatórios, envio à cozinha). Soma das partes = totalCentavos do item.
+/// CHECKs: valor >= 1; numero entre 1 e partes; partes entre 2 e 20.
+model ParteItem {
+  id            Int      @id @default(autoincrement())
+  itemPedidoId  Int
+  numero        Int
+  partes        Int
+  valorCentavos Int
+  recebimentoId Int?
+  criadoEm      DateTime @default(now())
+
+  itemPedido  ItemPedido   @relation(fields: [itemPedidoId], references: [id], onDelete: Cascade)
+  recebimento Recebimento? @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
+
+  @@unique([itemPedidoId, numero])
+  @@index([recebimentoId])
 }
 
 /// Adicional escolhido num item, POR UNIDADE do item (snapshot de nome e preço da compra).
@@ -731,12 +799,13 @@ model Caixa {
   diferencaCentavos    Int? // contado − esperado
   observacao           String?
 
-  loja       Loja                @relation(fields: [lojaId], references: [id])
-  abertoPor  Usuario             @relation("CaixaAbertoPor", fields: [abertoPorId], references: [id])
-  fechadoPor Usuario?            @relation("CaixaFechadoPor", fields: [fechadoPorId], references: [id], onDelete: Restrict)
-  movimentos MovimentoCaixa[]
-  pedidos    Pedido[]
-  impressoes TrabalhoImpressao[]
+  loja         Loja                @relation(fields: [lojaId], references: [id])
+  abertoPor    Usuario             @relation("CaixaAbertoPor", fields: [abertoPorId], references: [id])
+  fechadoPor   Usuario?            @relation("CaixaFechadoPor", fields: [fechadoPorId], references: [id], onDelete: Restrict)
+  movimentos   MovimentoCaixa[]
+  pedidos      Pedido[]
+  impressoes   TrabalhoImpressao[]
+  recebimentos Recebimento[]
 
   @@index([lojaId, abertoEm])
 }

@@ -70,3 +70,13 @@ export function criar(dados, db = prisma) {
 export function atualizar(id, dados, db = prisma) {
   return db.loja.update({ where: { id }, data: dados });
 }
+
+/** "Salão pelo celular" (app Taaki Garçom) ligado na loja? */
+export async function salaoCelularAtivo(id, db = prisma) {
+  const l = await db.loja.findUnique({ where: { id }, select: { salaoCelularAtivo: true } });
+  return Boolean(l?.salaoCelularAtivo);
+}
+
+export function definirSalaoCelular(id, ativo, db = prisma) {
+  return db.loja.update({ where: { id }, data: { salaoCelularAtivo: ativo }, select: { salaoCelularAtivo: true } });
+}

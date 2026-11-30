@@ -61,7 +61,7 @@ const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codig
  * Trava a comanda e confere que ainda está aberta.
  * Não existe ou não é do salão = 404; fechada/cancelada = 409 PEDIDO_ENCERRADO.
  */
-async function travarAberta(tx, lojaId, id) {
+export async function travarAberta(tx, lojaId, id) {
   const c = await comandaRepo.travar(lojaId, id, tx);
   if (!c || c.canal !== 'SALAO') throw naoEncontrada();
   if (c.status !== 'ABERTO') {
@@ -103,29 +103,35 @@ export async function enviarParaCozinha(lojaId, id, { usuarioId = null, agora = 
 }
 
 /** @param {{ nomeCliente: string, mesaRotulo?: string | null }} dados */
-export async function abrirComanda(lojaId, { nomeCliente, mesaRotulo = null }, { usuarioId = null, agora = new Date() } = {}) {
-  const pedido = await prisma.$transaction(async (tx) => {
-    const dia = diaOperacional(agora, await horaVirada(lojaId, tx));
-    const numeroDia = await pedidoRepo.proximoNumeroDoDia(lojaId, dia, tx);
-    const { id } = await pedidoRepo.criarPedido(
-      {
-        lojaId,
-        numeroDia,
-        dataRef: paraCampoData(dia),
-        canal: 'SALAO',
-        status: 'ABERTO',
-        nomeCliente,
-        mesaRotulo,
-        criadoPorId: usuarioId,
-        criadoEm: agora,
-      },
-      tx,
-    );
-    return pedidoRepo.buscarPorId(id, tx);
-  }, OPCOES_TRANSACAO);
+export async function abrirComanda(lojaId, dados, { usuarioId = null, agora = new Date() } = {}) {
+  const pedido = await prisma.$transaction((tx) => criarComanda(tx, lojaId, dados, { usuarioId, agora }), OPCOES_TRANSACAO);
   const comanda = pedidoPublico(pedido);
   emitirParaEquipe(lojaId, 'pedido:novo', comanda);
   return comanda;
+}
+
+/**
+ * Cria a comanda dentro da transação de quem chama (PDV e app do garçom): número do dia, sem
+ * itens. Devolve o pedido do banco. O evento `pedido:novo` é de quem chama, depois do commit.
+ */
+export async function criarComanda(tx, lojaId, { nomeCliente, mesaRotulo = null }, { usuarioId = null, agora = new Date() } = {}) {
+  const dia = diaOperacional(agora, await horaVirada(lojaId, tx));
+  const numeroDia = await pedidoRepo.proximoNumeroDoDia(lojaId, dia, tx);
+  const { id } = await pedidoRepo.criarPedido(
+    {
+      lojaId,
+      numeroDia,
+      dataRef: paraCampoData(dia),
+      canal: 'SALAO',
+      status: 'ABERTO',
+      nomeCliente,
+      mesaRotulo,
+      criadoPorId: usuarioId,
+      criadoEm: agora,
+    },
+    tx,
+  );
+  return pedidoRepo.buscarPorId(id, tx);
 }
 
 export async function listarAbertas(lojaId) {

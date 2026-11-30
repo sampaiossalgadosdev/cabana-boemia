@@ -262,14 +262,18 @@ describe('comandas do salão: abrir, lançar aos poucos, remover, fechar', { ski
 
   // ───────── Fechar ─────────
 
-  test('fechar sem forma de pagamento = 400 e a comanda continua aberta', async () => {
+  test('fechar com forma inválida = 400; sem forma e sem receber = 409 COMANDA_COM_SALDO; a comanda continua aberta', async () => {
     const c = await abrir();
     await lancar(c.id, { produtoId: p['Prato por kg'].id, pesoGramas: 500 });
-    for (const corpo of [{}, { formaPagamento: '' }, { formaPagamento: 'FIADO' }]) {
+    for (const corpo of [{ formaPagamento: '' }, { formaPagamento: 'FIADO' }]) {
       const r = await fechar(c.id, corpo);
       assert.equal(r.status, 400, JSON.stringify(corpo));
       assert.equal(r.corpo.erro.codigo, 'VALIDACAO');
     }
+    // Sem a forma: só finaliza com tudo recebido (receber por item).
+    const r = await fechar(c.id, {});
+    assert.equal(r.status, 409);
+    assert.equal(r.corpo.erro.codigo, 'COMANDA_COM_SALDO');
     assert.equal((await prisma.pedido.findUnique({ where: { id: c.id } })).status, 'ABERTO');
   });
 

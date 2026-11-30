@@ -54,6 +54,8 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
   const soPrincipal = !ilhas;
   // Agente anterior aos layouts (PDV 0.3.8): não conhece o CANCELAMENTO_ITEM (travaria a fila).
   const semAvisoDeItem = documentos < 2;
+  // Agente anterior ao receber por item (PDV 0.3.9): não conhece a PRE_CONTA (travaria a fila).
+  const semPreConta = documentos < 3;
   const linhas = await db.$queryRaw`
     UPDATE "TrabalhoImpressao" SET "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
     WHERE "id" IN (
@@ -61,6 +63,7 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
       WHERE "lojaId" = ${lojaId} AND "status" = 'PENDENTE' AND "criadoEm" >= ${utc(desde)}::timestamp
         AND (${soPrincipal} = false OR "ilhaId" IS NULL)
         AND (${semAvisoDeItem} = false OR "tipo"::text <> 'CANCELAMENTO_ITEM')
+        AND (${semPreConta} = false OR "tipo"::text <> 'PRE_CONTA')
         AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
       ORDER BY "id"
       LIMIT ${limite}
@@ -92,11 +95,11 @@ export function buscarVarios(lojaId, ids, db = prisma) {
 
 /**
  * Papéis da comanda que dá para reimprimir: as ordens de produção (PEDIDO com ilha, com os itens
- * vinculados e o envio deles) e a conta. Em ordem de id (o original vem antes das reimpressões).
+ * vinculados e o envio deles), a conta e a pré-conta. Em ordem de id (o original vem antes das reimpressões).
  */
 export function documentosDoPedido(lojaId, pedidoId, db = prisma) {
   return db.trabalhoImpressao.findMany({
-    where: { lojaId, pedidoId, OR: [{ tipo: 'PEDIDO', ilhaId: { not: null } }, { tipo: 'CONTA' }] },
+    where: { lojaId, pedidoId, OR: [{ tipo: 'PEDIDO', ilhaId: { not: null } }, { tipo: 'CONTA' }, { tipo: 'PRE_CONTA' }] },
     select: {
       id: true,
       tipo: true,

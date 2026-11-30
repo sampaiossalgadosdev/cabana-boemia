@@ -149,8 +149,14 @@ export async function imprimeOrdemProducao(lojaId, db = prisma) {
   return Boolean(loja?.imprimirOrdemProducao);
 }
 
-export function definirImprimeOrdemProducao(lojaId, imprimirOrdemProducao, db = prisma) {
-  return db.loja.update({ where: { id: lojaId }, data: { imprimirOrdemProducao }, select: { imprimirOrdemProducao: true } });
+/** Opções de impressão da loja (OP nas ilhas sem impressora; ticket da conta do salão). */
+export function opcoesDeImpressao(lojaId, db = prisma) {
+  return db.loja.findUnique({ where: { id: lojaId }, select: { imprimirOrdemProducao: true, ticketContaSalao: true } });
+}
+
+/** Grava só o que veio (`imprimirOrdemProducao`, `ticketContaSalao`). */
+export function definirOpcoesDeImpressao(lojaId, dados, db = prisma) {
+  return db.loja.update({ where: { id: lojaId }, data: dados, select: { imprimirOrdemProducao: true, ticketContaSalao: true } });
 }
 
 /** Ilhas que já receberam o documento do pedido (para o cancelamento ir a elas). */

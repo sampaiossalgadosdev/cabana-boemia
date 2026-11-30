@@ -60,13 +60,28 @@ export function criarMovimento(dados, db = prisma) {
   return db.movimentoCaixa.create({ data: dados, select: SELECT_MOVIMENTO });
 }
 
-/** Soma dos pedidos FINALIZADOS em DINHEIRO neste caixa. */
+/**
+ * Pedidos que contam pelo próprio pedido: os que não têm recebimento que vale (delivery, site,
+ * app). A comanda do salão conta pelos recebimentos (ver abaixo).
+ */
+const SEM_RECEBIMENTO = { recebimentos: { none: { desfeitoEm: null } } };
+
+/**
+ * Dinheiro que entrou neste caixa: pedidos FINALIZADOS em DINHEIRO (sem recebimentos) + recebimentos
+ * de comanda em DINHEIRO que valem, contados no RECEBIMENTO (é quando o dinheiro entra na gaveta).
+ */
 export async function somarVendasEmDinheiro(caixaId, db = prisma) {
-  const { _sum } = await db.pedido.aggregate({
-    where: { caixaId, status: 'FINALIZADO', formaPagamento: 'DINHEIRO' },
-    _sum: { totalCentavos: true },
-  });
-  return _sum.totalCentavos ?? 0;
+  const [pedidos, recebidos] = await Promise.all([
+    db.pedido.aggregate({
+      where: { caixaId, status: 'FINALIZADO', formaPagamento: 'DINHEIRO', ...SEM_RECEBIMENTO },
+      _sum: { totalCentavos: true },
+    }),
+    db.recebimento.aggregate({
+      where: { caixaId, formaPagamento: 'DINHEIRO', desfeitoEm: null },
+      _sum: { valorCentavos: true },
+    }),
+  ]);
+  return (pedidos._sum.totalCentavos ?? 0) + (recebidos._sum.valorCentavos ?? 0);
 }
 
 /** { SANGRIA: n, SUPRIMENTO: n } em centavos. */
@@ -81,19 +96,56 @@ export async function somarMovimentos(caixaId, db = prisma) {
   return soma;
 }
 
-/** Pedidos finalizados neste caixa por forma de pagamento: [{ forma, quantidade, totalCentavos }]. */
+/**
+ * Por forma de pagamento neste caixa: [{ forma, quantidade, totalCentavos }]. Pedidos finalizados
+ * sem recebimento (quantidade = pedidos) + recebimentos de comanda que valem (quantidade = pagamentos).
+ */
 export async function totaisPorForma(caixaId, db = prisma) {
-  const grupos = await db.pedido.groupBy({
-    by: ['formaPagamento'],
-    where: { caixaId, status: 'FINALIZADO' },
-    _sum: { totalCentavos: true },
-    _count: { _all: true },
+  const [pedidos, recebidos] = await Promise.all([
+    db.pedido.groupBy({
+      by: ['formaPagamento'],
+      where: { caixaId, status: 'FINALIZADO', ...SEM_RECEBIMENTO },
+      _sum: { totalCentavos: true },
+      _count: { _all: true },
+    }),
+    db.recebimento.groupBy({
+      by: ['formaPagamento'],
+      where: { caixaId, desfeitoEm: null },
+      _sum: { valorCentavos: true },
+      _count: { _all: true },
+    }),
+  ]);
+  const por = new Map();
+  const somar = (forma, quantidade, total) => {
+    const linha = por.get(forma) ?? { forma, quantidade: 0, totalCentavos: 0 };
+    linha.quantidade += quantidade;
+    linha.totalCentavos += total;
+    por.set(forma, linha);
+  };
+  for (const g of pedidos) somar(g.formaPagamento, g._count._all, g._sum.totalCentavos ?? 0);
+  for (const g of recebidos) somar(g.formaPagamento, g._count._all, g._sum.valorCentavos ?? 0);
+  return [...por.values()];
+}
+
+/**
+ * Recebimentos de comanda desfeitos neste caixa (fechamento: cupom e retaguarda), do mais antigo
+ * ao mais novo: comanda, valor, forma, quem desfez e a hora.
+ */
+export async function recebimentosDesfeitos(caixaId, db = prisma) {
+  const lista = await db.recebimento.findMany({
+    where: { caixaId, desfeitoEm: { not: null } },
+    select: {
+      id: true,
+      valorCentavos: true,
+      formaPagamento: true,
+      criadoEm: true,
+      desfeitoEm: true,
+      desfeitoPor: { select: { id: true, nome: true } },
+      pedido: { select: { id: true, numeroDia: true, nomeCliente: true } },
+    },
+    orderBy: [{ desfeitoEm: 'asc' }, { id: 'asc' }],
   });
-  return grupos.map((g) => ({
-    forma: g.formaPagamento,
-    quantidade: g._count._all,
-    totalCentavos: g._sum.totalCentavos ?? 0,
-  }));
+  return lista.map(({ pedido, ...r }) => ({ ...r, comanda: pedido }));
 }
 
 /**

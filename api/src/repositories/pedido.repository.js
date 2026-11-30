@@ -1,5 +1,20 @@
 import { prisma } from '../lib/prisma.js';
 
+/** Parte de uma unidade dividida (comanda do salão). */
+export const SELECT_PARTE = { id: true, numero: true, partes: true, valorCentavos: true, recebimentoId: true };
+
+/** Recebimentos da comanda do salão (os desfeitos também: o PDV e o cupom filtram). */
+export const SELECT_RECEBIMENTO = {
+  id: true,
+  formaPagamento: true,
+  valorCentavos: true,
+  trocoParaCentavos: true,
+  criadoEm: true,
+  desfeitoEm: true,
+  usuario: { select: { nome: true } },
+  desfeitoPor: { select: { nome: true } },
+};
+
 /** Itens do pedido devolvidos (snapshot gravado na criação). */
 export const SELECT_ITEM = {
   id: true,
@@ -19,6 +34,9 @@ export const SELECT_ITEM = {
     select: { adicionalId: true, nomeSnapshot: true, precoUnitarioCentavos: true, quantidade: true },
     orderBy: { adicionalId: 'asc' },
   },
+  // Comanda do salão: pago inteiro neste recebimento, ou dividido em partes (cada uma paga à parte).
+  recebimentoId: true,
+  partes: { select: SELECT_PARTE, orderBy: { numero: 'asc' } },
 };
 
 export const SELECT_PEDIDO = {
@@ -68,6 +86,7 @@ export const SELECT_PEDIDO = {
     select: { status: true, aprovadoEm: true, valorReembolsadoCentavos: true },
   },
   itens: { where: { canceladoEm: null }, select: SELECT_ITEM, orderBy: { id: 'asc' } },
+  recebimentos: { select: SELECT_RECEBIMENTO, orderBy: { id: 'asc' } },
 };
 
 /**

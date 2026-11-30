@@ -127,7 +127,8 @@ async function comResumo(lojaId, t, agora, contexto) {
  * @param {{ limite?: number, ilhas?: boolean, documentos?: number }} [opcoes] `ilhas`: o agente entende
  *   documentos de ilha (PDV 0.3.8+). Sem isso, só os da principal: o PDV antigo nunca imprime um
  *   documento de ilha na impressora do balcão. `documentos` >= 2 (PDV 0.3.9+): entende o
- *   CANCELAMENTO_ITEM; sem isso, ele fica na fila esperando o PDV novo.
+ *   CANCELAMENTO_ITEM; sem isso, ele fica na fila esperando o PDV novo. `documentos` >= 3 (PDV 0.3.10+):
+ *   entende a PRE_CONTA (pré-conta do salão).
  */
 export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false, documentos = 1 } = {}) {
   const loja = await lojaService.buscar(lojaId);
@@ -264,7 +265,7 @@ const unidades = (itens) => itens.reduce((s, i) => s + (i.pesoGramas ? 1 : i.qua
  * Documentos da comanda que dá para reimprimir (puro): uma linha por ordem de produção ORIGINAL
  * (envio × ilha; a reimpressão tem os mesmos itens e o mesmo envio e não aparece de novo), com o
  * número do envio (1º, 2º…) e as unidades ainda na comanda (envio sem nenhuma = fora da lista),
- * e a conta (a mais recente), quando existir. Ordem: envios, ilhas por nome, conta no fim.
+ * e a conta e a pré-conta (a mais recente de cada), quando existirem. Ordem: envios, ilhas por nome, conta no fim.
  * @param {Awaited<ReturnType<typeof impressaoRepo.documentosDoPedido>>} trabalhos
  */
 export function documentosDaComanda(trabalhos) {
@@ -294,8 +295,11 @@ export function documentosDaComanda(trabalhos) {
       quantidade: unidades(o.ativos),
     }))
     .sort((a, b) => a.envio - b.envio || String(a.ilha?.nome).localeCompare(String(b.ilha?.nome), 'pt-BR'));
-  const conta = trabalhos.filter((t) => t.tipo === 'CONTA').at(-1);
-  if (conta) documentos.push({ trabalhoId: conta.id, tipo: 'CONTA', ilha: null, envio: null, adicional: false, enviadoEm: null, quantidade: null });
+  // Conta e pré-conta: a mais recente de cada (reimprimir mostra o estado de agora da comanda).
+  for (const tipo of ['CONTA', 'PRE_CONTA']) {
+    const doc = trabalhos.filter((t) => t.tipo === tipo).at(-1);
+    if (doc) documentos.push({ trabalhoId: doc.id, tipo, ilha: null, envio: null, adicional: false, enviadoEm: null, quantidade: null });
+  }
   return documentos;
 }
 

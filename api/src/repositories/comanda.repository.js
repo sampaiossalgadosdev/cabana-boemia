@@ -60,10 +60,80 @@ export function buscarItens(pedidoId, ids, tx) {
       precoUnitarioCentavos: true,
       canceladoEm: true,
       enviadoCozinhaEm: true,
+      totalCentavos: true,
+      recebimentoId: true,
+      partes: { select: { id: true, valorCentavos: true, recebimentoId: true }, orderBy: { numero: 'asc' } },
       adicionais: { select: { adicionalId: true, quantidade: true }, orderBy: { adicionalId: 'asc' } },
     },
     orderBy: { id: 'asc' },
   });
+}
+
+/** Itens ATIVOS da comanda com o que é preciso para receber (valor, pago, partes). */
+export function itensParaReceber(pedidoId, tx) {
+  return tx.itemPedido.findMany({
+    where: { pedidoId, canceladoEm: null },
+    select: {
+      id: true,
+      quantidade: true,
+      pesoGramas: true,
+      totalCentavos: true,
+      recebimentoId: true,
+      partes: { select: { id: true, valorCentavos: true, recebimentoId: true }, orderBy: { numero: 'asc' } },
+    },
+    orderBy: { id: 'asc' },
+  });
+}
+
+export function criarRecebimento(dados, tx) {
+  return tx.recebimento.create({ data: dados, select: { id: true } });
+}
+
+/** Liga os itens e as partes ao recebimento (só os ainda livres). Devolve quantos de cada. */
+export async function marcarPagos(recebimentoId, { itemIds, parteIds }, tx) {
+  const itens = itemIds.length
+    ? (await tx.itemPedido.updateMany({ where: { id: { in: itemIds }, recebimentoId: null }, data: { recebimentoId } })).count
+    : 0;
+  const partes = parteIds.length
+    ? (await tx.parteItem.updateMany({ where: { id: { in: parteIds }, recebimentoId: null }, data: { recebimentoId } })).count
+    : 0;
+  return { itens, partes };
+}
+
+export function buscarRecebimento(pedidoId, recebimentoId, tx) {
+  return tx.recebimento.findFirst({ where: { id: recebimentoId, pedidoId }, select: { id: true, desfeitoEm: true } });
+}
+
+/** Desfaz: solta os itens e as partes e grava quem desfez e quando (a linha fica como registro). */
+export async function desfazerRecebimento(recebimentoId, { desfeitoEm, desfeitoPorId }, tx) {
+  await tx.itemPedido.updateMany({ where: { recebimentoId }, data: { recebimentoId: null } });
+  await tx.parteItem.updateMany({ where: { recebimentoId }, data: { recebimentoId: null } });
+  await tx.recebimento.update({ where: { id: recebimentoId }, data: { desfeitoEm, desfeitoPorId } });
+}
+
+/** Recebimentos que valem (não desfeitos) da comanda: forma e valor. */
+export function recebimentosValidos(pedidoId, tx) {
+  return tx.recebimento.findMany({
+    where: { pedidoId, desfeitoEm: null },
+    select: { id: true, formaPagamento: true, valorCentavos: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+export function criarPartes(itemPedidoId, valores, tx) {
+  return tx.parteItem.createMany({
+    data: valores.map((valorCentavos, i) => ({ itemPedidoId, numero: i + 1, partes: valores.length, valorCentavos })),
+  });
+}
+
+export function apagarPartes(itemPedidoIds, tx) {
+  return tx.parteItem.deleteMany({ where: { itemPedidoId: { in: itemPedidoIds } } });
+}
+
+/** Opção da loja: ticket da conta ao finalizar comanda do salão. */
+export async function ticketContaSalao(lojaId, db = prisma) {
+  const loja = await db.loja.findUnique({ where: { id: lojaId }, select: { ticketContaSalao: true } });
+  return loja?.ticketContaSalao ?? 'PERGUNTAR';
 }
 
 export function definirObservacao(pedidoId, ids, observacao, tx) {

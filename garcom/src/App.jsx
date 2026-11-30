@@ -6,7 +6,7 @@ import { criarSincronizador } from './lib/sincronizador.js';
 import { conectarTempoReal } from './lib/tempoReal.js';
 import { gerarUuid } from './lib/uuid.js';
 import { ABRIR, LANCAR, descartar, descartarDoAutor, descartarDoUsuario, novaEntrada, tentarDeNovo } from './lib/fila.js';
-import { chaveDaSacola, juntarResumo, mostrarFaixaPdv, TEXTO_PDV_DESCONECTADO } from './lib/sacola.js';
+import { chaveDaSacola, juntarResumo, mostrarFaixaPdv } from './lib/sacola.js';
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaComandas } from './telas/TelaComandas.jsx';
 import { TelaComanda } from './telas/TelaComanda.jsx';
@@ -329,14 +329,10 @@ export function App() {
     );
   }
 
-  const app = { usuario, inicio, comandas, cardapio, fila, mapa, online: online && conectado, versao, acoes };
+  const pdvDesconectado = mostrarFaixaPdv(pdv, online && conectado);
+  const app = { usuario, inicio, comandas, cardapio, fila, mapa, online: online && conectado, versao, acoes, pdvDesconectado };
   return (
     <>
-      {mostrarFaixaPdv(pdv, online && conectado) && (
-        <div className="faixa-pdv" role="alert">
-          {TEXTO_PDV_DESCONECTADO}
-        </div>
-      )}
       {rota ? <TelaComanda app={app} chave={rota} /> : <TelaComandas app={app} />}
       {aviso && (
         <div className="aviso" role="status">

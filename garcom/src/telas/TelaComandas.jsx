@@ -107,7 +107,7 @@ function EnviosDeOutros({ grupos, acoes }) {
           <p className="recusado__titulo">
             {quantidade} {quantidade === 1 ? 'envio pendente' : 'envios pendentes'} de {autor.nome}
           </p>
-          <p className="recusado__motivo">Ficaram neste celular. Só vão com {autor.nome} logado.</p>
+          <p className="recusado__motivo">Ficaram neste celular. Só vão quando {autor.nome} entrar.</p>
           <div className="recusado__botoes">
             <button type="button" className="botao" disabled={ocupado} onClick={() => acoes.entrarComo(autor)}>
               Entrar como {autor.nome} para enviar

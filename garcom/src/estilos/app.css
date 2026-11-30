@@ -606,28 +606,35 @@ h2 {
 
 /* ───────── Avisos do PDV e da cozinha ───────── */
 
-/* "PDV da loja desconectado": fixa no topo, acima do cabeçalho (que desce a altura dela). */
-:root {
-  --altura-faixa: 48px;
-}
-.faixa-pdv {
+/* "PDV da loja desconectado": dentro do topo fixo (cabeçalho ou catálogo), uma ou duas linhas. */
+.topo-fixo {
   position: sticky;
   top: 0;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  min-height: var(--altura-faixa);
-  padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  z-index: 5;
+  margin: 0 -16px 12px;
+}
+.topo-fixo .cabecalho {
+  position: static;
+  margin: 0;
+}
+.faixa-pdv {
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
   background: var(--cor-vermelho);
   color: #ffffff;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.25;
 }
-body:has(.faixa-pdv) .cabecalho,
-body:has(.faixa-pdv) .catalogo__topo {
-  top: var(--altura-faixa);
+.topo-fixo:has(.faixa-pdv) .cabecalho {
   padding-top: 10px;
+}
+.catalogo__topo {
+  flex-wrap: wrap;
+}
+.catalogo__topo .faixa-pdv {
+  flex: 1 0 100%;
+  /* Encostada no topo (o topo do catálogo tem respiro em cima). */
+  margin: calc(-8px - env(safe-area-inset-top)) -16px 0;
 }
 
 /* "Não imprimiu — avise o balcão": item e cartão da comanda. */

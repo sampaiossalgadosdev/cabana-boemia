@@ -194,6 +194,14 @@ describe('ilhas de impressão: roteamento e controle por documento', { skip: sem
     const lida = (await api('GET', '/equipe/impressoras', { token: tokenAtendente })).corpo;
     assert.equal(lida.principal.nomeWindows, 'EPSON TM-T20');
     assert.deepEqual(lida.ilhas.map((i) => [i.nome, i.impressora?.tipo ?? null]), [['Cozinha', null], ['Lanches', null], ['Pastel', 'REDE']]);
+
+    // Tabela "Sem acentos" (ascii): aceita e gravada (CHECK da migration tabela_sem_acentos); outra = 400.
+    r = await api('PUT', '/equipe/impressoras/principal', { corpo: { impressora: { ...principal.impressora, tabela: 'ascii' } } });
+    assert.equal(r.corpo.impressora.tabela, 'ascii');
+    assert.equal((await prisma.impressoraLoja.findFirst({ where: { ilhaId: null } })).tabela, 'ascii');
+    assert.equal((await api('PUT', '/equipe/impressoras/principal', { corpo: { impressora: { ...principal.impressora, tabela: 'utf8' } } })).status, 400);
+    await assert.rejects(prisma.$executeRawUnsafe(`UPDATE "ImpressoraLoja" SET "tabela" = 'utf8' WHERE "ilhaId" IS NULL`), /ImpressoraLoja_tabela/);
+    await api('PUT', '/equipe/impressoras/principal', { corpo: principal });
   });
 
   test('roteamento: principal com o cupom completo e um documento só para a ilha com impressora própria', async () => {

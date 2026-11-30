@@ -17,6 +17,7 @@ import {
   tempoAberta,
   textoAEnviar,
   unidadesAEnviar,
+  acaoAoVoltar,
 } from '../../lib/salao.js';
 import { itemComPagamento } from '@restaurante/shared/recebimento';
 import { TecladoPeso } from './TecladoPeso.jsx';
@@ -34,7 +35,8 @@ import { MenuContexto } from '../MenuContexto.jsx';
  * lançamento); os lançamentos vão em fila, um por vez, para a tela mostrar
  * sempre o estado mais novo da comanda.
  *
- * Lançar não imprime: "Enviar à cozinha e sair" manda as unidades ainda não enviadas
+ * "← Voltar" (no topo, como o Esc) volta para a grade; com itens a enviar, pergunta antes.
+ * Lançar não imprime: "Enviar à cozinha e sair" (embaixo, acima do "Receber e finalizar") manda as unidades ainda não enviadas
  * (ordem de produção em cada ilha). Esc com itens a enviar pergunta antes de sair.
  * "Receber e finalizar" abre a tela de receber por item (pagamentos parciais em formas diferentes,
  * divisão de uma unidade em partes, pré-conta) e finaliza com tudo pago (enviando o que faltava).
@@ -114,6 +116,15 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   }, [categorias, categoriaId]);
   const categoria = categorias.find((c) => c.id === categoriaId);
 
+  /**
+   * Volta para a grade de comandas (a comanda continua aberta). Com itens ainda não enviados à
+   * cozinha, pergunta antes ("Enviar N itens à cozinha?"): o mesmo caminho do Esc e do botão "Voltar".
+   */
+  const voltar = useCallback(() => {
+    if (acaoAoVoltar(aEnviar) === 'perguntar') setPerguntarEnvio(true);
+    else aoVoltar();
+  }, [aEnviar, aoVoltar]);
+
   // Esc: limpa a busca; depois desfaz a confirmação; depois volta para a grade
   // de comandas (com teclado/fechamento abertos, o <dialog> trata).
   // Letra ou número digitado fora de um campo começa uma busca nova.
@@ -136,12 +147,11 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
         campoBusca.current?.focus();
       } else if (removerLinha) setRemoverLinha(null);
       else if (confirmarRemocao) setConfirmarRemocao(null);
-      else if (aEnviar > 0) setPerguntarEnvio(true);
-      else aoVoltar();
+      else voltar();
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aoVoltar, confirmarRemocao, removerLinha, busca, aEnviar]);
+  }, [voltar, confirmarRemocao, removerLinha, busca]);
 
   /** Envia à cozinha o que falta (espera a fila de lançamentos) e volta à grade. Erro sobe. */
   async function enviarESair() {
@@ -397,10 +407,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     <div className="comanda">
       <section className="grade comanda__grade" aria-label="Lançar itens">
         <div className="grade__topo">
-          <button type="button" className="botao botao--pequeno" disabled={enviandoCozinha || pendentes > 0}
-            onClick={clicarEnviarESair}>
-            {enviandoCozinha ? 'Enviando…' : 'Enviar à cozinha e sair'}
-            {aEnviar > 0 && !enviandoCozinha ? ` (${textoAEnviar(aEnviar)})` : ''}
+          <button type="button" className="botao botao--pequeno botao--contorno" disabled={enviandoCozinha}
+            onClick={voltar} title="Voltar às comandas (Esc). A comanda continua aberta.">
+            ← Voltar
           </button>
           {cardapio?.turnos?.length > 1 && (
             <div className="segmentado" role="group" aria-label="Turno">
@@ -579,10 +588,17 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
             </button>
           )
         ) : (
-          <button type="button" className="botao botao--grande botao--largo" disabled={pendentes > 0}
-            onClick={() => setFechando(true)}>
-            Receber e finalizar
-          </button>
+          <div className="comanda__acoes">
+            <button type="button" className="botao botao--grande botao--largo" disabled={enviandoCozinha || pendentes > 0}
+              onClick={clicarEnviarESair}>
+              {enviandoCozinha ? 'Enviando…' : 'Enviar à cozinha e sair'}
+              {aEnviar > 0 && !enviandoCozinha ? ` (${textoAEnviar(aEnviar)})` : ''}
+            </button>
+            <button type="button" className="botao botao--grande botao--largo" disabled={pendentes > 0}
+              onClick={() => setFechando(true)}>
+              Receber e finalizar
+            </button>
+          </div>
         )}
       </aside>
 

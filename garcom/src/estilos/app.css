@@ -252,7 +252,8 @@ h2 {
 .rodape-fixo {
   position: fixed;
   right: 0;
-  bottom: 0;
+  /* Acima do teclado no iPhone (--teclado, lib/teclado.js); no Android a página já encolhe. */
+  bottom: var(--teclado, 0px);
   left: 0;
   z-index: 6;
   display: grid;
@@ -668,4 +669,47 @@ h2 {
 }
 .recusado__botoes {
   flex-wrap: wrap;
+}
+
+/* ───────── Rodapé do catálogo: resumo da sacola e "Enviar à cozinha" ───────── */
+
+.catalogo {
+  /* 100dvh: a altura visível de verdade (sem a barra do navegador por cima). */
+  height: 100dvh;
+}
+.catalogo--com-rodape {
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+}
+.catalogo__rodape {
+  z-index: 12;
+  gap: 6px;
+  background: var(--cor-fundo);
+  box-shadow: 0 -6px 16px rgb(10 20 40 / 8%);
+}
+.catalogo__resumo {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--cor-texto);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.catalogo__resumo u {
+  color: var(--cor-primaria-na-base);
+}
+.link-remover {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cor-vermelho);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.catalogo .folha {
+  z-index: 25;
 }

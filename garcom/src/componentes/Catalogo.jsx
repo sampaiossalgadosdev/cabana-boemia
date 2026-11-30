@@ -1,18 +1,27 @@
 import { useState } from 'react';
 import { mudarAdicional, quantidadeDoAdicional, valorDaLinha } from '@restaurante/shared/adicionais';
-import { QUANTIDADE_MAX, filtrarProdutos, formatarDinheiro } from '../lib/sacola.js';
+import { QUANTIDADE_MAX, filtrarProdutos, formatarDinheiro, textoEnviarCozinha, totalDaSacola, unidades } from '../lib/sacola.js';
 import { FaixaPdv } from './FaixaPdv.jsx';
+import { ListaSacola } from './ListaSacola.jsx';
 
 /**
  * Escolher itens: busca (nome ou código), categorias e os produtos do turno em botões grandes.
  * Prato por peso não aparece (só no balcão). Esgotado fica desabilitado.
+ * Com a sacola cheia, rodapé fixo: o resumo (toque = revisar a sacola) e "Enviar à cozinha (N itens)",
+ * que envia e volta para a comanda (lá aparece o resultado).
  */
-export function Catalogo({ app, aoFechar, aoAdicionar }) {
+export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, aoFechar, aoAdicionar, aoEnviar }) {
   const { cardapio, acoes } = app;
   const [busca, setBusca] = useState('');
   const [categoriaId, setCategoriaId] = useState(null);
   const [produto, setProduto] = useState(null);
   const [trocandoTurno, setTrocandoTurno] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  const enviar = () => {
+    document.activeElement?.blur?.();
+    setRevisando(false);
+    aoEnviar();
+  };
 
   const categorias = cardapio?.categorias ?? [];
   const atual = categorias.find((c) => c.id === categoriaId) ?? categorias[0];
@@ -31,7 +40,7 @@ export function Catalogo({ app, aoFechar, aoAdicionar }) {
   }
 
   return (
-    <div className="catalogo" role="dialog" aria-modal="true" aria-label="Adicionar itens">
+    <div className={`catalogo${sacola.length ? ' catalogo--com-rodape' : ''}`} role="dialog" aria-modal="true" aria-label="Adicionar itens">
       <header className="catalogo__topo">
         <FaixaPdv mostrar={app.pdvDesconectado} />
         <button type="button" className="cabecalho__voltar" onClick={aoFechar} aria-label="Voltar à comanda">
@@ -85,6 +94,41 @@ export function Catalogo({ app, aoFechar, aoAdicionar }) {
         ))}
       </ul>
       {busca.trim() && !lista.length && <p className="vazio">Nenhum produto com essa busca.</p>}
+      {sacola.length > 0 && (
+        <div className="rodape-fixo catalogo__rodape">
+          <button type="button" className="catalogo__resumo" onClick={() => setRevisando(true)}>
+            {unidades(sacola)} {unidades(sacola) === 1 ? 'item' : 'itens'} na sacola · {formatarDinheiro(totalDaSacola(sacola))} · <u>Revisar</u>
+          </button>
+          <button type="button" className="botao botao--primario botao--grande botao--largo" disabled={enviando} onClick={enviar}>
+            {enviando ? 'Enviando…' : textoEnviarCozinha(unidades(sacola))}
+          </button>
+        </div>
+      )}
+      {revisando && sacola.length > 0 && (
+        <div className="folha" role="dialog" aria-modal="true" aria-labelledby="titulo-revisar">
+          <div className="folha__corpo">
+            <h2 id="titulo-revisar" className="titulo">
+              Sacola · {formatarDinheiro(totalDaSacola(sacola))}
+            </h2>
+            <ListaSacola
+              sacola={sacola}
+              comRemover
+              aoMudar={(nova) => {
+                aoMudarSacola(nova);
+                if (!nova.length) setRevisando(false);
+              }}
+            />
+            <div className="folha__botoes">
+              <button type="button" className="botao botao--grande" onClick={() => setRevisando(false)}>
+                Continuar escolhendo
+              </button>
+              <button type="button" className="botao botao--primario botao--grande" disabled={enviando} onClick={enviar}>
+                {textoEnviarCozinha(unidades(sacola))}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {produto && (
         <DialogoItem
           produto={produto}

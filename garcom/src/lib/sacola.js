@@ -33,6 +33,9 @@ export function mudarQuantidade(sacola, chave, delta) {
 
 export const remover = (sacola, chave) => sacola.filter((l) => chaveDaLinha(l) !== chave);
 
+/** "Enviar à cozinha (1 item)" / "Enviar à cozinha (3 itens)". */
+export const textoEnviarCozinha = (n) => `Enviar à cozinha (${n} ${n === 1 ? 'item' : 'itens'})`;
+
 export const valorDaLinhaDaSacola = (l) => valorDaLinha(l.precoCentavos, l.quantidade, l.adicionais);
 export const totalDaSacola = (sacola) => sacola.reduce((s, l) => s + valorDaLinhaDaSacola(l), 0);
 export const unidades = (sacola) => sacola.reduce((s, l) => s + l.quantidade, 0);

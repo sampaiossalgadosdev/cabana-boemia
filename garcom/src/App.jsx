@@ -5,6 +5,7 @@ import { criarArmazemIndexedDB, criarArmazemMemoria } from './lib/armazem.js';
 import { criarSincronizador } from './lib/sincronizador.js';
 import { conectarTempoReal } from './lib/tempoReal.js';
 import { gerarUuid } from './lib/uuid.js';
+import { seguirTeclado } from './lib/teclado.js';
 import { ABRIR, LANCAR, descartar, descartarDoAutor, descartarDoUsuario, novaEntrada, tentarDeNovo } from './lib/fila.js';
 import { chaveDaSacola, juntarResumo, mostrarFaixaPdv } from './lib/sacola.js';
 import { TelaLogin } from './telas/TelaLogin.jsx';
@@ -213,6 +214,9 @@ export function App() {
       document.removeEventListener('visibilitychange', visivel);
     };
   }, [usuario, sincronizador, recarregarTudo]);
+
+  // Rodapés fixos acima do teclado do celular (ver lib/teclado.js).
+  useEffect(() => seguirTeclado(), []);
 
   useEffect(() => {
     const aoMudar = () => setRota(lerRota());

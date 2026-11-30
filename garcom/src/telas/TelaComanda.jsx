@@ -1,20 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { PENDENTE, RECUSADO, comandasLocais, enviosDaComanda } from '../lib/fila.js';
-import {
-  TEXTO_COZINHA,
-  adicionar,
-  chaveDaLinha,
-  formatarDinheiro,
-  linhasDaComanda,
-  mudarQuantidade,
-  totalDaSacola,
-  unidades,
-  valorDaLinhaDaSacola,
-} from '../lib/sacola.js';
+import { TEXTO_COZINHA, adicionar, formatarDinheiro, linhasDaComanda, totalDaSacola, unidades } from '../lib/sacola.js';
 import { Cabecalho } from '../componentes/Cabecalho.jsx';
 import { ListaRecusados } from '../componentes/ListaRecusados.jsx';
 import { Catalogo } from '../componentes/Catalogo.jsx';
+import { ListaSacola } from '../componentes/ListaSacola.jsx';
 
 const CONSULTAR_IMPRESSAO_MS = 10_000;
 
@@ -87,15 +78,21 @@ export function TelaComanda({ app, chave }) {
   const naFila = envios.filter((e) => e.situacao === PENDENTE);
   const recusadosAqui = [...(abertura?.situacao === RECUSADO ? [abertura] : []), ...envios.filter((e) => e.situacao === RECUSADO)];
 
+  /**
+   * Envia a sacola (pela tela da comanda ou pelo rodapé do catálogo): vira um envio na fila e o
+   * resultado (pendente, enviado ou recusado) aparece nesta tela. Devolve se o envio foi guardado.
+   */
   async function enviar() {
-    if (enviando || !sacola.length) return;
+    if (enviando || !sacola.length) return false;
     setEnviando(true);
     try {
       await acoes.enviarSacola(chave, sacola, { comandaId: idServidor, idAbertura, nomeComanda: nome });
       setSacola([]);
       acoes.avisar('Enviado. Vai para a cozinha assim que o servidor confirmar.');
+      return true;
     } catch (err) {
       acoes.avisar(`Não deu para guardar o envio: ${err.message}`);
+      return false;
     } finally {
       setEnviando(false);
     }
@@ -183,27 +180,7 @@ export function TelaComanda({ app, chave }) {
         {sacola.length === 0 ? (
           <p className="vazio">Toque em “Adicionar itens” para escolher.</p>
         ) : (
-          <ul className="itens">
-            {sacola.map((l) => (
-              <li key={chaveDaLinha(l)} className="item item--sacola">
-                <span className="item__nome">
-                  {l.nome}
-                  {l.adicionais?.length > 0 && <small className="item__extra">+ {resumoDosAdicionais(l.adicionais)}</small>}
-                  {l.observacao && <small className="item__extra">OBS: {l.observacao}</small>}
-                  <small className="item__extra">{formatarDinheiro(valorDaLinhaDaSacola(l))}</small>
-                </span>
-                <span className="contador">
-                  <button type="button" className="contador__botao" aria-label={`Menos ${l.nome}`} onClick={() => mudarSacola(mudarQuantidade(sacola, chaveDaLinha(l), -1))}>
-                    −
-                  </button>
-                  <span className="contador__valor">{l.quantidade}</span>
-                  <button type="button" className="contador__botao" aria-label={`Mais ${l.nome}`} onClick={() => mudarSacola(mudarQuantidade(sacola, chaveDaLinha(l), 1))}>
-                    +
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <ListaSacola sacola={sacola} aoMudar={mudarSacola} />
         )}
       </section>
 
@@ -221,10 +198,17 @@ export function TelaComanda({ app, chave }) {
       {catalogo && (
         <Catalogo
           app={app}
+          sacola={sacola}
+          enviando={enviando}
+          aoMudarSacola={mudarSacola}
           aoFechar={() => setCatalogo(false)}
           aoAdicionar={(item) => {
             mudarSacola(adicionar(sacola, item));
             acoes.avisar(`${item.quantidade}× ${item.nome} na sacola.`);
+          }}
+          // Envia daqui e volta para a comanda, onde aparece o resultado (pendente, enviado, recusado).
+          aoEnviar={async () => {
+            if (await enviar()) setCatalogo(false);
           }}
         />
       )}

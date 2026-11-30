@@ -189,6 +189,56 @@ Pagamento                                 Débito
 
 `;
 
+exports[`cupom.js > snapshot CONTA recebida por item em 32 colunas 1`] = `
+         CABANA BOEMIA
+================================
+             CONTA
+           PEDIDO #12
+         Salão - Mesa 7
+--------------------------------
+Cliente: Mesa do João
+--------------------------------
+1x Coca-Cola 2L         R$ 14,00
+   Dividido em 3 partes
+2x X-Burger             R$ 50,00
+   R$ 25,00 cada
+--------------------------------
+TOTAL                   R$ 64,00
+Pagamentos
+Pix                     R$ 50,00
+Dinheiro                 R$ 4,67
+Débito                   R$ 9,33
+--------------------------------
+  Emitida em 29/11/2026 20:30
+     Não é documento fiscal
+
+`;
+
+exports[`cupom.js > snapshot CONTA recebida por item em 48 colunas 1`] = `
+                 CABANA BOEMIA
+================================================
+                     CONTA
+                   PEDIDO #12
+                 Salão - Mesa 7
+------------------------------------------------
+Cliente: Mesa do João
+------------------------------------------------
+1x Coca-Cola 2L                         R$ 14,00
+   Dividido em 3 partes
+2x X-Burger                             R$ 50,00
+   R$ 25,00 cada
+------------------------------------------------
+TOTAL                                   R$ 64,00
+Pagamentos
+Pix                                     R$ 50,00
+Dinheiro                                 R$ 4,67
+Débito                                   R$ 9,33
+------------------------------------------------
+          Emitida em 29/11/2026 20:30
+             Não é documento fiscal
+
+`;
+
 exports[`cupom.js > snapshot FECHAMENTO (caixa) em 32 colunas 1`] = `
          CABANA BOEMIA
 ================================
@@ -238,6 +288,73 @@ Vendas por forma de pagamento
 Dinheiro (3)                            R$ 75,37
 Pix (1)                                 R$ 45,90
 Total vendido (4)                      R$ 121,27
+------------------------------------------------
+DINHEIRO CONTADO                       R$ 145,00
+Obs: Faltou uma moeda de R$ 0,50
+------------------------------------------------
+          Emitido em 15/11/2026 23:31
+
+`;
+
+exports[`cupom.js > snapshot FECHAMENTO com recebimentos desfeitos em 32 colunas 1`] = `
+         CABANA BOEMIA
+================================
+         FECHAMENTO DE
+             CAIXA
+--------------------------------
+Abertura        15/11/2026 10:58
+Aberto por                   Ana
+Fechamento      15/11/2026 23:30
+Fechado por                  Bia
+--------------------------------
+Fundo de troco         R$ 100,00
+Suprimentos:
+12:10 Troco do banco    R$ 20,00
+Sangrias:
+16:45 Depósito          R$ 50,00
+--------------------------------
+Vendas por forma de pagamento
+Dinheiro (3)            R$ 75,37
+Pix (1)                 R$ 45,90
+Total vendido (4)      R$ 121,27
+--------------------------------
+Recebimentos desfeitos
+Comanda #12 Mesa do
+João                    R$ 25,00
+  19:59 Crédito - desfeito por
+  Bia
+--------------------------------
+DINHEIRO CONTADO       R$ 145,00
+Obs: Faltou uma moeda de R$ 0,50
+--------------------------------
+  Emitido em 15/11/2026 23:31
+
+`;
+
+exports[`cupom.js > snapshot FECHAMENTO com recebimentos desfeitos em 48 colunas 1`] = `
+                 CABANA BOEMIA
+================================================
+              FECHAMENTO DE CAIXA
+------------------------------------------------
+Abertura                        15/11/2026 10:58
+Aberto por                                   Ana
+Fechamento                      15/11/2026 23:30
+Fechado por                                  Bia
+------------------------------------------------
+Fundo de troco                         R$ 100,00
+Suprimentos:
+12:10 Troco do banco                    R$ 20,00
+Sangrias:
+16:45 Depósito                          R$ 50,00
+------------------------------------------------
+Vendas por forma de pagamento
+Dinheiro (3)                            R$ 75,37
+Pix (1)                                 R$ 45,90
+Total vendido (4)                      R$ 121,27
+------------------------------------------------
+Recebimentos desfeitos
+Comanda #12 Mesa do João                R$ 25,00
+  19:59 Crédito - desfeito por Bia
 ------------------------------------------------
 DINHEIRO CONTADO                       R$ 145,00
 Obs: Faltou uma moeda de R$ 0,50
@@ -521,6 +638,61 @@ Pedido: 14/11/2026 20:15
 ------------------------------------------------
 2x X-Bacon
    OBS: sem cebola, "bem passado"
+
+`;
+
+exports[`cupom.js > snapshot PRE_CONTA (mesa recebida por item) em 32 colunas 1`] = `
+         CABANA BOEMIA
+================================
+           PRÉ-CONTA
+           PEDIDO #12
+         Salão - Mesa 7
+--------------------------------
+Comanda: Mesa do João
+--------------------------------
+1x Coca-Cola 2L         R$ 14,00
+   Dividido em 3 partes
+2x X-Burger             R$ 50,00
+   R$ 25,00 cada
+--------------------------------
+Pagamentos recebidos
+20:00 Pix               R$ 25,00
+20:02 Dinheiro           R$ 4,67
+--------------------------------
+Total                   R$ 64,00
+Pago                    R$ 29,67
+FALTA                   R$ 34,33
+--------------------------------
+  Emitida em 29/11/2026 20:05
+Pré-conta - não é comprovante de
+           pagamento
+
+`;
+
+exports[`cupom.js > snapshot PRE_CONTA (mesa recebida por item) em 48 colunas 1`] = `
+                 CABANA BOEMIA
+================================================
+                   PRÉ-CONTA
+                   PEDIDO #12
+                 Salão - Mesa 7
+------------------------------------------------
+Comanda: Mesa do João
+------------------------------------------------
+1x Coca-Cola 2L                         R$ 14,00
+   Dividido em 3 partes
+2x X-Burger                             R$ 50,00
+   R$ 25,00 cada
+------------------------------------------------
+Pagamentos recebidos
+20:00 Pix                               R$ 25,00
+20:02 Dinheiro                           R$ 4,67
+------------------------------------------------
+Total                                   R$ 64,00
+Pago                                    R$ 29,67
+FALTA                                   R$ 34,33
+------------------------------------------------
+          Emitida em 29/11/2026 20:05
+   Pré-conta - não é comprovante de pagamento
 
 `;
 

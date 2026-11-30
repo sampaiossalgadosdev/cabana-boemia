@@ -16,7 +16,8 @@
     "./split": "./src/split.js",
     "./formasPagamento": "./src/formasPagamento.js",
     "./origem": "./src/origem.js",
-    "./ilhas": "./src/ilhas.js"
+    "./ilhas": "./src/ilhas.js",
+    "./recebimento": "./src/recebimento.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

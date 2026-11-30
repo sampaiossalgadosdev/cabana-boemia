@@ -254,3 +254,88 @@ export const ticketRetirada = {
     pagoEm: '2026-11-14T23:16:00.000Z',
   },
 };
+
+/**
+ * Mesa de várias pessoas, recebida por item: Coca 2L dividida em 3 (uma parte paga em dinheiro),
+ * 2 X-Burger (um pago no Pix), um suco removido e um recebimento desfeito (não conta).
+ */
+const comandaPorItem = {
+  id: 610,
+  numeroDia: 12,
+  canal: 'SALAO',
+  status: 'ABERTO',
+  nomeCliente: 'Mesa do João',
+  telefone: null,
+  enderecoTexto: null,
+  bairroNome: null,
+  subtotalCentavos: 6400,
+  taxaEntregaCentavos: 0,
+  totalCentavos: 6400,
+  formaPagamento: null,
+  trocoParaCentavos: null,
+  mesaRotulo: '7',
+  tempoEstimadoMin: null,
+  criadoEm: '2026-11-29T22:00:00.000Z',
+  itens: [
+    { id: 41, produtoId: 5, nome: 'Coca-Cola 2L', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 1400,
+      totalCentavos: 1400, observacao: null, recebimentoId: null,
+      partes: [
+        { id: 1, numero: 1, partes: 3, valorCentavos: 467, recebimentoId: 2 },
+        { id: 2, numero: 2, partes: 3, valorCentavos: 467, recebimentoId: null },
+        { id: 3, numero: 3, partes: 3, valorCentavos: 466, recebimentoId: null },
+      ] },
+    { id: 42, produtoId: 6, nome: 'X-Burger', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 2500,
+      totalCentavos: 2500, observacao: null, recebimentoId: 1, partes: [] },
+    { id: 43, produtoId: 6, nome: 'X-Burger', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 2500,
+      totalCentavos: 2500, observacao: null, recebimentoId: null, partes: [] },
+    { id: 44, produtoId: 7, nome: 'Suco', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 800,
+      totalCentavos: 800, observacao: null, recebimentoId: null, partes: [], canceladoEm: '2026-11-29T22:10:00.000Z' },
+  ],
+  recebimentos: [
+    { id: 1, formaPagamento: 'PIX', valorCentavos: 2500, trocoParaCentavos: null, criadoEm: '2026-11-29T23:00:00.000Z', desfeitoEm: null },
+    { id: 2, formaPagamento: 'DINHEIRO', valorCentavos: 467, trocoParaCentavos: 1000, criadoEm: '2026-11-29T23:02:00.000Z', desfeitoEm: null },
+    { id: 3, formaPagamento: 'CREDITO', valorCentavos: 2500, trocoParaCentavos: null, criadoEm: '2026-11-29T22:58:00.000Z', desfeitoEm: '2026-11-29T22:59:00.000Z' },
+  ],
+};
+
+export const preConta = {
+  id: 9020,
+  tipo: 'PRE_CONTA',
+  criadoEm: '2026-11-29T23:05:00.000Z', // 20:05 em São Paulo
+  pedido: comandaPorItem,
+};
+
+/** A mesma mesa quitada e finalizada: conta com os pagamentos por forma. */
+export const contaPorItem = {
+  id: 9021,
+  tipo: 'CONTA',
+  criadoEm: '2026-11-29T23:30:00.000Z',
+  pedido: {
+    ...comandaPorItem,
+    status: 'FINALIZADO',
+    formaPagamento: 'PIX',
+    itens: comandaPorItem.itens.map((i) => ({
+      ...i,
+      recebimentoId: i.partes.length ? null : (i.recebimentoId ?? 4),
+      partes: i.partes.map((p) => ({ ...p, recebimentoId: p.recebimentoId ?? 5 })),
+    })),
+    recebimentos: [
+      ...comandaPorItem.recebimentos,
+      { id: 4, formaPagamento: 'PIX', valorCentavos: 2500, criadoEm: '2026-11-29T23:20:00.000Z', desfeitoEm: null },
+      { id: 5, formaPagamento: 'DEBITO', valorCentavos: 933, criadoEm: '2026-11-29T23:21:00.000Z', desfeitoEm: null },
+    ],
+  },
+};
+
+/** Fechamento com recebimentos desfeitos (seção própria). */
+export const fechamentoComDesfeitos = {
+  ...fechamentoCaixa,
+  id: 9022,
+  caixa: {
+    ...fechamentoCaixa.caixa,
+    recebimentosDesfeitos: [
+      { id: 3, comanda: { id: 610, numeroDia: 12, nomeCliente: 'Mesa do João' }, valorCentavos: 2500, formaPagamento: 'CREDITO',
+        desfeitoEm: '2026-11-15T22:59:00.000Z', desfeitoPor: { id: 3, nome: 'Bia' } },
+    ],
+  },
+};

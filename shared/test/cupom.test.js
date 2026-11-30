@@ -12,14 +12,17 @@ import {
   cancelamentoIlha,
   cancelamentoItem,
   cancelamentoWhatsapp,
+  contaPorItem,
   contaSalao,
   fechamentoCaixa,
+  fechamentoComDesfeitos,
   opDeliveryPdv,
   opSalaoAdicional,
   pedidoComAdicionais,
   pedidoIlha,
   pedidoIlhaNaPrincipal,
   pedidoSite,
+  preConta,
   relatorioDia,
   ticketRetirada,
 } from './fixtures/trabalhos.js';
@@ -44,6 +47,9 @@ describe('cupom.js', () => {
       ['OP de adicional do salão', opSalaoAdicional],
       ['CANCELAMENTO_ITEM do salão', cancelamentoItem],
       ['Ticket de retirada (encomenda paga)', ticketRetirada],
+      ['PRE_CONTA (mesa recebida por item)', preConta],
+      ['CONTA recebida por item', contaPorItem],
+      ['FECHAMENTO com recebimentos desfeitos', fechamentoComDesfeitos],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
@@ -483,5 +489,41 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.match(linhas.find((l) => l.texto.includes('cada')).texto, /R\$ 18,00 cada/);
     assert.equal(valor('Subtotal'), 'R$ 36,00');
     assert.equal(valor('TOTAL'), 'R$ 41,00');
+  });
+
+  test('PRE_CONTA: itens ativos, a Coca dividida, pagamentos que valem, Total/Pago/Falta e o aviso em fonte pequena', () => {
+    const linhas = montarCupom(preConta, { colunas: 48 });
+    const texto = cupomParaTexto(linhas, 48);
+    assert.match(texto, /PRÉ-CONTA/);
+    assert.match(texto, /Dividido em 3 partes/);
+    assert.match(texto, /2x X-Burger +R\$ 50,00/);
+    assert.doesNotMatch(texto, /Suco/, 'item removido não aparece');
+    assert.doesNotMatch(texto, /Crédito/, 'recebimento desfeito não aparece');
+    assert.match(texto, /20:00 Pix +R\$ 25,00/);
+    assert.match(texto, /20:02 Dinheiro +R\$ 4,67/);
+    assert.match(texto, /Total +R\$ 64,00/);
+    assert.match(texto, /Pago +R\$ 29,67/);
+    assert.match(texto, /FALTA +R\$ 34,33/);
+    const aviso = linhas.at(-1);
+    assert.equal(aviso.pequeno, true);
+    assert.match(aviso.texto, /Pré-conta - não é comprovante de pagamento/);
+  });
+
+  test('CONTA recebida por item: pagamentos somados por forma no lugar da forma única', () => {
+    const texto = cupomParaTexto(montarCupom(contaPorItem, { colunas: 48 }), 48);
+    assert.match(texto, /Pagamentos/);
+    assert.match(texto, /Pix +R\$ 50,00/);
+    assert.match(texto, /Dinheiro +R\$ 4,67/);
+    assert.match(texto, /Débito +R\$ 9,33/);
+    assert.doesNotMatch(texto, /Crédito/);
+  });
+
+  test('FECHAMENTO: "Recebimentos desfeitos" só aparece quando houve algum', () => {
+    const com = cupomParaTexto(montarCupom(fechamentoComDesfeitos, { colunas: 48 }), 48);
+    assert.match(com, /Recebimentos desfeitos/);
+    assert.match(com, /Comanda #12 Mesa do João +R\$ 25,00/);
+    assert.match(com, /19:59 Crédito - desfeito por Bia/);
+    const sem = cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48);
+    assert.doesNotMatch(sem, /desfeitos/);
   });
 });

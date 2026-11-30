@@ -22,24 +22,32 @@ export const PARTES_DA_CHAVE = [
       .join(','),
 ];
 
-/** Chave da linha; null = o item não agrupa (prato por kg: cada peso é uma linha). */
-export function chaveDeAgrupamento(item) {
+/**
+ * Chave da linha; null = o item não agrupa (prato por kg: cada peso é uma linha).
+ * `extra` (opcional): mais uma parte só daquela tela (ex.: pago/dividido na comanda), sem mudar
+ * a chave padrão (ordem de produção, ticket).
+ */
+export function chaveDeAgrupamento(item, { extra = null } = {}) {
   if (item.pesoGramas) return null;
-  return JSON.stringify(PARTES_DA_CHAVE.map((parte) => parte(item)));
+  const partes = PARTES_DA_CHAVE.map((parte) => parte(item));
+  if (extra) partes.push(extra(item));
+  return JSON.stringify(partes);
 }
 
 /**
  * @param {{ id: number, produtoId: number, nome: string, quantidade: number, pesoGramas?: number | null,
  *   precoUnitarioCentavos: number, totalCentavos: number, observacao?: string | null }[]} itens
  *   itens no formato público da API, na ordem de lançamento
+ * @param {{ extra?: (item: object) => unknown }} [opcoes] `extra`: separa itens por mais um atributo
+ *   (ex.: a comanda não junta unidade paga com não paga, nem a dividida com as outras)
  * @returns {Array<object & { ids: number[] }>} linhas na ordem do primeiro lançamento de cada grupo;
  *   `ids` = itens do banco que formam a linha, do mais antigo para o mais novo
  */
-export function agruparItens(itens = []) {
+export function agruparItens(itens = [], { extra = null } = {}) {
   const linhas = [];
   const grupos = new Map();
   for (const item of itens) {
-    const chave = chaveDeAgrupamento(item);
+    const chave = chaveDeAgrupamento(item, { extra });
     const linha = chave ? grupos.get(chave) : null;
     if (linha) {
       linha.quantidade += item.quantidade;

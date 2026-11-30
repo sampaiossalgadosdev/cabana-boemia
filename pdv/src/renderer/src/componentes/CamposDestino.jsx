@@ -55,6 +55,7 @@ export function CamposDestino({ id, form, impressoras, mudar, travado, comQr = f
           <select value={form.tabela} onChange={(e) => mudar('tabela', e.target.value)}>
             <option value="cp860">cp860 (português)</option>
             <option value="cp850">cp850 (multilíngue)</option>
+            <option value="ascii">Sem acentos (se os acentos saírem errados)</option>
           </select>
         </label>
         <label className="opcao opcao--caixa">

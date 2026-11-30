@@ -6,7 +6,8 @@ import path from 'node:path';
 import { criarAgente, trabalhoDeTeste } from '../src/main/agente-impressao/agente.js';
 import { criarFilaLocal } from '../src/main/agente-impressao/fila.js';
 import { criarHeartbeat, esperaBackoff } from '../src/main/agente-impressao/conexao.js';
-import { cupomParaEscPos } from '../src/main/agente-impressao/formatacao.js';
+import { cupomParaEscPos, textoParaTabela } from '../src/main/agente-impressao/formatacao.js';
+import { montarCupom } from '@restaurante/shared/cupom';
 import { PADRAO_IMPRESSAO, validarConfigImpressao } from '../src/main/agente-impressao/configuracao.js';
 import {
   ErroImpressora,
@@ -160,7 +161,7 @@ function criarImpressoraFalsa() {
       await esperar(2);
       if (problema) throw problema;
       assert.ok(doc.bytes instanceof Uint8Array && doc.bytes.length > 0, 'bytes ESC/POS');
-      assert.match(doc.texto, /PEDIDO #|FECHAMENTO DE CAIXA/);
+      assert.match(doc.texto, /DELIVERY #|CANCELADO|Fechamento de caixa/);
       impressos.push(doc.trabalhoId);
       documentos.push(doc.nomeDocumento);
       this.aoImprimir?.(doc.trabalhoId);
@@ -363,8 +364,8 @@ describe('agente de impressão', () => {
     assert.equal(nomes.length, 2);
     assert.ok(nomes.every((n) => n.endsWith('.txt')));
     const textos = nomes.map((n) => fs.readFileSync(path.join(pasta, n), 'utf8'));
-    assert.ok(textos.some((t) => t.includes('PEDIDO #1') && t.includes('OBS: gelada')));
-    assert.ok(textos.some((t) => t.includes('PEDIDO CANCELADO')));
+    assert.ok(textos.some((t) => t.includes('DELIVERY #1') && t.includes('OBS: gelada')));
+    assert.ok(textos.some((t) => t.includes('Pedido cancelado') && t.includes('CANCELADO')));
 
     await agente.testar();
     assert.equal(fs.readdirSync(pasta).length, 3, 'cupom de teste também');
@@ -530,6 +531,46 @@ describe('formatação ESC/POS', () => {
     assert.ok(b.lastIndexOf('1b4d00') > b.indexOf('1b4d01'), 'volta à fonte A');
   });
 
+  test('fonte pequena com a largura dela (64 colunas em 80 mm, 42 em 58 mm) sai inteira, numa linha', () => {
+    for (const [largura, pequenas] of [[48, 64], [32, 42]]) {
+      const texto = 'P'.repeat(pequenas);
+      const b = Buffer.from(cupomParaEscPos([{ texto, pequeno: true }], { largura, tabela: 'cp860', guilhotina: false })).toString('latin1');
+      assert.ok(b.includes(texto), `não quebra em ${largura}`);
+    }
+  });
+
+  test('tabela "Sem acentos" (ascii): tira os acentos, mantém a largura e manda a tabela básica (ESC t 0)', () => {
+    const texto = 'Endereço: Abatiá · João'.padEnd(48);
+    const b = Buffer.from(cupomParaEscPos([{ texto }], { largura: 48, tabela: 'ascii', guilhotina: false }));
+    assert.ok(b.toString('hex').includes('1b7400'));
+    assert.ok(b.toString('latin1').includes('Endereco: Abatia - Joao'));
+    assert.equal(textoParaTabela(texto, 'ascii').length, 48);
+    assert.ok([...b].every((x) => x < 0x80 || x === 0x1b), 'só ASCII no texto');
+  });
+
+  test('letra que a tabela não tem perde só o acento (nunca vira "?"); a que tem continua', () => {
+    assert.equal(textoParaTabela('Ação ë Ä ñ', 'cp860'), 'Ação e A ñ');
+    assert.equal(textoParaTabela('Ação ë Ä', 'cp850'), 'Ação ë Ä');
+    const b = Buffer.from(cupomParaEscPos([{ texto: 'Noël Älves'.padEnd(48) }], { largura: 48, tabela: 'cp860', guilhotina: false }));
+    assert.ok(!b.toString('latin1').includes('?'));
+    assert.ok(b.toString('latin1').includes('Noel Alves'));
+  });
+
+  test('papel montado pelo shared vira ESC/POS sem erro em todas as tabelas e larguras, com o QR', () => {
+    for (const largura of [48, 32]) {
+      for (const tabela of ['cp860', 'cp850', 'ascii']) {
+        const linhas = montarCupom(trabalhoDeTeste(new Date('2026-11-25T15:00:00Z')), { colunas: largura, restaurante: 'Loja' });
+        const h = Buffer.from(cupomParaEscPos(linhas, { largura, tabela, guilhotina: true })).toString('hex');
+        assert.ok(h.includes('1d286b0300314304'), 'QR com módulo 4');
+      }
+    }
+  });
+
+  test('config aceita a tabela "Sem acentos"', () => {
+    assert.equal(validarConfigImpressao({ tabela: 'ascii' }).tabela, 'ascii');
+    assert.throws(() => validarConfigImpressao({ tabela: 'utf8' }), /sem acentos/);
+  });
+
   test('cp850 e sem guilhotina (só avança o papel)', () => {
     const b = hex(cupomParaEscPos(linhas, { largura: 48, tabela: 'cp850', guilhotina: false }));
     assert.ok(b.includes('1b7402'), 'ESC t 2 = cp850');
@@ -551,18 +592,18 @@ describe('formatação ESC/POS', () => {
     assert.throws(() => validarConfigImpressao({ qrMapa: 'sim' }), /QR do mapa/);
   });
 
-  test('QR do mapa: comando nativo da térmica (GS ( k, modelo 2), centralizado; tamanho menor em 58 mm', () => {
+  test('QR do mapa: comando nativo da térmica (GS ( k, modelo 2), centralizado; módulo de 4 pontos (~2 cm) em 80 e 58 mm', () => {
     const link = 'https://www.google.com/maps/search/?api=1&query=-23.3049,-50.3133';
     const linhas = [{ texto: 'antes'.padEnd(48) }, { texto: ' '.repeat(48), qr: link }, { texto: 'depois'.padEnd(48) }];
     const b = Buffer.from(cupomParaEscPos(linhas, { largura: 48, tabela: 'cp860', guilhotina: false }));
     const h = b.toString('hex');
     assert.ok(h.includes('1d286b04003141320'), 'modelo 2');
-    assert.ok(h.includes('1d286b0300314306'), 'tamanho 6 em 80 mm');
+    assert.ok(h.includes('1d286b0300314304'), 'tamanho 4 em 80 mm');
     assert.ok(h.includes('1b6101') && h.includes('1b6100'), 'centraliza e volta à esquerda');
     assert.ok(b.toString('latin1').includes(link), 'o link vai nos dados do QR');
     assert.equal(b.toString('latin1').includes(' '.repeat(48)), false, 'a linha do QR não imprime texto em branco');
     const b32 = Buffer.from(cupomParaEscPos(linhas, { largura: 32, tabela: 'cp860', guilhotina: false })).toString('hex');
-    assert.ok(b32.includes('1d286b0300314305'), 'tamanho 5 em 58 mm');
+    assert.ok(b32.includes('1d286b0300314304'), 'tamanho 4 em 58 mm');
   });
 
   test('cupom de teste leva o QR do mapa (confere se a impressora imprime QR)', () => {

@@ -44,7 +44,7 @@ export function impressoraParaApi(d) {
   if (!tipo) throw new ErroEntrada('Escolha USB ou rede');
   const largura = Number(d.largura ?? 48);
   if (![48, 32].includes(largura)) throw new ErroEntrada('Largura deve ser 48 ou 32 colunas');
-  const tabela = ['cp860', 'cp850'].includes(d.tabela) ? d.tabela : 'cp860';
+  const tabela = ['cp860', 'cp850', 'ascii'].includes(d.tabela) ? d.tabela : 'cp860';
   const base = { tipo, largura, tabela, guilhotina: d.guilhotina !== false, qrMapa: d.qrMapa !== false };
   if (tipo === 'USB') {
     const nome = typeof d.nomeWindows === 'string' ? d.nomeWindows.trim() : '';

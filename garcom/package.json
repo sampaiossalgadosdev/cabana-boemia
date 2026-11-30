@@ -1,0 +1,24 @@
+{
+  "name": "@restaurante/garcom",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Taaki Garçom: o salão do PDV pelo celular (abrir comandas e lançar itens)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@restaurante/shared": "^0.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "socket.io-client": "4.8.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "fake-indexeddb": "^6.0.0",
+    "vite": "^5.4.21"
+  }
+}

@@ -2,6 +2,7 @@
  * Builds servidos pela API (deploy num serviço só no Railway):
  *   /       → site do cliente (`api/public/site`)
  *   /admin  → retaguarda (`api/public/admin`)
+ *   /garcom → app do garçom, Taaki Garçom (`api/public/garcom`)
  *   /api    → rotas da API (montadas no app.js, nunca caem aqui)
  * Os builds são copiados para `api/public` pelo `npm run build` da raiz.
  */
@@ -14,9 +15,10 @@ import helmet from 'helmet';
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 export const DIST_SITE = path.join(PUBLIC, 'site');
 export const DIST_RETAGUARDA = path.join(PUBLIC, 'admin');
+export const DIST_GARCOM = path.join(PUBLIC, 'garcom');
 
 /** Caminhos que nunca são páginas do site (a API e o Socket.IO respondem por eles). */
-const RESERVADOS = /^\/(api|admin|socket\.io)(\/|$)/;
+const RESERVADOS = /^\/(api|admin|garcom|socket\.io)(\/|$)/;
 
 // Google Identity Services (login do cliente no site): o script, o iframe do
 // botão/One Tap, as chamadas dele e a folha de estilo, todos sob /gsi/.
@@ -86,6 +88,17 @@ export const CSP_RETAGUARDA = {
   workerSrc: ["'self'", 'blob:'],
 };
 
+/**
+ * CSP do app do garçom (Taaki Garçom): só o próprio domínio (API e Socket.IO na mesma origem;
+ * 'self' cobre o wss do mesmo host), logo da loja por link https e o PWA (manifest e worker).
+ */
+export const CSP_GARCOM = {
+  ...BASE_CSP,
+  imgSrc: ["'self'", 'data:', 'https:'],
+  manifestSrc: ["'self'"],
+  workerSrc: ["'self'"],
+};
+
 /** Arquivo pedido (com extensão ou em assets/) que não existe = 404, não o index.html. */
 const pareceArquivo = (rel) => rel.startsWith('/assets/') || /\.[a-z0-9]+$/i.test(rel);
 
@@ -109,7 +122,7 @@ export function servirSpa(app, { prefixo, dist, csp }) {
       res.set('Cache-Control', arquivo.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
       // Service worker do PWA (site/pwa/): sempre revalidado (no-cache, acima),
       // então um deploy novo chega na próxima visita; vale para o site inteiro.
-      if (arquivo === path.join(dist, 'sw.js')) res.set('Service-Worker-Allowed', '/');
+      if (arquivo === path.join(dist, 'sw.js')) res.set('Service-Worker-Allowed', raiz ? '/' : `${prefixo}/`);
     },
   });
 

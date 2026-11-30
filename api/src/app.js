@@ -11,9 +11,9 @@ import { lerHostsTaaki, lerDestinosDoApp, origensPermitidas } from './lib/domini
 import { lerConfigLanding } from './lib/landing.js';
 import { naoEncontrado } from './middlewares/naoEncontrado.js';
 import { tratarErro } from './middlewares/erro.js';
-import { servirSpa, DIST_SITE, DIST_RETAGUARDA, CSP_SITE, CSP_RETAGUARDA } from './lib/estaticos.js';
+import { servirSpa, DIST_SITE, DIST_RETAGUARDA, DIST_GARCOM, CSP_SITE, CSP_RETAGUARDA, CSP_GARCOM } from './lib/estaticos.js';
 
-export { DIST_SITE, DIST_RETAGUARDA };
+export { DIST_SITE, DIST_RETAGUARDA, DIST_GARCOM };
 
 /** Lê CORS_ORIGINS ("a,b,c") e devolve a lista sem espaços nem itens vazios. */
 export function lerOrigensCors(valor = '') {
@@ -45,7 +45,7 @@ export function urlParaLog(url) {
  *   `verificadorTelefone` / `limitesTelefone`: login com celular (verificador e limites; testes).
  *   `limiteSolicitacoes`: envios por hora do formulário de /excluir-conta.
  *   `emailTitular`: e-mail do canal do titular nas páginas legais (padrão: CONTATO_TITULAR_EMAIL).
- *   `distSite` / `distRetaguarda`: builds servidos em / e /admin (testes usam pastas próprias).
+ *   `distSite` / `distRetaguarda` / `distGarcom`: builds servidos em /, /admin e /garcom (testes usam pastas próprias).
  *   `hostsTaaki`: hosts do Taaki (padrão: TAAKI_HOSTS; ver lib/dominios.js), onde / é a landing.
  *   `destinosApp`: destinos de /app nos hosts do Taaki (padrão: TAAKI_APP_URL / TAAKI_APP_URL_IOS).
  *   `mapas`: serviço de mapas (padrão: o do ambiente; os testes simulam o Google).
@@ -68,6 +68,7 @@ export function criarApp({
   emailTitular,
   distSite = DIST_SITE,
   distRetaguarda = DIST_RETAGUARDA,
+  distGarcom = DIST_GARCOM,
   hostsTaaki = lerHostsTaaki(process.env.TAAKI_HOSTS),
   destinosApp = lerDestinosDoApp(),
   landingTaaki = lerConfigLanding(),
@@ -130,6 +131,8 @@ export function criarApp({
   // Hosts do Taaki: landing em /, /app, /parceiro; o site da Cabana não aparece ali.
   app.use(criarRotasTaaki({ hosts: hostsTaaki, destinosApp, email: emailTitular ?? emailDoTitular(), landing: landingTaaki }));
   servirSpa(app, { prefixo: '/admin', dist: distRetaguarda, csp: CSP_RETAGUARDA });
+  // App do garçom: em todos os hosts (no do Taaki, taakidelivery.com.br/garcom/).
+  servirSpa(app, { prefixo: '/garcom', dist: distGarcom, csp: CSP_GARCOM });
   servirSpa(app, { prefixo: '/', dist: distSite, csp: CSP_SITE });
 
   app.use(naoEncontrado);

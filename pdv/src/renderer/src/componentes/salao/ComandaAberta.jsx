@@ -12,6 +12,7 @@ import {
   opcoesDoItem,
   primeiroLancavel,
   seloDePagamento,
+  seloDoGarcom,
   teclaVaiParaBusca,
   tempoAberta,
   textoAEnviar,
@@ -535,6 +536,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
                       )}
                       {seloDePagamento(l) && (
                         <span className={`selo ${seloDePagamento(l) === 'Pago' ? 'selo--pago' : 'selo--dividida'}`}>{seloDePagamento(l)}</span>
+                      )}
+                      {seloDoGarcom(l) && (
+                        <span className="selo selo--garcom" title="Lançado pelo app do garçom">{seloDoGarcom(l)}</span>
                       )}
                     </span>
                     <span className="linha__total">{formatarPreco(l.totalCentavos)}</span>

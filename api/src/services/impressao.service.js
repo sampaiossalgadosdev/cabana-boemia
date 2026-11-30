@@ -91,6 +91,8 @@ const trabalhoPublico = (t, { nomes = new Map(), padraoId = null } = {}) => {
     adicional: Boolean(t.adicional),
     // Quem enviou à cozinha ou removeu o item.
     usuario: t.usuario ? { nome: t.usuario.nome } : null,
+    // OP de um lote lançado pelo app do garçom: o rodapé diz "Garçom: <nome>".
+    garcom: t.tipo === 'PEDIDO' && itens.length > 0 && itens.every((i) => i.origemLancamento === 'GARCOM'),
     // Hora do envio à cozinha (OP do salão; a reimpressão mostra a do envio, não a de agora).
     enviadoEm: envioDoTrabalho(t),
     outrasIlhas: t.pedido ? outrasIlhasDaOp(t, itens, nomes, padraoId) : [],

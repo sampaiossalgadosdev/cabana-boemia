@@ -37,6 +37,10 @@ export const SELECT_ITEM = {
   // Comanda do salão: pago inteiro neste recebimento, ou dividido em partes (cada uma paga à parte).
   recebimentoId: true,
   partes: { select: SELECT_PARTE, orderBy: { numero: 'asc' } },
+  // Quem lançou e de onde (PDV ou app do garçom); só o salão mostra (pedidoPublico).
+  origemLancamento: true,
+  lancadoPor: { select: { nome: true } },
+  envioGarcomId: true,
 };
 
 export const SELECT_PEDIDO = {

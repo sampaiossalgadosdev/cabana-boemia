@@ -117,9 +117,9 @@ export function ilhasDosItens(pedidoId, db = prisma) {
 }
 
 /** Itens ativos que ainda não foram para a cozinha (comanda do salão), na ordem de lançamento. */
-export function itensParaEnviar(pedidoId, db = prisma) {
+export function itensParaEnviar(pedidoId, db = prisma, itemIds = null) {
   return db.itemPedido.findMany({
-    where: { pedidoId, canceladoEm: null, enviadoCozinhaEm: null },
+    where: { pedidoId, canceladoEm: null, enviadoCozinhaEm: null, ...(itemIds && { id: { in: itemIds } }) },
     select: { id: true, ilhaId: true },
     orderBy: { id: 'asc' },
   });

@@ -411,6 +411,8 @@ export function pedidoPublico(p) {
     trocoParaCentavos: p.trocoParaCentavos,
     pagoEm: p.pagoEm ?? null,
     mesaRotulo: p.mesaRotulo,
+    // Comanda do salão: quem abriu (no PDV ou pelo app do garçom).
+    ...(p.canal === 'SALAO' && { abertaPor: p.criadoPor?.nome ?? null }),
     tempoEstimadoMin: p.tempoEstimadoMin,
     encomenda: p.encomenda ?? false,
     agendadoPara: p.agendadoPara ?? null,
@@ -434,6 +436,11 @@ export function pedidoPublico(p) {
       observacao: i.observacao,
       // Já foi para a cozinha (OP)? A comanda do salão mostra o que falta enviar.
       enviadoCozinha: i.enviadoCozinhaEm != null,
+      // Salão (só a equipe vê a comanda): quem lançou e de onde (PDV ou app do garçom).
+      ...(p.canal === 'SALAO' && {
+        origemLancamento: i.origemLancamento ?? 'PDV',
+        lancadoPor: i.lancadoPor?.nome ?? null,
+      }),
       // Por unidade do item, com o nome e o preço da compra (snapshot).
       adicionais: (i.adicionais ?? []).map((a) => ({
         adicionalId: a.adicionalId,
@@ -503,7 +510,7 @@ export function pedidoDaEquipe(p) {
  * por baixa (delta negativo). O estoque já foi baixado por `baixarEstoque`.
  * @returns {Promise<number[]>} ids dos itens criados
  */
-export async function gravarItens(tx, pedidoId, linhas, usuarioId = null) {
+export async function gravarItens(tx, pedidoId, linhas, usuarioId = null, { origem = 'PDV', envioGarcomId = null } = {}) {
   const ids = [];
   const movimentacoes = [];
   // Ilha de impressão de cada item, gravada no lançamento (produto > categoria > padrão).
@@ -520,6 +527,10 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null) {
         totalCentavos: l.totalCentavos,
         observacao: l.observacao,
         ilhaId: ilhaDe(l.produto),
+        // Quem lançou (equipe; null no pedido do cliente) e de onde: PDV ou app do garçom.
+        lancadoPorId: usuarioId,
+        origemLancamento: origem,
+        envioGarcomId,
         // Snapshot de nome e preço de cada adicional (por unidade do item).
         ...(l.adicionais?.length && {
           adicionais: {

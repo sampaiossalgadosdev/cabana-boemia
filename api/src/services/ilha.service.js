@@ -193,8 +193,9 @@ export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new 
  * transação de quem chama (comanda travada). Nada a enviar = [].
  * @returns {Promise<object[]>} os trabalhos criados
  */
-export async function enviarItensACozinha(tx, { lojaId, pedidoId, usuarioId = null, agora = new Date() }) {
-  const itens = await ilhaRepo.itensParaEnviar(pedidoId, tx);
+export async function enviarItensACozinha(tx, { lojaId, pedidoId, usuarioId = null, agora = new Date(), itemIds = null }) {
+  // `itemIds`: só esses (o lote do app do garçom); sem ele, todos os ainda não enviados (PDV).
+  const itens = await ilhaRepo.itensParaEnviar(pedidoId, tx, itemIds);
   if (!itens.length) return [];
   const adicional = await ilhaRepo.jaEnviouAlgum(pedidoId, tx);
   const { padraoId } = await ilhaRepo.contexto(lojaId, tx);

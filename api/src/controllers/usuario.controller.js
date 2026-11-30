@@ -12,6 +12,8 @@ const criarSchema = z.object({
   nome: z.string().trim().min(1, 'Informe o nome').max(100),
   email: z.email('Email inválido'),
   senha,
+  // Atendente entra no PDV; garçom só no app Taaki Garçom. Ausente = atendente (como antes).
+  papel: z.enum(['ATENDENTE', 'GARCOM'], { error: 'Papel inválido' }).default('ATENDENTE'),
 });
 
 const senhaSchema = z.object({ senha });

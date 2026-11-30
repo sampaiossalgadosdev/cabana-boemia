@@ -90,6 +90,8 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   // Fechamento semanal com o Taaki (Etapa 6): semana atual (parcial) e as fechadas.
   r.get('/fechamento', assincrono(fin.daLoja));
   r.get('/fechamento/:id', assincrono(fin.detalheDaLoja));
+  r.get('/salao-celular', assincrono(c.obterSalaoCelular));
+  r.put('/salao-celular', assincrono(c.definirSalaoCelular));
   r.get('/config', assincrono(c.obterConfig));
   r.put('/config', assincrono(c.definirConfig));
   return r;

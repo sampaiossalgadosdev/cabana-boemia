@@ -1,0 +1,15 @@
+{
+  "name": "Taaki Garçom",
+  "short_name": "Garçom",
+  "description": "Abrir comandas e lançar itens do salão pelo celular.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F7FA",
+  "theme_color": "#0A1428",
+  "icons": [
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

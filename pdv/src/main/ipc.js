@@ -6,6 +6,7 @@
  */
 
 import { criarConsultaCep } from './cep.js';
+import { recusaDoPapel } from './loja.js';
 
 export const FORMAS_PAGAMENTO = ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'];
 export const TEMPO_MIN = 1;
@@ -350,6 +351,12 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
    */
   async function aposLogin(usuario) {
     if (!usuario) return usuario;
+    // Garçom entra só no app do celular: encerra a sessão e avisa na tela de login.
+    const recusa = recusaDoPapel(usuario.papel);
+    if (recusa) {
+      await api.sair();
+      throw Object.assign(new ErroEntrada(recusa), { status: 403, codigo: 'SEM_PERMISSAO' });
+    }
     parar();
     loja.iniciar(usuario, usuario.papel === 'ADMIN' ? config.lojaAdmin() : null);
     if (loja.precisaEscolher()) return { ...usuario, loja: null };

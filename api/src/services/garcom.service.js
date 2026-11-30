@@ -1,0 +1,280 @@
+/**
+ * Salão pelo celular (app Taaki Garçom): o garçom abre comandas e lança itens pelo celular, com
+ * as mesmas regras do PDV (preço só do banco, baixa de estoque no lançamento, produto
+ * indisponível recusado) e com o mesmo tempo real (`pedido:novo` / `pedido:atualizado`).
+ *
+ * - Cada envio leva um id gerado no celular (UUID). O id é travado na transação
+ *   (`pg_advisory_xact_lock`) e gravado em `EnvioGarcom` junto com o resultado: o mesmo id de novo
+ *   devolve o resultado guardado, sem lançar nem baixar estoque outra vez.
+ * - Lançar itens: só insere itens (nunca regrava a comanda); cada unidade vira um `ItemPedido` de 1
+ *   (como um toque no PDV: o balcão continua removendo e dividindo por unidade). Linha esgotada ou
+ *   indisponível é recusada com o motivo e as outras entram (savepoint por linha); todas recusadas
+ *   = o lote inteiro recusado (409 LOTE_RECUSADO, guardado também). Os aceitos vão à cozinha na hora:
+ *   OP por ilha só com eles (rodapé "Garçom: <nome>").
+ * - Prato por peso não é lançado pelo celular (só no balcão).
+ * - O garçom não fecha, não recebe e não remove itens: isso fica no PDV.
+ */
+import { prisma } from '../lib/prisma.js';
+import { ErroHttp } from '../lib/erros.js';
+import { emitirParaEquipe } from '../lib/eventos.js';
+import * as pedidoRepo from '../repositories/pedido.repository.js';
+import * as comandaRepo from '../repositories/comanda.repository.js';
+import * as envioRepo from '../repositories/envioGarcom.repository.js';
+import * as lojaRepo from '../repositories/loja.repository.js';
+import {
+  OPCOES_TRANSACAO,
+  baixarEstoque,
+  calcularValores,
+  gravarItens,
+  motivoIndisponivel,
+  necessidadesDeEstoque,
+  pedidoPublico,
+} from './pedido.service.js';
+import { criarComanda, travarAberta } from './comanda.service.js';
+import { cardapioDaEquipe } from './equipe.service.js';
+import { identidadeDaLoja } from './identidade.service.js';
+import * as ilhaService from './ilha.service.js';
+
+/** Papéis que entram no app do garçom (o ADMIN trabalha pela retaguarda). */
+export const PAPEIS_DO_GARCOM = ['GARCOM', 'DONO', 'ATENDENTE'];
+
+const desligado = () =>
+  new ErroHttp(403, 'O salão pelo celular está desligado nesta loja. Fale com o dono.', {
+    codigo: 'SALAO_CELULAR_DESLIGADO',
+  });
+
+export async function salaoCelularAtivo(lojaId) {
+  return lojaRepo.salaoCelularAtivo(lojaId);
+}
+
+/** 403 SALAO_CELULAR_DESLIGADO com o recurso desligado na loja. */
+export async function exigirLigado(lojaId) {
+  if (!(await salaoCelularAtivo(lojaId))) throw desligado();
+}
+
+/** Tela inicial do app: quem entrou, a loja (nome, cor, logo) e se o recurso está ligado. */
+export async function inicio(lojaId, usuario) {
+  const [loja, ativo] = await Promise.all([identidadeDaLoja(lojaId), salaoCelularAtivo(lojaId)]);
+  return { usuario: { id: usuario.id, nome: usuario.nome, papel: usuario.papel }, loja, ativo };
+}
+
+/** Liga/desliga (retaguarda, DONO). Avisa o app do garçom na hora. */
+export async function definirAtivo(lojaId, ativo) {
+  await lojaRepo.definirSalaoCelular(lojaId, ativo);
+  emitirParaEquipe(lojaId, 'salao:configurado', { ativo });
+  return { ativo };
+}
+
+/** Cardápio do PDV sem o prato por peso (só no balcão) e sem dados do delivery. */
+export async function cardapio(lojaId, { turnoId } = {}, agora = new Date()) {
+  const { turno, turnoAtivo, turnos, categorias } = await cardapioDaEquipe(lojaId, { turnoId }, agora);
+  return { turno, turnoAtivo, turnos, categorias };
+}
+
+// ───────── O que o garçom vê ─────────
+
+/** Linha da lista de comandas (também o que o socket do garçom recebe). Sem pagamentos. */
+export function resumoDaComanda(c) {
+  const itens = (c.itens ?? []).filter((i) => !i.canceladoEm);
+  return {
+    id: c.id,
+    numeroDia: c.numeroDia,
+    nomeCliente: c.nomeCliente,
+    mesaRotulo: c.mesaRotulo ?? null,
+    status: c.status,
+    totalCentavos: c.totalCentavos,
+    criadoEm: c.criadoEm,
+    abertaPor: c.abertaPor ?? null,
+    quantidadeItens: itens.reduce((s, i) => s + (i.pesoGramas ? 1 : i.quantidade), 0),
+  };
+}
+
+/** Comanda com os itens, quem lançou, de onde e a situação na cozinha. Sem pagamentos. */
+export function comandaDoGarcom(c, impressao = new Map()) {
+  return {
+    ...resumoDaComanda(c),
+    itens: c.itens.map((i) => ({
+      id: i.id,
+      produtoId: i.produtoId,
+      nome: i.nome,
+      quantidade: i.quantidade,
+      pesoGramas: i.pesoGramas,
+      precoUnitarioCentavos: i.precoUnitarioCentavos,
+      totalCentavos: i.totalCentavos,
+      observacao: i.observacao,
+      adicionais: i.adicionais,
+      origemLancamento: i.origemLancamento ?? 'PDV',
+      lancadoPor: i.lancadoPor ?? null,
+      // Cozinha: NAO_ENVIADO (lançado no balcão e ainda não enviado), AGUARDANDO_IMPRESSAO
+      // (OP na fila do PDV) ou IMPRESSO.
+      cozinha: !i.enviadoCozinha ? 'NAO_ENVIADO' : impressao.get(i.id) === 'IMPRESSO' ? 'IMPRESSO' : 'AGUARDANDO_IMPRESSAO',
+    })),
+  };
+}
+
+async function comandaComImpressao(pedido) {
+  const publica = pedidoPublico(pedido);
+  return comandaDoGarcom(publica, await envioRepo.impressaoDosItens(publica.itens.map((i) => i.id)));
+}
+
+const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
+
+export async function listarAbertas(lojaId) {
+  return (await comandaRepo.listarAbertas(lojaId)).map((p) => resumoDaComanda(pedidoPublico(p)));
+}
+
+export async function buscarComanda(lojaId, id) {
+  const p = await pedidoRepo.buscarPorId(id);
+  if (!p || p.lojaId !== lojaId || p.canal !== 'SALAO') throw naoEncontrada();
+  return comandaComImpressao(p);
+}
+
+// ───────── Envios (idempotentes) ─────────
+
+/** Envio já processado com este id: confere que é da mesma loja e do mesmo tipo. */
+function conferirRepetido(envio, lojaId, tipo) {
+  if (envio.lojaId !== lojaId || envio.tipo !== tipo) {
+    throw new ErroHttp(409, 'Este envio já foi usado para outra coisa', { codigo: 'CHAVE_EM_USO' });
+  }
+}
+
+/**
+ * Abrir comanda pelo celular. Repetido (mesmo `idEnvio`) = a mesma comanda, sem abrir outra.
+ * @returns {Promise<{ comanda: object, repetido: boolean }>}
+ */
+export async function abrirComanda(lojaId, usuario, { idEnvio, nomeCliente, mesaRotulo = null }, agora = new Date()) {
+  const r = await prisma.$transaction(async (tx) => {
+    await envioRepo.travarId(idEnvio, tx);
+    const envio = await envioRepo.buscar(idEnvio, tx);
+    if (envio) {
+      conferirRepetido(envio, lojaId, 'ABRIR_COMANDA');
+      return { pedido: await pedidoRepo.buscarPorId(envio.pedidoId, tx), repetido: true };
+    }
+    const pedido = await criarComanda(tx, lojaId, { nomeCliente, mesaRotulo }, { usuarioId: usuario.id, agora });
+    await envioRepo.criar(
+      { id: idEnvio, lojaId, usuarioId: usuario.id, tipo: 'ABRIR_COMANDA', pedidoId: pedido.id, criadoEm: agora },
+      tx,
+    );
+    return { pedido, repetido: false };
+  }, OPCOES_TRANSACAO);
+  if (!r.repetido) emitirParaEquipe(lojaId, 'pedido:novo', pedidoPublico(r.pedido));
+  return { comanda: await comandaComImpressao(r.pedido), repetido: r.repetido };
+}
+
+/** Motivo para recusar a linha antes da baixa (produto e adicionais), ou null. */
+function recusaDaLinha(produto, linha) {
+  const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
+  if (motivo) return { codigo: 'PRODUTO_INDISPONIVEL', motivo: `Indisponível: ${motivo}` };
+  if (produto.tipoPreco === 'POR_KG') return { codigo: 'POR_KG_SO_NO_BALCAO', motivo: 'Vendido por peso: só no balcão' };
+  try {
+    calcularValores([linha], new Map([[produto.id, produto]]));
+  } catch (err) {
+    if (err instanceof ErroHttp) return { codigo: err.codigo, motivo: err.message };
+    throw err;
+  }
+  return null;
+}
+
+/** Comanda do envio: pelo id do servidor ou pelo id do envio que a abriu (comanda aberta offline). */
+async function idDaComanda(tx, lojaId, { comandaId, comandaIdEnvio }) {
+  if (comandaId) return comandaId;
+  const envio = await envioRepo.comandaDoEnvio(lojaId, comandaIdEnvio, tx);
+  if (!envio) throw naoEncontrada();
+  return envio.pedidoId;
+}
+
+/**
+ * Lança um lote de itens numa comanda aberta. Aceitos e recusados vão na resposta e ficam
+ * guardados para a idempotência. Nenhum aceito = 409 LOTE_RECUSADO (também guardado).
+ * @param {{ idEnvio: string, comandaId?: number, comandaIdEnvio?: string,
+ *   itens: { produtoId: number, quantidade: number, observacao?: string | null,
+ *            adicionais?: { adicionalId: number, quantidade: number }[] }[] }} dados
+ * @returns {Promise<{ comanda: object, envio: { aceitos: object[], recusados: object[] }, repetido: boolean }>}
+ */
+export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
+  const r = await prisma.$transaction(async (tx) => {
+    await envioRepo.travarId(dados.idEnvio, tx);
+    const envio = await envioRepo.buscar(dados.idEnvio, tx);
+    if (envio) {
+      conferirRepetido(envio, lojaId, 'LANCAR_ITENS');
+      return { pedidoId: envio.pedidoId, resultado: envio.resultado, repetido: true, trabalhos: [] };
+    }
+
+    const pedidoId = await idDaComanda(tx, lojaId, dados);
+    await travarAberta(tx, lojaId, pedidoId);
+
+    const ids = [...new Set(dados.itens.map((i) => i.produtoId))];
+    const produtos = new Map((await pedidoRepo.buscarProdutosParaPedido(lojaId, ids, tx)).map((p) => [p.id, p]));
+    const insumoIds = [...new Set([...produtos.values()].flatMap((p) => p.insumos.map((pi) => pi.insumoId)))];
+    await envioRepo.travarEstoque(
+      [...produtos.values()].filter((p) => p.controlaEstoque).map((p) => p.id),
+      insumoIds,
+      tx,
+    );
+    // O envio entra antes dos itens (os itens apontam para ele); o resultado vai no fim.
+    await envioRepo.criar({ id: dados.idEnvio, lojaId, usuarioId: usuario.id, tipo: 'LANCAR_ITENS', pedidoId, criadoEm: agora }, tx);
+
+    const aceitos = [];
+    const recusados = [];
+    for (const [indice, item] of dados.itens.entries()) {
+      const produto = produtos.get(item.produtoId);
+      const base = { indice, produtoId: item.produtoId, nome: produto?.nome ?? null, quantidade: item.quantidade };
+      // Uma unidade por item (como o toque no PDV): o balcão remove e divide por unidade.
+      const unidades = Array.from({ length: item.quantidade }, () => ({
+        produtoId: item.produtoId,
+        quantidade: 1,
+        observacao: item.observacao ?? null,
+        adicionais: item.adicionais,
+      }));
+      const recusa = produto ? recusaDaLinha(produto, unidades[0]) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
+      if (recusa) {
+        recusados.push({ ...base, ...recusa });
+        continue;
+      }
+      const { linhas } = calcularValores(unidades, new Map([[produto.id, produto]]));
+      // Savepoint: linha sem estoque volta sozinha (a baixa de um produto e de um insumo da mesma
+      // linha ou é toda feita ou nada), sem desfazer as linhas já aceitas.
+      await tx.$executeRaw`SAVEPOINT linha_garcom`;
+      try {
+        await baixarEstoque(tx, necessidadesDeEstoque(linhas));
+      } catch (err) {
+        if (!(err instanceof ErroHttp)) throw err;
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT linha_garcom`;
+        recusados.push({ ...base, codigo: err.codigo, motivo: err.codigo === 'ESTOQUE_INSUFICIENTE' ? 'Esgotado' : err.message });
+        continue;
+      }
+      await tx.$executeRaw`RELEASE SAVEPOINT linha_garcom`;
+      const itemIds = await gravarItens(tx, pedidoId, linhas, usuario.id, { origem: 'GARCOM', envioGarcomId: dados.idEnvio });
+      aceitos.push({ ...base, itemIds });
+    }
+
+    let trabalhos = [];
+    if (aceitos.length) {
+      await comandaRepo.recalcularTotais(pedidoId, tx);
+      trabalhos = await ilhaService.enviarItensACozinha(tx, {
+        lojaId,
+        pedidoId,
+        usuarioId: usuario.id,
+        agora,
+        itemIds: aceitos.flatMap((a) => a.itemIds),
+      });
+    }
+    const resultado = { aceitos, recusados };
+    await tx.envioGarcom.update({ where: { id: dados.idEnvio }, data: { resultado } });
+    return { pedidoId, resultado, repetido: false, trabalhos };
+  }, OPCOES_TRANSACAO);
+
+  const pedido = await pedidoRepo.buscarPorId(r.pedidoId);
+  if (!r.repetido && r.resultado.aceitos.length) {
+    emitirParaEquipe(lojaId, 'pedido:atualizado', pedidoPublico(pedido));
+    if (r.trabalhos.length) emitirParaEquipe(lojaId, 'impressao:nova', r.trabalhos[0]);
+  }
+  const comanda = await comandaComImpressao(pedido);
+  if (!r.resultado.aceitos.length) {
+    throw new ErroHttp(409, 'Nenhum item foi lançado: todos foram recusados.', {
+      codigo: 'LOTE_RECUSADO',
+      detalhes: { envio: r.resultado, comanda },
+    });
+  }
+  return { comanda, envio: r.resultado, repetido: r.repetido };
+}

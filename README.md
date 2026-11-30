@@ -8,6 +8,7 @@ Em produção é **um serviço só** no Railway (mais o PostgreSQL), em **https:
 |---|---|
 | `/` | site do cliente (SPA) |
 | `/admin` | retaguarda do dono (SPA) |
+| `/garcom` | app do garçom, Taaki Garçom (PWA; em produção `taakidelivery.com.br/garcom/`) |
 | `/api/...` | rotas da API (ex.: `/api/health`, `/api/publico/cardapio`) |
 | `/api/socket.io` | tempo real da equipe (PDV) |
 
@@ -22,6 +23,7 @@ npm install
 npm run dev:api          # API em http://localhost:3000 (lê api/.env)
 npm run dev:site         # http://localhost:5173 (repassa /api para a 3000)
 npm run dev:retaguarda   # http://localhost:5174/admin/
+npm run dev:garcom       # app do garçom em http://localhost:5175/garcom/ (pelo celular na mesma rede: http://<ip do computador>:5175/garcom/)
 npm run dev:pdv
 npm run dev:app          # app Taaki Delivery (Expo; abrir no Expo Go pelo QR)
 npm test                 # todos os workspaces
@@ -94,7 +96,7 @@ NODE_ENV=production npm start   # prisma migrate deploy && node src/server.js
 O Railway usa o **Railpack**, que reconhece os workspaces pelo `package.json` da raiz:
 
 - **Node:** `engines.node = "24.x"`.
-- **Instalação:** só `api`, `site`, `retaguarda` e `shared`, pela variável `RAILPACK_NODE_NPM_INSTALL` (tabela abaixo). Sem ela o Railpack roda `npm install` na raiz e instala também o `app` (Expo/React Native) e o `pdv` (Electron), que o servidor não usa. No seu computador nada muda: `npm install` continua instalando todos.
+- **Instalação:** só `api`, `site`, `retaguarda`, `shared` e `garcom`, pela variável `RAILPACK_NODE_NPM_INSTALL` (tabela abaixo). Sem ela o Railpack roda `npm install` na raiz e instala também o `app` (Expo/React Native) e o `pdv` (Electron), que o servidor não usa. No seu computador nada muda: `npm install` continua instalando todos.
 - **Build:** `npm run build` (raiz).
 - **Start:** `npm start` (raiz) → `prisma migrate deploy && node src/server.js` no workspace `api`. As migrations rodam a cada deploy; o **seed não roda sozinho**.
 - **Root Directory do serviço: vazio** (raiz do repositório). Apontar para `api/` quebra os workspaces.
@@ -111,7 +113,7 @@ O Railway usa o **Railpack**, que reconhece os workspaces pelo `package.json` da
 | `GOOGLE_MAPS_SERVER_KEY`, `GOOGLE_MAPS_WEB_KEY` | chaves do Google Maps do servidor (Geocoding + Routes) e da retaguarda (Maps JavaScript). Vazias = sem busca no mapa e distância estimada. Opcionais: `MAPAS_LIMITE_GEOCODING_DIA` (300), `MAPAS_LIMITE_ROTAS_DIA` (500), `MAPAS_CENTRO`, `TAXA_KM_BASE_CENTAVOS` (100), `TAXA_KM_POR_KM_CENTAVOS` (90). Passo a passo em `app/CONFIGURACAO_MAPAS.md`. |
 | `NODE_ENV` | `production` |
 | `BCRYPT_CUSTO` | `12` |
-| `RAILPACK_NODE_NPM_INSTALL` | `npm ci --workspace=api --workspace=site --workspace=retaguarda --workspace=shared` (variável de build do Railpack: troca só o comando de instalação; direto, não via `npm run`) |
+| `RAILPACK_NODE_NPM_INSTALL` | `npm ci --workspace=api --workspace=site --workspace=retaguarda --workspace=shared --workspace=garcom` (o `garcom` entrou com o app do garçom; variável de build do Railpack: troca só o comando de instalação; direto, não via `npm run`) |
 | `ELECTRON_SKIP_BINARY_DOWNLOAD` | `1` (segurança, caso a instalação volte a incluir o PDV: não baixa o Electron no servidor) |
 
 `PORT` **não** é definida: o Railway injeta. `VITE_API_URL` também não: o site e a retaguarda chamam `/api` no mesmo domínio. O dono tem todas prontas em `api/.env.railway` (não versionado) para colar no Raw Editor.

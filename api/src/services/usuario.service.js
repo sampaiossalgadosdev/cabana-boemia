@@ -7,7 +7,7 @@ import * as usuarioRepo from '../repositories/usuario.repository.js';
 import * as refreshRepo from '../repositories/refreshToken.repository.js';
 import { lojaPadraoId } from './loja.service.js';
 
-/** ADMIN não tem loja; DONO e ATENDENTE têm (CHECK no banco). */
+/** ADMIN não tem loja; DONO, ATENDENTE e GARCOM têm (CHECK no banco). */
 async function criarUsuario({ nome, email, senha }, papel, lojaId) {
   const emailNorm = normalizarEmail(email);
   if (await usuarioRepo.buscarPorEmail(emailNorm)) {
@@ -30,9 +30,13 @@ export async function criarDono({ lojaId, ...dados }) {
   return criarUsuario(dados, 'DONO', lojaId ?? (await lojaPadraoId()));
 }
 
-/** Atendente da loja (a rota passa a loja do dono; sem `lojaId`, a padrão). */
-export async function criarAtendente({ lojaId, ...dados }) {
-  return criarUsuario(dados, 'ATENDENTE', lojaId ?? (await lojaPadraoId()));
+/** Papéis que o dono cria e gerencia na loja dele: atendente (PDV) e garçom (app Taaki Garçom). */
+export const PAPEIS_DA_EQUIPE = ['ATENDENTE', 'GARCOM'];
+
+/** Atendente (ou garçom) da loja (a rota passa a loja do dono; sem `lojaId`, a padrão). */
+export async function criarAtendente({ lojaId, papel = 'ATENDENTE', ...dados }) {
+  if (!PAPEIS_DA_EQUIPE.includes(papel)) throw new ErroHttp(400, 'Papel inválido', { codigo: 'VALIDACAO' });
+  return criarUsuario(dados, papel, lojaId ?? (await lojaPadraoId()));
 }
 
 export function listar(lojaId) {
@@ -40,7 +44,7 @@ export function listar(lojaId) {
 }
 
 /**
- * Garante que o alvo existe, é da loja e é ATENDENTE (o dono não gerencia
+ * Garante que o alvo existe, é da loja e é ATENDENTE ou GARCOM (o dono não gerencia
  * outros donos por aqui). De outra loja = 404, como inexistente.
  */
 async function buscarAtendente(lojaId, id) {
@@ -48,8 +52,8 @@ async function buscarAtendente(lojaId, id) {
   if (!usuario || usuario.lojaId !== lojaId) {
     throw new ErroHttp(404, 'Usuário não encontrado', { codigo: 'NAO_ENCONTRADO' });
   }
-  if (usuario.papel !== 'ATENDENTE') {
-    throw new ErroHttp(403, 'Só é possível gerenciar usuários atendentes', {
+  if (!PAPEIS_DA_EQUIPE.includes(usuario.papel)) {
+    throw new ErroHttp(403, 'Só é possível gerenciar atendentes e garçons', {
       codigo: 'SOMENTE_ATENDENTE',
     });
   }

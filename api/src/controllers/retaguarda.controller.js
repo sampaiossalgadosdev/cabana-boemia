@@ -9,6 +9,7 @@ import * as adicionalService from '../services/adicional.service.js';
 import * as bairroService from '../services/bairro.service.js';
 import * as estoqueService from '../services/estoque.service.js';
 import * as configuracaoService from '../services/configuracao.service.js';
+import * as garcomService from '../services/garcom.service.js';
 import * as turnoService from '../services/turno.service.js';
 import * as relatorioService from '../services/relatorio.service.js';
 import * as identidadeService from '../services/identidade.service.js';
@@ -252,6 +253,9 @@ const configSchema = z.object({
 
 const imprimirSchema = z.object({ data: caixasSchema.shape.data });
 
+/** "Salão pelo celular" (app Taaki Garçom). */
+const salaoCelularSchema = z.object({ ativo: z.boolean({ error: 'Valor inválido' }) });
+
 const alvoDe = (d) => (d.produtoId ? { produtoId: d.produtoId } : { insumoId: d.insumoId });
 const id = (req) => validar(idSchema, req.params).id;
 
@@ -281,6 +285,15 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.json({ ilhas: await ilhaService.listar(req.lojaId) });
     },
     /** Opção da loja: ordem de produção também nas ilhas sem impressora própria. */
+    async obterSalaoCelular(req, res) {
+      res.json({ ativo: await garcomService.salaoCelularAtivo(req.lojaId) });
+    },
+
+    async definirSalaoCelular(req, res) {
+      const { ativo } = validar(salaoCelularSchema, req.body ?? {});
+      res.json(await garcomService.definirAtivo(req.lojaId, ativo));
+    },
+
     async opcoesImpressao(req, res) {
       res.json(await ilhaService.opcoesDeImpressao(req.lojaId));
     },

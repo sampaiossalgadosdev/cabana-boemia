@@ -245,10 +245,20 @@ export function opcoesDoItem(linha, { comAdicionais = false, salao = false } = {
 // ───────── Pagamento na comanda (receber por item) ─────────
 
 /**
- * Parte da chave de agrupamento da comanda: unidade paga não se junta com a não paga, e a
- * dividida fica sozinha (a ordem de produção e o cupom continuam com a chave padrão).
+ * Parte da chave de agrupamento da comanda: unidade paga não se junta com a não paga, a
+ * dividida fica sozinha e o lançado pelo app do garçom não se junta com o do balcão nem com o de
+ * outro garçom (a ordem de produção e o cupom continuam com a chave padrão).
  */
-export const extraDaComanda = (i) => (i.partes?.length ? `d${i.id}` : itemComPagamento(i) ? 'pago' : '');
+export const extraDaComanda = (i) => {
+  const pagamento = i.partes?.length ? `d${i.id}` : itemComPagamento(i) ? 'pago' : '';
+  return i.origemLancamento === 'GARCOM' ? `${pagamento}|g:${i.lancadoPor ?? ''}` : pagamento;
+};
+
+/** Selo da linha lançada pelo app do garçom ("📱 Ana"); null = lançada no PDV. */
+export const seloDoGarcom = (linha) => (linha.origemLancamento === 'GARCOM' ? `📱 ${linha.lancadoPor ?? 'Garçom'}` : null);
+
+/** Quem abriu a comanda, no cartão da grade ("por Ana"); vazio se não se sabe. */
+export const textoAbertaPor = (comanda) => (comanda.abertaPor ? ` · por ${comanda.abertaPor}` : '');
 
 /** Linhas da comanda na tela (agrupadas, com pago/dividido à parte). */
 export const linhasDaComanda = (itens) => agruparItens(itens ?? [], { extra: extraDaComanda });

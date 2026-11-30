@@ -492,6 +492,12 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.match(reimpressa, /Enviado em 15\/11\/2026 12:20/);
   });
 
+  test('OP do salão lançada pelo app do garçom: rodapé "Garçom: <nome>"', () => {
+    const t = texto({ ...opSalaoAdicional, garcom: true });
+    assert.match(t, /Garçom: Ana · Enviado em 15\/11\/2026 12:20/);
+    assert.doesNotMatch(t, /Atendente:/);
+  });
+
   test('OP: origem "Aplicativo" / "Site"; PDV com o atendente; outras ilhas em negrito', () => {
     assert.match(texto({ ...pedidoIlha, pedido: { ...pedidoIlha.pedido, canal: 'APP' } }), /Origem: Aplicativo/);
     assert.match(texto(pedidoIlha), /Origem: Site/);

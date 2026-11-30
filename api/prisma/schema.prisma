@@ -17,6 +17,7 @@ enum Papel {
   ADMIN // plataforma (Taaki Delivery): acima do DONO, sem loja
   DONO
   ATENDENTE
+  GARCOM // só o app do garçom (Taaki Garçom); não entra no PDV nem na retaguarda
 }
 
 enum TipoPreco {
@@ -135,6 +136,8 @@ model Loja {
   imprimirOrdemProducao     Boolean          @default(false)
   /// Ticket da conta ao finalizar comanda do salão: sempre, nunca ou o PDV pergunta (padrão).
   ticketContaSalao          TicketContaSalao @default(PERGUNTAR)
+  /// "Salão pelo celular" (app Taaki Garçom): desligado = as rotas /garcom recusam (403).
+  salaoCelularAtivo         Boolean          @default(false)
   criadoEm                  DateTime         @default(now())
   atualizadoEm              DateTime         @updatedAt
 
@@ -155,6 +158,7 @@ model Loja {
   impressoes         TrabalhoImpressao[]
   ilhas              IlhaImpressao[]
   impressoras        ImpressoraLoja[]
+  enviosGarcom       EnvioGarcom[]
   recebimentos       Recebimento[]
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
@@ -205,6 +209,8 @@ model Usuario {
   impressoes            TrabalhoImpressao[]
   recebimentos          Recebimento[]         @relation("RecebimentoPor")
   recebimentosDesfeitos Recebimento[]         @relation("RecebimentoDesfeitoPor")
+  itensLancados         ItemPedido[]          @relation("ItemLancadoPor")
+  enviosGarcom          EnvioGarcom[]
 
   @@index([lojaId])
 }
@@ -554,6 +560,7 @@ model Pedido {
   caixa        Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
   criadoPor    Usuario?                @relation(fields: [criadoPorId], references: [id])
   itens        ItemPedido[]
+  enviosGarcom EnvioGarcom[]
   impressoes   TrabalhoImpressao[]
   pagamentos   Pagamento[]
   recebimentos Recebimento[]
@@ -569,16 +576,16 @@ model Pedido {
 }
 
 model ItemPedido {
-  id                    Int       @id @default(autoincrement())
+  id                    Int              @id @default(autoincrement())
   pedidoId              Int
   produtoId             Int
   nomeSnapshot          String
   precoUnitarioCentavos Int // UNIDADE: por unidade; POR_KG: por quilo
-  quantidade            Int       @default(1)
+  quantidade            Int              @default(1)
   pesoGramas            Int? // só para POR_KG
   totalCentavos         Int
   observacao            String?
-  criadoEm              DateTime  @default(now())
+  criadoEm              DateTime         @default(now())
   canceladoEm           DateTime?
   /// Ilha de impressão do item no lançamento (produto > categoria > padrão); null = pedido antigo.
   ilhaId                Int?
@@ -586,9 +593,16 @@ model ItemPedido {
   enviadoCozinhaEm      DateTime?
   /// Comanda do salão: a unidade inteira foi paga neste recebimento (item dividido paga pelas partes).
   recebimentoId         Int?
+  /// Quem lançou (null = item anterior a este campo) e de onde: PDV ou o app do garçom.
+  lancadoPorId          Int?
+  origemLancamento      OrigemLancamento @default(PDV)
+  /// Envio do app do garçom que lançou o item (CHECK: GARCOM sempre com envio).
+  envioGarcomId         String?          @db.Uuid
 
   pedido        Pedido                  @relation(fields: [pedidoId], references: [id])
   recebimento   Recebimento?            @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
+  lancadoPor    Usuario?                @relation("ItemLancadoPor", fields: [lancadoPorId], references: [id], onDelete: Restrict)
+  envioGarcom   EnvioGarcom?            @relation(fields: [envioGarcomId], references: [id], onDelete: Restrict)
   partes        ParteItem[]
   produto       Produto                 @relation(fields: [produtoId], references: [id])
   ilha          IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
@@ -599,6 +613,39 @@ model ItemPedido {
   @@index([pedidoId])
   @@index([produtoId])
   @@index([recebimentoId])
+  @@index([envioGarcomId])
+}
+
+/// De onde o item foi lançado na comanda.
+enum OrigemLancamento {
+  PDV
+  GARCOM
+}
+
+enum TipoEnvioGarcom {
+  ABRIR_COMANDA
+  LANCAR_ITENS
+}
+
+/// Envio do app do garçom (abrir comanda ou lançar itens), pelo id gerado no celular. Gravado na
+/// mesma transação do envio: o mesmo id de novo devolve `resultado` sem lançar nem baixar estoque
+/// outra vez (duas requisições simultâneas: a segunda espera a primeira e devolve o resultado dela).
+model EnvioGarcom {
+  id        String          @id @db.Uuid
+  lojaId    Int
+  usuarioId Int
+  tipo      TipoEnvioGarcom
+  pedidoId  Int?
+  /// Resposta guardada (aceitos e recusados do lançamento) para a idempotência.
+  resultado Json?
+  criadoEm  DateTime        @default(now())
+
+  loja    Loja         @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  usuario Usuario      @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  pedido  Pedido?      @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  itens   ItemPedido[]
+
+  @@index([pedidoId])
 }
 
 /// Pagamento recebido numa comanda do salão (uma forma, um valor), na hora em que o atendente

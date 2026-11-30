@@ -5,6 +5,7 @@ import { criarUsuarioRoutes } from './usuario.routes.js';
 import { criarPublicoRoutes } from './publico.routes.js';
 import { criarClienteRoutes } from './cliente.routes.js';
 import { criarEquipeRoutes } from './equipe.routes.js';
+import { criarGarcomRoutes } from './garcom.routes.js';
 import { criarRetaguardaRoutes } from './retaguarda.routes.js';
 import { criarPlataformaRoutes } from './plataforma.routes.js';
 import { criarMercadoPagoRoutes } from './mercadoPago.routes.js';
@@ -23,6 +24,7 @@ export function criarRotas(opcoes = {}) {
   routes.use('/publico', criarPublicoRoutes(opcoes));
   routes.use('/cliente', criarClienteRoutes(opcoes));
   routes.use('/equipe', criarEquipeRoutes(opcoes));
+  routes.use('/garcom', criarGarcomRoutes(opcoes));
   routes.use('/retaguarda', criarRetaguardaRoutes(opcoes));
   routes.use('/plataforma', criarPlataformaRoutes(opcoes));
   routes.use('/mercadopago', criarMercadoPagoRoutes(opcoes));

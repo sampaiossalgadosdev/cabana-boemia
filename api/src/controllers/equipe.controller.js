@@ -220,6 +220,7 @@ const reservarSchema = z.object({
   documentos: z.number().int().min(1).max(99).optional(),
 });
 const ilhaParamSchema = z.object({ ilhaId: z.coerce.number().int().positive() });
+const reimprimirComandaSchema = z.object({ trabalhoId: z.number({ error: 'Escolha o documento' }).int().positive() });
 const reimprimirSchema = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable().optional() });
 
 /** IPv4 da impressora de rede (ex.: 192.168.0.50). */
@@ -446,6 +447,18 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       const { id } = validar(idSchema, req.params);
       const dados = validar(fecharComandaSchema, req.body ?? {});
       res.json(await comandaService.fecharComanda(req.lojaId, id, dados, { usuarioId: req.usuario.id, agora: relogio() }));
+    },
+
+    /** "Reimprimir" da comanda: ordens de produção (por envio e ilha) e a conta. */
+    async documentosComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ documentos: await impressaoService.documentosParaReimprimir(req.lojaId, id) });
+    },
+
+    async reimprimirComanda(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const { trabalhoId } = validar(reimprimirComandaSchema, req.body ?? {});
+      res.status(201).json({ trabalho: await impressaoService.reimprimirDaComanda(req.lojaId, id, trabalhoId) });
     },
 
     /** "Enviar à cozinha e sair": os itens ainda não enviados vão para as ilhas. */

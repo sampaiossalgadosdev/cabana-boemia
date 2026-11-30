@@ -524,6 +524,12 @@ describe('formatação ESC/POS', () => {
     assert.ok(b.indexOf('1d2100') > b.indexOf('1d2101'), 'volta ao tamanho normal');
   });
 
+  test('linha "pequeno" (rodapé da pré-conta): fonte B centralizada e volta à fonte A', () => {
+    const b = hex(cupomParaEscPos([{ texto: '  Pré-conta - não é comprovante de pagamento  ', pequeno: true }, { texto: 'x'.padEnd(48) }], { largura: 48, tabela: 'cp860', guilhotina: false }));
+    assert.ok(b.includes('1b4d01'), 'ESC M 1 = fonte B');
+    assert.ok(b.lastIndexOf('1b4d00') > b.indexOf('1b4d01'), 'volta à fonte A');
+  });
+
   test('cp850 e sem guilhotina (só avança o papel)', () => {
     const b = hex(cupomParaEscPos(linhas, { largura: 48, tabela: 'cp850', guilhotina: false }));
     assert.ok(b.includes('1b7402'), 'ESC t 2 = cp850');

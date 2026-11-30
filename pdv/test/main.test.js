@@ -189,6 +189,14 @@ describe('handlers IPC', () => {
     await h['comandas:enviar'](5, { itemIds: [1] });
     await h['comandas:documentos'](5);
     await h['comandas:reimprimir'](5, 42);
+    await h['comandas:fechar'](5, { formaPagamento: '', imprimirConta: true });
+    await h['comandas:receber'](5, { itemIds: [11, 12], parteIds: [3], formaPagamento: 'DINHEIRO', trocoParaCentavos: 5000, valorEsperadoCentavos: 2867, valorCentavos: 1 });
+    await h['comandas:receber'](5, { parteIds: [4], formaPagamento: 'PIX', trocoParaCentavos: null });
+    await h['comandas:desfazerRecebimento'](5, 9);
+    await h['comandas:dividir'](5, 11, 3);
+    await h['comandas:desfazerDivisao'](5, 11);
+    await h['comandas:preConta'](5);
+    await h['salao:opcoes']();
     assert.deepEqual(chamadas, [
       ['GET', '/equipe/comandas'],
       ['POST', '/equipe/comandas', { nomeCliente: 'Maria', mesaRotulo: null }],
@@ -202,6 +210,14 @@ describe('handlers IPC', () => {
       ['POST', '/equipe/comandas/5/enviar'],
       ['GET', '/equipe/comandas/5/documentos'],
       ['POST', '/equipe/comandas/5/reimprimir', { trabalhoId: 42 }],
+      ['POST', '/equipe/comandas/5/fechar', { imprimirConta: true }],
+      ['POST', '/equipe/comandas/5/recebimentos', { itemIds: [11, 12], parteIds: [3], formaPagamento: 'DINHEIRO', trocoParaCentavos: 5000, valorEsperadoCentavos: 2867 }],
+      ['POST', '/equipe/comandas/5/recebimentos', { itemIds: [], parteIds: [4], formaPagamento: 'PIX' }],
+      ['POST', '/equipe/comandas/5/recebimentos/9/desfazer'],
+      ['POST', '/equipe/comandas/5/itens/11/dividir', { partes: 3 }],
+      ['DELETE', '/equipe/comandas/5/itens/11/divisao'],
+      ['POST', '/equipe/comandas/5/pre-conta'],
+      ['GET', '/equipe/salao/opcoes'],
     ]);
   });
 
@@ -221,8 +237,18 @@ describe('handlers IPC', () => {
       ['comandas:quantidade', [1, { itemIds: [2], quantidade: -1 }]],
       ['comandas:quantidade', [1, { itemIds: [2], quantidade: 1.5 }]],
       ['comandas:quantidade', [0, { itemIds: [2], quantidade: 1 }]],
-      ['comandas:fechar', [1, {}]],
       ['comandas:fechar', [1, { formaPagamento: 'FIADO' }]],
+      ['comandas:receber', [1, { itemIds: [], parteIds: [], formaPagamento: 'PIX' }]],
+      ['comandas:receber', [1, { itemIds: [1, 1], formaPagamento: 'PIX' }]],
+      ['comandas:receber', [1, { itemIds: [1], formaPagamento: 'FIADO' }]],
+      ['comandas:receber', [1, { itemIds: [1], formaPagamento: 'PIX', trocoParaCentavos: 5000 }]],
+      ['comandas:receber', [1, { itemIds: [1], formaPagamento: 'DINHEIRO', trocoParaCentavos: -1 }]],
+      ['comandas:desfazerRecebimento', [1, 0]],
+      ['comandas:dividir', [1, 2, 1]],
+      ['comandas:dividir', [1, 2, 21]],
+      ['comandas:dividir', [1, 2, 2.5]],
+      ['comandas:desfazerDivisao', [1, 'x']],
+      ['comandas:preConta', [0]],
       ['comandas:reimprimir', [1, 0]],
       ['comandas:reimprimir', [1, 'x']],
       ['comandas:documentos', [0]],

@@ -38,4 +38,6 @@
   --raio-pequeno: 10px;
   --sombra: 0 1px 2px rgb(17 17 17 / 6%), 0 4px 14px rgb(17 17 17 / 6%);
   --altura-barra: 76px;
+  /* Altura real da barra (medida na tela; a reserva cobre a borda de 4 px na cor da loja). */
+  --topo-pdv: var(--altura-barra-medida, calc(var(--altura-barra) + 5px));
 }

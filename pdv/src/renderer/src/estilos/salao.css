@@ -559,3 +559,12 @@
   display: grid;
   gap: 8px;
 }
+
+/*
+ * Itens da comanda: a lista rola dentro do cartão e o cartão cabe na janela (balcão 1366×768,
+ * com ou sem a faixa dos insumos). 384 px = o resto do cartão (nome, botões, total, ações) e os
+ * respiros da tela.
+ */
+.comanda__painel .carrinho__linhas {
+  max-height: max(120px, calc(100vh - var(--topo-pdv) - var(--altura-faixa, 0px) - 384px));
+}

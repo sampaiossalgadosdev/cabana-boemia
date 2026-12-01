@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Logo, useLoja } from './Logo.jsx';
+import { observarAltura } from '../lib/medida.js';
 import { CampoTempo } from './CampoTempo.jsx';
 import { IndicadorConexao } from './IndicadorConexao.jsx';
 import { IndicadorImpressora } from './IndicadorImpressora.jsx';
@@ -26,8 +28,11 @@ function BotaoCaixa({ caixa, aoAbrir }) {
 
 export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair, saindo, caixa, aoAbrirCaixa, aoTrocarLoja, aoAtualizarEstoque }) {
   const loja = useLoja();
+  // Altura real da barra (a logo com o nome embaixo passa do --altura-barra): o novo pedido desconta.
+  const barra = useRef(null);
+  useLayoutEffect(() => observarAltura(barra.current, '--altura-barra-medida'), []);
   return (
-    <header className="barra">
+    <header className="barra" ref={barra}>
       <div className={`barra__loja ${loja?.logoDataUrl ? 'barra__loja--com-nome' : ''}`}>
         <div className="barra__marca">
           <Logo className="barra__logo" />

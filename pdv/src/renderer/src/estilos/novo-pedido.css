@@ -9,8 +9,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  /* A barra de cima mede um pouco mais que --altura-barra (sombra/arredondamento): 2px de folga. */
-  min-height: calc(100vh - var(--altura-barra) - var(--altura-faixa, 0px) - 2px);
+  /* O resto da janela abaixo da barra (medida) e da faixa dos insumos, sem rolar a página. */
+  min-height: calc(100vh - var(--topo-pdv) - var(--altura-faixa, 0px));
   /* Mesma borda vermelha (14 px) em cima (gap), dos lados e embaixo. */
   padding: 0 14px 14px;
   background: var(--cor-vermelho);
@@ -33,7 +33,7 @@
 }
 .novo-pedido__barra {
   position: sticky;
-  top: var(--altura-barra);
+  top: calc(var(--topo-pdv) + var(--altura-faixa, 0px));
   z-index: 8;
 }
 .novo-pedido__barra h2 {
@@ -496,8 +496,16 @@
   grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
   gap: 16px;
   flex: 1;
-  height: calc(100vh - var(--altura-barra) - var(--altura-faixa, 0px) - 300px);
-  min-height: 480px;
+  /*
+   * Tela grande: a mesma altura de antes (barra + 300 px). Tela baixa (balcão 1366×768, com ou sem
+   * a faixa dos insumos): encolhe até caber (132 px = a barra do assistente, as bolinhas e as
+   * bordas vermelhas), nunca acima de 480 px; abaixo de 320 px a página rola.
+   */
+  height: max(
+    calc(100vh - var(--topo-pdv) - var(--altura-faixa, 0px) - 295px),
+    min(480px, calc(100vh - var(--topo-pdv) - var(--altura-faixa, 0px) - 132px))
+  );
+  min-height: 320px;
 }
 .etapa-produtos__esquerda {
   display: flex;

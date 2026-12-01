@@ -3,8 +3,7 @@
 /* Faixa fixa abaixo da barra enquanto houver insumo não informado (altura em --altura-faixa). */
 .faixa-insumos {
   position: sticky;
-  /* A barra mede --altura-barra + a borda de 4 px na cor da loja. */
-  top: calc(var(--altura-barra) + 4px);
+  top: var(--topo-pdv);
   z-index: 9;
   display: flex;
   align-items: center;

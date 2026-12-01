@@ -10,6 +10,7 @@ import {
   listaDeNomes,
   textosDaFaixa,
 } from '../lib/insumos.js';
+import { observarAltura } from '../lib/medida.js';
 
 /** Segurança além dos eventos (o começo de turno chega pelo `cardapio:atualizado` da rotina da API). */
 const RECARREGAR_MS = 5 * 60_000;
@@ -95,22 +96,8 @@ export function FaixaInsumos({ pendentes, aoAbrir }) {
   const ref = useRef(null);
   const textos = textosDaFaixa(pendentes);
 
-  useLayoutEffect(() => {
-    const raiz = document.documentElement;
-    const el = ref.current;
-    if (!el) {
-      raiz.style.setProperty('--altura-faixa', '0px');
-      return undefined;
-    }
-    const medir = () => raiz.style.setProperty('--altura-faixa', `${el.offsetHeight}px`);
-    medir();
-    const obs = new ResizeObserver(medir);
-    obs.observe(el);
-    return () => {
-      obs.disconnect();
-      raiz.style.setProperty('--altura-faixa', '0px');
-    };
-  }, [textos.length]);
+  // Sem faixa, a variável sai e vale o 0px de reserva das telas.
+  useLayoutEffect(() => (ref.current ? observarAltura(ref.current, '--altura-faixa') : undefined), [textos.length]);
 
   if (!textos.length) return null;
   return (

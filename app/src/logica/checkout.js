@@ -11,7 +11,8 @@ export const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua con
 
 /** Erros da API que significam "o cardápio mudou": recarregar e conciliar a sacola. */
 // ADICIONAL_INDISPONIVEL: um adicional foi desativado/tirado do produto; o cardápio novo o tira da sacola com aviso.
-export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA', 'ADICIONAL_INDISPONIVEL']);
+// INSUMO_PENDENTE: a loja ainda não informou um insumo do dia (ex.: pão); o produto sumiu do cardápio novo.
+export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE']);
 
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;

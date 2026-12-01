@@ -76,7 +76,7 @@ export function EtapaProdutos(props) {
             <strong>{cardapio?.turno?.nome}</strong>
           )}
           {cardapio && !cardapio.turnoAtivo && <span className="selo selo--aviso">Loja fechada agora</span>}
-          <button type="button" className="botao botao--contorno botao--pequeno" onClick={aoRecarregar}>Atualizar estoque</button>
+          <button type="button" className="botao botao--contorno botao--pequeno" onClick={aoRecarregar} title="Recarregar a grade (saldos e bloqueios)">Recarregar</button>
         </div>
         {erroCardapio && <p className="erro" role="alert">{erroCardapio}</p>}
 
@@ -107,11 +107,12 @@ export function EtapaProdutos(props) {
                     return (
                       <button key={p.id} type="button" className={`produto-botao ${e.desabilitado ? 'produto-botao--esgotado' : ''}`}
                         disabled={e.desabilitado} onClick={() => adicionar(p)}
-                        aria-label={`${p.nome}, ${formatarPreco(p.precoCentavos)}${e.motivo ? `, ${e.motivo}` : ''}`}>
+                        aria-label={`${p.nome}, ${formatarPreco(p.precoCentavos)}${e.motivo ? `, ${e.bloqueio ?? e.motivo}` : ''}`}>
                         <span className="produto-botao__codigo">{p.id}</span>
                         <span className="produto-botao__nome">{p.nome}</span>
                         <span className="produto-botao__preco">{formatarPreco(p.precoCentavos)}</span>
                         {e.motivo && <span className="produto-botao__selo">{e.motivo}</span>}
+                        {e.bloqueio && <span className="produto-botao__bloqueio">{e.bloqueio}</span>}
                         {!e.motivo && e.restam != null && e.restam <= 5 && <span className="produto-botao__restam">restam {e.restam}</span>}
                         {e.foraDeHoje && <span className="produto-botao__fora">fora de hoje</span>}
                       </button>
@@ -169,8 +170,9 @@ function EntradaProduto({ categorias, aoAdicionar }) {
       setErro(e);
       return;
     }
-    if (estadoDoProduto(produto).desabilitado) {
-      setErro(`${produto.nome}: esgotado`);
+    const estado = estadoDoProduto(produto);
+    if (estado.desabilitado) {
+      setErro(estado.bloqueio ? `${produto.nome}: bloqueado (${estado.bloqueio.toLowerCase()})` : `${produto.nome}: esgotado`);
       return;
     }
     aoAdicionar(produto, quantidade);
@@ -237,6 +239,7 @@ function EntradaProduto({ categorias, aoAdicionar }) {
                       <Destaque texto={String(p.id)} busca={texto} /> - <Destaque texto={p.nome} busca={texto} /> -{' '}
                       {formatarPreco(p.precoCentavos)}
                       {e.motivo && <span className="produto-botao__selo">{e.motivo}</span>}
+                      {e.bloqueio && <span className="produto-botao__bloqueio"> · {e.bloqueio}</span>}
                     </li>
                   );
                 })}
@@ -307,6 +310,8 @@ function ResumoPedido({
   aoRemoverCliente,
   aoLancar,
   erroLancar,
+  bloqueadas = new Map(),
+  avisoBloqueio = null,
 }) {
   const [editando, setEditando] = useState(null); // chave da linha aberta
   const [menu, setMenu] = useState(null); // { linha, x, y } do botão direito
@@ -408,7 +413,7 @@ function ResumoPedido({
           const aberto = editando === l.chave;
           const produto = produtosPorId.get(l.produtoId);
           return (
-            <li key={l.chave} className={`item-resumo ${aberto ? 'item-resumo--aberto' : ''}`}
+            <li key={l.chave} className={`item-resumo ${aberto ? 'item-resumo--aberto' : ''} ${bloqueadas.has(l.chave) ? 'item-resumo--bloqueado' : ''}`}
               onContextMenu={(e) => abrirMenu(e, l)}>
               <button type="button" className="item-resumo__linha" onClick={() => setEditando(aberto ? null : l.chave)} aria-expanded={aberto}
                 title="Botão direito: observação, adicionais, quantidade e remover"
@@ -421,6 +426,7 @@ function ResumoPedido({
                 <span className="item-resumo__total">{formatarPreco(valorDaLinhaPdv(l))}</span>
                 <ListaAdicionais adicionais={l.adicionais} dentroDeBotao />
                 {l.observacao && <span className="item__obs item-resumo__obs">{l.observacao}</span>}
+                {bloqueadas.has(l.chave) && <span className="item-resumo__bloqueio">{bloqueadas.get(l.chave)}</span>}
               </button>
               {aberto && (
                 <div className="item-resumo__editor">
@@ -508,6 +514,7 @@ function ResumoPedido({
           </label>
         )}
         {erroLancar && <p className="aviso" role="alert">{erroLancar}</p>}
+        {avisoBloqueio && <p className="aviso aviso--bloqueio" role="alert">{avisoBloqueio}</p>}
 
         <div className="resumo-pedido__botoes">
           <button type="button" className={`botao botao--contorno ${observacao ? 'botao--marcado' : ''}`} onClick={() => setPainel(painel === 'obs' ? null : 'obs')}>
@@ -517,7 +524,8 @@ function ResumoPedido({
             onClick={() => abrirValor('desconto', t.descontoCentavos)} disabled={!linhas.length}>
             Desconto
           </button>
-          <button type="button" className="botao botao--lancar" onClick={aoLancar} disabled={!linhas.length}>Lançar</button>
+          <button type="button" className="botao botao--lancar" onClick={aoLancar} disabled={!linhas.length || Boolean(avisoBloqueio)}
+            title={avisoBloqueio ?? undefined}>Lançar</button>
         </div>
       </div>
     </aside>

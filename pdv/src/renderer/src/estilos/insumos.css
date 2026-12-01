@@ -98,3 +98,21 @@
   font-weight: 600;
   line-height: 1.2;
 }
+
+/* Linha do novo pedido com produto bloqueado: o operador remove (o "Lançar" fica desabilitado). */
+.item-resumo--bloqueado,
+.item-resumo--bloqueado:nth-child(even) {
+  background: #fdf1f2;
+  box-shadow: inset 4px 0 0 var(--cor-erro);
+}
+.item-resumo__bloqueio {
+  grid-column: 1 / -1;
+  color: var(--cor-erro-escuro);
+  font-size: 14px;
+  font-weight: 700;
+}
+.aviso--bloqueio {
+  border-left: 4px solid var(--cor-erro);
+  color: var(--cor-erro-escuro);
+  font-weight: 600;
+}

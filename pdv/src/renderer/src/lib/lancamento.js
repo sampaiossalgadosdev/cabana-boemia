@@ -5,6 +5,7 @@
  */
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
+import { motivoDoBloqueio } from './insumos.js';
 
 /** Limite da API por linha (itemPedidoSchema). */
 export const MAX_POR_LINHA = 20;
@@ -20,10 +21,13 @@ export const quantidadeNoCarrinho = (linhas, produtoId) =>
 
 /**
  * Estado do botão do produto na grade.
- * Esgotado (sem saldo agora) = desabilitado. Saldo já todo no carrinho =
- * desabilitado. Fora de "disponível hoje" só ganha um aviso (a equipe pode lançar).
+ * Bloqueado por insumo do dia não informado = desabilitado, com o motivo (a API recusa o
+ * lançamento: NÃO é como o "disponível hoje"). Esgotado (sem saldo agora) = desabilitado. Saldo
+ * já todo no carrinho = desabilitado. Fora de "disponível hoje" só ganha um aviso (a equipe pode lançar).
  */
 export function estadoDoProduto(produto, linhas = []) {
+  const bloqueio = motivoDoBloqueio(produto);
+  if (bloqueio) return { desabilitado: true, motivo: 'Bloqueado', bloqueio, foraDeHoje: !produto.disponivelHoje };
   if (produto.esgotado) return { desabilitado: true, motivo: 'Esgotado', foraDeHoje: !produto.disponivelHoje };
   const noCarrinho = quantidadeNoCarrinho(linhas, produto.id);
   if (produto.saldo != null && noCarrinho >= produto.saldo) {

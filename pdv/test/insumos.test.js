@@ -2,6 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   avaliarInformes,
+  avisoDoLancar,
   conferirNovasPendencias,
   estoquePrevisto,
   lerQuantidade,
@@ -113,5 +114,15 @@ describe('insumos do dia no PDV', () => {
     const porId = new Map([[1, bloqueado], [2, { id: 2, bloqueado: false }]]);
     const r = linhasBloqueadas([{ chave: 'a', produtoId: 1 }, { chave: 'b', produtoId: 2 }, { chave: 'c', produtoId: 99 }], porId);
     assert.deepEqual([...r], [['a', 'Bloqueado · falta informar Pão de lanche']]);
+  });
+
+  test('Lançar: explicação com os itens bloqueados; nenhum = pode lançar', () => {
+    const linhas = [{ chave: 'a', nome: 'X-Burguer' }, { chave: 'b', nome: 'Coca' }, { chave: 'c', nome: 'X-Burguer' }];
+    assert.equal(avisoDoLancar(linhas, new Map()), null);
+    assert.equal(
+      avisoDoLancar(linhas, new Map([['a', 'x'], ['c', 'x']])),
+      'Remova o item bloqueado para lançar (X-Burguer): falta informar o estoque de hoje.',
+    );
+    assert.match(avisoDoLancar([...linhas, { chave: 'd', nome: 'X-Salada' }], new Map([['a', 'x'], ['d', 'x']])), /os itens bloqueados para lançar \(X-Burguer e X-Salada\)/);
   });
 });

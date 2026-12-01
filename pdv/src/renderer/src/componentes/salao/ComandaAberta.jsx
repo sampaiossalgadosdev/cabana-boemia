@@ -18,6 +18,7 @@ import {
   textoAEnviar,
   unidadesAEnviar,
   acaoAoVoltar,
+  estadoNaComanda,
 } from '../../lib/salao.js';
 import { itemComPagamento } from '@restaurante/shared/recebimento';
 import { TecladoPeso } from './TecladoPeso.jsx';
@@ -196,7 +197,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
 
   function tratarErro(err) {
     setErro(err.message);
-    if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+    if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
     // Outra atendente fechou/cancelou: a comanda some da grade.
     if (err.codigo === 'PEDIDO_ENCERRADO' || err.status === 404) aoFechada(null, err.message);
   }
@@ -271,7 +272,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
       carregarCardapio(turnoId);
     } catch (err) {
       if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
-      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
       else if (['ITEM_JA_REMOVIDO', 'ITEM_PAGO', 'ITEM_DIVIDIDO'].includes(err.codigo) || err.status === 404) recarregarComanda();
       throw err;
     }
@@ -648,17 +649,22 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   );
 }
 
-/** Botão de produto da grade (e da busca): esgotado desabilitado, "restam N", prato por kg com o preço do quilo. */
+/**
+ * Botão de produto da grade (e da busca): esgotado ou bloqueado por insumo do dia desabilitado
+ * (o bloqueado com o motivo), "restam N", prato por kg com o preço do quilo.
+ */
 function BotaoProduto({ produto: p, aoEscolher }) {
   const preco = p.porKg ? `${formatarPreco(p.precoCentavos)}/kg` : formatarPreco(p.precoCentavos);
+  const e = estadoNaComanda(p);
   return (
-    <button type="button" className={`produto-botao ${p.esgotado ? 'produto-botao--esgotado' : ''}`}
-      disabled={p.esgotado} onClick={() => aoEscolher(p)}
-      aria-label={`${p.nome}, ${preco}${p.esgotado ? ', esgotado' : ''}`}>
+    <button type="button" className={`produto-botao ${e.desabilitado ? 'produto-botao--esgotado' : ''}`}
+      disabled={e.desabilitado} onClick={() => aoEscolher(p)}
+      aria-label={`${p.nome}, ${preco}${e.desabilitado ? `, ${e.bloqueio ?? 'esgotado'}` : ''}`}>
       <span className="produto-botao__nome">{p.nome}</span>
       <span className="produto-botao__preco">{preco}</span>
-      {p.esgotado && <span className="produto-botao__selo">Esgotado</span>}
-      {!p.esgotado && p.saldo != null && p.saldo <= 5 && (
+      {e.selo && <span className="produto-botao__selo">{e.selo}</span>}
+      {e.bloqueio && <span className="produto-botao__bloqueio">{e.bloqueio}</span>}
+      {!e.desabilitado && p.saldo != null && p.saldo <= 5 && (
         <span className="produto-botao__restam">restam {p.saldo}</span>
       )}
     </button>

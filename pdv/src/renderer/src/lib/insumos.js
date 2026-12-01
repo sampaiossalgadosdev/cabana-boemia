@@ -133,3 +133,13 @@ export function linhasBloqueadas(linhas, produtosPorId) {
   }
   return r;
 }
+
+/**
+ * Explicação do "Lançar" desabilitado (null = pode lançar).
+ * @param {Map<string, string>} bloqueadas de linhasBloqueadas
+ */
+export function avisoDoLancar(linhas, bloqueadas) {
+  if (!bloqueadas?.size) return null;
+  const nomes = [...new Set(linhas.filter((l) => bloqueadas.has(l.chave)).map((l) => l.nome))];
+  return `Remova ${nomes.length === 1 ? 'o item bloqueado' : 'os itens bloqueados'} para lançar (${listaDeNomes(nomes)}): falta informar o estoque de hoje.`;
+}

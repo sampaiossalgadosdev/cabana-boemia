@@ -1,5 +1,6 @@
 import { agruparItens } from '@restaurante/shared/itens';
 import { itemComPagamento } from '@restaurante/shared/recebimento';
+import { motivoDoBloqueio } from './insumos.js';
 
 /**
  * Salão: comandas abertas, busca pelo nome, tempo aberta e teclado de peso.
@@ -157,8 +158,19 @@ export function filtrarProdutos(cardapio, busca) {
     .map((x) => x.p);
 }
 
-/** O Enter da busca lança o primeiro resultado que não está esgotado (ou nada). */
-export const primeiroLancavel = (resultados) => resultados.find((p) => !p.esgotado) ?? null;
+/**
+ * Botão de produto na comanda: esgotado ou bloqueado por insumo do dia = desabilitado. O
+ * bloqueado traz o motivo ("Falta informar: Pão de lanche"); a API recusa o lançamento dele.
+ */
+export function estadoNaComanda(produto) {
+  const bloqueio = motivoDoBloqueio(produto);
+  if (bloqueio) return { desabilitado: true, selo: 'Bloqueado', bloqueio };
+  if (produto.esgotado) return { desabilitado: true, selo: 'Esgotado', bloqueio: null };
+  return { desabilitado: false, selo: null, bloqueio: null };
+}
+
+/** O Enter da busca lança o primeiro resultado que não está esgotado nem bloqueado (ou nada). */
+export const primeiroLancavel = (resultados) => resultados.find((p) => !estadoNaComanda(p).desabilitado) ?? null;
 
 /**
  * Letra/número digitado fora de um campo (comanda aberta) vai para a busca.

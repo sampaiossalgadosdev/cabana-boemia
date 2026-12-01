@@ -444,15 +444,17 @@ function PassoConferencia({ dados, escolha, marcados, recarregar, aoVoltar, aoCo
           </span>
         </div>
       </div>
-      <div className="cartao__corpo">
-        {erro && <div className="alerta">{erro}</div>}
-        {c.bloqueio && <div className="alerta">{c.bloqueio}</div>}
-        {c.avisos.map((a) => (
-          <div key={a} className="nota">
-            {a}
-          </div>
-        ))}
-      </div>
+      {(erro || c.bloqueio || c.avisos.length > 0) && (
+        <div className="cartao__corpo">
+          {erro && <div className="alerta">{erro}</div>}
+          {c.bloqueio && <div className="alerta">{c.bloqueio}</div>}
+          {c.avisos.map((a) => (
+            <div key={a} className="nota">
+              {a}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="tabela-rolagem">
         <table className="tabela">
           <thead>

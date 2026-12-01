@@ -29,6 +29,7 @@ import {
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
 import { TelaProdutos } from './telas/TelaProdutos.jsx';
+import { TelaLote } from './telas/TelaLote.jsx';
 import { TelaRelatorio } from './telas/TelaRelatorio.jsx';
 import { TelaCategorias } from './telas/TelaCategorias.jsx';
 import { TelaAdicionais } from './telas/TelaAdicionais.jsx';
@@ -76,6 +77,7 @@ const COMPONENTES = {
   'cardapio-do-dia': TelaCardapioDoDia,
   relatorio: TelaRelatorio,
   produtos: TelaProdutos,
+  lote: TelaLote,
   categorias: TelaCategorias,
   adicionais: TelaAdicionais,
   ilhas: TelaIlhas,

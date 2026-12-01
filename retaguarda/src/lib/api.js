@@ -110,6 +110,8 @@ export const api = {
     alterar: (id, dados) => put(`/retaguarda/produtos/${id}`, dados),
     disponivelHoje: (id, disponivelHoje) => patch(`/retaguarda/produtos/${id}/disponivel-hoje`, { disponivelHoje }),
     descricao: (id, descricao) => patch(`/retaguarda/produtos/${id}/descricao`, { descricao }),
+    // Alterar em lote: { produtoIds, alteracao } (tudo ou nada).
+    emLote: (corpo) => post('/retaguarda/produtos/lote', corpo),
   },
   cardapioDoDia: {
     obter: (turnoId) => get(`/retaguarda/cardapio-do-dia${consulta({ turnoId })}`),

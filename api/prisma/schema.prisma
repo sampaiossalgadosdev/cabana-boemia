@@ -218,17 +218,24 @@ model Usuario {
   @@index([lojaId])
 }
 
+/// Refresh da equipe (PDV, retaguarda, app do garçom). Cada login abre uma FAMÍLIA (`familiaId`); a
+/// renovação troca o token por outro da mesma família e anota o sucessor (`substituidoPorId`). Reuso de
+/// um token já trocado: até 2 min depois e com o sucessor ainda não usado = resposta perdida (deploy,
+/// rede), aceito; senão = possível roubo, só a família cai (os outros aparelhos do usuário continuam).
 model RefreshToken {
-  id         Int       @id @default(autoincrement())
-  usuarioId  Int
-  hash       String    @unique
-  expiraEm   DateTime
-  revogadoEm DateTime?
-  criadoEm   DateTime  @default(now())
+  id               Int       @id @default(autoincrement())
+  usuarioId        Int
+  familiaId        String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  hash             String    @unique
+  expiraEm         DateTime
+  revogadoEm       DateTime?
+  substituidoPorId Int?
+  criadoEm         DateTime  @default(now())
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId])
+  @@index([familiaId])
 }
 
 // ───────────── Clientes ─────────────

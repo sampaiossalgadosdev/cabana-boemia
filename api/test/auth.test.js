@@ -115,27 +115,88 @@ describe('autenticação e usuários', { skip: semBancoDeTeste }, () => {
     assert.equal(invalido.corpo.erro.codigo, 'TOKEN_INVALIDO');
   });
 
-  test('refresh rotaciona o token e o antigo deixa de valer', async () => {
-    const { corpo: sessao } = await login(DONO.email, DONO.senha);
+  const renovar = (refreshToken) => api('POST', '/auth/refresh', { corpo: { refreshToken } });
+  /** Empurra a troca de um refresh para o passado (simula o tempo passando). */
+  const trocadoHa = async (refreshToken, ms) => {
+    const { hashRefreshToken } = await import('../src/lib/tokens.js');
+    await prisma.refreshToken.update({ where: { hash: hashRefreshToken(refreshToken) }, data: { revogadoEm: new Date(Date.now() - ms) } });
+  };
 
-    const r1 = await api('POST', '/auth/refresh', { corpo: { refreshToken: sessao.refreshToken } });
+  test('refresh rotaciona o token (mesma família, o antigo aponta para o novo)', async () => {
+    const { corpo: sessao } = await login(DONO.email, DONO.senha);
+    const r1 = await renovar(sessao.refreshToken);
     assert.equal(r1.status, 200);
     assert.notEqual(r1.corpo.refreshToken, sessao.refreshToken);
     assert.equal((await api('GET', '/auth/me', { token: r1.corpo.accessToken })).status, 200);
-
-    const reuso = await api('POST', '/auth/refresh', { corpo: { refreshToken: sessao.refreshToken } });
-    assert.equal(reuso.status, 401);
-    assert.equal(reuso.corpo.erro.codigo, 'REFRESH_REUTILIZADO');
+    const { hashRefreshToken } = await import('../src/lib/tokens.js');
+    const velho = await prisma.refreshToken.findUnique({ where: { hash: hashRefreshToken(sessao.refreshToken) } });
+    const novo = await prisma.refreshToken.findUnique({ where: { hash: hashRefreshToken(r1.corpo.refreshToken) } });
+    assert.ok(velho.revogadoEm);
+    assert.equal(velho.substituidoPorId, novo.id);
+    assert.equal(velho.familiaId, novo.familiaId);
   });
 
-  test('reusar refresh já rotacionado revoga também o token novo', async () => {
+  test('resposta perdida (deploy, rede): o refresh antigo de novo até 2 min, com o novo ainda não usado, é aceito', async () => {
     const { corpo: sessao } = await login(DONO.email, DONO.senha);
-    const novo = await api('POST', '/auth/refresh', { corpo: { refreshToken: sessao.refreshToken } });
-    assert.equal(novo.status, 200);
+    const perdida = await renovar(sessao.refreshToken); // a resposta "não chegou" ao aparelho
+    assert.equal(perdida.status, 200);
+    const deNovo = await renovar(sessao.refreshToken);
+    assert.equal(deNovo.status, 200, 'o aparelho continua logado');
+    assert.equal((await api('GET', '/auth/me', { token: deNovo.corpo.accessToken })).status, 200);
+    // O refresh entregue agora segue valendo.
+    const seguinte = await renovar(deNovo.corpo.refreshToken);
+    assert.equal(seguinte.status, 200);
+    // O par que se perdeu, aparecendo depois dos 2 min, é recusado e a família cai.
+    await trocadoHa(perdida.corpo.refreshToken, 2 * 60_000 + 5_000);
+    assert.equal((await renovar(perdida.corpo.refreshToken)).status, 401);
+    assert.equal((await renovar(seguinte.corpo.refreshToken)).status, 401);
+  });
 
-    await api('POST', '/auth/refresh', { corpo: { refreshToken: sessao.refreshToken } }); // reuso
-    const depois = await api('POST', '/auth/refresh', { corpo: { refreshToken: novo.corpo.refreshToken } });
-    assert.equal(depois.status, 401);
+  test('reuso depois de o novo já ter sido usado = possível roubo: cai só a família (os outros aparelhos continuam)', async () => {
+    const { corpo: pdv } = await login(DONO.email, DONO.senha);
+    const { corpo: retaguarda } = await login(DONO.email, DONO.senha);
+    const r2 = await renovar(pdv.refreshToken);
+    const r3 = await renovar(r2.corpo.refreshToken); // o novo foi usado
+    assert.equal(r3.status, 200);
+    const reuso = await renovar(pdv.refreshToken);
+    assert.equal(reuso.status, 401);
+    assert.equal(reuso.corpo.erro.codigo, 'REFRESH_REUTILIZADO');
+    assert.equal((await renovar(r3.corpo.refreshToken)).status, 401, 'a família do PDV caiu');
+    const outra = await renovar(retaguarda.refreshToken);
+    assert.equal(outra.status, 200, 'a retaguarda do mesmo usuário continua');
+    // O PDV, já recusado, tentando de novo não derruba a retaguarda (fim da cascata).
+    assert.equal((await renovar(pdv.refreshToken)).status, 401);
+    assert.equal((await renovar(outra.corpo.refreshToken)).status, 200);
+  });
+
+  test('reuso mais de 2 min depois da troca também é recusado (só a família cai)', async () => {
+    const { corpo: a } = await login(DONO.email, DONO.senha);
+    const { corpo: b } = await login(DONO.email, DONO.senha);
+    const novo = await renovar(a.refreshToken);
+    await trocadoHa(a.refreshToken, 2 * 60_000 + 5_000);
+    const reuso = await renovar(a.refreshToken);
+    assert.equal(reuso.status, 401);
+    assert.equal(reuso.corpo.erro.codigo, 'REFRESH_REUTILIZADO');
+    assert.equal((await renovar(novo.corpo.refreshToken)).status, 401);
+    assert.equal((await renovar(b.refreshToken)).status, 200);
+  });
+
+  test('duas renovações ao mesmo tempo com o mesmo refresh: nenhuma derruba a sessão', async () => {
+    const { corpo: sessao } = await login(DONO.email, DONO.senha);
+    const { corpo: outro } = await login(DONO.email, DONO.senha);
+    const rs = await Promise.all([renovar(sessao.refreshToken), renovar(sessao.refreshToken)]);
+    assert.deepEqual(rs.map((r) => r.status), [200, 200]);
+    const validos = [];
+    for (const r of rs) if ((await api('GET', '/auth/me', { token: r.corpo.accessToken })).status === 200) validos.push(r);
+    assert.equal(validos.length, 2, 'os dois access valem até vencer');
+    assert.equal((await renovar(outro.refreshToken)).status, 200);
+  });
+
+  test('refresh encerrado no "Sair" apresentado de novo: recusado', async () => {
+    const { corpo: sessao } = await login(DONO.email, DONO.senha);
+    await api('POST', '/auth/logout', { corpo: { refreshToken: sessao.refreshToken } });
+    const r = await renovar(sessao.refreshToken);
+    assert.equal(r.status, 401);
   });
 
   test('refresh desconhecido responde 401', async () => {

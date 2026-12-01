@@ -6,7 +6,7 @@ import path from 'node:path';
 import { criarConfig, validarApiUrl } from '../src/main/config.js';
 import { criarTempoReal } from '../src/main/tempoReal.js';
 import { criarArmazemRefresh } from '../src/main/armazemRefresh.js';
-import { chaveNfceParaApi, criarHandlers, executar, impressoraParaApi, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
+import { chaveNfceParaApi, criarHandlers, executar, impressoraParaApi, informesParaApi, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
 import { criarEstadoLoja } from '../src/main/loja.js';
 
 const pastaTemp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pdv-teste-'));
@@ -644,6 +644,28 @@ describe('handlers IPC', () => {
     assert.deepEqual(chamadas.at(-1), ['PATCH', '/equipe/pedidos/5/nfce', { chaveNfce: chave }]);
     await h['bairros:listar']();
     assert.deepEqual(chamadas.at(-1), ['GET', '/equipe/bairros']);
+  });
+
+  test('insumos do dia: pendências e informe só com id, tipo e quantidade inteira', async () => {
+    assert.deepEqual(informesParaApi([{ insumoId: 7, tipo: 'SUBSTITUIR', quantidade: 30, extra: 'x' }, { insumoId: 8, tipo: 'SOMAR', quantidade: 0 }]), {
+      informes: [
+        { insumoId: 7, tipo: 'SUBSTITUIR', quantidade: 30 },
+        { insumoId: 8, tipo: 'SOMAR', quantidade: 0 },
+      ],
+    });
+    assert.throws(() => informesParaApi([]), /pelo menos um/);
+    assert.throws(() => informesParaApi([{ insumoId: 7, tipo: '', quantidade: 1 }]), /substituir ou somar/);
+    assert.throws(() => informesParaApi([{ insumoId: 7, tipo: 'SOMAR', quantidade: 1.5 }]), /Quantidade/);
+    assert.throws(() => informesParaApi([{ insumoId: 7, tipo: 'SOMAR', quantidade: -1 }]), /Quantidade/);
+    assert.throws(() => informesParaApi([{ insumoId: 7, tipo: 'SOMAR', quantidade: NaN }]), /Quantidade/);
+    assert.throws(() => informesParaApi([{ insumoId: 7, tipo: 'SOMAR', quantidade: 1 }, { insumoId: 7, tipo: 'SOMAR', quantidade: 2 }]), /repetido/);
+    assert.throws(() => informesParaApi([{ insumoId: 0, tipo: 'SOMAR', quantidade: 1 }]), /inválido/);
+    assert.throws(() => informesParaApi(Array.from({ length: 51 }, (_, i) => ({ insumoId: i + 1, tipo: 'SOMAR', quantidade: 1 }))), /50/);
+    const { h, chamadas } = montar();
+    await h['insumos:pendentes']();
+    assert.deepEqual(chamadas.at(-1), ['GET', '/equipe/insumos/pendentes']);
+    await h['insumos:informar']([{ insumoId: 7, tipo: 'SOMAR', quantidade: 12 }]);
+    assert.deepEqual(chamadas.at(-1), ['POST', '/equipe/insumos/informes', { informes: [{ insumoId: 7, tipo: 'SOMAR', quantidade: 12 }] }]);
   });
 
   test('id do agente de impressão: gerado uma vez e guardado', () => {

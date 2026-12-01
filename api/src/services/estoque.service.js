@@ -14,6 +14,7 @@ import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
 import * as estoqueRepo from '../repositories/estoque.repository.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
+import { informarNaTransacao } from './insumoDiario.service.js';
 
 export const LIMITE_MOVIMENTACOES = 50;
 
@@ -25,6 +26,7 @@ const insumoPublico = (i) => ({
   nome: i.nome,
   estoque: i.estoque,
   estoqueMinimo: i.estoqueMinimo,
+  informarTodoDia: i.informarTodoDia,
   abaixoDoMinimo: abaixoDoMinimo(i.estoque, i.estoqueMinimo),
   produtos: i.produtos.map((pi) => pi.produto),
 });
@@ -59,12 +61,33 @@ async function gravarInsumo(lojaId, fn) {
   }
 }
 
-/** Insumo novo começa com saldo 0 (o saldo entra por Entrada). */
-export const criarInsumo = (lojaId, { nome, estoqueMinimo }) =>
-  gravarInsumo(lojaId, () => estoqueRepo.criarInsumo(lojaId, { nome, estoqueMinimo, estoque: 0 }));
+/**
+ * Insumo novo começa com saldo 0. Com `estoque` (o "Estoque atual" do formulário), grava um
+ * informe SUBSTITUIR na mesma transação: vale como o informe do dia (insumos do dia).
+ */
+export const criarInsumo = (lojaId, { nome, estoqueMinimo = 0, informarTodoDia = false, estoque }, { usuarioId = null, agora = new Date() } = {}) =>
+  gravarInsumo(lojaId, () =>
+    prisma.$transaction(async (tx) => {
+      const insumo = await estoqueRepo.criarInsumo(lojaId, { nome, estoqueMinimo, informarTodoDia, estoque: 0 }, tx);
+      if (estoque === undefined) return insumo;
+      await informarNaTransacao(tx, lojaId, [{ insumoId: insumo.id, tipo: 'SUBSTITUIR', quantidade: estoque }], { usuarioId, agora });
+      return estoqueRepo.buscarInsumo(lojaId, insumo.id, tx);
+    }, OPCOES_TRANSACAO),
+  );
 
-export const atualizarInsumo = (lojaId, id, { nome, estoqueMinimo }) =>
-  gravarInsumo(lojaId, () => estoqueRepo.atualizarInsumo(lojaId, id, { nome, estoqueMinimo }));
+/**
+ * Nome, mínimo e "Informar todo dia" (ausente = não mexe). Com `estoque`: informe SUBSTITUIR
+ * (a tela só manda quando o número mudou). A Entrada e o Ajuste antigos não contam como informe.
+ */
+export const atualizarInsumo = (lojaId, id, { nome, estoqueMinimo, informarTodoDia, estoque }, { usuarioId = null, agora = new Date() } = {}) =>
+  gravarInsumo(lojaId, () =>
+    prisma.$transaction(async (tx) => {
+      const insumo = await estoqueRepo.atualizarInsumo(lojaId, id, { nome, estoqueMinimo, informarTodoDia }, tx);
+      if (estoque === undefined) return insumo;
+      await informarNaTransacao(tx, lojaId, [{ insumoId: id, tipo: 'SUBSTITUIR', quantidade: estoque }], { usuarioId, agora });
+      return estoqueRepo.buscarInsumo(lojaId, id, tx);
+    }, OPCOES_TRANSACAO),
+  );
 
 // ───────── Entrada e ajuste ─────────
 

@@ -11,6 +11,7 @@ import { campanhaAtivada, campanhaLigada, problemasNaCampanha, problemasNoPagame
 import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
 import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
+import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
 import { conexaoMpPadrao } from './services/conexaoMp.service.js';
 import { pagamentosPadrao } from './services/pagamento.service.js';
 
@@ -88,6 +89,9 @@ const pararRenovacaoMp = conexaoMpPadrao().iniciarRenovacaoDiaria();
 const pararRotinaPagamentos = pagamentosPadrao().iniciarRotina();
 // Livro-razão: de hora em hora fecha as semanas terminadas e alerta os fechamentos atrasados.
 const pararFechamento = iniciarFechamentoSemanal();
+// Insumos do dia: avisa a loja quando uma pendência começa (início de turno, a cada minuto;
+// mudança na retaguarda, na hora).
+const monitorInsumos = iniciarMonitorDePendencias();
 
 const porta = Number(process.env.PORT) || 3000;
 const app = criarApp();
@@ -107,6 +111,7 @@ function encerrar(sinal) {
   pararRenovacaoMp();
   pararRotinaPagamentos();
   pararFechamento();
+  monitorInsumos.parar();
   // io.close desconecta os sockets e fecha também o servidor HTTP.
   io.close(async () => {
     await prisma.$disconnect();

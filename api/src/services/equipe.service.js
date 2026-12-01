@@ -23,6 +23,7 @@ import { calcularTempoEstimado, manualDeHoje, saldoDisponivel, temSaldo } from '
 
 export { saldoDisponivel };
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
+import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 
 export { STATUS_ABERTOS };
 
@@ -282,8 +283,11 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
   };
   if (!turno) return { ...base, categorias: [], porKg: [] };
 
+  // Insumos do dia ainda não informados (da loja, valem para os produtos de qualquer turno).
+  const { pendentes } = await situacaoDaLoja(lojaId, agora);
   const categorias = [];
   for (const p of await equipeRepo.listarProdutosDoTurno(lojaId, turno.id)) {
+    const bloqueadoPorInsumo = bloqueioDoProduto(p, pendentes);
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
       cat = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] };
@@ -297,6 +301,9 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
       disponivelHoje: p.disponivelHoje,
       esgotado: !temSaldo(p),
       saldo: saldoDisponivel(p),
+      // Bloqueio de verdade (a API recusa o lançamento) até a loja informar o insumo do dia.
+      bloqueado: bloqueadoPorInsumo.length > 0,
+      bloqueadoPorInsumo,
       // Adicionais ativos do produto (por unidade; o preço oficial é o da API no lançamento).
       adicionais: adicionaisDoCardapio(p),
     });

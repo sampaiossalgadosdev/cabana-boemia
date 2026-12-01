@@ -5,6 +5,7 @@ const SELECT_INSUMO = {
   nome: true,
   estoque: true,
   estoqueMinimo: true,
+  informarTodoDia: true,
   produtos: { select: { produto: { select: { id: true, nome: true } } }, orderBy: { produtoId: 'asc' } },
 };
 

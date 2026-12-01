@@ -10,7 +10,8 @@ import * as impressaoService from '../services/impressao.service.js';
 import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as ilhaService from '../services/ilha.service.js';
-import { adicionaisSchema, enderecoSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
+import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
+import * as insumoDiarioService from '../services/insumoDiario.service.js';
 
 const buscaSchema = z.object({
   busca: z
@@ -318,6 +319,20 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async bairros(req, res) {
       res.json({ bairros: await bairroService.listarOndeEntrega(req.lojaId) });
     },
+    /**
+     * Insumos do dia pendentes agora: `{ dataRef, turno, pendentes: [{ id, nome, estoque, produtos }] }`.
+     * Sem turno ativo: `turno: null` e nada pendente.
+     */
+    async insumosPendentes(req, res) {
+      res.json(await insumoDiarioService.situacaoDaLoja(req.lojaId, relogio()));
+    },
+    /** Informe de um ou mais insumos (pendência do dia ou atualização no meio do turno). */
+    async informarInsumos(req, res) {
+      const { informes } = validar(informesSchema, req.body ?? {});
+      res
+        .status(201)
+        .json(await insumoDiarioService.registrarInformes(req.lojaId, informes, { usuarioId: req.usuario.id, agora: relogio() }));
+    },
     /** Loja em que o PDV está trabalhando (nome, logo, cor) para o tema e o cupom. */
     async loja(req, res) {
       res.json({ loja: await identidadeService.identidadeDaLoja(req.lojaId) });
@@ -451,7 +466,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async lancarItemComanda(req, res) {
       const { id } = validar(idSchema, req.params);
       const item = validar(itemComandaSchema, req.body ?? {});
-      res.status(201).json({ comanda: await comandaService.lancarItem(req.lojaId, id, item, { usuarioId: req.usuario.id }) });
+      res.status(201).json({ comanda: await comandaService.lancarItem(req.lojaId, id, item, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
 
     async removerItemComanda(req, res) {

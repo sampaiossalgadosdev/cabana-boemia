@@ -22,6 +22,9 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.use(autenticar, exigirPapel('DONO', 'ATENDENTE'), lojaDaEquipe);
   r.get('/loja', assincrono(c.loja));
   r.get('/bairros', assincrono(c.bairros));
+  // Insumos do dia: pendências agora e informe (o PDV usa; o garçom vê o bloqueio no cardápio).
+  r.get('/insumos/pendentes', assincrono(c.insumosPendentes));
+  r.post('/insumos/informes', assincrono(c.informarInsumos));
   r.get('/pedidos', assincrono(c.listarPedidos));
   r.post('/pedidos', assincrono(c.criarPedido));
   r.patch('/pedidos/:id/finalizar', assincrono(c.finalizarPedido));

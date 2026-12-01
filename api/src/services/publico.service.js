@@ -11,6 +11,7 @@ import { formasDaLoja, pagamentoOnlineLigado } from '../lib/pagamentoOnline.js';
 import { identidade } from './identidade.service.js';
 import * as bairroService from './bairro.service.js';
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
+import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 
 /** Máximo por linha de pedido (itemPedidoSchema) e na sacola do site. */
 export const MAX_POR_ITEM = 20;
@@ -76,10 +77,14 @@ export async function cardapio(lojaId, agora = new Date()) {
     somenteDisponiveisHoje: Boolean(turno),
   });
 
+  // Insumo do dia não informado: os produtos que o usam somem (calculado agora, sem cache).
+  const { pendentes } = turno ? await situacaoDaLoja(lojaId, agora) : { pendentes: [] };
+
   // Produtos já vêm ordenados por categoria.ordem e produto.ordem.
   const categorias = [];
   for (const p of produtos) {
     if (turno && !temSaldo(p)) continue;
+    if (bloqueioDoProduto(p, pendentes).length) continue;
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
       cat = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] };

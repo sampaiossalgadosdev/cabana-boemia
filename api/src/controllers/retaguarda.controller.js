@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
 import { ErroHttp } from '../lib/erros.js';
-import { idSchema } from './esquemas.js';
+import { idSchema, informesSchema, quantidadeInsumo } from './esquemas.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as categoriaService from '../services/categoria.service.js';
 import * as produtoService from '../services/produto.service.js';
 import * as adicionalService from '../services/adicional.service.js';
 import * as bairroService from '../services/bairro.service.js';
 import * as estoqueService from '../services/estoque.service.js';
+import * as insumoDiarioService from '../services/insumoDiario.service.js';
 import * as configuracaoService from '../services/configuracao.service.js';
 import * as garcomService from '../services/garcom.service.js';
 import * as turnoService from '../services/turno.service.js';
@@ -216,7 +217,12 @@ const turnoAlterarSchema = z
 
 const insumoSchema = z.object({
   nome: nome(60),
+  // Opcional na tela (vazio = 0 = sem aviso).
   estoqueMinimo: quantidadeEstoque('Estoque mínimo inválido').default(0),
+  // Ausente = não mexe (no POST, desligado).
+  informarTodoDia: z.boolean({ error: 'Valor inválido' }).optional(),
+  // "Estoque atual": presente = informe SUBSTITUIR (insumos do dia); ausente = não mexe.
+  estoque: quantidadeInsumo.optional(),
 });
 
 /** Exatamente um alvo: produto (bebida) ou insumo. */
@@ -452,11 +458,23 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.json(await estoqueService.visaoGeral(req.lojaId));
     },
     async criarInsumo(req, res) {
-      res.status(201).json({ insumo: await estoqueService.criarInsumo(req.lojaId, validar(insumoSchema, req.body)) });
+      const dados = validar(insumoSchema, req.body);
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.status(201).json({ insumo: await estoqueService.criarInsumo(req.lojaId, dados, quem) });
     },
     async alterarInsumo(req, res) {
       const dados = validar(insumoSchema, req.body);
-      res.json({ insumo: await estoqueService.atualizarInsumo(req.lojaId, id(req), dados) });
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.json({ insumo: await estoqueService.atualizarInsumo(req.lojaId, id(req), dados, quem) });
+    },
+    /** Insumos do dia: a mesma regra do PDV (vários de uma vez, tipo obrigatório). */
+    async informarInsumos(req, res) {
+      const { informes } = validar(informesSchema, req.body ?? {});
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.status(201).json(await insumoDiarioService.registrarInformes(req.lojaId, informes, quem));
+    },
+    async insumosPendentes(req, res) {
+      res.json(await insumoDiarioService.situacaoDaLoja(req.lojaId, relogio()));
     },
     async entrada(req, res) {
       const d = validar(entradaSchema, req.body);

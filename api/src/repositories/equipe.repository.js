@@ -88,7 +88,7 @@ export function listarProdutosDoTurno(lojaId, turnoId, db = prisma) {
       controlaEstoque: true,
       estoque: true,
       categoria: { select: { id: true, nome: true } },
-      insumos: { select: { quantidade: true, insumo: { select: { estoque: true } } } },
+      insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { estoque: true } } } },
       adicionais: SELECT_ADICIONAIS_ATIVOS,
     },
     orderBy: [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }],

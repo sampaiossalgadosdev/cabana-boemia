@@ -23,6 +23,7 @@ const VAZIA = {
   documento: '',
   endereco: '',
   whatsapp: '',
+  whatsappDono: '',
   descricao: '',
   cor: '#C8102E',
   corFundo: '',
@@ -180,6 +181,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             documento: loja.documento ?? '',
             endereco: loja.endereco ?? '',
             whatsapp: loja.whatsapp ? formatarWhatsapp(loja.whatsapp) : '',
+            whatsappDono: loja.whatsappDono ? formatarWhatsapp(loja.whatsappDono) : '',
             descricao: loja.descricao ?? '',
             cor: loja.corPrimariaPadrao ?? loja.corPrimaria ?? '#C8102E',
             corFundo: loja.corFundo ?? '',
@@ -207,6 +209,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       documento: f.documento,
       endereco: f.endereco,
       whatsapp: f.whatsapp,
+      whatsappDono: f.whatsappDono,
       descricao: f.descricao,
       corFundo: normalizarCor(f.corFundo),
       ordem: Number(f.ordem || 0),
@@ -321,6 +324,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
           {erros.latitude && <span className="campo__erro">{erros.latitude}</span>}
         </div>
         {texto('whatsapp', 'WhatsApp', { max: 20, inputMode: 'tel', placeholder: '(43) 99999-0000' })}
+        {texto('whatsappDono', 'WhatsApp do dono', { max: 20, inputMode: 'tel', placeholder: '(43) 99999-0000', ajuda: 'Só cadastro: o cliente não vê.' })}
         {texto('ordem', 'Ordem na vitrine', { max: 4, inputMode: 'numeric' })}
         <Campo rotulo="Descrição (aparece no app)" erro={erros.descricao} className="inteiro">
           {(id, d) => (

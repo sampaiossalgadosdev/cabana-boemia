@@ -27,11 +27,20 @@ const credenciaisInvalidas = () =>
 const refreshInvalido = () =>
   new ErroHttp(401, 'Sessão inválida. Faça login novamente.', { codigo: 'REFRESH_INVALIDO' });
 
-async function emitirSessao(usuario, db = prisma) {
+/** Reuso até 2 min depois da troca, com o sucessor ainda não usado = resposta perdida (aceito). */
+export const TOLERANCIA_REUSO_MS = 2 * 60_000;
+
+/**
+ * Novo par de tokens. `familiaId` ausente = login (família nova); na renovação, a mesma família.
+ * Devolve também o id do registro novo (para anotar o sucessor).
+ */
+async function emitirSessao(usuario, db = prisma, { familiaId } = {}) {
   const refresh = gerarRefreshToken();
-  await refreshRepo.criar({ usuarioId: usuario.id, hash: refresh.hash, expiraEm: refresh.expiraEm }, db);
-  return { accessToken: gerarAccessToken(usuario), refreshToken: refresh.token };
+  const { id } = await refreshRepo.criar({ usuarioId: usuario.id, hash: refresh.hash, expiraEm: refresh.expiraEm, familiaId }, db);
+  return { id, accessToken: gerarAccessToken(usuario), refreshToken: refresh.token };
 }
+
+const semId = ({ id, ...tokens }) => tokens;
 
 export async function login({ email, senha }) {
   const usuario = await usuarioRepo.buscarPorEmail(normalizarEmail(email));
@@ -43,40 +52,60 @@ export async function login({ email, senha }) {
     throw new ErroHttp(403, 'Usuário desativado. Fale com o dono.', { codigo: 'USUARIO_INATIVO' });
   }
 
-  const tokens = await emitirSessao(usuario);
+  const tokens = semId(await emitirSessao(usuario));
   return { ...tokens, usuario: await usuarioComLoja(usuario) };
 }
 
-export async function renovar({ refreshToken }) {
+const sessaoEncerrada = () =>
+  new ErroHttp(401, 'Sessão encerrada por segurança. Faça login novamente.', { codigo: 'REFRESH_REUTILIZADO' });
+
+/**
+ * Renova a sessão: troca o refresh por outro da mesma família (o antigo aponta para o novo).
+ *
+ * Refresh já trocado apresentado de novo:
+ * - até 2 min depois da troca e com o sucessor ainda NÃO usado = a resposta da troca se perdeu
+ *   (deploy reiniciando a API, rede caindo): aceito; o sucessor é anulado e sai outro par.
+ * - fora disso (sucessor já usado, mais de 2 min, ou token encerrado no "Sair") = possível roubo:
+ *   cai só a FAMÍLIA (aquele login, aquele aparelho); as outras sessões do usuário (PDV, retaguarda,
+ *   app do garçom) continuam. Antes caíam todas, e um aparelho com resposta perdida derrubava os outros.
+ * Duas renovações simultâneas com o mesmo token entram em fila (trava na linha do token).
+ */
+export async function renovar({ refreshToken }, agora = new Date()) {
   const registro = await refreshRepo.buscarPorHash(hashRefreshToken(refreshToken));
   if (!registro) throw refreshInvalido();
-
-  // Token já rotacionado/revogado apresentado de novo: possível roubo.
-  if (registro.revogadoEm) {
-    await refreshRepo.revogarTodosDoUsuario(registro.usuarioId);
-    throw new ErroHttp(401, 'Sessão encerrada por segurança. Faça login novamente.', {
-      codigo: 'REFRESH_REUTILIZADO',
-    });
-  }
-  if (registro.expiraEm <= new Date()) throw refreshInvalido();
   if (!registro.usuario.ativo) {
     await refreshRepo.revogarTodosDoUsuario(registro.usuarioId);
     throw refreshInvalido();
   }
 
   const resultado = await prisma.$transaction(async (tx) => {
-    const revogados = await refreshRepo.revogarSeAtivo(registro.id, tx);
-    if (revogados === 0) return null; // outra requisição rotacionou primeiro
-    return emitirSessao(registro.usuario, tx);
+    const atual = await refreshRepo.travar(registro.id, tx);
+    if (!atual.revogadoEm) {
+      if (atual.expiraEm <= agora) return { erro: refreshInvalido() };
+      await refreshRepo.revogarSeAtivo(atual.id, tx);
+      const nova = await emitirSessao(registro.usuario, tx, { familiaId: atual.familiaId });
+      await refreshRepo.anotarSucessor(atual.id, nova.id, tx);
+      return { sessao: nova };
+    }
+
+    // Já trocado: resposta perdida (tolerância) ou roubo.
+    const recente = atual.substituidoPorId && agora.getTime() - atual.revogadoEm.getTime() <= TOLERANCIA_REUSO_MS;
+    if (recente) {
+      const sucessor = await refreshRepo.travar(atual.substituidoPorId, tx);
+      if (sucessor && !sucessor.revogadoEm && sucessor.expiraEm > agora) {
+        await refreshRepo.revogarSeAtivo(sucessor.id, tx);
+        const nova = await emitirSessao(registro.usuario, tx, { familiaId: atual.familiaId });
+        await refreshRepo.anotarSucessor(atual.id, nova.id, tx);
+        await refreshRepo.anotarSucessor(sucessor.id, nova.id, tx);
+        return { sessao: nova };
+      }
+    }
+    await refreshRepo.revogarFamilia(atual.familiaId, tx);
+    return { erro: sessaoEncerrada() };
   });
 
-  if (!resultado) {
-    await refreshRepo.revogarTodosDoUsuario(registro.usuarioId);
-    throw new ErroHttp(401, 'Sessão encerrada por segurança. Faça login novamente.', {
-      codigo: 'REFRESH_REUTILIZADO',
-    });
-  }
-  return resultado;
+  if (resultado.erro) throw resultado.erro;
+  return semId(resultado.sessao);
 }
 
 /** Idempotente: token desconhecido ou já revogado também resulta em sucesso. */

@@ -61,6 +61,14 @@ async function gravarInsumo(lojaId, fn) {
   }
 }
 
+/** 409: o estoque mudou desde que o formulário abriu (a tela recarrega e pede para conferir). */
+const estoqueMudou = (atual) =>
+  new ErroHttp(
+    409,
+    `O estoque de ${atual.nome} mudou para ${atual.estoque} enquanto o formulário estava aberto. Confira o número e salve de novo.`,
+    { codigo: 'ESTOQUE_MUDOU', detalhes: { estoque: atual.estoque } },
+  );
+
 /**
  * Insumo novo começa com saldo 0. Com `estoque` (o "Estoque atual" do formulário), grava um
  * informe SUBSTITUIR na mesma transação: vale como o informe do dia (insumos do dia).
@@ -77,11 +85,24 @@ export const criarInsumo = (lojaId, { nome, estoqueMinimo = 0, informarTodoDia =
 
 /**
  * Nome, mínimo e "Informar todo dia" (ausente = não mexe). Com `estoque`: informe SUBSTITUIR
- * (a tela só manda quando o número mudou). A Entrada e o Ajuste antigos não contam como informe.
+ * (a tela só manda quando o dono editou o campo), desde que o estoque do banco ainda seja o
+ * `estoqueCarregado` pela tela; senão 409 ESTOQUE_MUDOU (com o estoque de agora) e nada muda.
+ * A Entrada e o Ajuste antigos não contam como informe.
  */
-export const atualizarInsumo = (lojaId, id, { nome, estoqueMinimo, informarTodoDia, estoque }, { usuarioId = null, agora = new Date() } = {}) =>
+export const atualizarInsumo = (
+  lojaId,
+  id,
+  { nome, estoqueMinimo, informarTodoDia, estoque, estoqueCarregado },
+  { usuarioId = null, agora = new Date() } = {},
+) =>
   gravarInsumo(lojaId, () =>
     prisma.$transaction(async (tx) => {
+      if (estoque !== undefined) {
+        // Trava a linha antes de comparar: uma venda no meio espera ou já entrou no número.
+        const atual = await estoqueRepo.travarInsumo(lojaId, id, tx);
+        if (!atual) throw new ErroHttp(404, 'Insumo não encontrado', { codigo: 'NAO_ENCONTRADO' });
+        if (atual.estoque !== estoqueCarregado) throw estoqueMudou(atual);
+      }
       const insumo = await estoqueRepo.atualizarInsumo(lojaId, id, { nome, estoqueMinimo, informarTodoDia }, tx);
       if (estoque === undefined) return insumo;
       await informarNaTransacao(tx, lojaId, [{ insumoId: id, tipo: 'SUBSTITUIR', quantidade: estoque }], { usuarioId, agora });

@@ -225,6 +225,18 @@ const insumoSchema = z.object({
   estoque: quantidadeInsumo.optional(),
 });
 
+/**
+ * Editar: o estoque vai junto com o valor que o formulário carregou (`estoqueCarregado`); se o
+ * banco mudou no meio (vendas, outro informe), o service recusa com 409 ESTOQUE_MUDOU.
+ */
+const insumoAlterarSchema = insumoSchema
+  .extend({ estoqueCarregado: quantidadeInsumo.optional() })
+  .superRefine((d, ctx) => {
+    if (d.estoque !== undefined && d.estoqueCarregado === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['estoqueCarregado'], message: 'Recarregue o insumo e tente de novo' });
+    }
+  });
+
 /** Exatamente um alvo: produto (bebida) ou insumo. */
 const alvo = {
   produtoId: z.number().int().positive().optional(),
@@ -463,7 +475,7 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.status(201).json({ insumo: await estoqueService.criarInsumo(req.lojaId, dados, quem) });
     },
     async alterarInsumo(req, res) {
-      const dados = validar(insumoSchema, req.body);
+      const dados = validar(insumoAlterarSchema, req.body);
       const quem = { usuarioId: req.usuario.id, agora: relogio() };
       res.json({ insumo: await estoqueService.atualizarInsumo(req.lojaId, id(req), dados, quem) });
     },

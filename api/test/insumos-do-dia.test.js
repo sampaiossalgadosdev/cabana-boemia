@@ -491,7 +491,7 @@ describe('insumos do dia: pendência, bloqueio em todos os canais, informe e iso
     assert.equal(semEstoque.corpo.insumo.informarTodoDia, true, 'ausente = não mexe');
     assert.equal((await pendentes()).pendentes.length, 1, 'sem "estoque" no corpo: não é informe');
 
-    const comEstoque = await api('PUT', `/retaguarda/insumos/${pao.id}`, { corpo: { nome: 'Pão de lanche', estoqueMinimo: 0, estoque: 25 } });
+    const comEstoque = await api('PUT', `/retaguarda/insumos/${pao.id}`, { corpo: { nome: 'Pão de lanche', estoqueMinimo: 0, estoque: 25, estoqueCarregado: 40 } });
     assert.equal(comEstoque.status, 200);
     assert.equal(comEstoque.corpo.insumo.estoque, 25);
     assert.deepEqual((await pendentes()).pendentes, []);
@@ -507,6 +507,45 @@ describe('insumos do dia: pendência, bloqueio em todos os canais, informe e iso
     const r = await api('POST', '/retaguarda/insumos/informes', { corpo: { informes: [{ insumoId: novo.corpo.insumo.id, tipo: 'SOMAR', quantidade: 3 }] } });
     assert.equal(r.status, 201);
     assert.equal(r.corpo.informes[0].estoqueDepois, 10);
+  });
+
+  test('retaguarda: venda no meio da edição; só o nome não informa; número novo com estoque mudado = 409 ESTOQUE_MUDOU e nada muda', async () => {
+    // O dono abre o formulário com 40; enquanto isso vendem 10 (o pão já foi informado hoje).
+    await informar([{ insumoId: pao.id, tipo: 'SUBSTITUIR', quantidade: 40 }]);
+    const carregado = 40;
+    const comanda = (await api('POST', '/equipe/comandas', { corpo: { nomeCliente: 'Mesa 9' }, token: tk.bia })).corpo.comanda;
+    const venda = await api('POST', `/equipe/comandas/${comanda.id}/itens`, { corpo: { produtoId: p['X-Burguer'].id, quantidade: 10 }, token: tk.bia });
+    assert.equal(venda.status, 201, JSON.stringify(venda.corpo));
+    const pao30 = async () => (await prisma.insumo.findUnique({ where: { id: pao.id } })).estoque;
+    assert.equal(await pao30(), 30);
+    const informesAntes = await prisma.informeInsumo.count({ where: { insumoId: pao.id } });
+
+    // Mudou só o nome: a tela não manda o estoque. Nada de informe e o 30 fica.
+    const soNome = await api('PUT', `/retaguarda/insumos/${pao.id}`, { corpo: { nome: 'Pão de lanche (brioche)' } });
+    assert.equal(soNome.status, 200);
+    assert.equal(soNome.corpo.insumo.estoque, 30);
+    assert.equal(await prisma.informeInsumo.count({ where: { insumoId: pao.id } }), informesAntes);
+
+    // Editou o número com o 40 carregado: o banco está em 30 = 409, nada muda (nem o nome).
+    const conflito = await api('PUT', `/retaguarda/insumos/${pao.id}`, {
+      corpo: { nome: 'Pão de lanche', estoque: 45, estoqueCarregado: carregado },
+    });
+    assert.equal(conflito.status, 409);
+    assert.equal(conflito.corpo.erro.codigo, 'ESTOQUE_MUDOU');
+    assert.deepEqual(conflito.corpo.erro.detalhes, { estoque: 30 });
+    assert.match(conflito.corpo.erro.mensagem, /mudou para 30/);
+    assert.equal(await pao30(), 30);
+    assert.equal((await prisma.insumo.findUnique({ where: { id: pao.id } })).nome, 'Pão de lanche (brioche)');
+    assert.equal(await prisma.informeInsumo.count({ where: { insumoId: pao.id } }), informesAntes);
+
+    // Estoque sem o valor carregado = 400 (cliente antigo ou corpo montado à mão).
+    assert.equal((await api('PUT', `/retaguarda/insumos/${pao.id}`, { corpo: { nome: 'Pão de lanche', estoque: 45 } })).status, 400);
+
+    // A tela recarregou (30) e o dono salva de novo: vale.
+    const ok = await api('PUT', `/retaguarda/insumos/${pao.id}`, { corpo: { nome: 'Pão de lanche', estoque: 45, estoqueCarregado: 30 } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.corpo.insumo.estoque, 45);
+    assert.equal(await prisma.informeInsumo.count({ where: { insumoId: pao.id, estoqueAntes: 30, estoqueDepois: 45 } }), 1);
   });
 
   test('aviso em tempo real: quando a pendência começa (rotina e "disponível hoje" religado) e após o informe', async () => {

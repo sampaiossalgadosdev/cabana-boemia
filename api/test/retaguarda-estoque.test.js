@@ -232,7 +232,7 @@ describe('retaguarda: estoque (entrada, ajuste, histórico)', { skip: semBancoDe
     assert.equal(rep.status, 409);
     assert.equal(rep.corpo.erro.codigo, 'NOME_EM_USO');
 
-    const alt = await api('PUT', `/retaguarda/insumos/${r.corpo.insumo.id}`, { nome: 'Pão australiano', estoqueMinimo: 0, estoque: 999 });
+    const alt = await api('PUT', `/retaguarda/insumos/${r.corpo.insumo.id}`, { nome: 'Pão australiano', estoqueMinimo: 0, estoque: 999, estoqueCarregado: 0 });
     assert.equal(alt.status, 200);
     assert.equal(alt.corpo.insumo.nome, 'Pão australiano');
     // Insumos do dia: o "Estoque atual" do formulário é um informe SUBSTITUIR (com histórico).

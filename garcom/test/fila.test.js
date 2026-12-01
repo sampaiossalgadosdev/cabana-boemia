@@ -225,6 +225,52 @@ describe('sincronizador: enfileirar, reenviar, remover após sucesso e marcar re
     assert.deepEqual(r.dados.itens.map((i) => i.motivo), ['Esgotado', 'Vendido por peso: só no balcão']);
   });
 
+  test('guardado sem internet e reenviado com item bloqueado por insumo do dia: só ele volta recusado, com o motivo; o resto entra', async () => {
+    let online = false;
+    const motivo = 'Bloqueado: falta informar o estoque de hoje de Pão de lanche';
+    const c = cenario({
+      respostas: () => {
+        if (!online) throw semRede();
+        return {
+          comanda: { id: 8 },
+          envio: {
+            aceitos: [{ indice: 0 }, { indice: 2 }],
+            recusados: [{ indice: 1, produtoId: 2, codigo: 'INSUMO_PENDENTE', motivo, insumos: [{ id: 7, nome: 'Pão de lanche' }] }],
+          },
+        };
+      },
+    });
+    await c.enfileirar('l1', LANCAR, { comandaId: 8, itens: [item(1), item(2, 2, { observacao: 'sem cebola' }), item(3)] });
+    await c.sinc.processar();
+    assert.equal((await c.armazem.listarFila())[0].situacao, PENDENTE, 'sem internet: fica guardado');
+    online = true;
+    await c.sinc.agoraMesmo();
+    const fila = await c.armazem.listarFila();
+    assert.equal(fila.length, 1, 'o envio aceito saiu; sobra só o registro do recusado');
+    assert.equal(fila[0].situacao, RECUSADO);
+    assert.equal(fila[0].motivo, motivo);
+    assert.deepEqual(fila[0].dados.itens.map((i) => [i.produtoId, i.quantidade, i.observacao, i.motivo]), [[2, 2, 'sem cebola', motivo]]);
+    assert.deepEqual(c.chamadas.map((ch) => ch.corpo.idEnvio), ['l1', 'l1'], 'o mesmo id no reenvio');
+  });
+
+  test('lote todo bloqueado por insumo (409 LOTE_RECUSADO): cada item com o motivo, nada se perde', async () => {
+    const motivo = 'Bloqueado: falta informar o estoque de hoje de Pão de lanche';
+    const c = cenario({
+      respostas: () => {
+        throw erro(409, {
+          codigo: 'LOTE_RECUSADO',
+          message: 'Nenhum item foi lançado',
+          detalhes: { envio: { aceitos: [], recusados: [{ indice: 0, codigo: 'INSUMO_PENDENTE', motivo }, { indice: 1, codigo: 'INSUMO_PENDENTE', motivo }] } },
+        });
+      },
+    });
+    await c.enfileirar('l1', LANCAR, { comandaId: 5, itens: [item(1), item(2)] });
+    await c.sinc.processar();
+    const [r] = await c.armazem.listarFila();
+    assert.equal(r.situacao, RECUSADO);
+    assert.deepEqual(r.dados.itens.map((i) => [i.produtoId, i.motivo]), [[1, motivo], [2, motivo]]);
+  });
+
   test('abertura recusada: os itens daquela comanda ficam recusados; "Tentar de novo" leva tudo com ids novos', async () => {
     let desligado = true;
     const c = cenario({

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { PENDENTE, RECUSADO, comandasLocais, enviosDaComanda } from '../lib/fila.js';
-import { TEXTO_COZINHA, adicionar, formatarDinheiro, linhasDaComanda, totalDaSacola, unidades } from '../lib/sacola.js';
+import { TEXTO_COZINHA, adicionar, bloqueiosDaSacola, formatarDinheiro, linhasDaComanda, totalDaSacola, unidades } from '../lib/sacola.js';
 import { Cabecalho } from '../componentes/Cabecalho.jsx';
 import { ListaRecusados } from '../componentes/ListaRecusados.jsx';
 import { Catalogo } from '../componentes/Catalogo.jsx';
@@ -181,7 +181,7 @@ export function TelaComanda({ app, chave }) {
         {sacola.length === 0 ? (
           <p className="vazio">Toque em “Adicionar itens” para escolher.</p>
         ) : (
-          <ListaSacola sacola={sacola} aoMudar={mudarSacola} />
+          <ListaSacola sacola={sacola} aoMudar={mudarSacola} bloqueios={bloqueiosDaSacola(sacola, app.cardapio)} />
         )}
       </section>
 

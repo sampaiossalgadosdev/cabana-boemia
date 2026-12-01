@@ -24,7 +24,7 @@ function BotaoCaixa({ caixa, aoAbrir }) {
   );
 }
 
-export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair, saindo, caixa, aoAbrirCaixa, aoTrocarLoja }) {
+export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair, saindo, caixa, aoAbrirCaixa, aoTrocarLoja, aoAtualizarEstoque }) {
   const loja = useLoja();
   return (
     <header className="barra">
@@ -63,6 +63,11 @@ export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair
       <CampoTempo />
 
       <div className="barra__direita">
+        {/* Insumos do dia (pão, massa…): contagem ou "chegou mais" a qualquer hora. */}
+        <button type="button" className="botao botao--contorno botao--pequeno" onClick={aoAtualizarEstoque}
+          title="Informar o estoque dos insumos do dia (contagem ou chegou mais)">
+          Atualizar estoque
+        </button>
         <BotaoCaixa caixa={caixa} aoAbrir={aoAbrirCaixa} />
         <IndicadorConexao status={statusConexao} />
         <IndicadorImpressora />

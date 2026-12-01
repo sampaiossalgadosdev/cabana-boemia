@@ -1,0 +1,100 @@
+/* Insumos do dia: faixa de aviso, janela de informe e o bloqueio nas grades. Só cores do tokens.css. */
+
+/* Faixa fixa abaixo da barra enquanto houver insumo não informado (altura em --altura-faixa). */
+.faixa-insumos {
+  position: sticky;
+  top: var(--altura-barra);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 2px solid var(--cor-erro);
+  background: #fde3e6;
+  color: var(--cor-erro-escuro);
+}
+.faixa-insumos .conexao__ponto {
+  flex: none;
+  background: var(--cor-erro);
+  animation: piscar 1s ease-in-out infinite;
+}
+.faixa-insumos__textos {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.faixa-insumos .botao {
+  flex: none;
+}
+
+/* Janela do informe. */
+.painel--insumos {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+.painel--insumos .painel__corpo {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+.painel--insumos .painel__corpo > p {
+  margin: 0;
+}
+.insumos-lista {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.insumo-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  align-items: end;
+  padding: 12px 14px;
+  border: 2px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+}
+.insumo-linha--incompleta {
+  border-color: var(--cor-erro);
+  background: #fdf1f2;
+}
+.insumo-linha__nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  grid-column: 1 / -1;
+}
+.insumo-linha__nome small {
+  flex-basis: 100%;
+}
+.insumo-linha .segmentado {
+  align-self: end;
+}
+.insumo-linha__quantidade input {
+  width: 140px;
+}
+.insumo-linha__quantidade input[aria-invalid] {
+  border-color: var(--cor-erro);
+}
+.insumo-linha__previa {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cor-texto-suave);
+}
+.insumo-linha__previa strong {
+  color: var(--cor-texto);
+}
+.selo--bloqueado {
+  background: #fde3e6;
+  color: var(--cor-erro-escuro);
+}
+
+/* Produto bloqueado nas grades: o motivo embaixo do nome. */
+.produto-botao__bloqueio {
+  color: var(--cor-erro-escuro);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}

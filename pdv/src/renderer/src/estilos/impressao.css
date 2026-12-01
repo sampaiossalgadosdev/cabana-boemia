@@ -212,7 +212,7 @@
 
 .aviso-ilhas {
   position: fixed;
-  top: calc(var(--altura-barra) + 8px);
+  top: calc(var(--altura-barra) + var(--altura-faixa, 0px) + 8px);
   right: 16px;
   z-index: 50;
   display: grid;

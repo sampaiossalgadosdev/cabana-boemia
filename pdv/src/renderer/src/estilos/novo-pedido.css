@@ -10,7 +10,7 @@
   flex-direction: column;
   gap: 14px;
   /* A barra de cima mede um pouco mais que --altura-barra (sombra/arredondamento): 2px de folga. */
-  min-height: calc(100vh - var(--altura-barra) - 2px);
+  min-height: calc(100vh - var(--altura-barra) - var(--altura-faixa, 0px) - 2px);
   /* Mesma borda vermelha (14 px) em cima (gap), dos lados e embaixo. */
   padding: 0 14px 14px;
   background: var(--cor-vermelho);
@@ -496,7 +496,7 @@
   grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
   gap: 16px;
   flex: 1;
-  height: calc(100vh - var(--altura-barra) - 300px);
+  height: calc(100vh - var(--altura-barra) - var(--altura-faixa, 0px) - 300px);
   min-height: 480px;
 }
 .etapa-produtos__esquerda {

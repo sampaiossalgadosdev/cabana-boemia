@@ -381,7 +381,7 @@ kbd {
 
 .carrinho {
   position: sticky;
-  top: calc(var(--altura-barra) + 16px);
+  top: calc(var(--altura-barra) + var(--altura-faixa, 0px) + 16px);
   display: grid;
   gap: 12px;
   padding: 16px;

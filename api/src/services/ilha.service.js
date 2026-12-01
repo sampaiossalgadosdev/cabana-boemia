@@ -127,16 +127,7 @@ export async function definirIlhaDaCategoria(lojaId, categoriaId, ilhaId) {
   return { categoriaId, ilhaId };
 }
 
-/** Em lote: a mesma ilha (ou null = seguir a categoria) para vários produtos da loja. */
-export async function definirIlhaDosProdutos(lojaId, produtoIds, ilhaId) {
-  await conferirIlha(lojaId, ilhaId);
-  if ((await ilhaRepo.contarProdutos(lojaId, produtoIds)) !== produtoIds.length) {
-    throw new ErroHttp(422, 'Produto não encontrado nesta loja', { codigo: 'PRODUTO_INVALIDO' });
-  }
-  return { atualizados: await ilhaRepo.definirIlhaDosProdutos(lojaId, produtoIds, ilhaId) };
-}
-
-/** Cadastro do produto (unitário): a ilha precisa ser da loja. */
+/** Cadastro do produto (unitário e em lote): a ilha precisa ser da loja. */
 export const conferirIlhaDoProduto = conferirIlha;
 
 // ───────── Roteamento ─────────

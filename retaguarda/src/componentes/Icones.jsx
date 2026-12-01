@@ -39,6 +39,14 @@ export const IconeProdutos = (p) => (
   </Svg>
 );
 
+/** Alterar em lote: lista com várias marcas. */
+export const IconeLote = (p) => (
+  <Svg {...p}>
+    <path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17" />
+    <path d="M11 6.5h9M11 12.5h9M11 18.5h9" />
+  </Svg>
+);
+
 export const IconeCategorias = (p) => (
   <Svg {...p}>
     <rect x="4" y="4" width="7" height="7" rx="1.5" />

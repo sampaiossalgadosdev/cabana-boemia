@@ -18,7 +18,8 @@
     "./formasPagamento": "./src/formasPagamento.js",
     "./origem": "./src/origem.js",
     "./ilhas": "./src/ilhas.js",
-    "./recebimento": "./src/recebimento.js"
+    "./recebimento": "./src/recebimento.js",
+    "./reajuste": "./src/reajuste.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

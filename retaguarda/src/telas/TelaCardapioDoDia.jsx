@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
+import { filtrarPorNome } from '../lib/busca.js';
 import { Confirmar, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 /**
@@ -51,10 +52,13 @@ function ConteudoDia({ dados, aoTrocarTurno, aoMudarProduto, aoLiberarTudo }) {
   const [produtos, setProdutos] = useState(dados.produtos);
   useEffect(() => setProdutos(dados.produtos), [dados.produtos]);
   const atualizar = (novo) => setProdutos((ps) => ps.map((p) => (p.id === novo.id ? novo : p)));
+  // A busca só filtra o que aparece; o contador e o "Liberar tudo" valem para o turno inteiro.
+  const [busca, setBusca] = useState('');
+  const encontrados = filtrarPorNome(produtos, busca);
 
   const ligados = produtos.filter((p) => p.disponivelHoje).length;
   const grupos = [];
-  for (const p of produtos) {
+  for (const p of encontrados) {
     let g = grupos.at(-1);
     if (g?.id !== p.categoria.id) grupos.push((g = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] }));
     g.produtos.push(p);
@@ -93,8 +97,23 @@ function ConteudoDia({ dados, aoTrocarTurno, aoMudarProduto, aoLiberarTudo }) {
               Liberar tudo
             </button>
           </div>
+          {produtos.length > 0 && (
+            <div className="filtros cartao__corpo">
+              <input
+                className="entrada"
+                type="search"
+                placeholder="Buscar produto"
+                aria-label="Buscar produto"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+              />
+            </div>
+          )}
           {!produtos.length && (
             <div className="tabela-vazia">Nenhum produto ativo neste turno. Cadastre em Produtos.</div>
+          )}
+          {produtos.length > 0 && !encontrados.length && (
+            <div className="tabela-vazia">Nenhum produto encontrado neste turno.</div>
           )}
           {grupos.map((g) => (
             <div key={g.id}>

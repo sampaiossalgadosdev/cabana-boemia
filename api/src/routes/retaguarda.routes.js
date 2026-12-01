@@ -39,13 +39,13 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.put('/impressao', assincrono(c.alterarOpcoesImpressao));
   r.post('/ilhas', assincrono(c.criarIlha));
   r.patch('/ilhas/:id', assincrono(c.alterarIlha));
-  r.put('/produtos/ilha', assincrono(c.ilhaDosProdutos));
   r.get('/adicionais', assincrono(c.listarAdicionais));
   r.post('/adicionais', assincrono(c.criarAdicional));
   r.patch('/adicionais/:id', assincrono(c.alterarAdicional));
 
   r.get('/produtos', assincrono(c.listarProdutos));
   r.post('/produtos', assincrono(c.criarProduto));
+  r.post('/produtos/lote', assincrono(c.alterarEmLote));
   r.get('/produtos/:id', assincrono(c.obterProduto));
   r.put('/produtos/:id', assincrono(c.alterarProduto));
   r.patch('/produtos/:id/disponivel-hoje', assincrono(c.definirDisponivelHoje));

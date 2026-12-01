@@ -1,36 +1,47 @@
 /**
- * Botões no rodapé fixo nunca debaixo do teclado do celular.
+ * Teclado do celular e os botões fixos no rodapé.
  *
- * - Chrome no Android: o `interactive-widget=resizes-content` do viewport (index.html) encolhe a
- *   página quando o teclado abre, e o rodapé fixo sobe junto.
- * - Safari no iPhone (e quem ignora aquela opção): a página não encolhe; a parte visível
- *   (`visualViewport`) sim. A diferença é a altura do teclado, que vira a variável CSS `--teclado`
- *   (o rodapé fixo fica `bottom: var(--teclado)`).
- * A barra do navegador: o rodapé é fixo no fim da área visível e respeita a área segura
- * (`env(safe-area-inset-bottom)`).
+ * Nenhum rodapé fixo acompanha o teclado: enquanto um campo de texto está em foco (teclado aberto),
+ * o <html> ganha `data-teclado="aberto"` e o CSS esconde os rodapés fixos ("+ Abrir comanda",
+ * os botões da comanda, "Enviar à cozinha" do catálogo); eles voltam quando o campo perde o foco.
+ *
+ * Por quê: no iPhone (Safari e Chrome, ambos WebKit) a página não encolhe com o teclado e o fixo
+ * é posicionado pela página inteira. A compensação antiga (subir o rodapé a altura do teclado,
+ * medida pela `visualViewport`) errava com a página rolada e jogava o botão para o alto da tela,
+ * cobrindo o cabeçalho e a busca (teste em iPhone real, 2026-11-30).
  */
 
-/** Quanto do fim da página o teclado cobre (px; 0 sem teclado). Pura, testada. */
-export function alturaDoTeclado({ alturaJanela, alturaVisivel, topoVisivel = 0 }) {
-  if (!alturaJanela || !alturaVisivel) return 0;
-  const coberto = Math.round(alturaJanela - alturaVisivel - topoVisivel);
-  // Menos de 60 px é a barra do navegador mudando de tamanho, não teclado.
-  return coberto >= 60 ? coberto : 0;
+/** Campo que abre o teclado de texto (não checkbox, rádio, botão nem seletor de cor/arquivo). */
+export function ehCampoDeTexto(el) {
+  if (!el?.tagName) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'textarea') return !el.readOnly && !el.disabled;
+  if (tag !== 'input') return false;
+  const tipo = (el.type || 'text').toLowerCase();
+  const semTeclado = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden'];
+  return !semTeclado.includes(tipo) && !el.readOnly && !el.disabled;
 }
 
-/** Acompanha o teclado e mantém `--teclado` no <html>. Devolve a função que para. */
-export function seguirTeclado(janela = globalThis.window) {
-  const vv = janela?.visualViewport;
-  if (!vv) return () => {};
+/**
+ * Mantém `data-teclado="aberto"` no <html> enquanto um campo de texto estiver em foco.
+ * Devolve a função que para.
+ */
+export function seguirTeclado(doc = globalThis.document) {
+  if (!doc?.addEventListener) return () => {};
+  const raiz = doc.documentElement;
   const atualizar = () => {
-    const px = alturaDoTeclado({ alturaJanela: janela.innerHeight, alturaVisivel: vv.height, topoVisivel: vv.offsetTop });
-    janela.document.documentElement.style.setProperty('--teclado', `${px}px`);
+    if (ehCampoDeTexto(doc.activeElement)) raiz.setAttribute('data-teclado', 'aberto');
+    else raiz.removeAttribute('data-teclado');
   };
-  vv.addEventListener('resize', atualizar);
-  vv.addEventListener('scroll', atualizar);
+  // No focusout o foco ainda não foi para o próximo campo: confere no próximo ciclo.
+  const aoSair = () => setTimeout(atualizar, 0);
+  doc.addEventListener('focusin', atualizar);
+  doc.addEventListener('focusout', aoSair);
   atualizar();
   return () => {
-    vv.removeEventListener('resize', atualizar);
-    vv.removeEventListener('scroll', atualizar);
+    doc.removeEventListener('focusin', atualizar);
+    doc.removeEventListener('focusout', aoSair);
+    raiz.removeAttribute('data-teclado');
   };
 }

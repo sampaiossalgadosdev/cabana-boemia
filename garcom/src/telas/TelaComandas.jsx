@@ -71,11 +71,14 @@ export function TelaComandas({ app }) {
         <p className="vazio">{busca ? 'Nenhuma comanda com essa busca.' : 'Nenhuma comanda aberta.'}</p>
       )}
 
-      <div className="rodape-fixo">
-        <button type="button" className="botao botao--primario botao--grande botao--largo" onClick={() => setAbrindo(true)}>
-          + Abrir comanda
-        </button>
-      </div>
+      {/* Com o formulário aberto, o botão some (não fica por trás do escurecimento). */}
+      {!abrindo && (
+        <div className="rodape-fixo">
+          <button type="button" className="botao botao--primario botao--grande botao--largo" onClick={() => setAbrindo(true)}>
+            + Abrir comanda
+          </button>
+        </div>
+      )}
 
       {abrindo && (
         <DialogoAbrir

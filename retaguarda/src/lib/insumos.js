@@ -1,7 +1,9 @@
 /**
- * Formulário do insumo (retaguarda › Estoque). O "Estoque atual" é o campo principal: salvar
- * um número NOVO grava um informe SUBSTITUIR na API (vale como o informe do dia dos insumos
- * do dia). Sem mudança no número, o corpo não leva `estoque` (renomear não conta como informe).
+ * Formulário do insumo (retaguarda › Estoque). O "Estoque atual" é o campo principal: quando o
+ * dono EDITA esse campo, o corpo leva `estoque` (informe SUBSTITUIR na API, vale como o informe
+ * do dia) e `estoqueCarregado` (o número que o formulário mostrou ao abrir). Se o estoque do
+ * banco mudou no meio (vendas, outro informe), a API recusa com 409 ESTOQUE_MUDOU e a tela
+ * recarrega o número. Sem editar o campo, o corpo não leva `estoque` (renomear não é informe).
  * O mínimo é opcional: vazio = 0 = sem aviso.
  */
 
@@ -10,14 +12,16 @@ export const soNumero = (texto) => String(texto ?? '').replace(/\D/g, '').slice(
 
 /**
  * Corpo do POST/PUT e os erros por campo.
- * @param {{ novo: boolean, original?: { estoque: number } | null, nome: string, estoque: string,
- *   minimo: string, informarTodoDia: boolean }} f
+ * @param {{ novo: boolean, carregado?: number | null, editado?: boolean, nome: string,
+ *   estoque: string, minimo: string, informarTodoDia: boolean }} f
+ *   `carregado` = estoque que o formulário mostrou ao abrir (ou ao recarregar depois do 409);
+ *   `editado` = o dono mexeu no campo do estoque.
  * @returns {{ erros: Record<string, string>, dados: object | null, informou: boolean }}
  */
-export function dadosDoInsumo({ novo, original = null, nome, estoque, minimo, informarTodoDia }) {
+export function dadosDoInsumo({ novo, carregado = null, editado = false, nome, estoque, minimo, informarTodoDia }) {
   const erros = {};
   if (!String(nome ?? '').trim()) erros.nome = 'Informe o nome';
-  if (!novo && estoque === '') erros.estoque = 'Informe o estoque atual';
+  if (!novo && editado && estoque === '') erros.estoque = 'Informe o estoque atual';
   if (Object.keys(erros).length) return { erros, dados: null, informou: false };
 
   const dados = {
@@ -25,9 +29,11 @@ export function dadosDoInsumo({ novo, original = null, nome, estoque, minimo, in
     estoqueMinimo: minimo === '' ? 0 : Number(minimo),
     informarTodoDia: Boolean(informarTodoDia),
   };
-  const numero = estoque === '' ? null : Number(estoque);
-  const informou = numero != null && (novo || numero !== original?.estoque);
-  if (informou) dados.estoque = numero;
+  const informou = novo ? estoque !== '' : editado;
+  if (informou) {
+    dados.estoque = Number(estoque);
+    if (!novo) dados.estoqueCarregado = carregado;
+  }
   return { erros, dados, informou };
 }
 
@@ -35,4 +41,13 @@ export function dadosDoInsumo({ novo, original = null, nome, estoque, minimo, in
 export function mensagemDoInsumo({ novo, dados, informou }) {
   if (novo) return informou ? `${dados.nome} criado com estoque ${dados.estoque}.` : `${dados.nome} criado com estoque 0.`;
   return informou ? `${dados.nome}: estoque atualizado para ${dados.estoque}.` : `${dados.nome} salvo.`;
+}
+
+/**
+ * 409 ESTOQUE_MUDOU: o estoque de agora (para recarregar o campo), ou null se o erro é outro.
+ * @param {{ codigo?: string, detalhes?: { estoque?: number } }} erro
+ */
+export function estoqueMudouNoMeio(erro) {
+  if (erro?.codigo !== 'ESTOQUE_MUDOU' || !Number.isInteger(erro.detalhes?.estoque)) return null;
+  return erro.detalhes.estoque;
 }

@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { nomeDaOrigem } from '@restaurante/shared/origem';
 import { NOMES_MOVIMENTACAO, comSinal, errosPorCampo, formatarDataHora } from '../lib/formatar.js';
 import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
-import { dadosDoInsumo, mensagemDoInsumo, soNumero } from '../lib/insumos.js';
+import { dadosDoInsumo, estoqueMudouNoMeio, mensagemDoInsumo, soNumero } from '../lib/insumos.js';
 
 /**
  * Estoque: bebidas (estoque próprio) e insumos. Entrada soma; Ajuste grava o
@@ -209,6 +209,7 @@ function Saldos({ dados, recarregar, verHistorico }) {
           avisar(mensagem);
           await recarregar();
         }}
+        aoRecarregar={recarregar}
       />
     </>
   );
@@ -330,10 +331,14 @@ function FormMovimento({ movimento, aoFechar, aoSalvar }) {
   );
 }
 
-function FormInsumo({ insumo, aoFechar, aoSalvar }) {
+function FormInsumo({ insumo, aoFechar, aoSalvar, aoRecarregar }) {
   const novo = insumo === 'novo';
   const [nome, setNome] = useState('');
   const [estoque, setEstoque] = useState('');
+  // O número mostrado ao abrir (ou ao recarregar depois do 409) e se o dono mexeu no campo.
+  const [carregado, setCarregado] = useState(null);
+  const [editado, setEditado] = useState(false);
+  const [erroGeral, setErroGeral] = useState('');
   const [minimo, setMinimo] = useState('');
   const [todoDia, setTodoDia] = useState(false);
   const [erros, setErros] = useState({});
@@ -344,6 +349,9 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
     const existente = insumo && !novo ? insumo : null;
     setNome(existente ? existente.nome : '');
     setEstoque(existente ? String(existente.estoque) : '');
+    setCarregado(existente ? existente.estoque : null);
+    setEditado(false);
+    setErroGeral('');
     setMinimo(existente && existente.estoqueMinimo > 0 ? String(existente.estoqueMinimo) : '');
     setTodoDia(Boolean(existente?.informarTodoDia));
     setErros({});
@@ -351,8 +359,9 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
   }
 
   async function salvar() {
-    const r = dadosDoInsumo({ novo, original: novo ? null : insumo, nome, estoque, minimo, informarTodoDia: todoDia });
+    const r = dadosDoInsumo({ novo, carregado, editado, nome, estoque, minimo, informarTodoDia: todoDia });
     setErros(r.erros);
+    setErroGeral('');
     if (!r.dados) return;
     setSalvando(true);
     try {
@@ -360,6 +369,17 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
       else await api.estoque.alterarInsumo(insumo.id, r.dados);
       await aoSalvar(mensagemDoInsumo({ novo, ...r }));
     } catch (err) {
+      // Vendas (ou outro informe) mudaram o estoque com o formulário aberto: recarrega o número.
+      const agora = estoqueMudouNoMeio(err);
+      if (agora != null) {
+        setCarregado(agora);
+        setEstoque(String(agora));
+        setEditado(false);
+        setErroGeral(err.message);
+        setSalvando(false);
+        aoRecarregar?.();
+        return;
+      }
       const porCampo = errosPorCampo(err);
       setErros(Object.keys(porCampo).length ? porCampo : { nome: err.message });
       setSalvando(false);
@@ -383,6 +403,11 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
         </>
       }
     >
+      {erroGeral && (
+        <div className="alerta" role="alert">
+          {erroGeral}
+        </div>
+      )}
       <Campo rotulo="Nome" erro={erros.nome}>
         {(id, d) => (
           <input id={id} className="entrada" maxLength={60} autoFocus value={nome} aria-describedby={d} onChange={(e) => setNome(e.target.value)} />
@@ -394,7 +419,7 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
         ajuda={
           novo
             ? 'Quanto tem agora. Vazio = começa em 0.'
-            : 'Quanto tem agora. Mudar o número conta como o informe do dia (substitui o estoque).'
+            : 'Quanto tem agora. Editar este número conta como o informe do dia (substitui o estoque).'
         }
       >
         {(id, d) => (
@@ -405,7 +430,10 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
             value={estoque}
             aria-invalid={Boolean(erros.estoque) || undefined}
             aria-describedby={d}
-            onChange={(e) => setEstoque(soNumero(e.target.value))}
+            onChange={(e) => {
+              setEstoque(soNumero(e.target.value));
+              setEditado(true);
+            }}
           />
         )}
       </Campo>

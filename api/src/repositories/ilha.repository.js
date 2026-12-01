@@ -74,15 +74,6 @@ export async function definirIlhaDaCategoria(lojaId, categoriaId, ilhaId, db = p
   return count;
 }
 
-export async function definirIlhaDosProdutos(lojaId, produtoIds, ilhaId, db = prisma) {
-  const { count } = await db.produto.updateMany({ where: { id: { in: produtoIds }, lojaId }, data: { ilhaId } });
-  return count;
-}
-
-export function contarProdutos(lojaId, ids, db = prisma) {
-  return db.produto.count({ where: { lojaId, id: { in: ids } } });
-}
-
 // ───────── Impressoras ─────────
 
 /** Impressora principal (sem ilha) e as das ilhas da loja. */

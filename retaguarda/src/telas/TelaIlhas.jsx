@@ -1,17 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../lib/api.js';
-import { errosPorCampo, paraBusca } from '../lib/formatar.js';
-import { alternar, ilhaDoProduto, resumoDaImpressora, textoDaIlha } from '../lib/ilhas.js';
+import { errosPorCampo } from '../lib/formatar.js';
+import { resumoDaImpressora } from '../lib/ilhas.js';
 import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
-  const [{ ilhas }, { categorias }, { produtos }, opcoes] = await Promise.all([
-    api.ilhas.listar(),
-    api.categorias.listar(),
-    api.produtos.listar(),
-    api.ilhas.opcoes(),
-  ]);
-  return { ilhas, categorias, produtos, opcoes };
+  const [{ ilhas }, { categorias }, opcoes] = await Promise.all([api.ilhas.listar(), api.categorias.listar(), api.ilhas.opcoes()]);
+  return { ilhas, categorias, opcoes };
 }
 
 /**
@@ -21,7 +16,7 @@ async function carregarTudo() {
  * principal, junto do ticket). O salão sempre imprime a OP ao enviar à cozinha.
  * A impressora de cada ilha se escolhe no PDV (tela "Impressoras").
  */
-export function TelaIlhas() {
+export function TelaIlhas({ ir }) {
   const carga = useCarregar(carregarTudo);
   const [editando, setEditando] = useState(null); // ilha | 'nova'
   const [ocupado, setOcupado] = useState(false);
@@ -61,7 +56,7 @@ export function TelaIlhas() {
             <OpcoesDeImpressao dados={dados} ocupado={ocupado} executar={executar} />
             <ListaIlhas dados={dados} ocupado={ocupado} executar={executar} aoEditar={setEditando} />
             <IlhasDasCategorias dados={dados} ocupado={ocupado} executar={executar} />
-            <IlhasEmLote dados={dados} ocupado={ocupado} executar={executar} />
+            <IlhasEmLote ir={ir} />
           </>
         )}
       </EstadoCarga>
@@ -266,92 +261,20 @@ function IlhasDasCategorias({ dados, ocupado, executar }) {
   );
 }
 
-function IlhasEmLote({ dados, ocupado, executar }) {
-  const [categoriaId, setCategoriaId] = useState('');
-  const [busca, setBusca] = useState('');
-  const [marcados, setMarcados] = useState([]);
-  const [destino, setDestino] = useState('');
-
-  const filtrados = useMemo(() => {
-    const termo = paraBusca(busca);
-    return dados.produtos.filter(
-      (p) => (!categoriaId || p.categoria.id === Number(categoriaId)) && (!termo || paraBusca(p.nome).includes(termo)),
-    );
-  }, [dados.produtos, categoriaId, busca]);
-
-  const todosMarcados = filtrados.length > 0 && filtrados.every((p) => marcados.includes(p.id));
-  const marcarTodos = () =>
-    setMarcados(todosMarcados ? marcados.filter((id) => !filtrados.some((p) => p.id === id)) : [...new Set([...marcados, ...filtrados.map((p) => p.id)])]);
-
-  function aplicar() {
-    const ilhaId = destino === 'categoria' ? null : Number(destino);
-    const mensagem =
-      ilhaId == null
-        ? `${marcados.length} produto(s) passaram a seguir a categoria.`
-        : `${marcados.length} produto(s) passaram para a ilha ${dados.ilhas.find((i) => i.id === ilhaId)?.nome}.`;
-    executar(async () => {
-      await api.ilhas.dosProdutos(marcados, ilhaId);
-      setMarcados([]);
-    }, mensagem);
-  }
-
+/** A ilha de vários produtos de uma vez se muda em "Alterar em lote" (um caminho só). */
+function IlhasEmLote({ ir }) {
   return (
     <section className="cartao">
       <div className="cartao__topo">
         <div>
           <h2 className="cartao__titulo">Produtos (em lote)</h2>
-          <p className="pagina__sub">Marque os produtos e escolha a ilha. Um produto só também se muda no cadastro dele, em Produtos.</p>
+          <p className="pagina__sub">
+            Para mandar vários produtos para uma ilha (ou fazê-los seguir a categoria), use Alterar em lote. Um produto só
+            também se muda no cadastro dele, em Produtos.
+          </p>
         </div>
-      </div>
-      <div className="filtros cartao__corpo">
-        <input className="entrada" type="search" placeholder="Buscar produto" aria-label="Buscar produto" value={busca}
-          onChange={(e) => setBusca(e.target.value)} />
-        <select className="entrada" aria-label="Categoria" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)}>
-          <option value="">Todas as categorias</option>
-          {dados.categorias.map((c) => (
-            <option key={c.id} value={c.id}>{c.nome}</option>
-          ))}
-        </select>
-      </div>
-      <div className="tabela-rolagem">
-        <table className="tabela">
-          <thead>
-            <tr>
-              <th>
-                <input type="checkbox" aria-label="Marcar todos" checked={todosMarcados} onChange={marcarTodos} />
-              </th>
-              <th>Produto</th>
-              <th>Categoria</th>
-              <th>Ilha</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtrados.map((p) => (
-              <tr key={p.id} className={p.ativo ? undefined : 'linha--inativa'}>
-                <td>
-                  <input type="checkbox" aria-label={`Marcar ${p.nome}`} checked={marcados.includes(p.id)}
-                    onChange={() => setMarcados((m) => alternar(m, p.id))} />
-                </td>
-                <td className="produto-nome">{p.nome}</td>
-                <td>{p.categoria.nome}</td>
-                <td>{textoDaIlha(ilhaDoProduto(p, dados.categorias, dados.ilhas))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!filtrados.length && <div className="tabela-vazia">Nenhum produto encontrado.</div>}
-      </div>
-      <div className="filtros cartao__corpo">
-        <span>{marcados.length} marcado(s)</span>
-        <select className="entrada" aria-label="Mandar para a ilha" value={destino} onChange={(e) => setDestino(e.target.value)}>
-          <option value="">Mandar para…</option>
-          <option value="categoria">Seguir a categoria</option>
-          {dados.ilhas.filter((i) => i.ativa).map((i) => (
-            <option key={i.id} value={i.id}>{i.nome}</option>
-          ))}
-        </select>
-        <button type="button" className="botao botao--primario" disabled={ocupado || !marcados.length || !destino} onClick={aplicar}>
-          Aplicar aos marcados
+        <button type="button" className="botao" onClick={() => ir('lote')}>
+          Abrir Alterar em lote
         </button>
       </div>
     </section>

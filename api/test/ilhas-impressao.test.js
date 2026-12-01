@@ -133,8 +133,10 @@ describe('ilhas de impressão: roteamento e controle por documento', { skip: sem
   test('vínculos: por categoria, em lote e no cadastro do produto (ilha de outra loja recusada)', async () => {
     const cat = await api('PUT', `/retaguarda/categorias/${A.categoriaId}/ilha`, { corpo: { ilhaId: ilha.pastel.id } });
     assert.equal(cat.status, 200, JSON.stringify(cat.corpo));
-    const lote = await api('PUT', '/retaguarda/produtos/ilha', { corpo: { produtoIds: [B.id], ilhaId: ilha.lanche.id } });
-    assert.deepEqual(lote.corpo, { atualizados: 1 });
+    const lote = await api('POST', '/retaguarda/produtos/lote', { corpo: { produtoIds: [B.id], alteracao: { campo: 'ILHA', ilhaId: ilha.lanche.id } } });
+    assert.deepEqual(lote.corpo, { alterados: 1, total: 1 });
+    // Rota antiga removida: cai no PUT /produtos/:id com id inválido ("ilha") e não mexe em nada.
+    assert.equal((await api('PUT', '/retaguarda/produtos/ilha', { corpo: { produtoIds: [B.id], ilhaId: null } })).status, 400);
 
     const categorias = (await api('GET', '/retaguarda/categorias')).corpo.categorias;
     assert.equal(categorias.find((c) => c.id === A.categoriaId).ilhaId, ilha.pastel.id);
@@ -170,11 +172,9 @@ describe('ilhas de impressão: roteamento e controle por documento', { skip: sem
     const ilhaDeOutra = await prisma.ilhaImpressao.create({ data: { lojaId: outra.id, nome: 'Fora', padrao: true } });
     put = await api('PUT', `/retaguarda/produtos/${C.id}`, { corpo: form(produtoC, { ilhaId: ilhaDeOutra.id }) });
     assert.equal(put.corpo.erro.codigo, 'ILHA_INVALIDA');
-    assert.equal(
-      (await api('PUT', '/retaguarda/produtos/ilha', { corpo: { produtoIds: [B.id], ilhaId: ilhaDeOutra.id } })).corpo.erro.codigo,
-      'ILHA_INVALIDA',
-    );
-    assert.equal((await api('PUT', '/retaguarda/produtos/ilha', { corpo: { produtoIds: [999999], ilhaId: null } })).corpo.erro.codigo, 'PRODUTO_INVALIDO');
+    const loteIlha = (produtoIds, ilhaId) => api('POST', '/retaguarda/produtos/lote', { corpo: { produtoIds, alteracao: { campo: 'ILHA', ilhaId } } });
+    assert.equal((await loteIlha([B.id], ilhaDeOutra.id)).corpo.erro.codigo, 'ILHA_INVALIDA');
+    assert.equal((await loteIlha([999999], null)).corpo.erro.codigo, 'PRODUTO_INVALIDO');
   });
 
   test('impressoras: só o dono muda; USB e rede (porta 9100 por padrão); IP inválido recusado', async () => {

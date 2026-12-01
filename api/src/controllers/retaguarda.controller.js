@@ -115,13 +115,6 @@ const opcoesImpressaoSchema = z
   })
   .superRefine(naoVazio);
 const ilhaIdOuNulo = z.object({ ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable() });
-const ilhaDosProdutosSchema = ilhaIdOuNulo.extend({
-  produtoIds: z
-    .array(z.number({ error: 'Produto inválido' }).int().positive(), { error: 'Escolha os produtos' })
-    .min(1, 'Escolha pelo menos um produto')
-    .max(500)
-    .refine((ids) => new Set(ids).size === ids.length, 'Produto repetido'),
-});
 
 /**
  * Alteração em lote: os produtos (da loja, sem repetir) e UM campo com o destino. O preço é
@@ -360,10 +353,6 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async ilhaDaCategoria(req, res) {
       const { ilhaId } = validar(ilhaIdOuNulo, req.body);
       res.json(await ilhaService.definirIlhaDaCategoria(req.lojaId, id(req), ilhaId));
-    },
-    async ilhaDosProdutos(req, res) {
-      const { produtoIds, ilhaId } = validar(ilhaDosProdutosSchema, req.body);
-      res.json(await ilhaService.definirIlhaDosProdutos(req.lojaId, produtoIds, ilhaId));
     },
 
     // Adicionais

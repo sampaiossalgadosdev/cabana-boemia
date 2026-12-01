@@ -39,7 +39,6 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.put('/impressao', assincrono(c.alterarOpcoesImpressao));
   r.post('/ilhas', assincrono(c.criarIlha));
   r.patch('/ilhas/:id', assincrono(c.alterarIlha));
-  r.put('/produtos/ilha', assincrono(c.ilhaDosProdutos));
   r.get('/adicionais', assincrono(c.listarAdicionais));
   r.post('/adicionais', assincrono(c.criarAdicional));
   r.patch('/adicionais/:id', assincrono(c.alterarAdicional));

@@ -92,9 +92,8 @@ export const api = {
     listar: () => get('/retaguarda/ilhas'),
     criar: (dados) => post('/retaguarda/ilhas', dados),
     alterar: (id, dados) => patch(`/retaguarda/ilhas/${id}`, dados),
-    // null = volta à ilha padrão (categoria) ou segue a categoria (produtos).
+    // null = volta à ilha padrão. A ilha de vários produtos de uma vez: produtos.emLote.
     daCategoria: (categoriaId, ilhaId) => put(`/retaguarda/categorias/${categoriaId}/ilha`, { ilhaId }),
-    dosProdutos: (produtoIds, ilhaId) => put('/retaguarda/produtos/ilha', { produtoIds, ilhaId }),
     // Opção da loja: ordem de produção também nas ilhas sem impressora própria.
     opcoes: () => get('/retaguarda/impressao'),
     definirOpcoes: (dados) => put('/retaguarda/impressao', dados),

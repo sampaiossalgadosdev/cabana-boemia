@@ -8,8 +8,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 20px;
+  /* Compacta: as telas de altura cheia (novo pedido, painel) descontam a altura dela. */
+  padding: 4px 20px;
   border-bottom: 2px solid var(--cor-erro);
+  font-size: 14px;
   background: #fde3e6;
   color: var(--cor-erro-escuro);
 }
@@ -25,6 +27,7 @@
 }
 .faixa-insumos .botao {
   flex: none;
+  min-height: 32px;
 }
 
 /* Janela do informe. */

@@ -15,6 +15,7 @@ import { minimoFreteGratisPlataforma } from '../lib/pagamentoOnline.js';
 const publica = (c) => ({
   nomeRestaurante: c.nome,
   whatsappNumero: c.whatsapp,
+  whatsappDono: c.whatsappDono ?? '',
   tempoEstimadoPadraoMin: c.tempoEstimadoPadraoMin,
   horaViradaDia: c.horaViradaDia,
   freteGratisAtivo: c.freteGratisAtivo ?? false,

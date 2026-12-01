@@ -25,6 +25,7 @@ export function atualizarGerais(
   {
     nomeRestaurante,
     whatsappNumero,
+    whatsappDono,
     tempoEstimadoPadraoMin,
     horaViradaDia,
     freteGratisAtivo,
@@ -38,6 +39,7 @@ export function atualizarGerais(
     data: {
       nome: nomeRestaurante,
       whatsapp: whatsappNumero,
+      whatsappDono,
       tempoEstimadoPadraoMin,
       horaViradaDia,
       freteGratisAtivo,

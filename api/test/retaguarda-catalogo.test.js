@@ -397,6 +397,7 @@ describe('retaguarda: catálogo, cardápio do dia, turnos, bairros e configuraç
     assert.deepEqual(r.corpo.config, {
       nomeRestaurante: 'Cabana Boemia',
       whatsappNumero: '5543999990000',
+      whatsappDono: '',
       tempoEstimadoPadraoMin: 50,
       horaViradaDia: 4,
       freteGratisAtivo: false,
@@ -420,6 +421,23 @@ describe('retaguarda: catálogo, cardápio do dia, turnos, bairros e configuraç
     ]) {
       assert.equal((await api('PUT', '/retaguarda/config', corpo)).status, 400, JSON.stringify(corpo));
     }
+  });
+
+  test('WhatsApp do dono: fixo ou celular com a regra do da loja; vazio apaga; ausente não mexe; inválido = 400', async () => {
+    const base = { nomeRestaurante: 'Cabana Boemia', whatsappNumero: '43999990000', tempoEstimadoPadraoMin: 40, horaViradaDia: 4 };
+    const fixo = await api('PUT', '/retaguarda/config', { ...base, whatsappDono: '(43) 3555-1234' });
+    assert.equal(fixo.status, 200, JSON.stringify(fixo.corpo));
+    assert.equal(fixo.corpo.config.whatsappDono, '554335551234');
+    assert.equal((await api('PUT', '/retaguarda/config', base)).corpo.config.whatsappDono, '554335551234', 'ausente = não mexe');
+    const cel = await api('PUT', '/retaguarda/config', { ...base, whatsappDono: '+55 43 99888-7766' });
+    assert.equal(cel.corpo.config.whatsappDono, '5543998887766');
+    for (const whatsappDono of ['123', '(00) 99999-0000', 'abc']) {
+      const r = await api('PUT', '/retaguarda/config', { ...base, whatsappDono });
+      assert.equal(r.status, 400, whatsappDono);
+    }
+    assert.equal((await api('PUT', '/retaguarda/config', { ...base, whatsappDono: '' })).corpo.config.whatsappDono, '');
+    // Não aparece para o cliente.
+    assert.equal('whatsappDono' in (await publico('/publico/config')), false);
   });
 
   test('frete grátis: liga com mínimo, desliga guardando o mínimo; ligado sem mínimo ou mínimo 0 = 400', async () => {

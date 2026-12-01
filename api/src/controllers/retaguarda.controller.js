@@ -267,6 +267,20 @@ const configSchema = z.object({
     }
     return n;
   }),
+  // WhatsApp do dono (só cadastro): vazio apaga; ausente = não mexe. Fixo ou celular.
+  whatsappDono: z
+    .string({ error: 'WhatsApp do dono inválido' })
+    .trim()
+    .transform((v, ctx) => {
+      if (!v) return '';
+      const n = configuracaoService.normalizarWhatsapp(v);
+      if (!n) {
+        ctx.addIssue({ code: 'custom', message: 'WhatsApp do dono inválido: informe DDD e número' });
+        return z.NEVER;
+      }
+      return n;
+    })
+    .optional(),
   tempoEstimadoPadraoMin: z
     .number({ error: 'Tempo inválido' })
     .int('Use minutos inteiros')

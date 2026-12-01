@@ -23,8 +23,6 @@ import * as adicionalRepo from '../repositories/adicional.repository.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
 import { conferirIlhaDoProduto } from './ilha.service.js';
 
-export const CAMPOS_LOTE = ['CATEGORIA', 'ATIVO', 'DISPONIVEL_HOJE', 'ILHA', 'ADICIONAIS', 'PRECO'];
-
 const nomes = (lista) => lista.map((p) => p.nome).join(', ');
 const resumo = (lista) => lista.map(({ id, nome }) => ({ id, nome }));
 

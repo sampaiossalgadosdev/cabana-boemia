@@ -52,9 +52,9 @@
 .insumo-linha {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 16px;
-  align-items: end;
-  padding: 12px 14px;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 14px;
   border: 2px solid var(--cor-borda);
   border-radius: var(--raio-pequeno);
 }
@@ -73,7 +73,7 @@
   flex-basis: 100%;
 }
 .insumo-linha .segmentado {
-  align-self: end;
+  justify-self: start;
 }
 .insumo-linha__quantidade input {
   width: 140px;

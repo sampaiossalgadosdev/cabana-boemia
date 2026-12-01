@@ -207,8 +207,8 @@ export function JanelaInsumos({ situacao, modo, aoFechar, aoInformado, aoRecarre
                     ))}
                   </div>
                   <label className="campo insumo-linha__quantidade">
-                    Quantidade
-                    <input type="text" inputMode="numeric" autoComplete="off" value={v.quantidade ?? ''}
+                    <span className="visualmente-oculto">Quantidade de {l.nome}</span>
+                    <input type="text" inputMode="numeric" autoComplete="off" value={v.quantidade ?? ''} placeholder="Quantidade"
                       aria-invalid={invalida || undefined}
                       onChange={(e) => mudar(l.id, 'quantidade', e.target.value.replace(/[^\d]/g, '').slice(0, 7))} />
                   </label>

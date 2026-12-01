@@ -60,7 +60,7 @@
   grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: 20px;
-  height: calc(100vh - var(--altura-barra) - 42px);
+  height: calc(100vh - var(--topo-pdv) - var(--altura-faixa, 0px) - 42px);
 }
 .painel-delivery__filtros {
   grid-column: 1;

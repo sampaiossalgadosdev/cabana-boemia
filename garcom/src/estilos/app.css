@@ -390,6 +390,14 @@ h2 {
 .item__total {
   font-weight: 700;
 }
+.item--bloqueado {
+  background: var(--cor-erro-fundo);
+}
+.item__bloqueio {
+  color: var(--cor-vermelho);
+  font-size: 13px;
+  font-weight: 700;
+}
 .cozinha--IMPRESSO {
   color: var(--cor-ok);
   font-weight: 700;
@@ -585,6 +593,23 @@ h2 {
 .produto__saldo {
   color: var(--cor-aviso);
   font-size: 13px;
+}
+/* Bloqueado por insumo do dia (o PDV informa o estoque): desabilitado, mas o motivo legível. */
+.produto--bloqueado:disabled {
+  opacity: 1;
+  border-color: var(--cor-vermelho);
+  background: var(--cor-erro-fundo);
+}
+.produto--bloqueado .produto__nome {
+  opacity: 0.6;
+}
+.produto--bloqueado .produto__preco,
+.produto__bloqueio {
+  color: var(--cor-vermelho);
+}
+.produto__bloqueio {
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* ───────── Aviso flutuante ───────── */

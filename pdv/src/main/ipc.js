@@ -209,6 +209,31 @@ export function quantidadeItensParaApi(d) {
   return { itemIds: idsDeItens(d?.itemIds), quantidade: q };
 }
 
+/** Tipos do informe de insumo do dia (contagem ou chegou mais). */
+export const TIPOS_INFORME = ['SUBSTITUIR', 'SOMAR'];
+export const INFORMES_MAX = 50;
+export const QUANTIDADE_INFORME_MAX = 1_000_000;
+
+/**
+ * Informe dos insumos do dia: só id, tipo e quantidade inteira (0 a 1.000.000), sem repetir o
+ * insumo, de 1 a 50 de uma vez. A API confere de novo (e se o insumo é desta loja).
+ */
+export function informesParaApi(lista) {
+  if (!Array.isArray(lista) || !lista.length) throw new ErroEntrada('Informe o estoque de pelo menos um insumo');
+  if (lista.length > INFORMES_MAX) throw new ErroEntrada(`No máximo ${INFORMES_MAX} insumos de uma vez`);
+  const vistos = new Set();
+  const informes = lista.map((i) => {
+    const insumoId = idValido(i?.insumoId, 'insumo');
+    if (vistos.has(insumoId)) throw new ErroEntrada('Insumo repetido no informe');
+    vistos.add(insumoId);
+    if (!TIPOS_INFORME.includes(i?.tipo)) throw new ErroEntrada('Escolha substituir ou somar');
+    const q = i?.quantidade;
+    if (!Number.isInteger(q) || q < 0 || q > QUANTIDADE_INFORME_MAX) throw new ErroEntrada('Quantidade inválida (número inteiro, 0 ou mais)');
+    return { insumoId, tipo: i.tipo, quantidade: q };
+  });
+  return { informes };
+}
+
 /**
  * Finalizar a comanda. Sem a forma (vazia ou ausente): a API só finaliza com tudo recebido.
  * Com ela (atalho do fechamento do caixa): recebe o que falta nela antes.
@@ -543,6 +568,10 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     'cardapio:obter': async (turnoId) =>
       api.requisitar('GET', turnoId == null ? '/equipe/cardapio' : `/equipe/cardapio?turnoId=${idValido(turnoId, 'turno')}`),
+
+    // Insumos do dia: pendências (e todos os marcados) e o informe (contagem ou chegou mais).
+    'insumos:pendentes': async () => api.requisitar('GET', '/equipe/insumos/pendentes'),
+    'insumos:informar': async (lista) => api.requisitar('POST', '/equipe/insumos/informes', informesParaApi(lista)),
 
     // Bairros da área de entrega DESTA loja (com a taxa dela).
     'bairros:listar': async () => api.requisitar('GET', '/equipe/bairros'),

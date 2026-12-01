@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { ehCampoDeTexto, seguirTeclado } from '../src/lib/teclado.js';
-import { textoEnviarCozinha } from '../src/lib/sacola.js';
+import { adicionar, bloqueiosDaSacola, chaveDaLinha, motivoDoBloqueio, textoEnviarCozinha } from '../src/lib/sacola.js';
 
 describe('rodapé do catálogo', () => {
   test('"Enviar à cozinha (N itens)"', () => {
@@ -44,5 +44,28 @@ describe('rodapé do catálogo', () => {
     parar();
     assert.equal(ouvintes.size, 0);
     assert.doesNotThrow(() => seguirTeclado({})());
+  });
+});
+
+describe('bloqueio por insumo do dia no garçom', () => {
+  const bloqueado = { id: 1, nome: 'X-Burguer', bloqueado: true, bloqueadoPorInsumo: [{ id: 7, nome: 'Pão de lanche' }, { id: 9, nome: 'Queijo' }] };
+  const livre = { id: 2, nome: 'Coca', bloqueado: false, bloqueadoPorInsumo: [] };
+  const cardapio = { categorias: [{ id: 1, produtos: [bloqueado, livre] }] };
+
+  test('motivo do produto bloqueado; livre = null', () => {
+    assert.equal(motivoDoBloqueio(bloqueado), 'Falta informar Pão de lanche e Queijo');
+    assert.equal(motivoDoBloqueio(livre), null);
+    assert.equal(motivoDoBloqueio(undefined), null);
+  });
+
+  test('linhas da sacola com produto bloqueado agora; voltam ao normal com o cardápio novo', () => {
+    let sacola = adicionar([], { produtoId: 1, nome: 'X-Burguer', precoCentavos: 1000, quantidade: 2 });
+    sacola = adicionar(sacola, { produtoId: 2, nome: 'Coca', precoCentavos: 500, quantidade: 1 });
+    sacola = adicionar(sacola, { produtoId: 99, nome: 'De outro turno', precoCentavos: 500, quantidade: 1 });
+    const r = bloqueiosDaSacola(sacola, cardapio);
+    assert.deepEqual([...r], [[chaveDaLinha(sacola[0]), 'Bloqueado · falta informar Pão de lanche e Queijo']]);
+    const liberado = { categorias: [{ id: 1, produtos: [{ ...bloqueado, bloqueado: false, bloqueadoPorInsumo: [] }, livre] }] };
+    assert.equal(bloqueiosDaSacola(sacola, liberado).size, 0);
+    assert.equal(bloqueiosDaSacola(sacola, null).size, 0);
   });
 });

@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import { mudarAdicional, quantidadeDoAdicional, valorDaLinha } from '@restaurante/shared/adicionais';
-import { QUANTIDADE_MAX, filtrarProdutos, formatarDinheiro, textoEnviarCozinha, totalDaSacola, unidades } from '../lib/sacola.js';
+import {
+  QUANTIDADE_MAX,
+  bloqueiosDaSacola,
+  filtrarProdutos,
+  formatarDinheiro,
+  motivoDoBloqueio,
+  textoEnviarCozinha,
+  totalDaSacola,
+  unidades,
+} from '../lib/sacola.js';
 import { FaixaPdv } from './FaixaPdv.jsx';
 import { ListaSacola } from './ListaSacola.jsx';
 
 /**
  * Escolher itens: busca (nome ou código), categorias e os produtos do turno em botões grandes.
- * Prato por peso não aparece (só no balcão). Esgotado fica desabilitado.
+ * Prato por peso não aparece (só no balcão). Esgotado fica desabilitado; bloqueado por insumo do dia
+ * (o PDV ainda não informou o estoque) também, com o motivo, e volta sozinho com o cardápio novo.
  * Com a sacola cheia, rodapé fixo: o resumo (toque = revisar a sacola) e "Enviar à cozinha (N itens)",
  * que envia e volta para a comanda (lá aparece o resultado).
  */
@@ -85,11 +95,7 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
       <ul className="produtos">
         {lista.map((p) => (
           <li key={p.id}>
-            <button type="button" className="produto" disabled={p.esgotado} onClick={() => setProduto(p)}>
-              <span className="produto__nome">{p.nome}</span>
-              <span className="produto__preco">{p.esgotado ? 'Esgotado' : formatarDinheiro(p.precoCentavos)}</span>
-              {!p.esgotado && p.saldo != null && p.saldo <= 5 && <span className="produto__saldo">restam {p.saldo}</span>}
-            </button>
+            <BotaoProduto produto={p} aoEscolher={() => setProduto(p)} />
           </li>
         ))}
       </ul>
@@ -113,6 +119,7 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
             <ListaSacola
               sacola={sacola}
               comRemover
+              bloqueios={bloqueiosDaSacola(sacola, cardapio)}
               aoMudar={(nova) => {
                 aoMudarSacola(nova);
                 if (!nova.length) setRevisando(false);
@@ -141,6 +148,20 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
         />
       )}
     </div>
+  );
+}
+
+/** Produto do catálogo: esgotado ou bloqueado (com o motivo) desabilitado; "restam N" com pouco saldo. */
+function BotaoProduto({ produto: p, aoEscolher }) {
+  const bloqueio = motivoDoBloqueio(p);
+  const desabilitado = Boolean(bloqueio) || p.esgotado;
+  return (
+    <button type="button" className={`produto${bloqueio ? ' produto--bloqueado' : ''}`} disabled={desabilitado} onClick={aoEscolher}>
+      <span className="produto__nome">{p.nome}</span>
+      <span className="produto__preco">{bloqueio ? 'Bloqueado' : p.esgotado ? 'Esgotado' : formatarDinheiro(p.precoCentavos)}</span>
+      {bloqueio && <span className="produto__bloqueio">{bloqueio}</span>}
+      {!desabilitado && p.saldo != null && p.saldo <= 5 && <span className="produto__saldo">restam {p.saldo}</span>}
+    </button>
   );
 }
 

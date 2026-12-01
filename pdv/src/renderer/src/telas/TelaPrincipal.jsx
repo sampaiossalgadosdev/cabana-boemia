@@ -8,6 +8,7 @@ import { Salao } from '../componentes/salao/Salao.jsx';
 import { TelaAbrirCaixa } from '../componentes/caixa/TelaAbrirCaixa.jsx';
 import { PainelCaixa } from '../componentes/caixa/PainelCaixa.jsx';
 import { AvisoIlhas } from '../componentes/AvisoIlhas.jsx';
+import { FaixaInsumos, JanelaInsumos, avisoDoInforme, useInsumosDoDia } from '../componentes/InsumosDoDia.jsx';
 import { DialogoEnviarCozinha } from '../componentes/salao/DialogosItem.jsx';
 import { criarGuardaDeSaida, tentarSair } from '../lib/guardaSaida.js';
 
@@ -64,6 +65,9 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
 
   const semCaixa = caixa === null;
 
+  // Insumos do dia: janela de informe (abre sozinha com pendência nova) e a faixa enquanto houver.
+  const insumos = useInsumosDoDia(status);
+
   useEffect(() => {
     chamar(pdv.tempoReal.status()).then(setStatus, () => {});
     return pdv.aoEvento('socket:status', setStatus);
@@ -114,7 +118,8 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
     <div className="principal">
       <BarraSuperior aba={aba} aoTrocarAba={trocarAba} statusConexao={status} usuario={usuario}
         aoSair={() => navegar(sair)} saindo={saindo} caixa={caixa} aoAbrirCaixa={() => setPainelCaixa(true)}
-        aoTrocarLoja={aoTrocarLoja && (() => navegar(aoTrocarLoja))} />
+        aoTrocarLoja={aoTrocarLoja && (() => navegar(aoTrocarLoja))} aoAtualizarEstoque={insumos.abrirAtualizar} />
+      <FaixaInsumos pendentes={insumos.pendentes} aoAbrir={insumos.abrirPendencia} />
       {/* Impressora de ilha offline: aviso por cima de tudo, com "Imprimir na principal". */}
       <AvisoIlhas />
       {/* Novo pedido ocupa a tela toda, sem a margem creme. */}
@@ -156,6 +161,15 @@ export function TelaPrincipal({ usuario, aoSair, aoTrocarLoja }) {
             acao();
           }}
           aoFechar={() => setPerguntaSaida(null)} />
+      )}
+      {/* Por cima de tudo, inclusive da tela "Abrir caixa" (o informe não depende do caixa). */}
+      {insumos.janela && (
+        <JanelaInsumos situacao={insumos.situacao} modo={insumos.janela} aoFechar={insumos.fechar}
+          aoRecarregar={insumos.recarregar}
+          aoInformado={(r) => {
+            insumos.informado(r);
+            setAviso(avisoDoInforme(r));
+          }} />
       )}
       {painelCaixa && caixa && (
         <PainelCaixa caixa={caixa} aoMudar={setCaixa} aoFechar={() => setPainelCaixa(false)}

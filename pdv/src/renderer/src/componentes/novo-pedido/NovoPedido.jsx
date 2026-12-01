@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { atualizarPrecos, itensParaApi } from '../../lib/lancamento.js';
+import { avisoDoLancar, linhasBloqueadas } from '../../lib/insumos.js';
 import { diaOperacional, horaVirada } from '../../lib/caixa.js';
 import { formatarDataHora } from '../../lib/formatar.js';
 import {
@@ -267,11 +268,21 @@ export function NovoPedido({ aoSair, aoConcluir }) {
       if (ok) irPara(indice + 1);
     } else if (etapa === 'produtos') {
       if (!linhas.length) setMensagem('Adicione pelo menos um item.');
+      else if (avisoBloqueio) setMensagem(avisoBloqueio);
       else abrirPagamento();
     }
   }
 
+  // Itens com produto bloqueado por insumo do dia (pelo cardápio carregado): "Lançar" fica
+  // desabilitado até o operador remover (ou o informe liberar: o cardápio recarrega sozinho).
+  const bloqueadas = useMemo(() => {
+    const porId = new Map((cardapio?.categorias ?? []).flatMap((c) => c.produtos).map((p) => [p.id, p]));
+    return linhasBloqueadas(linhas, porId);
+  }, [cardapio, linhas]);
+  const avisoBloqueio = avisoDoLancar(linhas, bloqueadas);
+
   function abrirPagamento() {
+    if (avisoBloqueio) return;
     setErroEnvio('');
     setPagamento(true);
   }
@@ -334,7 +345,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
       setEnviando(false);
       setErroEnvio(err.message);
       // Nada foi criado: estoque/produto mudou. Recarrega para a grade mostrar.
-      if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
+      if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
     }
   }
 
@@ -407,7 +418,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
               desvincularCliente();
               irPara(etapas.indexOf('cliente'));
             }}
-            aoLancar={abrirPagamento} erroLancar={null} />
+            aoLancar={abrirPagamento} erroLancar={null} bloqueadas={bloqueadas} avisoBloqueio={avisoBloqueio} />
         )}
         </div>
         <ol className="novo-pedido__bolinhas" aria-label="Etapas">

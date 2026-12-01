@@ -10,6 +10,7 @@ import {
   opcoesDoItem,
   adicionaisDoProduto,
   primeiroLancavel,
+  estadoNaComanda,
   QUANTIDADE_MAX_LINHA,
   teclaVaiParaBusca,
   contarItens,
@@ -163,6 +164,17 @@ describe('salão: busca de produtos na comanda', () => {
   test('Enter lança o primeiro que não está esgotado', () => {
     assert.equal(primeiroLancavel(filtrarProdutos(cardapio, 'coca')).nome, 'Coca-Cola Lata');
     assert.equal(primeiroLancavel(filtrarProdutos(cardapio, '2l')), null);
+  });
+
+  test('bloqueado por insumo do dia: desabilitado com o motivo e o Enter pula', () => {
+    const bloqueado = { id: 40, nome: 'X-Bacon', esgotado: false, bloqueado: true, bloqueadoPorInsumo: [{ id: 7, nome: 'Pão de lanche' }] };
+    const livre = { id: 41, nome: 'X-Burguer', esgotado: false, bloqueado: false, bloqueadoPorInsumo: [] };
+    assert.deepEqual(estadoNaComanda(bloqueado), { desabilitado: true, selo: 'Bloqueado', bloqueio: 'Falta informar: Pão de lanche' });
+    assert.deepEqual(estadoNaComanda({ id: 1, esgotado: true }), { desabilitado: true, selo: 'Esgotado', bloqueio: null });
+    assert.deepEqual(estadoNaComanda(livre), { desabilitado: false, selo: null, bloqueio: null });
+    const c = { categorias: [{ nome: 'Lanches', produtos: [bloqueado, livre] }] };
+    assert.equal(primeiroLancavel(filtrarProdutos(c, 'x-')).nome, 'X-Burguer');
+    assert.equal(primeiroLancavel(filtrarProdutos(c, 'bacon')), null);
   });
 
   test('letras e números vão para a busca; atalhos, espaço e teclas especiais não', () => {

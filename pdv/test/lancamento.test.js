@@ -45,6 +45,15 @@ describe('grade do lançamento (PDV)', () => {
     assert.equal(alterarQuantidade(linhas, linhas[0].chave, +1, p), linhas);
   });
 
+  test('bloqueado por insumo do dia: desabilitado com o motivo, mesmo fora de hoje ou com saldo (não é como o "disponível hoje")', () => {
+    const p = produto({ saldo: 10, bloqueado: true, bloqueadoPorInsumo: [{ id: 7, nome: 'Pão de lanche' }] });
+    assert.deepEqual(estadoDoProduto(p), { desabilitado: true, motivo: 'Bloqueado', bloqueio: 'Falta informar: Pão de lanche', foraDeHoje: false });
+    assert.deepEqual(adicionarProduto([], p), [], 'tocar não adiciona');
+    assert.equal(estadoDoProduto({ ...p, disponivelHoje: false }).desabilitado, true);
+    // O informe liberou (cardápio novo sem o bloqueio): volta ao normal.
+    assert.equal(estadoDoProduto({ ...p, bloqueado: false, bloqueadoPorInsumo: [] }).desabilitado, false);
+  });
+
   test('fora de "disponível hoje" ganha aviso, mas pode ser lançado', () => {
     const e = estadoDoProduto(produto({ disponivelHoje: false }));
     assert.equal(e.desabilitado, false);

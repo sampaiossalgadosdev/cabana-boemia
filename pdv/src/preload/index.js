@@ -130,6 +130,16 @@ contextBridge.exposeInMainWorld('pdv', {
   cardapio: {
     obter: (turnoId) => chamar('cardapio:obter', turnoId == null ? null : Number(turnoId)),
   },
+  insumos: {
+    pendentes: () => chamar('insumos:pendentes'),
+    informar: (lista) =>
+      chamar(
+        'insumos:informar',
+        Array.isArray(lista)
+          ? lista.map((i) => ({ insumoId: Number(i?.insumoId), tipo: String(i?.tipo ?? ''), quantidade: Number(i?.quantidade) }))
+          : [],
+      ),
+  },
   bairros: {
     listar: () => chamar('bairros:listar'),
   },

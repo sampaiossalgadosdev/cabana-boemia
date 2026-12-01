@@ -40,6 +40,36 @@ export const valorDaLinhaDaSacola = (l) => valorDaLinha(l.precoCentavos, l.quant
 export const totalDaSacola = (sacola) => sacola.reduce((s, l) => s + valorDaLinhaDaSacola(l), 0);
 export const unidades = (sacola) => sacola.reduce((s, l) => s + l.quantidade, 0);
 
+// ───────── Insumos do dia ─────────
+
+const listaDeNomes = (nomes) =>
+  nomes.length <= 1 ? (nomes[0] ?? '') : `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}`;
+
+/**
+ * Produto bloqueado por insumo do dia não informado (o PDV informa; a API recusa o lançamento):
+ * "Falta informar Pão de lanche", ou null.
+ */
+export function motivoDoBloqueio(produto) {
+  if (!produto?.bloqueado) return null;
+  const nomes = (produto.bloqueadoPorInsumo ?? []).map((i) => i.nome);
+  return `Falta informar ${nomes.length ? listaDeNomes(nomes) : 'o estoque de hoje'}`;
+}
+
+/**
+ * Linhas da sacola com produto bloqueado agora, pelo cardápio carregado (produto de outro turno
+ * não é conferido: o envio recusa se for o caso).
+ * @returns {Map<string, string>} chave da linha → "Bloqueado · falta informar Pão de lanche"
+ */
+export function bloqueiosDaSacola(sacola, cardapio) {
+  const porId = new Map((cardapio?.categorias ?? []).flatMap((c) => c.produtos).map((p) => [p.id, p]));
+  const r = new Map();
+  for (const l of sacola ?? []) {
+    const motivo = motivoDoBloqueio(porId.get(l.produtoId));
+    if (motivo) r.set(chaveDaLinha(l), `Bloqueado · ${motivo.charAt(0).toLowerCase()}${motivo.slice(1)}`);
+  }
+  return r;
+}
+
 // ───────── Exibição ─────────
 
 /** "R$ 12,50". */

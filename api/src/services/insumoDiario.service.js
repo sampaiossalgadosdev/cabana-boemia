@@ -151,6 +151,29 @@ export async function situacaoDaLoja(lojaId, agora = new Date(), db = prisma) {
 }
 
 /**
+ * Para as telas (PDV e retaguarda): a situação de agora e TODOS os insumos com "Informar todo dia"
+ * da loja (`marcados`, em ordem de nome, com `pendente`), para a atualização no meio do turno.
+ * Fica fora de `situacaoDaLoja` (cardápios, bloqueio e rotina não precisam da lista).
+ * @returns {Promise<Awaited<ReturnType<typeof situacaoDaLoja>> & {
+ *   marcados: { id: number, nome: string, estoque: number, pendente: boolean }[] }>}
+ */
+export async function situacaoParaTela(lojaId, agora = new Date(), db = prisma) {
+  const [situacao, insumos] = await Promise.all([
+    situacaoDaLoja(lojaId, agora, db),
+    db.insumo.findMany({ where: { lojaId, informarTodoDia: true }, select: { id: true, nome: true, estoque: true } }),
+  ]);
+  return { ...situacao, marcados: listarMarcados(insumos, situacao.pendentes) };
+}
+
+/** Insumos marcados em ordem de nome, com `pendente` (está na lista de pendências agora). */
+export function listarMarcados(insumos, pendentes) {
+  const ids = new Set(pendentes.map((p) => p.id));
+  return insumos
+    .map((i) => ({ id: i.id, nome: i.nome, estoque: i.estoque, pendente: ids.has(i.id) }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/**
  * Recusa (409 INSUMO_PENDENTE) a venda de produtos bloqueados. Lê do banco na hora (nunca de
  * cache). `produtos` = linhas com `{ id, nome, insumos: [{ insumoId }] }`.
  */
@@ -232,8 +255,8 @@ export async function registrarInformes(lojaId, informes, { usuarioId = null, ag
     timeout: 15_000,
   });
   avisarCardapioAtualizado(lojaId, 'insumos');
-  const { turno, pendentes } = await situacaoDaLoja(lojaId, agora);
-  return { dataRef: r.dataRef, informes: r.informes, turno, pendentes };
+  const { turno, pendentes, marcados } = await situacaoParaTela(lojaId, agora);
+  return { dataRef: r.dataRef, informes: r.informes, turno, pendentes, marcados };
 }
 
 // ───────── Aviso em tempo real quando uma pendência começa ─────────

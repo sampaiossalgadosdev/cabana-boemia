@@ -35,6 +35,7 @@ import { cardapioDaEquipe } from './equipe.service.js';
 import { identidadeDaLoja } from './identidade.service.js';
 import * as ilhaService from './ilha.service.js';
 import { saldoDisponivel } from './publico.service.js';
+import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 import { NAO_IMPRIMIU_MS, naoImprimiu, situacaoDoPdv, usaImpressao } from './presencaPdv.service.js';
 
 /** Papéis que entram no app do garçom (o ADMIN trabalha pela retaguarda). */
@@ -188,11 +189,19 @@ export async function abrirComanda(lojaId, usuario, { idEnvio, nomeCliente, mesa
   return { comanda: await comandaComImpressao(r.pedido, agora), repetido: r.repetido };
 }
 
-/** Motivo para recusar a linha antes da baixa (produto e adicionais), ou null. */
-function recusaDaLinha(produto, linha) {
+/** Motivo para recusar a linha antes da baixa (produto, insumo do dia e adicionais), ou null. */
+function recusaDaLinha(produto, linha, pendentes = []) {
   const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
   if (motivo) return { codigo: 'PRODUTO_INDISPONIVEL', motivo: `Indisponível: ${motivo}` };
   if (produto.tipoPreco === 'POR_KG') return { codigo: 'POR_KG_SO_NO_BALCAO', motivo: 'Vendido por peso: só no balcão' };
+  const insumos = bloqueioDoProduto(produto, pendentes);
+  if (insumos.length) {
+    return {
+      codigo: 'INSUMO_PENDENTE',
+      motivo: `Bloqueado: falta informar o estoque de hoje de ${insumos.map((i) => i.nome).join(', ')}`,
+      insumos,
+    };
+  }
   try {
     calcularValores([linha], new Map([[produto.id, produto]]));
   } catch (err) {
@@ -238,6 +247,8 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
       insumoIds,
       tx,
     );
+    // Insumos do dia ainda não informados (lidos na hora, com o estoque já travado).
+    const { pendentes } = insumoIds.length ? await situacaoDaLoja(lojaId, agora, tx) : { pendentes: [] };
     // O envio entra antes dos itens (os itens apontam para ele); o resultado vai no fim.
     await envioRepo.criar({ id: dados.idEnvio, lojaId, usuarioId: usuario.id, tipo: 'LANCAR_ITENS', pedidoId, criadoEm: agora }, tx);
 
@@ -253,7 +264,7 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
         observacao: item.observacao ?? null,
         adicionais: item.adicionais,
       }));
-      const recusa = produto ? recusaDaLinha(produto, unidades[0]) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
+      const recusa = produto ? recusaDaLinha(produto, unidades[0], pendentes) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
       if (recusa) {
         recusados.push({ ...base, ...recusa });
         continue;

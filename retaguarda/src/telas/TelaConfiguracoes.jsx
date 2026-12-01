@@ -75,6 +75,7 @@ function FormConfig({ config, aoSalvar }) {
     setF({
       nomeRestaurante: config.nomeRestaurante,
       whatsappNumero: formatarWhatsapp(config.whatsappNumero),
+      whatsappDono: config.whatsappDono ? formatarWhatsapp(config.whatsappDono) : '',
       tempoEstimadoPadraoMin: String(config.tempoEstimadoPadraoMin),
       horaViradaDia: String(config.horaViradaDia ?? 4),
       freteGratisAtivo: Boolean(config.freteGratisAtivo),
@@ -110,6 +111,7 @@ function FormConfig({ config, aoSalvar }) {
       await api.config.salvar({
         nomeRestaurante: f.nomeRestaurante.trim(),
         whatsappNumero: f.whatsappNumero,
+        whatsappDono: f.whatsappDono.trim(),
         tempoEstimadoPadraoMin: tempo,
         horaViradaDia: Number(f.horaViradaDia),
         freteGratisAtivo: f.freteGratisAtivo,
@@ -151,6 +153,21 @@ function FormConfig({ config, aoSalvar }) {
               aria-invalid={Boolean(erros.whatsappNumero) || undefined}
               aria-describedby={d}
               onChange={mudar('whatsappNumero')}
+            />
+          )}
+        </Campo>
+        <Campo rotulo="WhatsApp do dono" erro={erros.whatsappDono} ajuda="Com DDD. Só cadastro por enquanto: o cliente não vê.">
+          {(id, d) => (
+            <input
+              id={id}
+              className="entrada"
+              type="tel"
+              inputMode="tel"
+              placeholder="(43) 99999-0000"
+              value={f.whatsappDono}
+              aria-invalid={Boolean(erros.whatsappDono) || undefined}
+              aria-describedby={d}
+              onChange={mudar('whatsappDono')}
             />
           )}
         </Campo>

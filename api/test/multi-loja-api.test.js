@@ -110,6 +110,7 @@ describe('API multi-loja: vitrine, pedido por loja, ADMIN, tempo real, impressã
         nome: 'Lanchonete do Zé',
         documento: '12.345.678/0001-90',
         whatsapp: '(43) 99999-1111',
+        whatsappDono: '(43) 3555-1234',
         corPrimaria: '#123456',
         logoUrl: 'https://exemplo.com/ze.png',
         turnos: ['Noite'],
@@ -118,6 +119,7 @@ describe('API multi-loja: vitrine, pedido por loja, ADMIN, tempo real, impressã
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.equal(r.corpo.loja.documento, '12345678000190');
     assert.equal(r.corpo.loja.whatsapp, '5543999991111');
+    assert.equal(r.corpo.loja.whatsappDono, '554335551234');
     loja.ze = r.corpo.loja;
     assert.equal(await prisma.turno.count({ where: { lojaId: loja.ze.id, nome: 'Noite' } }), 1);
 
@@ -127,6 +129,11 @@ describe('API multi-loja: vitrine, pedido por loja, ADMIN, tempo real, impressã
 
     const ed = await api('PATCH', `/plataforma/lojas/${loja.ze.id}`, { token: tk.admin, corpo: { descricao: 'Lanches na chapa', ordem: 2 } });
     assert.equal(ed.corpo.loja.descricao, 'Lanches na chapa');
+    assert.equal(ed.corpo.loja.whatsappDono, '554335551234', 'ausente no PATCH = não mexe');
+    const zap = await api('PATCH', `/plataforma/lojas/${loja.ze.id}`, { token: tk.admin, corpo: { whatsappDono: '43 99888-7766' } });
+    assert.equal(zap.corpo.loja.whatsappDono, '5543998887766');
+    assert.equal((await api('PATCH', `/plataforma/lojas/${loja.ze.id}`, { token: tk.admin, corpo: { whatsappDono: '123' } })).status, 400);
+    assert.equal((await api('PATCH', `/plataforma/lojas/${loja.ze.id}`, { token: tk.admin, corpo: { whatsappDono: '' } })).corpo.loja.whatsappDono, '');
     const fixo = await api('PATCH', `/plataforma/lojas/${loja.cabana.id}`, { token: tk.admin, corpo: { slug: 'cabana' } });
     assert.equal(fixo.corpo.erro.codigo, 'SLUG_FIXO');
     assert.equal((await api('PATCH', '/plataforma/lojas/99999', { token: tk.admin, corpo: { nome: 'X' } })).status, 404);

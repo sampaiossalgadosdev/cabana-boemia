@@ -71,6 +71,8 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/estoque/movimentacoes', assincrono(c.movimentacoes));
   r.post('/insumos', assincrono(c.criarInsumo));
   r.put('/insumos/:id', assincrono(c.alterarInsumo));
+  r.get('/insumos/pendentes', assincrono(c.insumosPendentes));
+  r.post('/insumos/informes', assincrono(c.informarInsumos));
 
   // Perfil da loja: cor primária e logo (o ADMIN define o padrão).
   r.get('/perfil', assincrono(c.obterPerfil));

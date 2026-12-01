@@ -221,7 +221,7 @@ describe('retaguarda: estoque (entrada, ajuste, histórico)', { skip: semBancoDe
     assert.equal((await api('GET', '/retaguarda/estoque/movimentacoes?tipo=ROUBO')).status, 400);
   });
 
-  test('insumos: criar (saldo 0), renomear, mínimo; nome repetido = 409; o saldo não muda pelo cadastro', async () => {
+  test('insumos: criar (saldo 0), renomear, mínimo; nome repetido = 409; "estoque" no cadastro vira informe SUBSTITUIR', async () => {
     const r = await api('POST', '/retaguarda/insumos', { nome: 'Pão de hambúrguer australiano', estoqueMinimo: 4 });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.equal(r.corpo.insumo.estoque, 0);
@@ -232,10 +232,16 @@ describe('retaguarda: estoque (entrada, ajuste, histórico)', { skip: semBancoDe
     assert.equal(rep.status, 409);
     assert.equal(rep.corpo.erro.codigo, 'NOME_EM_USO');
 
-    const alt = await api('PUT', `/retaguarda/insumos/${r.corpo.insumo.id}`, { nome: 'Pão australiano', estoqueMinimo: 0, estoque: 999 });
+    const alt = await api('PUT', `/retaguarda/insumos/${r.corpo.insumo.id}`, { nome: 'Pão australiano', estoqueMinimo: 0, estoque: 999, estoqueCarregado: 0 });
     assert.equal(alt.status, 200);
     assert.equal(alt.corpo.insumo.nome, 'Pão australiano');
-    assert.equal(alt.corpo.insumo.estoque, 0, 'estoque no corpo é ignorado');
+    // Insumos do dia: o "Estoque atual" do formulário é um informe SUBSTITUIR (com histórico).
+    assert.equal(alt.corpo.insumo.estoque, 999);
+    assert.equal(alt.corpo.insumo.informarTodoDia, false);
+    assert.equal(await prisma.informeInsumo.count({ where: { insumoId: r.corpo.insumo.id, tipo: 'SUBSTITUIR', estoqueDepois: 999 } }), 1);
+    const semEstoque = await api('PUT', `/retaguarda/insumos/${r.corpo.insumo.id}`, { nome: 'Pão australiano', informarTodoDia: true });
+    assert.equal(semEstoque.corpo.insumo.estoque, 999, 'sem "estoque": o saldo não muda');
+    assert.equal(semEstoque.corpo.insumo.informarTodoDia, true);
     assert.equal((await api('PUT', '/retaguarda/insumos/999999', { nome: 'X' })).status, 404);
   });
 });

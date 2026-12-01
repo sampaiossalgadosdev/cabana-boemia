@@ -114,6 +114,7 @@ const CAMPOS_EDITAVEIS = [
   'documento',
   'endereco',
   'whatsapp',
+  'whatsappDono',
   'logoUrl',
   'corPrimaria',
   'corFundo',
@@ -132,6 +133,7 @@ function lojaDaPlataforma(l) {
   const saida = { id: l.id };
   for (const c of CAMPOS_EDITAVEIS) saida[c] = l[c] ?? null;
   saida.whatsapp = l.whatsapp ?? '';
+  saida.whatsappDono = l.whatsappDono ?? '';
   if (l._count) Object.assign(saida, { usuarios: l._count.usuarios, pedidos: l._count.pedidos });
   // Frete grátis (para o aviso do piso ao mudar o modo de entrega) e o pagamento online.
   saida.freteGratisAtivo = Boolean(l.freteGratisAtivo);

@@ -108,6 +108,8 @@ model Loja {
   documento                 String?          @db.VarChar(14) // CNPJ (14) ou CPF (11), só dígitos
   endereco                  String?          @db.VarChar(200)
   whatsapp                  String           @default("") // só dígitos com o 55 (wa.me); vazio = não configurado
+  /// WhatsApp do dono (só cadastro; nenhum envio ainda). Só dígitos com o 55; vazio = não informado.
+  whatsappDono              String           @default("") @db.VarChar(13)
   logoUrl                   String?          @db.VarChar(500)
   corPrimaria               String?          @db.VarChar(7) // "#RRGGBB"
   corFundo                  String?          @db.VarChar(7)
@@ -152,6 +154,7 @@ model Loja {
   categorias         Categoria[]
   produtos           Produto[]
   insumos            Insumo[]
+  informesInsumo     InformeInsumo[]
   adicionais         Adicional[]
   turnos             Turno[]
   areas              AreaEntrega[]
@@ -214,6 +217,7 @@ model Usuario {
   recebimentosDesfeitos Recebimento[]         @relation("RecebimentoDesfeitoPor")
   itensLancados         ItemPedido[]          @relation("ItemLancadoPor")
   enviosGarcom          EnvioGarcom[]
+  informesInsumo        InformeInsumo[]
 
   @@index([lojaId])
 }
@@ -421,17 +425,50 @@ model ProdutoTurno {
 // ───────────── Estoque ─────────────
 
 model Insumo {
-  id            Int    @id @default(autoincrement())
-  lojaId        Int
-  nome          String
-  estoque       Int    @default(0) // saldo oficial
-  estoqueMinimo Int    @default(0)
+  id              Int     @id @default(autoincrement())
+  lojaId          Int
+  nome            String
+  estoque         Int     @default(0) // saldo oficial
+  estoqueMinimo   Int     @default(0) // 0 = sem aviso (opcional na tela)
+  /// A loja informa o estoque todo dia: sem informe do dia, os produtos que o usam ficam
+  /// bloqueados no turno ativo (services/insumoDiario.service.js).
+  informarTodoDia Boolean @default(false)
 
   loja          Loja                  @relation(fields: [lojaId], references: [id])
   produtos      ProdutoInsumo[]
   movimentacoes MovimentacaoEstoque[]
+  informes      InformeInsumo[]
 
   @@unique([lojaId, nome])
+}
+
+/// SUBSTITUIR = contagem (o estoque passa a ser a quantidade); SOMAR = chegou mais.
+enum TipoInformeInsumo {
+  SUBSTITUIR
+  SOMAR
+}
+
+/// Cada informe do estoque de um insumo. `dataRef` = dia operacional do início do turno ativo
+/// (fora de turno, o de agora). Existe informe na data = o insumo não está pendente nela.
+/// CHECKs: quantidade >= 0 e estoqueDepois coerente com o tipo (migration insumos_do_dia).
+model InformeInsumo {
+  id            Int               @id @default(autoincrement())
+  lojaId        Int
+  insumoId      Int
+  dataRef       DateTime          @db.Date
+  tipo          TipoInformeInsumo
+  quantidade    Int
+  estoqueAntes  Int
+  estoqueDepois Int
+  usuarioId     Int?
+  criadoEm      DateTime          @default(now())
+
+  loja    Loja     @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  insumo  Insumo   @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([lojaId, dataRef, insumoId])
+  @@index([insumoId])
 }
 
 /// Adicional da loja (bacon extra, ovo…), com preço, oferecido nos produtos ligados por

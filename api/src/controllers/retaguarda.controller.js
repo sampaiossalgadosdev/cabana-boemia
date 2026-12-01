@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
 import { ErroHttp } from '../lib/erros.js';
-import { idSchema } from './esquemas.js';
+import { idSchema, informesSchema, quantidadeInsumo } from './esquemas.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as categoriaService from '../services/categoria.service.js';
 import * as produtoService from '../services/produto.service.js';
 import * as adicionalService from '../services/adicional.service.js';
 import * as bairroService from '../services/bairro.service.js';
 import * as estoqueService from '../services/estoque.service.js';
+import * as insumoDiarioService from '../services/insumoDiario.service.js';
 import * as configuracaoService from '../services/configuracao.service.js';
 import * as garcomService from '../services/garcom.service.js';
 import * as turnoService from '../services/turno.service.js';
@@ -216,8 +217,25 @@ const turnoAlterarSchema = z
 
 const insumoSchema = z.object({
   nome: nome(60),
+  // Opcional na tela (vazio = 0 = sem aviso).
   estoqueMinimo: quantidadeEstoque('Estoque mínimo inválido').default(0),
+  // Ausente = não mexe (no POST, desligado).
+  informarTodoDia: z.boolean({ error: 'Valor inválido' }).optional(),
+  // "Estoque atual": presente = informe SUBSTITUIR (insumos do dia); ausente = não mexe.
+  estoque: quantidadeInsumo.optional(),
 });
+
+/**
+ * Editar: o estoque vai junto com o valor que o formulário carregou (`estoqueCarregado`); se o
+ * banco mudou no meio (vendas, outro informe), o service recusa com 409 ESTOQUE_MUDOU.
+ */
+const insumoAlterarSchema = insumoSchema
+  .extend({ estoqueCarregado: quantidadeInsumo.optional() })
+  .superRefine((d, ctx) => {
+    if (d.estoque !== undefined && d.estoqueCarregado === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['estoqueCarregado'], message: 'Recarregue o insumo e tente de novo' });
+    }
+  });
 
 /** Exatamente um alvo: produto (bebida) ou insumo. */
 const alvo = {
@@ -267,6 +285,20 @@ const configSchema = z.object({
     }
     return n;
   }),
+  // WhatsApp do dono (só cadastro): vazio apaga; ausente = não mexe. Fixo ou celular.
+  whatsappDono: z
+    .string({ error: 'WhatsApp do dono inválido' })
+    .trim()
+    .transform((v, ctx) => {
+      if (!v) return '';
+      const n = configuracaoService.normalizarWhatsapp(v);
+      if (!n) {
+        ctx.addIssue({ code: 'custom', message: 'WhatsApp do dono inválido: informe DDD e número' });
+        return z.NEVER;
+      }
+      return n;
+    })
+    .optional(),
   tempoEstimadoPadraoMin: z
     .number({ error: 'Tempo inválido' })
     .int('Use minutos inteiros')
@@ -438,11 +470,23 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.json(await estoqueService.visaoGeral(req.lojaId));
     },
     async criarInsumo(req, res) {
-      res.status(201).json({ insumo: await estoqueService.criarInsumo(req.lojaId, validar(insumoSchema, req.body)) });
+      const dados = validar(insumoSchema, req.body);
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.status(201).json({ insumo: await estoqueService.criarInsumo(req.lojaId, dados, quem) });
     },
     async alterarInsumo(req, res) {
-      const dados = validar(insumoSchema, req.body);
-      res.json({ insumo: await estoqueService.atualizarInsumo(req.lojaId, id(req), dados) });
+      const dados = validar(insumoAlterarSchema, req.body);
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.json({ insumo: await estoqueService.atualizarInsumo(req.lojaId, id(req), dados, quem) });
+    },
+    /** Insumos do dia: a mesma regra do PDV (vários de uma vez, tipo obrigatório). */
+    async informarInsumos(req, res) {
+      const { informes } = validar(informesSchema, req.body ?? {});
+      const quem = { usuarioId: req.usuario.id, agora: relogio() };
+      res.status(201).json(await insumoDiarioService.registrarInformes(req.lojaId, informes, quem));
+    },
+    async insumosPendentes(req, res) {
+      res.json(await insumoDiarioService.situacaoDaLoja(req.lojaId, relogio()));
     },
     async entrada(req, res) {
       const d = validar(entradaSchema, req.body);

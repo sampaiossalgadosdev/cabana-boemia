@@ -42,6 +42,7 @@ import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import { alertarUmaVez } from './alerta.service.js';
 import * as ilhaService from './ilha.service.js';
+import { conferirSemPendencia } from './insumoDiario.service.js';
 
 /** APP: o app Taaki Delivery (antes ia como SITE). Fica por último: a ordem dos relatórios não muda. */
 export const CANAIS = ['SITE', 'WHATSAPP', 'SALAO', 'APP'];
@@ -913,6 +914,15 @@ async function criarNaTransacao(tx, d) {
       codigo: 'PAGAMENTO_ONLINE_INDISPONIVEL',
     });
   }
+
+  // 4b. Insumo do dia não informado bloqueia os produtos que o usam (todos os canais).
+  await conferirSemPendencia(
+    tx,
+    d.lojaId,
+    valores.linhas.map((l) => l.produto),
+    d.agora,
+    { cliente: ehCanalDoCliente(d.canal) },
+  );
 
   // 5. Baixa atômica do estoque (409 com o nome do que acabou). No Pix é a reserva dos 15 minutos.
   await baixarEstoque(tx, necessidadesDeEstoque(valores.linhas));

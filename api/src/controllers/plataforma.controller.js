@@ -121,6 +121,18 @@ const camposLoja = {
       if (!n) ctx.addIssue({ code: 'custom', message: 'WhatsApp inválido (DDD + número)' });
       return n ?? '';
     }),
+  // WhatsApp do dono (só cadastro): mesma regra do da loja (fixo ou celular, DDD conferido).
+  whatsappDono: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => v || '')
+    .transform((v, ctx) => {
+      if (!v) return '';
+      const n = normalizarWhatsapp(v);
+      if (!n) ctx.addIssue({ code: 'custom', message: 'WhatsApp do dono inválido (DDD + número)' });
+      return n ?? '';
+    }),
   logoUrl: logo,
   logoUrlPadrao: logo,
   corPrimaria: corLegivel,

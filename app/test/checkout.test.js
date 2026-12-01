@@ -72,9 +72,9 @@ test('erro do envio: 401 sai; rede = genérico; API = a mensagem dela', () => {
   });
 });
 
-test('erro do envio: estoque, produto ou loja = recarregar o cardápio', () => {
+test('erro do envio: estoque, produto, loja ou insumo do dia = recarregar o cardápio', () => {
   const ctx = { itens: [], taxaBairroCentavos: 500, taxaEntregaCentavos: 500 };
-  for (const codigo of ['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA']) {
+  for (const codigo of ['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA', 'INSUMO_PENDENTE']) {
     assert.deepEqual(interpretarErroDoEnvio(new ErroApiFalso(409, codigo, `msg ${codigo}`), ctx), { acao: 'cardapio', mensagem: `msg ${codigo}` });
   }
 });

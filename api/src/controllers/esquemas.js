@@ -70,3 +70,29 @@ export function trocoSoEmDinheiro(d, ctx) {
     ctx.addIssue({ code: 'custom', path: ['trocoParaCentavos'], message: 'Troco só para pagamento em dinheiro' });
   }
 }
+
+/** Estoque de insumo informado (inteiro >= 0; a unidade do insumo fica para outro lote). */
+export const quantidadeInsumo = z
+  .number({ error: 'Informe a quantidade' })
+  .int('Use um número inteiro')
+  .min(0, 'A quantidade não pode ser negativa')
+  .max(1_000_000, 'Quantidade grande demais');
+
+/**
+ * Informe dos insumos do dia (PDV e retaguarda): vários de uma vez, sem repetir. O tipo é
+ * obrigatório e sem padrão: SUBSTITUIR (contagem) ou SOMAR (chegou mais).
+ */
+export const informesSchema = z.object({
+  informes: z
+    .array(
+      z.object({
+        insumoId: z.number({ error: 'Insumo inválido' }).int().positive(),
+        tipo: z.enum(['SUBSTITUIR', 'SOMAR'], { error: 'Escolha substituir ou somar' }),
+        quantidade: quantidadeInsumo,
+      }),
+      { error: 'Informe os insumos' },
+    )
+    .min(1, 'Informe ao menos um insumo')
+    .max(50, 'No máximo 50 insumos por vez')
+    .refine((l) => new Set(l.map((i) => i.insumoId)).size === l.length, 'Insumo repetido'),
+});

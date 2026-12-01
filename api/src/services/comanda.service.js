@@ -54,6 +54,7 @@ import { dividirValor, emAberto, itemComPagamento, PARTES_MAX, PARTES_MIN } from
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { exigirCaixaAberto } from './caixa.service.js';
 import * as ilhaService from './ilha.service.js';
+import { conferirSemPendencia } from './insumoDiario.service.js';
 
 const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
 
@@ -147,7 +148,7 @@ export async function buscarComanda(lojaId, id) {
 /**
  * @param {{ produtoId: number, quantidade?: number, pesoGramas?: number | null, observacao?: string | null }} item
  */
-export async function lancarItem(lojaId, id, item, { usuarioId = null } = {}) {
+export async function lancarItem(lojaId, id, item, { usuarioId = null, agora = new Date() } = {}) {
   const pedido = await prisma.$transaction(async (tx) => {
     await travarAberta(tx, lojaId, id);
 
@@ -162,6 +163,8 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null } = {}) {
     if (produto.tipoPreco !== 'POR_KG' && item.pesoGramas != null) {
       throw new ErroHttp(400, `"${produto.nome}" não é vendido por peso`, { codigo: 'VALIDACAO' });
     }
+    // Insumo do dia não informado: 409 INSUMO_PENDENTE (antes de baixar estoque).
+    await conferirSemPendencia(tx, lojaId, [produto], agora);
 
     const linha = {
       produtoId: produto.id,
@@ -262,6 +265,7 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
       }
       // Unidades novas com a observação e os adicionais da linha (adicionais pelo preço de agora;
       // um que ficou inativo = 409 ADICIONAL_INDISPONIVEL e nada muda).
+      await conferirSemPendencia(tx, lojaId, [produto], agora);
       const { observacao, adicionais } = itens.at(-1);
       const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais }));
       const { linhas } = calcularValores(novos, new Map([[produtoId, produto]]));

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { nomeDaOrigem } from '@restaurante/shared/origem';
 import { NOMES_MOVIMENTACAO, comSinal, errosPorCampo, formatarDataHora } from '../lib/formatar.js';
-import { Campo, Dialogo, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { dadosDoInsumo, estoqueMudouNoMeio, mensagemDoInsumo, soNumero } from '../lib/insumos.js';
 
 /**
  * Estoque: bebidas (estoque próprio) e insumos. Entrada soma; Ajuste grava o
@@ -150,7 +151,7 @@ function Saldos({ dados, recarregar, verHistorico }) {
           <thead>
             <tr>
               <th>Insumo</th>
-              <th className="num">Saldo</th>
+              <th className="num">Estoque</th>
               <th className="num">Mínimo</th>
               <th className="fim">
                 <span className="visualmente-oculto">Ações</span>
@@ -162,15 +163,27 @@ function Saldos({ dados, recarregar, verHistorico }) {
               <tr key={i.id} className={i.abaixoDoMinimo ? 'linha--alerta' : undefined}>
                 <td className="produto-nome">
                   {i.nome}
+                  {i.informarTodoDia && (
+                    <>
+                      {' '}
+                      <span className="etiqueta">informar todo dia</span>
+                    </>
+                  )}
                   <small>{i.produtos.length ? `Usado em: ${i.produtos.map((p) => p.nome).join(', ')}` : 'Nenhum produto usa'}</small>
                 </td>
-                {saldo(i)}
                 <td className="num">
-                  {i.estoqueMinimo}{' '}
+                  <strong>{i.estoque}</strong>{' '}
                   <button type="button" className="botao botao--texto botao--pequeno" onClick={() => setInsumo(i)}>
                     editar
                   </button>
+                  {i.abaixoDoMinimo && (
+                    <>
+                      {' '}
+                      <span className="etiqueta etiqueta--alerta">abaixo do mínimo</span>
+                    </>
+                  )}
                 </td>
+                <td className="num">{i.estoqueMinimo > 0 ? i.estoqueMinimo : '—'}</td>
                 <td className="fim">{acoes(i, { insumoId: i.id }, `i:${i.id}`)}</td>
               </tr>
             ))}
@@ -196,6 +209,7 @@ function Saldos({ dados, recarregar, verHistorico }) {
           avisar(mensagem);
           await recarregar();
         }}
+        aoRecarregar={recarregar}
       />
     </>
   );
@@ -317,34 +331,55 @@ function FormMovimento({ movimento, aoFechar, aoSalvar }) {
   );
 }
 
-function FormInsumo({ insumo, aoFechar, aoSalvar }) {
+function FormInsumo({ insumo, aoFechar, aoSalvar, aoRecarregar }) {
   const novo = insumo === 'novo';
   const [nome, setNome] = useState('');
-  const [minimo, setMinimo] = useState('0');
+  const [estoque, setEstoque] = useState('');
+  // O número mostrado ao abrir (ou ao recarregar depois do 409) e se o dono mexeu no campo.
+  const [carregado, setCarregado] = useState(null);
+  const [editado, setEditado] = useState(false);
+  const [erroGeral, setErroGeral] = useState('');
+  const [minimo, setMinimo] = useState('');
+  const [todoDia, setTodoDia] = useState(false);
   const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [de, setDe] = useState(null);
   if (insumo !== de) {
     setDe(insumo);
-    setNome(insumo && !novo ? insumo.nome : '');
-    setMinimo(insumo && !novo ? String(insumo.estoqueMinimo) : '0');
+    const existente = insumo && !novo ? insumo : null;
+    setNome(existente ? existente.nome : '');
+    setEstoque(existente ? String(existente.estoque) : '');
+    setCarregado(existente ? existente.estoque : null);
+    setEditado(false);
+    setErroGeral('');
+    setMinimo(existente && existente.estoqueMinimo > 0 ? String(existente.estoqueMinimo) : '');
+    setTodoDia(Boolean(existente?.informarTodoDia));
     setErros({});
     setSalvando(false);
   }
 
   async function salvar() {
-    const e = {};
-    if (!nome.trim()) e.nome = 'Informe o nome';
-    if (minimo === '') e.estoqueMinimo = 'Informe o mínimo (0 = sem aviso)';
-    setErros(e);
-    if (Object.keys(e).length) return;
+    const r = dadosDoInsumo({ novo, carregado, editado, nome, estoque, minimo, informarTodoDia: todoDia });
+    setErros(r.erros);
+    setErroGeral('');
+    if (!r.dados) return;
     setSalvando(true);
     try {
-      const dados = { nome: nome.trim(), estoqueMinimo: Number(minimo) };
-      if (novo) await api.estoque.criarInsumo(dados);
-      else await api.estoque.alterarInsumo(insumo.id, dados);
-      await aoSalvar(novo ? `${dados.nome} criado com saldo 0.` : `${dados.nome} salvo.`);
+      if (novo) await api.estoque.criarInsumo(r.dados);
+      else await api.estoque.alterarInsumo(insumo.id, r.dados);
+      await aoSalvar(mensagemDoInsumo({ novo, ...r }));
     } catch (err) {
+      // Vendas (ou outro informe) mudaram o estoque com o formulário aberto: recarrega o número.
+      const agora = estoqueMudouNoMeio(err);
+      if (agora != null) {
+        setCarregado(agora);
+        setEstoque(String(agora));
+        setEditado(false);
+        setErroGeral(err.message);
+        setSalvando(false);
+        aoRecarregar?.();
+        return;
+      }
       const porCampo = errosPorCampo(err);
       setErros(Object.keys(porCampo).length ? porCampo : { nome: err.message });
       setSalvando(false);
@@ -368,12 +403,47 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
         </>
       }
     >
+      {erroGeral && (
+        <div className="alerta" role="alert">
+          {erroGeral}
+        </div>
+      )}
       <Campo rotulo="Nome" erro={erros.nome}>
         {(id, d) => (
           <input id={id} className="entrada" maxLength={60} autoFocus value={nome} aria-describedby={d} onChange={(e) => setNome(e.target.value)} />
         )}
       </Campo>
-      <Campo rotulo="Estoque mínimo" erro={erros.estoqueMinimo} ajuda="Abaixo disso a linha fica vermelha.">
+      <Campo
+        rotulo="Estoque atual"
+        erro={erros.estoque}
+        ajuda={
+          novo
+            ? 'Quanto tem agora. Vazio = começa em 0.'
+            : 'Quanto tem agora. Editar este número conta como o informe do dia (substitui o estoque).'
+        }
+      >
+        {(id, d) => (
+          <input
+            id={id}
+            className="entrada entrada--curta"
+            inputMode="numeric"
+            value={estoque}
+            aria-invalid={Boolean(erros.estoque) || undefined}
+            aria-describedby={d}
+            onChange={(e) => {
+              setEstoque(soNumero(e.target.value));
+              setEditado(true);
+            }}
+          />
+        )}
+      </Campo>
+      <Campo
+        rotulo="Informar todo dia"
+        ajuda="Ligado: enquanto a loja não informar o estoque do dia, os produtos que usam este insumo ficam bloqueados no app, no site, no PDV e no garçom (só no turno que vende esses produtos)."
+      >
+        {() => <Interruptor ligado={todoDia} rotulo={todoDia ? 'Ligado' : 'Desligado'} aoMudar={setTodoDia} />}
+      </Campo>
+      <Campo rotulo="Estoque mínimo (opcional)" erro={erros.estoqueMinimo} ajuda="Abaixo disso a linha fica vermelha. Vazio = sem aviso.">
         {(id, d) => (
           <input
             id={id}
@@ -381,11 +451,10 @@ function FormInsumo({ insumo, aoFechar, aoSalvar }) {
             inputMode="numeric"
             value={minimo}
             aria-describedby={d}
-            onChange={(e) => setMinimo(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onChange={(e) => setMinimo(soNumero(e.target.value))}
           />
         )}
       </Campo>
-      {novo && <p className="suave">O saldo começa em 0; registre a primeira Entrada depois.</p>}
     </Dialogo>
   );
 }

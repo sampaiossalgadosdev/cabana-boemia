@@ -38,7 +38,18 @@ function intervalo(h) {
  * @returns {{ id: number, nome: string } | null}
  */
 export function calcularTurnoAtivo(turnos, agora) {
-  const { diaSemana, minutos } = partesLocais(agora);
+  return calcularTurnoAtivoComInicio(turnos, agora)?.turno ?? null;
+}
+
+/**
+ * Função pura: o turno ativo em `agora` e o instante em que o horário que está valendo
+ * começou (`inicioEm`, UTC). Horário que passou da meia-noite: o início é o de ontem.
+ * Base da data de referência dos insumos do dia (insumoDiario.service).
+ * @returns {{ turno: { id: number, nome: string }, inicioEm: Date } | null}
+ */
+export function calcularTurnoAtivoComInicio(turnos, agora) {
+  const local = partesLocais(agora);
+  const { diaSemana, minutos } = local;
   const ontem = (diaSemana + 6) % 7;
 
   for (const t of turnos) {
@@ -46,7 +57,10 @@ export function calcularTurnoAtivo(turnos, agora) {
       const { ini, fim } = intervalo(h);
       const cobreHoje = h.diaSemana === diaSemana && ini <= minutos && minutos < fim;
       const cobreDeOntem = h.diaSemana === ontem && ini <= minutos + DIA && minutos + DIA < fim;
-      if (cobreHoje || cobreDeOntem) return { id: t.id, nome: t.nome };
+      if (cobreHoje || cobreDeOntem) {
+        const dia = cobreHoje ? local.dia : local.dia - 1; // localParaUtc normaliza o dia 0
+        return { turno: { id: t.id, nome: t.nome }, inicioEm: localParaUtc(local.ano, local.mes, dia, ini) };
+      }
     }
   }
   return null;

@@ -14,6 +14,7 @@ import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
 import * as estoqueRepo from '../repositories/estoque.repository.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
+import { informarNaTransacao } from './insumoDiario.service.js';
 
 export const LIMITE_MOVIMENTACOES = 50;
 
@@ -25,6 +26,7 @@ const insumoPublico = (i) => ({
   nome: i.nome,
   estoque: i.estoque,
   estoqueMinimo: i.estoqueMinimo,
+  informarTodoDia: i.informarTodoDia,
   abaixoDoMinimo: abaixoDoMinimo(i.estoque, i.estoqueMinimo),
   produtos: i.produtos.map((pi) => pi.produto),
 });
@@ -59,12 +61,54 @@ async function gravarInsumo(lojaId, fn) {
   }
 }
 
-/** Insumo novo começa com saldo 0 (o saldo entra por Entrada). */
-export const criarInsumo = (lojaId, { nome, estoqueMinimo }) =>
-  gravarInsumo(lojaId, () => estoqueRepo.criarInsumo(lojaId, { nome, estoqueMinimo, estoque: 0 }));
+/** 409: o estoque mudou desde que o formulário abriu (a tela recarrega e pede para conferir). */
+const estoqueMudou = (atual) =>
+  new ErroHttp(
+    409,
+    `O estoque de ${atual.nome} mudou para ${atual.estoque} enquanto o formulário estava aberto. Confira o número e salve de novo.`,
+    { codigo: 'ESTOQUE_MUDOU', detalhes: { estoque: atual.estoque } },
+  );
 
-export const atualizarInsumo = (lojaId, id, { nome, estoqueMinimo }) =>
-  gravarInsumo(lojaId, () => estoqueRepo.atualizarInsumo(lojaId, id, { nome, estoqueMinimo }));
+/**
+ * Insumo novo começa com saldo 0. Com `estoque` (o "Estoque atual" do formulário), grava um
+ * informe SUBSTITUIR na mesma transação: vale como o informe do dia (insumos do dia).
+ */
+export const criarInsumo = (lojaId, { nome, estoqueMinimo = 0, informarTodoDia = false, estoque }, { usuarioId = null, agora = new Date() } = {}) =>
+  gravarInsumo(lojaId, () =>
+    prisma.$transaction(async (tx) => {
+      const insumo = await estoqueRepo.criarInsumo(lojaId, { nome, estoqueMinimo, informarTodoDia, estoque: 0 }, tx);
+      if (estoque === undefined) return insumo;
+      await informarNaTransacao(tx, lojaId, [{ insumoId: insumo.id, tipo: 'SUBSTITUIR', quantidade: estoque }], { usuarioId, agora });
+      return estoqueRepo.buscarInsumo(lojaId, insumo.id, tx);
+    }, OPCOES_TRANSACAO),
+  );
+
+/**
+ * Nome, mínimo e "Informar todo dia" (ausente = não mexe). Com `estoque`: informe SUBSTITUIR
+ * (a tela só manda quando o dono editou o campo), desde que o estoque do banco ainda seja o
+ * `estoqueCarregado` pela tela; senão 409 ESTOQUE_MUDOU (com o estoque de agora) e nada muda.
+ * A Entrada e o Ajuste antigos não contam como informe.
+ */
+export const atualizarInsumo = (
+  lojaId,
+  id,
+  { nome, estoqueMinimo, informarTodoDia, estoque, estoqueCarregado },
+  { usuarioId = null, agora = new Date() } = {},
+) =>
+  gravarInsumo(lojaId, () =>
+    prisma.$transaction(async (tx) => {
+      if (estoque !== undefined) {
+        // Trava a linha antes de comparar: uma venda no meio espera ou já entrou no número.
+        const atual = await estoqueRepo.travarInsumo(lojaId, id, tx);
+        if (!atual) throw new ErroHttp(404, 'Insumo não encontrado', { codigo: 'NAO_ENCONTRADO' });
+        if (atual.estoque !== estoqueCarregado) throw estoqueMudou(atual);
+      }
+      const insumo = await estoqueRepo.atualizarInsumo(lojaId, id, { nome, estoqueMinimo, informarTodoDia }, tx);
+      if (estoque === undefined) return insumo;
+      await informarNaTransacao(tx, lojaId, [{ insumoId: id, tipo: 'SUBSTITUIR', quantidade: estoque }], { usuarioId, agora });
+      return estoqueRepo.buscarInsumo(lojaId, id, tx);
+    }, OPCOES_TRANSACAO),
+  );
 
 // ───────── Entrada e ajuste ─────────
 

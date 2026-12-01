@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { errosPorCampo, moverNaOrdem } from '../lib/formatar.js';
+import { filtrarPorNome } from '../lib/busca.js';
 import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 /** Categorias: criar, renomear, ordem e ativar/desativar (sem excluir). */
@@ -8,7 +9,9 @@ export function TelaCategorias() {
   const carga = useCarregar(() => api.categorias.listar());
   const [editando, setEditando] = useState(null); // categoria | 'nova'
   const [ocupado, setOcupado] = useState(false);
+  const [busca, setBusca] = useState('');
   const avisar = useAvisar();
+  const buscando = Boolean(busca.trim());
 
   async function executar(fn, mensagem) {
     setOcupado(true);
@@ -40,73 +43,95 @@ export function TelaCategorias() {
         </button>
       </div>
       <EstadoCarga carga={carga}>
-        {({ categorias }) => (
-          <section className="cartao tabela-rolagem">
-            <table className="tabela">
-              <thead>
-                <tr>
-                  <th>Ordem</th>
-                  <th>Categoria</th>
-                  <th className="num">Produtos</th>
-                  <th>Ativa</th>
-                  <th className="fim">
-                    <span className="visualmente-oculto">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {categorias.map((c, i) => (
-                  <tr key={c.id} className={c.ativo ? undefined : 'linha--inativa'}>
-                    <td>
-                      <div className="acoes" style={{ flexWrap: 'nowrap', gap: 4 }}>
-                        <button
-                          type="button"
-                          className="botao botao--icone"
-                          aria-label={`Subir ${c.nome}`}
-                          disabled={ocupado || i === 0}
-                          onClick={() => mover(categorias, c.id, -1)}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="botao botao--icone"
-                          aria-label={`Descer ${c.nome}`}
-                          disabled={ocupado || i === categorias.length - 1}
-                          onClick={() => mover(categorias, c.id, +1)}
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    </td>
-                    <td className="produto-nome">{c.nome}</td>
-                    <td className="num">{c.quantidadeProdutos}</td>
-                    <td>
-                      <Interruptor
-                        ligado={c.ativo}
-                        desabilitado={ocupado}
-                        rotulo={`${c.nome} ativa`}
-                        ocultarRotulo
-                        aoMudar={(ativo) =>
-                          executar(
-                            () => api.categorias.alterar(c.id, { ativo }),
-                            ativo ? `${c.nome} ativada.` : `${c.nome} desativada: saiu do site e do PDV.`,
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="fim">
-                      <button type="button" className="botao botao--pequeno" onClick={() => setEditando(c)}>
-                        Renomear
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!categorias.length && <div className="tabela-vazia">Nenhuma categoria.</div>}
-          </section>
-        )}
+        {({ categorias }) => {
+          const filtradas = filtrarPorNome(categorias, busca);
+          return (
+            <>
+              <div className="filtros">
+                <input
+                  className="entrada"
+                  type="search"
+                  placeholder="Buscar categoria"
+                  aria-label="Buscar categoria"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                />
+                {buscando && <span className="suave">Limpe a busca para mudar a ordem.</span>}
+              </div>
+              <section className="cartao tabela-rolagem">
+                <table className="tabela">
+                  <thead>
+                    <tr>
+                      <th>Ordem</th>
+                      <th>Categoria</th>
+                      <th className="num">Produtos</th>
+                      <th>Ativa</th>
+                      <th className="fim">
+                        <span className="visualmente-oculto">Ações</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtradas.map((c) => {
+                      const i = categorias.indexOf(c);
+                      return (
+                        <tr key={c.id} className={c.ativo ? undefined : 'linha--inativa'}>
+                          <td>
+                            <div className="acoes" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                              <button
+                                type="button"
+                                className="botao botao--icone"
+                                aria-label={`Subir ${c.nome}`}
+                                disabled={ocupado || buscando || i === 0}
+                                onClick={() => mover(categorias, c.id, -1)}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                className="botao botao--icone"
+                                aria-label={`Descer ${c.nome}`}
+                                disabled={ocupado || buscando || i === categorias.length - 1}
+                                onClick={() => mover(categorias, c.id, +1)}
+                              >
+                                ↓
+                              </button>
+                            </div>
+                          </td>
+                          <td className="produto-nome">{c.nome}</td>
+                          <td className="num">{c.quantidadeProdutos}</td>
+                          <td>
+                            <Interruptor
+                              ligado={c.ativo}
+                              desabilitado={ocupado}
+                              rotulo={`${c.nome} ativa`}
+                              ocultarRotulo
+                              aoMudar={(ativo) =>
+                                executar(
+                                  () => api.categorias.alterar(c.id, { ativo }),
+                                  ativo ? `${c.nome} ativada.` : `${c.nome} desativada: saiu do site e do PDV.`,
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="fim">
+                            <button type="button" className="botao botao--pequeno" onClick={() => setEditando(c)}>
+                              Renomear
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {!categorias.length && <div className="tabela-vazia">Nenhuma categoria.</div>}
+                {categorias.length > 0 && !filtradas.length && (
+                  <div className="tabela-vazia">Nenhuma categoria encontrada.</div>
+                )}
+              </section>
+            </>
+          );
+        }}
       </EstadoCarga>
       <FormCategoria
         categoria={editando}

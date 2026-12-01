@@ -10,6 +10,7 @@ import {
   dataDeReferencia,
   erroInsumoPendente,
   estoqueDepois,
+  listarMarcados,
 } from '../src/services/insumoDiario.service.js';
 
 const local = (iso) => new Date(`${iso}-03:00`);
@@ -19,6 +20,20 @@ const local = (iso) => new Date(`${iso}-03:00`);
 describe('insumos do dia: regras puras', () => {
   const noite = { id: 1, nome: 'Lanches', horarios: [{ diaSemana: 5, inicio: '19:00', fim: '00:00' }] }; // sexta
   const almoco = { id: 2, nome: 'Almoço', horarios: [{ diaSemana: 5, inicio: '11:00', fim: '14:00' }] };
+
+  test('marcados: todos os insumos marcados em ordem de nome, com o pendente indicado', () => {
+    const insumos = [
+      { id: 9, nome: 'Massa de pizza', estoque: 4 },
+      { id: 7, nome: 'Pão de lanche', estoque: 0 },
+      { id: 8, nome: 'Pão de cachorro-quente', estoque: 12 },
+    ];
+    assert.deepEqual(listarMarcados(insumos, [{ id: 7 }]), [
+      { id: 9, nome: 'Massa de pizza', estoque: 4, pendente: false },
+      { id: 8, nome: 'Pão de cachorro-quente', estoque: 12, pendente: false },
+      { id: 7, nome: 'Pão de lanche', estoque: 0, pendente: true },
+    ]);
+    assert.deepEqual(listarMarcados([], []), []);
+  });
 
   test('turno ativo com o instante de início; o que passa da meia-noite começa no dia anterior', () => {
     const r = calcularTurnoAtivoComInicio([almoco, noite], local('2026-11-13T20:30'));
@@ -202,11 +217,13 @@ describe('insumos do dia: pendência, bloqueio em todos os canais, informe e iso
     assert.deepEqual(noite.pendentes.map((x) => x.nome), ['Pão de lanche']);
     assert.ok(noite.pendentes[0].produtos.some((x) => x.nome === 'X-Burguer'));
     assert.equal(noite.pendentes[0].estoque, 50);
+    assert.deepEqual(noite.marcados, [{ id: pao.id, nome: 'Pão de lanche', estoque: 50, pendente: true }]);
 
     agora = local('2026-11-13T12:00');
     const meioDia = await pendentes();
     assert.equal(meioDia.turno.nome, 'Almoço');
     assert.deepEqual(meioDia.pendentes, [], 'almoço sem lanche não pergunta de pão');
+    assert.deepEqual(meioDia.marcados.map((x) => [x.nome, x.pendente]), [['Pão de lanche', false]], 'marcado aparece mesmo sem pendência');
     // E nada bloqueado no almoço (a comanda do salão vende lanche fora do turno dele).
     const comanda = (await api('POST', '/equipe/comandas', { corpo: { nomeCliente: 'Almoço' }, token: tk.bia })).corpo.comanda;
     assert.equal((await api('POST', `/equipe/comandas/${comanda.id}/itens`, { corpo: { produtoId: p['X-Burguer'].id }, token: tk.bia })).status, 201);
@@ -472,6 +489,10 @@ describe('insumos do dia: pendência, bloqueio em todos os canais, informe e iso
     assert.deepEqual(minha.pendentes.map((x) => x.id), [pao.id]);
     const dela = await pendentes(tk.ze);
     assert.deepEqual(dela.pendentes.map((x) => x.id), [paoOutra.id]);
+    assert.deepEqual(minha.marcados.map((x) => x.id), [pao.id], 'marcados só da própria loja');
+    assert.deepEqual(dela.marcados.map((x) => x.id), [paoOutra.id]);
+    const resposta = await informar([{ insumoId: pao.id, tipo: 'SOMAR', quantidade: 0 }]);
+    assert.deepEqual(resposta.corpo.marcados.map((x) => [x.id, x.pendente]), [[pao.id, false]], 'a resposta do informe traz os marcados');
     await informar([{ insumoId: pao.id, tipo: 'SUBSTITUIR', quantidade: 3 }]);
     assert.deepEqual((await pendentes(tk.ze)).pendentes.map((x) => x.id), [paoOutra.id], 'o informe da Cabana não libera a outra loja');
     assert.equal((await informar([{ insumoId: pao.id, tipo: 'SOMAR', quantidade: 1 }], tk.ze)).status, 422);

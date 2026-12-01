@@ -324,7 +324,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
      * Sem turno ativo: `turno: null` e nada pendente.
      */
     async insumosPendentes(req, res) {
-      res.json(await insumoDiarioService.situacaoDaLoja(req.lojaId, relogio()));
+      res.json(await insumoDiarioService.situacaoParaTela(req.lojaId, relogio()));
     },
     /** Informe de um ou mais insumos (pendência do dia ou atualização no meio do turno). */
     async informarInsumos(req, res) {

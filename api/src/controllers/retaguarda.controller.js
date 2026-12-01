@@ -486,7 +486,7 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.status(201).json(await insumoDiarioService.registrarInformes(req.lojaId, informes, quem));
     },
     async insumosPendentes(req, res) {
-      res.json(await insumoDiarioService.situacaoDaLoja(req.lojaId, relogio()));
+      res.json(await insumoDiarioService.situacaoParaTela(req.lojaId, relogio()));
     },
     async entrada(req, res) {
       const d = validar(entradaSchema, req.body);

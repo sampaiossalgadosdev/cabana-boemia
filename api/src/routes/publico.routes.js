@@ -10,6 +10,16 @@ function cacheCurto(req, res, next) {
 }
 
 /**
+ * Cardápio: o cliente sempre confere com o servidor (`no-cache`). O bloqueio por insumo do dia
+ * começa e termina a qualquer momento; com o ETag padrão do Express a conferência devolve 304
+ * quando nada mudou.
+ */
+function cardapioSemCache(req, res, next) {
+  res.set('Cache-Control', 'no-cache');
+  next();
+}
+
+/**
  * Rotas públicas, sem autenticação.
  * - /lojas e /lojas/:slug/(cardapio|bairros|config): app e lojas novas.
  * - /cardapio, /bairros, /config (antigas): sempre a loja padrão (Cabana), para o site atual.
@@ -22,7 +32,7 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   r.get('/lojas', assincrono(c.lojas));
   // Lista da cidade (cadastro de endereço no Perfil do app, sem loja escolhida).
   r.get('/bairros-da-cidade', assincrono(c.bairrosDaCidade));
-  r.get('/lojas/:slug/cardapio', lojaDoSlug, assincrono(c.cardapio));
+  r.get('/lojas/:slug/cardapio', cardapioSemCache, lojaDoSlug, assincrono(c.cardapio));
   r.get('/lojas/:slug/bairros', lojaDoSlug, assincrono(c.bairros));
   r.get('/lojas/:slug/config', lojaDoSlug, assincrono(c.config));
   // Logo enviada pela retaguarda: cada envio é outro id, então o cache é longo.
@@ -32,7 +42,7 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   r.get('/anuncios/imagens/:id', assincrono(c.imagemAnuncio));
   // Dados da plataforma (tela "Sobre" do app) e a versão dos termos/política (aceite).
   r.get('/app', c.app);
-  r.get('/cardapio', lojaDoSite, assincrono(c.cardapio));
+  r.get('/cardapio', cardapioSemCache, lojaDoSite, assincrono(c.cardapio));
   r.get('/bairros', lojaDoSite, assincrono(c.bairros));
   r.get('/config', lojaDoSite, assincrono(c.config));
   return r;

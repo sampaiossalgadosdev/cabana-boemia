@@ -195,11 +195,22 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
     agora = SABADO_20H;
   });
 
-  test('cache-control curto e sem autenticação', async () => {
-    for (const rota of ['/publico/cardapio', '/publico/bairros', '/publico/config']) {
+  test('cache-control curto e sem autenticação; o cardápio sempre confere (no-cache + ETag = 304)', async () => {
+    for (const rota of ['/publico/bairros', '/publico/config']) {
       const r = await get(rota);
       assert.equal(r.status, 200, rota);
       assert.equal(r.headers.get('cache-control'), 'public, max-age=15', rota);
+    }
+    for (const rota of ['/publico/cardapio', '/publico/lojas/cabana-boemia/cardapio']) {
+      const r = await get(rota);
+      assert.equal(r.status, 200, rota);
+      assert.equal(r.headers.get('cache-control'), 'no-cache', rota);
+      const etag = r.headers.get('etag');
+      assert.ok(etag, `${rota} sem ETag`);
+      // Como o navegador revalidando o próprio cache (o fetch do Node, sem o cache-control,
+      // acrescentaria no-cache e o Express nunca responderia 304).
+      const de = await fetch(`${base}${rota}`, { headers: { 'if-none-match': etag, 'cache-control': 'max-age=0' } });
+      assert.equal(de.status, 304, rota);
     }
   });
 

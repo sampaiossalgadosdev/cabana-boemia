@@ -8,7 +8,7 @@ const logoDe = (url) => (!url ? null : /^https?:/.test(url) ? url : `${BASE_API.
 /** Loja, quem está usando, conexão e quantos envios esperam a internet. */
 /**
  * Na tela da comanda (`voltar`): só o nome do cliente (maior) e a mesa ao lado; a conexão só aparece
- * sem internet ("Sem internet — os envios ficam guardados no celular").
+ * sem conexão (internet do celular ou tempo real com o servidor): "Sem conexão — os envios ficam guardados no celular".
  */
 export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null, mesa = null }) {
   const { inicio, usuario, online, acoes, fila } = app;
@@ -45,7 +45,7 @@ export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null, mesa 
             {voltar ? (
               !online && (
                 <span className="cabecalho__offline" role="status">
-                  Sem internet — os envios ficam guardados no celular
+                  Sem conexão — os envios ficam guardados no celular
                 </span>
               )
             ) : (

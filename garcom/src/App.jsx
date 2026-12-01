@@ -215,7 +215,7 @@ export function App() {
     };
   }, [usuario, sincronizador, recarregarTudo]);
 
-  // Rodapés fixos acima do teclado do celular (ver lib/teclado.js).
+  // Teclado aberto (campo de texto em foco): os rodapés fixos somem (ver lib/teclado.js).
   useEffect(() => seguirTeclado(), []);
 
   useEffect(() => {

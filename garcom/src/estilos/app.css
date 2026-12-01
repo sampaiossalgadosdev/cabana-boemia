@@ -252,8 +252,8 @@ h2 {
 .rodape-fixo {
   position: fixed;
   right: 0;
-  /* Acima do teclado no iPhone (--teclado, lib/teclado.js); no Android a página já encolhe. */
-  bottom: var(--teclado, 0px);
+  /* Com o teclado aberto, escondido (html[data-teclado], lib/teclado.js): nunca sobe com ele. */
+  bottom: 0;
   left: 0;
   z-index: 6;
   display: grid;
@@ -716,11 +716,42 @@ h2 {
 
 /* O aviso flutuante nunca cobre o rodapé do catálogo nem uma folha aberta (revisão, item). */
 .aviso {
-  bottom: calc(96px + env(safe-area-inset-bottom) + var(--teclado, 0px));
+  bottom: calc(96px + env(safe-area-inset-bottom));
 }
 body:has(.catalogo__rodape) .aviso {
-  bottom: calc(140px + env(safe-area-inset-bottom) + var(--teclado, 0px));
+  bottom: calc(140px + env(safe-area-inset-bottom));
 }
 body:has(.folha) .aviso {
   display: none;
+}
+
+/* ───────── Teclado aberto (campo de texto em foco) ───────── */
+
+/* Os rodapés fixos ("+ Abrir comanda", botões da comanda, "Enviar à cozinha" do catálogo) somem e
+   voltam quando o teclado fecha. No iPhone eles subiam com o teclado e cobriam o cabeçalho e a busca. */
+html[data-teclado] .rodape-fixo {
+  display: none;
+}
+html[data-teclado] .aviso {
+  display: none;
+}
+/* A folha (abrir comanda, item, revisão) cabe na parte visível. */
+.folha__corpo {
+  max-height: 92dvh;
+}
+
+/* ───────── Cabeçalho da comanda: só o cliente (e a mesa) ───────── */
+
+.cabecalho--comanda .cabecalho__titulo {
+  font-size: 20px;
+}
+.cabecalho__mesa {
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.cabecalho__offline {
+  font-size: 13px;
+  opacity: 0.9;
 }

@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { alturaDoTeclado, seguirTeclado } from '../src/lib/teclado.js';
+import { ehCampoDeTexto, seguirTeclado } from '../src/lib/teclado.js';
 import { textoEnviarCozinha } from '../src/lib/sacola.js';
 
 describe('rodapé do catálogo', () => {
@@ -9,31 +9,40 @@ describe('rodapé do catálogo', () => {
     assert.equal(textoEnviarCozinha(3), 'Enviar à cozinha (3 itens)');
   });
 
-  test('altura do teclado: o que a área visível perdeu (barra do navegador não conta)', () => {
-    assert.equal(alturaDoTeclado({ alturaJanela: 844, alturaVisivel: 844 }), 0);
-    assert.equal(alturaDoTeclado({ alturaJanela: 844, alturaVisivel: 508 }), 336, 'teclado do iPhone');
-    assert.equal(alturaDoTeclado({ alturaJanela: 844, alturaVisivel: 500, topoVisivel: 8 }), 336, 'página rolada junto');
-    assert.equal(alturaDoTeclado({ alturaJanela: 844, alturaVisivel: 800 }), 0, 'barra do navegador mudando');
-    assert.equal(alturaDoTeclado({ alturaJanela: 0, alturaVisivel: 0 }), 0);
+  test('campo que abre o teclado de texto', () => {
+    const el = (tagName, extra = {}) => ({ tagName, ...extra });
+    assert.equal(ehCampoDeTexto(el('INPUT', { type: 'search' })), true);
+    assert.equal(ehCampoDeTexto(el('INPUT', { type: 'email' })), true);
+    assert.equal(ehCampoDeTexto(el('INPUT', {})), true, 'sem type = texto');
+    assert.equal(ehCampoDeTexto(el('TEXTAREA')), true);
+    assert.equal(ehCampoDeTexto(el('DIV', { isContentEditable: true })), true);
+    for (const type of ['checkbox', 'radio', 'button', 'submit', 'range']) assert.equal(ehCampoDeTexto(el('INPUT', { type })), false, type);
+    assert.equal(ehCampoDeTexto(el('INPUT', { type: 'text', readOnly: true })), false);
+    assert.equal(ehCampoDeTexto(el('INPUT', { type: 'text', disabled: true })), false);
+    assert.equal(ehCampoDeTexto(el('BUTTON')), false);
+    assert.equal(ehCampoDeTexto(null), false);
   });
 
-  test('seguirTeclado mantém --teclado no <html> e para de ouvir', () => {
+  test('teclado aberto = data-teclado no <html> (os rodapés fixos somem); some quando o foco sai', async () => {
     const ouvintes = new Map();
-    const props = {};
-    const vv = {
-      height: 844,
-      offsetTop: 0,
+    const attrs = new Map();
+    const doc = {
+      activeElement: { tagName: 'BODY' },
+      documentElement: { setAttribute: (k, v) => attrs.set(k, v), removeAttribute: (k) => attrs.delete(k) },
       addEventListener: (n, f) => ouvintes.set(n, f),
       removeEventListener: (n) => ouvintes.delete(n),
     };
-    const janela = { innerHeight: 844, visualViewport: vv, document: { documentElement: { style: { setProperty: (k, v) => (props[k] = v) } } } };
-    const parar = seguirTeclado(janela);
-    assert.equal(props['--teclado'], '0px');
-    vv.height = 500;
-    ouvintes.get('resize')();
-    assert.equal(props['--teclado'], '344px');
+    const parar = seguirTeclado(doc);
+    assert.equal(attrs.has('data-teclado'), false);
+    doc.activeElement = { tagName: 'INPUT', type: 'search' };
+    ouvintes.get('focusin')();
+    assert.equal(attrs.get('data-teclado'), 'aberto');
+    doc.activeElement = { tagName: 'BODY' };
+    ouvintes.get('focusout')();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(attrs.has('data-teclado'), false);
     parar();
     assert.equal(ouvintes.size, 0);
-    assert.doesNotThrow(() => seguirTeclado({})(), 'sem visualViewport: nada');
+    assert.doesNotThrow(() => seguirTeclado({})());
   });
 });

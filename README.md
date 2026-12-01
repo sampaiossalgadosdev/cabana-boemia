@@ -44,7 +44,7 @@ Atualizar um PDV que se chama "PDV do Abatiá", "PDV do Batiá" ou "Táqui PDV" 
 
 #### Instalar numa loja nova
 
-1. Antes, na retaguarda (`/admin`), o administrador cria a loja em **Lojas** e o **dono** dela ("Criar dono"). O dono cadastra os produtos, os turnos e horários e a área de entrega, e cria os atendentes em **Equipe**. Se a loja tem mais de uma cozinha (ex.: pastel e lanche), o dono cria as ilhas em **Ilhas de impressão** e liga a elas as categorias (ou os produtos, em lote ou no cadastro de cada um). Loja com uma impressora só não precisa mexer ali: tudo sai na ilha padrão "Cozinha", que imprime na principal.
+1. Antes, na retaguarda (`/admin`), o administrador cria a loja em **Lojas** e o **dono** dela ("Criar dono"). O dono cadastra os produtos, os turnos e horários e a área de entrega, e cria os atendentes em **Equipe**. Se a loja tem mais de uma cozinha (ex.: pastel e lanche), o dono cria as ilhas em **Ilhas de impressão** e liga a elas as categorias (ou os produtos: vários de uma vez em **Alterar em lote**, ou no cadastro de cada um). Loja com uma impressora só não precisa mexer ali: tudo sai na ilha padrão "Cozinha", que imprime na principal.
 2. No computador do balcão da loja: copie `Taaki-PDV-Setup-<versão>.exe` (pen drive ou link) e execute.
 3. Primeira abertura: o servidor já vem preenchido com `https://api.taakidelivery.com.br` (confira e salve); depois a impressora térmica (lista do Windows, largura 80/58 mm, "Imprimir teste") ou "Configurar depois".
 4. Entre com o e-mail e a senha do dono ou de um atendente **daquela loja**: a barra mostra a logo e o nome dela, e só os pedidos, o caixa e os cupons dela aparecem.

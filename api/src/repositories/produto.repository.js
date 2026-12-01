@@ -116,3 +116,44 @@ export async function liberarTudo(lojaId, turnoId, db = prisma) {
   });
   return count;
 }
+
+// ───────── Alteração em lote ─────────
+
+/**
+ * Trava os produtos da loja (em ordem de id, a mesma ordem das vendas: sem deadlock) e devolve
+ * o estado de agora. Id de outra loja ou inexistente não volta (quem chama compara a contagem).
+ */
+export function travarParaLote(lojaId, ids, tx) {
+  return tx.$queryRaw`
+    SELECT "id", "nome", "precoCentavos", "tipoPreco", "ativo", "disponivelHoje", "categoriaId", "ilhaId"
+    FROM "Produto" WHERE "lojaId" = ${lojaId} AND "id" = ANY(${ids}::int[])
+    ORDER BY "id" FOR UPDATE`;
+}
+
+/** O mesmo valor para todos (categoria, ativo, disponível hoje, ilha). */
+export async function definirEmLote(lojaId, ids, dados, db = prisma) {
+  const { count } = await db.produto.updateMany({ where: { lojaId, id: { in: ids } }, data: dados });
+  return count;
+}
+
+/** Vínculos produto × adicional que já existem entre estes produtos e adicionais. */
+export function vinculosDeAdicionais(produtoIds, adicionalIds, db = prisma) {
+  return db.produtoAdicional.findMany({
+    where: { produtoId: { in: produtoIds }, adicionalId: { in: adicionalIds } },
+    select: { produtoId: true, adicionalId: true },
+  });
+}
+
+export async function incluirAdicionais(vinculos, db = prisma) {
+  if (!vinculos.length) return;
+  await db.produtoAdicional.createMany({ data: vinculos, skipDuplicates: true });
+}
+
+export async function tirarAdicionais(produtoIds, adicionalIds, db = prisma) {
+  await db.produtoAdicional.deleteMany({ where: { produtoId: { in: produtoIds }, adicionalId: { in: adicionalIds } } });
+}
+
+/** Um preço por produto (o reajuste dá um valor para cada). */
+export async function definirPreco(lojaId, id, precoCentavos, db = prisma) {
+  await db.produto.update({ where: { id, lojaId }, data: { precoCentavos } });
+}

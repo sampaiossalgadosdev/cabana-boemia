@@ -14,6 +14,8 @@ import * as turnoService from '../services/turno.service.js';
 import * as relatorioService from '../services/relatorio.service.js';
 import * as identidadeService from '../services/identidade.service.js';
 import * as ilhaService from '../services/ilha.service.js';
+import * as produtoLoteService from '../services/produtoLote.service.js';
+import { DIRECOES_REAJUSTE, MODOS_REAJUSTE, PERCENTUAL_MAXIMO } from '@restaurante/shared/reajuste';
 
 // ───────── Schemas ─────────
 
@@ -119,6 +121,55 @@ const ilhaDosProdutosSchema = ilhaIdOuNulo.extend({
     .min(1, 'Escolha pelo menos um produto')
     .max(500)
     .refine((ids) => new Set(ids).size === ids.length, 'Produto repetido'),
+});
+
+/**
+ * Alteração em lote: os produtos (da loja, sem repetir) e UM campo com o destino. O preço é
+ * só reajuste (percentual em centésimos de ponto, 7,5% = 750; ou valor em centavos), com o
+ * preço novo que a tela mostrou de cada produto (`precosNovos`).
+ */
+const idPositivo = (msg) => z.number({ error: msg }).int(msg).positive(msg);
+const listaDeIds = (msg, max) =>
+  z
+    .array(idPositivo(msg), { error: msg })
+    .min(1, msg)
+    .max(max)
+    .refine((ids) => new Set(ids).size === ids.length, 'Item repetido');
+const ligado = z.boolean({ error: 'Escolha sim ou não' });
+const alteracaoLoteSchema = z.discriminatedUnion(
+  'campo',
+  [
+    z.object({ campo: z.literal('CATEGORIA'), categoriaId: idPositivo('Escolha a categoria') }),
+    z.object({ campo: z.literal('ATIVO'), valor: ligado }),
+    z.object({ campo: z.literal('DISPONIVEL_HOJE'), valor: ligado }),
+    z.object({ campo: z.literal('ILHA'), ilhaId: idPositivo('Ilha inválida').nullable() }),
+    z.object({
+      campo: z.literal('ADICIONAIS'),
+      acao: z.enum(['INCLUIR', 'TIRAR'], { error: 'Escolha incluir ou tirar' }),
+      adicionalIds: listaDeIds('Escolha os adicionais', 100),
+    }),
+    z
+      .object({
+        campo: z.literal('PRECO'),
+        modo: z.enum(MODOS_REAJUSTE, { error: 'Escolha percentual ou valor' }),
+        direcao: z.enum(DIRECOES_REAJUSTE, { error: 'Escolha aumentar ou diminuir' }),
+        valor: idPositivo('Valor do reajuste inválido'),
+        precosNovos: z
+          .array(z.object({ produtoId: idPositivo('Produto inválido'), precoCentavos: z.number().int() }), {
+            error: 'Confira os preços novos',
+          })
+          .max(500),
+      })
+      .superRefine((d, ctx) => {
+        const max = d.modo === 'PERCENTUAL' ? PERCENTUAL_MAXIMO : MAX_CENTAVOS;
+        if (d.valor > max) ctx.addIssue({ code: 'custom', path: ['valor'], message: 'Valor do reajuste muito alto' });
+      }),
+  ],
+  { error: 'Escolha o que alterar' },
+);
+const loteSchema = z.object({
+  produtoIds: listaDeIds('Escolha pelo menos um produto', 500),
+  alteracao: alteracaoLoteSchema,
 });
 
 /** Adicional da loja: nome, preço (zero = grátis), ativo e ordem. */
@@ -340,6 +391,9 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async alterarProduto(req, res) {
       const dados = validar(produtoSchema, req.body);
       res.json({ produto: await produtoService.atualizar(req.lojaId, id(req), dados) });
+    },
+    async alterarEmLote(req, res) {
+      res.json(await produtoLoteService.alterarEmLote(req.lojaId, validar(loteSchema, req.body)));
     },
 
     // Cardápio do dia

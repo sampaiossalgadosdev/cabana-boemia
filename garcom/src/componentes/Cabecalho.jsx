@@ -6,7 +6,11 @@ import { FaixaPdv } from './FaixaPdv.jsx';
 const logoDe = (url) => (!url ? null : /^https?:/.test(url) ? url : `${BASE_API.replace(/\/api$/, '')}${url}`);
 
 /** Loja, quem está usando, conexão e quantos envios esperam a internet. */
-export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null }) {
+/**
+ * Na tela da comanda (`voltar`): só o nome do cliente (maior) e a mesa ao lado; a conexão só aparece
+ * sem internet ("Sem internet — os envios ficam guardados no celular").
+ */
+export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null, mesa = null }) {
   const { inicio, usuario, online, acoes, fila } = app;
   const logo = logoDe(inicio?.loja?.logoUrl);
   const [saindo, setSaindo] = useState(false);
@@ -25,7 +29,7 @@ export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null }) {
     <>
       <div className="topo-fixo">
         <FaixaPdv mostrar={app.pdvDesconectado} />
-        <header className="cabecalho">
+        <header className={`cabecalho${voltar ? ' cabecalho--comanda' : ''}`}>
           {voltar ? (
             <button type="button" className="cabecalho__voltar" onClick={voltar} aria-label="Voltar às comandas">
               ←
@@ -34,13 +38,24 @@ export function Cabecalho({ app, naFila = 0, voltar = null, titulo = null }) {
             <img className="cabecalho__logo" src={logo} alt="" />
           ) : null}
           <div className="cabecalho__texto">
-            <strong className="cabecalho__titulo">{titulo ?? inicio?.loja?.nome ?? 'Taaki Garçom'}</strong>
-            <span className="cabecalho__sub">
-              <span className={`ponto ${online ? 'ponto--ok' : 'ponto--off'}`} aria-hidden="true" />
-              {online ? 'Conectado' : 'Sem conexão'}
-              {naFila > 0 ? ` · ${naFila} na fila` : ''}
-              {!voltar && ` · ${usuario.nome}`}
-            </span>
+            <strong className="cabecalho__titulo">
+              {titulo ?? inicio?.loja?.nome ?? 'Taaki Garçom'}
+              {voltar && mesa && <span className="cabecalho__mesa">Mesa {mesa}</span>}
+            </strong>
+            {voltar ? (
+              !online && (
+                <span className="cabecalho__offline" role="status">
+                  Sem internet — os envios ficam guardados no celular
+                </span>
+              )
+            ) : (
+              <span className="cabecalho__sub">
+                <span className={`ponto ${online ? 'ponto--ok' : 'ponto--off'}`} aria-hidden="true" />
+                {online ? 'Conectado' : 'Sem conexão'}
+                {naFila > 0 ? ` · ${naFila} na fila` : ''}
+                {` · ${usuario.nome}`}
+              </span>
+            )}
           </div>
           {!voltar && (
             <button type="button" className="botao botao--pequeno" onClick={sair}>

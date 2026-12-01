@@ -103,7 +103,8 @@ export function TelaComanda({ app, chave }) {
       <Cabecalho
         app={app}
         naFila={naFila.length}
-        titulo={`${nome}${mesa ? ` · Mesa ${mesa}` : ''}`}
+        titulo={nome}
+        mesa={mesa}
         voltar={() => acoes.ir(null)}
       />
       {detalhe && (

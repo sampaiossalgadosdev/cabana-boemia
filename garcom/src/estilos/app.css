@@ -740,3 +740,18 @@ html[data-teclado] .aviso {
   max-height: 92dvh;
 }
 
+/* ───────── Cabeçalho da comanda: só o cliente (e a mesa) ───────── */
+
+.cabecalho--comanda .cabecalho__titulo {
+  font-size: 20px;
+}
+.cabecalho__mesa {
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.cabecalho__offline {
+  font-size: 13px;
+  opacity: 0.9;
+}

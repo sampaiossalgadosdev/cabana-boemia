@@ -172,6 +172,7 @@ model Loja {
   recebimentos       Recebimento[]
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
+  chamados           ChamadoEntrega[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja), servida em /api/publico/imagens/:id.
@@ -223,6 +224,8 @@ model Usuario {
   enviosGarcom          EnvioGarcom[]
   informesInsumo        InformeInsumo[]
   entregador            Entregador?
+  chamadosPronto        ChamadoEntrega[]      @relation("ChamadoPor")
+  dispositivosPush      DispositivoPush[]
 
   @@index([lojaId])
 }
@@ -620,6 +623,7 @@ model Pedido {
   lancamentos  LancamentoLoja[]
   usoCampanha  UsoCampanhaFreteGratis?
   alertas      AlertaPlataforma[]
+  chamado      ChamadoEntrega?
 
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
@@ -1156,6 +1160,7 @@ enum TipoAlerta {
   PEDIDO_SEM_ACEITE // pedido pago online há 10 minutos sem o aceite da loja
   FECHAMENTO_ATRASADO // fechamento semanal aguardando pagamento há mais de FECHAMENTO_ATRASO_DIAS
   PAGAMENTO_CONTA_DESCONECTADA // notificação de pagamento na conta de uma loja já desconectada (sem token)
+  CHAMADO_SEM_ACEITE // chamado de entregador do Taaki sem aceite no tempo máximo (ou recusado por todos os online)
 }
 
 enum StatusFechamento {
@@ -1403,6 +1408,8 @@ model Entregador {
 
   usuario   Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   historico HistoricoEstadoEntregador[]
+  chamados  ChamadoEntrega[]
+  recusas   RecusaChamado[]
 }
 
 /// Histórico das mudanças de online/offline (só inserção).
@@ -1443,4 +1450,70 @@ model TaxaBairroTaaki {
   atualizadoEm DateTime @updatedAt
 
   bairro Bairro @relation(fields: [bairroId], references: [id], onDelete: Restrict)
+}
+
+// ───────── Entregadores do Taaki (Etapa 2: chamado) ─────────
+
+enum StatusChamado {
+  DISPONIVEL // a loja marcou "pronto": todos os entregadores online veem
+  ACEITO // um entregador levou (o primeiro que aceitou)
+  ENCERRADO // pedido finalizado ou cancelado (some de todos)
+}
+
+/// Chamado do entregador do Taaki (1:1 com o pedido): nasce no "Pronto" do PDV, em pedido com
+/// entrega de loja PLATAFORMA. O aceite é um UPDATE condicionado ao status DISPONIVEL (só um
+/// vence). CHECKs na migration: aceito sempre com entregador e data; disponível sem entregador;
+/// encerrado = encerradoEm preenchido.
+model ChamadoEntrega {
+  pedidoId        Int           @id
+  lojaId          Int
+  /// Bairro de entrega (cópia do pedido; nomes únicos na cidade): base do agrupamento.
+  bairroNome      String        @db.VarChar(80)
+  status          StatusChamado @default(DISPONIVEL)
+  disponivelDesde DateTime      @default(now())
+  chamadoPorId    Int?
+  entregadorId    Int?
+  aceitoEm        DateTime?
+  /// "Retirei" (Etapa 3). Enquanto houver aceito sem retirada, ele só aceita o mesmo bairro.
+  retiradoEm      DateTime?
+  encerradoEm     DateTime?
+  /// Alerta CHAMADO_SEM_ACEITE já criado (um por chamado).
+  alertadoEm      DateTime?
+
+  pedido     Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja       Loja            @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  chamadoPor Usuario?        @relation("ChamadoPor", fields: [chamadoPorId], references: [id], onDelete: Restrict)
+  entregador Entregador?     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  recusas    RecusaChamado[]
+
+  @@index([status, disponivelDesde])
+  @@index([entregadorId, status])
+  @@index([lojaId])
+}
+
+/// Recusa de um chamado: o pedido some só para quem recusou.
+model RecusaChamado {
+  pedidoId     Int
+  entregadorId Int
+  criadoEm     DateTime @default(now())
+
+  chamado    ChamadoEntrega @relation(fields: [pedidoId], references: [pedidoId], onDelete: Restrict)
+  entregador Entregador     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+
+  @@id([pedidoId, entregadorId])
+  @@index([entregadorId])
+}
+
+/// Aparelho que recebe push (Expo push token). Um token é de um usuário só: entrar com outro
+/// usuário no mesmo aparelho passa o token para ele. Sair apaga.
+model DispositivoPush {
+  token        String   @id @db.VarChar(200)
+  usuarioId    Int
+  plataforma   String   @db.VarChar(10) // android | ios (CHECK)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
 }

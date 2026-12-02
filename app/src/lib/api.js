@@ -308,6 +308,9 @@ export const passoDaEntrega = (token, pedidoId, passo) => {
   return requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/${passo}`, { token });
 };
 
+/** GET /entregador/extrato (Etapa 4) → { hoje, emAndamento, ultimoFechamento, descontos }. */
+export const buscarExtrato = (token) => requisitar('GET', '/entregador/extrato', { token });
+
 /** PUT /entregador/aparelho { token, plataforma } (204): este aparelho recebe o push do chamado. */
 export const registrarAparelho = (token, { tokenPush, plataforma }) =>
   requisitar('PUT', '/entregador/aparelho', { token, corpo: { token: tokenPush, plataforma } });

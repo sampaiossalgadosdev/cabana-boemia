@@ -13,6 +13,8 @@
  * Etapa 3 (entrega e exceções): os passos de cada pedido aceito (`passo`), o alarme do pedido
  * refeito (`alarme`, socket `entrega:refacao-pronta` ou a notificação) e o aviso de pedido
  * cancelado com ele a caminho (`aviso`, socket `entrega:cancelada` ou a notificação).
+ *
+ * Etapa 4: o extrato (`buscarExtrato`).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -308,6 +310,9 @@ export function EntregadorProvider({ children }) {
     [chamar, atualizarChamados],
   );
 
+  /** Extrato (Etapa 4): o dia em andamento, o último fechamento e os descontos. */
+  const buscarExtrato = useCallback(() => chamar((t) => api.buscarExtrato(t)), [chamar]);
+
   const fecharAlarme = useCallback(() => setAlarme(null), []);
   const fecharAviso = useCallback(() => setAviso(null), []);
   const abrirAlarme = useCallback((d) => setAlarme(d), []);
@@ -340,8 +345,9 @@ export function EntregadorProvider({ children }) {
       fecharAlarme,
       aviso,
       fecharAviso,
+      buscarExtrato,
     }),
-    [status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso],
+    [status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso, buscarExtrato],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

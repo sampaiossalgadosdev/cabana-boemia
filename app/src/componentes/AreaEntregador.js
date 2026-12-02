@@ -3,6 +3,7 @@
  * offline sozinho (Etapa 1) e os chamados (Etapa 2): pedidos aceitos e disponíveis. Tocar na
  * notificação de um pedido que outro já aceitou avisa "Pedido já aceito por outro entregador".
  * Etapa 3: o alarme de tela cheia do pedido refeito e o aviso do pedido cancelado com ele a caminho.
+ * Etapa 4: "Meu extrato" (entregas do dia, último fechamento e descontos).
  */
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ import { situacaoDaTela } from '../logica/entregador.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
 import { ChamadosEntregador } from './ChamadosEntregador.js';
 import { AlarmeRefacao } from './AlarmeRefacao.js';
+import { ExtratoEntregador } from './ExtratoEntregador.js';
 import { aoTocarNotificacao } from '../lib/notificacoes.js';
 import { pedidoAindaMeu } from '../logica/chamados.js';
 import { TextoErro } from './formulario.js';
@@ -21,8 +23,9 @@ import { TextoErro } from './formulario.js';
 export function AreaEntregador() {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
-  const { entregador, lista, conectado, definirOnline, atualizar, atualizarChamados, aceitar, recusar, sair, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso } =
+  const { entregador, lista, conectado, definirOnline, atualizar, atualizarChamados, aceitar, recusar, sair, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso, buscarExtrato } =
     useEntregador();
+  const [extrato, setExtrato] = useState(false);
   const [mudando, setMudando] = useState(false);
   const [puxando, setPuxando] = useState(false);
   const [erro, setErro] = useState('');
@@ -117,6 +120,10 @@ export function AreaEntregador() {
           <Text style={[s.botaoTexto, tela.online ? s.botaoTextoOnline : s.botaoTextoOffline]}>{mudando ? 'Aguarde…' : tela.rotuloBotao}</Text>
         </Pressable>
         <TextoErro>{erro}</TextoErro>
+        <Pressable onPress={() => setExtrato(true)} accessibilityRole="button" style={({ pressed }) => [s.extrato, pressed && s.pressionado]}>
+          <Ionicons name="wallet-outline" size={22} color={tema.cores.acaoTexto} />
+          <Text style={s.extratoTexto}>Meu extrato: entregas, fechamento e descontos</Text>
+        </Pressable>
 
         {tela.online && !conectado ? (
           <Text style={s.conexao}>Reconectando… a lista é atualizada a cada 30 segundos.</Text>
@@ -124,6 +131,7 @@ export function AreaEntregador() {
         <ChamadosEntregador lista={lista} online={tela.online} aceitar={aceitar} recusar={recusar} passo={passo} />
       </ScrollView>
       <AlarmeRefacao alarme={alarme} aoFechar={fecharAlarme} />
+      <ExtratoEntregador aberto={extrato} aoFechar={() => setExtrato(false)} buscar={buscarExtrato} />
     </SafeAreaView>
   );
 }
@@ -170,5 +178,16 @@ const criarEstilos = (t) =>
     botaoTexto: { fontSize: t.fontes.tamanho.titulo, fontWeight: t.fontes.peso.pesado },
     botaoTextoOffline: { color: t.cores.textoAcao },
     botaoTextoOnline: { color: t.cores.textoInverso },
+    extrato: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.espaco.sm,
+      padding: t.espaco.md,
+      borderRadius: t.raio.pequeno,
+      borderWidth: 1,
+      borderColor: t.cores.borda,
+      backgroundColor: t.cores.superficie,
+    },
+    extratoTexto: { flex: 1, fontSize: t.fontes.tamanho.normal, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.medio },
     conexao: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, textAlign: 'center' },
   });

@@ -23,6 +23,8 @@ import * as enderecoRepo from '../repositories/endereco.repository.js';
 import { enderecoCompleto } from '@restaurante/shared/endereco';
 import { etapaDoCliente } from '@restaurante/shared/chamado';
 import * as chamadoRepo from '../repositories/chamado.repository.js';
+import { lancarGanho } from './fechamentoEntregador.service.js';
+import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { avisarEncerrado as avisarChamadoEncerrado, notificarEntregador } from './chamado.service.js';
 import { emitirParaEntregadores } from '../lib/eventos.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
@@ -917,7 +919,7 @@ async function calcularCobranca(tx, d) {
     descontoCentavos: d.ajustes.descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos };
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador };
 }
 
 async function criarNaTransacao(tx, d) {
@@ -932,7 +934,7 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos } = await calcularCobranca(tx, d);
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador } = await calcularCobranca(tx, d);
   if (d.entrega.encomenda) validarAgendamento(d.entrega.agendadoPara, d.agora, horaViradaDe(config));
   if (ehCanalDoCliente(d.canal)) {
     conferirTotalEsperado(d.totalEsperadoCentavos, valores, {
@@ -1001,6 +1003,8 @@ async function criarNaTransacao(tx, d) {
       origemTaxaEntrega: split.origemTaxaEntrega,
       valorEntregadorCentavos: split.valorEntregadorCentavos,
       valorPlataformaEntregaCentavos: split.valorPlataformaEntregaCentavos,
+      // Entregadores, Etapa 4: o percentual que valia agora (os valores acima já saíram dele).
+      percentualEntregador: split.valorEntregadorCentavos != null ? percentualEntregador : null,
       // Taxa antes do frete grátis: base do crédito da campanha no livro-razão (Etapa 6).
       taxaEntregaCheiaCentavos: d.endereco ? split.taxaCheiaCentavos : null,
       ...(d.geo ?? {}),
@@ -1367,7 +1371,7 @@ export function somarDevolucoes(vendas) {
  * movimentação e cria o TrabalhoImpressao CANCELAMENTO. Comanda do salão: só o
  * "CANCELADO" nas ilhas dos itens que já tinham ido para a cozinha. Eventos depois do commit.
  */
-export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
+export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new Date(), admin = false } = {}) {
   const { pedido, trabalho } = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     // Pago online cancela pelo serviço de pagamentos (estorno; pagamento.service.cancelarPelaLoja).
@@ -1383,7 +1387,7 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
         });
       }
     }
-    return cancelarNaTransacao(tx, lojaId, id, { usuarioId, agora });
+    return cancelarNaTransacao(tx, lojaId, id, { usuarioId, agora, permitirDinheiroComEntregador: admin });
   }, OPCOES_TRANSACAO);
   return avisarCancelamento(lojaId, pedido, trabalho);
 }
@@ -1393,7 +1397,12 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
  * que acrescenta o estorno): status (condicionado), estoque, campanha e cupom.
  * @returns {Promise<{ pedido: object, trabalho: object | null }>}
  */
-export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false } = {}) {
+export async function cancelarNaTransacao(
+  tx,
+  lojaId,
+  id,
+  { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false, permitirDinheiroComEntregador = false } = {},
+) {
   const count = await pedidoRepo.cancelarSeAberto(lojaId, id, agora, STATUS_ABERTOS, tx);
   if (count === 0) {
     const atual = await pedidoRepo.buscarStatus(id, tx);
@@ -1401,21 +1410,43 @@ export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, ag
     throw pedidoEncerrado(atual.status);
   }
   if (peloCliente) await tx.pedido.update({ where: { id }, data: { canceladoPeloCliente: true } });
-  // Entregadores, Etapa 3: cancelado com o entregador a caminho (não é a devolução "cliente não
-  // atendeu"): ele não recebe a taxa (se ainda não entregou) e a ocorrência vai para o ADMIN.
-  const chamado = await tx.chamadoEntrega.findUnique({ where: { pedidoId: id }, select: { status: true, entregadorId: true, entregueEm: true } });
-  if (chamado?.status === 'ACEITO' && !devolucao) {
-    if (!chamado.entregueEm) await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: 0 }, tx);
+  const chamado = await tx.chamadoEntrega.findUnique({
+    where: { pedidoId: id },
+    select: { status: true, entregadorId: true, entregueEm: true, retiradoEm: true, naoAtendidoEm: true, dinheiroCentavos: true, dinheiroRecebidoEm: true, ganhoEntregadorCentavos: true },
+  });
+  const aceito = chamado?.status === 'ACEITO' ? chamado : null;
+  // Entregadores, Etapa 4: entregue em dinheiro e sem a baixa da loja = o dinheiro está com o
+  // entregador. Só o ADMIN cancela (e o caso vira ocorrência para ele resolver).
+  const comDinheiro = Boolean(aceito?.entregueEm && aceito.dinheiroCentavos != null && !aceito.dinheiroRecebidoEm);
+  if (comDinheiro && !permitirDinheiroComEntregador) {
+    throw new ErroHttp(409, 'O entregador já entregou e está com o dinheiro deste pedido. Dê a baixa ("Recebi o dinheiro do entregador") ou fale com o Taaki.', {
+      codigo: 'DINHEIRO_COM_ENTREGADOR',
+    });
+  }
+  // Cancelado com o entregador do Taaki já com o pedido (não é a devolução "cliente não atendeu"):
+  // - antes do "Retirei" (ou na refação, esperando o refeito): ele não recebe a taxa;
+  // - depois do "Retirei" (ou do "Cliente não atendeu"): recebe a taxa (já fez a viagem) e o Taaki banca;
+  // - já entregue em dinheiro (só o ADMIN chega aqui): a taxa dele fica, o Taaki banca e o ADMIN resolve.
+  if (aceito && !devolucao) {
+    const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true } });
+    const taxa = p?.valorEntregadorCentavos ?? 0;
+    let tipo = 'CANCELADO_APOS_ACEITE';
+    let detalhe = peloCliente ? 'Cancelado pelo cliente' : usuarioId ? 'Cancelado pela loja ou pelo Taaki' : 'Cancelado';
+    if (aceito.entregueEm) {
+      if (comDinheiro) {
+        tipo = 'CANCELADO_COM_DINHEIRO';
+        detalhe = `Cancelado pelo Taaki com ${formatarDinheiro(aceito.dinheiroCentavos)} com o entregador: resolver`;
+      }
+      await chamadoRepo.atualizar(id, { taxaPagaPeloTaakiCentavos: aceito.ganhoEntregadorCentavos ?? taxa }, tx);
+    } else if (aceito.retiradoEm || aceito.naoAtendidoEm) {
+      await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: taxa, taxaPagaPeloTaakiCentavos: taxa }, tx);
+      await lancarGanho(tx, { entregadorId: aceito.entregadorId, pedidoId: id, lojaId, valorCentavos: taxa, agora });
+      detalhe = `${detalhe} depois da retirada: o Taaki paga a taxa do entregador`;
+    } else {
+      await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: 0 }, tx);
+    }
     await tx.ocorrenciaEntrega.create({
-      data: {
-        tipo: 'CANCELADO_APOS_ACEITE',
-        pedidoId: id,
-        lojaId,
-        entregadorId: chamado.entregadorId,
-        detalhe: peloCliente ? 'Cancelado pelo cliente' : usuarioId ? 'Cancelado pela loja ou pelo Taaki' : 'Cancelado',
-        registradoPorId: usuarioId,
-        criadoEm: agora,
-      },
+      data: { tipo, pedidoId: id, lojaId, entregadorId: aceito.entregadorId, detalhe: detalhe.slice(0, 200), registradoPorId: usuarioId, criadoEm: agora },
     });
   }
 

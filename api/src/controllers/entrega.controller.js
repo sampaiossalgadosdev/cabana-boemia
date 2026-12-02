@@ -9,7 +9,7 @@ import * as entregaService from '../services/entrega.service.js';
 
 const pedidoIdSchema = z.object({ pedidoId: z.coerce.number().int().positive() });
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
-const TIPOS = ['CLIENTE_NAO_ATENDEU', 'CANCELADO_APOS_ACEITE', 'PEDIDO_PERDIDO'];
+const TIPOS = ['CLIENTE_NAO_ATENDEU', 'CANCELADO_APOS_ACEITE', 'PEDIDO_PERDIDO', 'CANCELADO_COM_DINHEIRO'];
 const filtroOcorrencias = z.object({ tipo: z.enum(TIPOS).optional() });
 
 /** Passos do entregador no app. */

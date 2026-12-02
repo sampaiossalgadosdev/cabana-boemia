@@ -13,6 +13,7 @@ import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
 import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
 import { iniciarRotinaChamados } from './services/chamado.service.js';
+import { iniciarFechamentoEntregadores } from './services/fechamentoEntregador.service.js';
 import { conexaoMpPadrao } from './services/conexaoMp.service.js';
 import { pagamentosPadrao } from './services/pagamento.service.js';
 
@@ -96,6 +97,9 @@ const monitorInsumos = iniciarMonitorDePendencias();
 // Entregadores (chamado): a cada minuto, alerta do chamado sem aceite no tempo máximo, o
 // "chamado disponível" de cada online e o offline de quem passou do tempo sem aceitar.
 const pararRotinaEntregadores = iniciarRotinaChamados();
+// Entregadores (Etapa 4): ao iniciar e a cada 5 min, fecha o dia (03:00 a 03:00) de cada um que já
+// terminou; servidor fora às 3h = fecha quando voltar. Idempotente.
+const pararFechamentoEntregadores = iniciarFechamentoEntregadores();
 
 const porta = Number(process.env.PORT) || 3000;
 const app = criarApp();
@@ -117,6 +121,7 @@ function encerrar(sinal) {
   pararFechamento();
   monitorInsumos.parar();
   pararRotinaEntregadores();
+  pararFechamentoEntregadores();
   // io.close desconecta os sockets e fecha também o servidor HTTP.
   io.close(async () => {
     await prisma.$disconnect();

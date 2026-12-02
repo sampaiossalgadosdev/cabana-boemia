@@ -742,9 +742,9 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
    * Cancelar pelo PDV. Pedido pago online: recusa com estorno total (antes do aceite) ou 409
    * (depois). Os outros: o cancelamento de sempre.
    */
-  async function cancelarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date() } = {}) {
+  async function cancelarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date(), admin = false } = {}) {
     const atual = await pedidoRepo.buscarStatus(pedidoId);
-    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline) return cancelarPedido(lojaId, pedidoId, { usuarioId, agora });
+    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline) return cancelarPedido(lojaId, pedidoId, { usuarioId, agora, admin });
     return pedidoDaEquipe(await cancelarComEstorno(pedidoId, { quem: 'LOJA', lojaId, motivo: MOTIVO.LOJA, usuarioId, agora }));
   }
 

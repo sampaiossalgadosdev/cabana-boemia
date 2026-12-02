@@ -9,6 +9,7 @@ import { pagamentosPadrao } from '../services/pagamento.service.js';
 import { criarFinanceiroController } from '../controllers/financeiro.controller.js';
 import * as ent from '../controllers/entregador.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
+import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
 
 /**
  * Rotas da plataforma (Taaki Delivery): só ADMIN (o DONO leva 403), nunca em cache.
@@ -23,6 +24,7 @@ import { criarEntregaAdminController } from '../controllers/entrega.controller.j
  *   pedido finalizado e os reembolsos pendentes (tentar de novo, resolvido por fora).
  * - Entregadores do Taaki (criar, editar, ativar/desativar, redefinir acesso), configurações
  *   globais da plataforma e a tabela de bairros do Taaki (lojas com entregador do Taaki).
+ * - Pagamento dos entregadores: fechamento diário (03:00), visão do Taaki e "Marcar como pago".
  */
 /** Corpo cru da imagem (até 500 KB; o tipo é conferido pelos bytes no service). */
 export const corpoImagem = () => express.raw({ type: () => true, limit: '520kb' });
@@ -35,6 +37,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const mapa = criarMapaController(mapas);
   const entregadores = ent.criarEntregadoresAdminController(relogio);
   const entregas = criarEntregaAdminController(relogio);
+  const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -71,6 +74,10 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/entregas/ocorrencias', assincrono(entregas.ocorrencias));
   r.get('/clientes-marcados', assincrono(entregas.clientesMarcados));
   r.post('/clientes/:id/desmarcar', assincrono(entregas.desmarcarCliente));
+  // Fechamento diário dos entregadores (Etapa 4; Pix manual).
+  r.get('/pagamentos-entregadores', assincrono(pagEntregadores.listar));
+  r.get('/pagamentos-entregadores/:id', assincrono(pagEntregadores.detalhe));
+  r.post('/pagamentos-entregadores/:id/pago', assincrono(pagEntregadores.pago));
   r.get('/configuracoes', assincrono(ent.obterConfiguracao));
   r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));

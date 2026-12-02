@@ -28,6 +28,7 @@ import { OPCOES_TRANSACAO, STATUS_ABERTOS, ehDaLoja, pedidoDaEquipe, cancelarNaT
 import { finalizarNaTransacao, avisarFinalizado } from './equipe.service.js';
 import * as ilhaService from './ilha.service.js';
 import { pedidoAceito, recalcularDisponiveis, notificarEntregador } from './chamado.service.js';
+import { lancarGanho, lancarPerda } from './fechamentoEntregador.service.js';
 
 const naoEncontrado = () => new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
 const passo = (mensagem, codigo = 'PASSO_INVALIDO') => new ErroHttp(409, mensagem, { codigo });
@@ -107,7 +108,10 @@ export async function clienteNaoAtendeu(usuarioId, pedidoId, agora = new Date())
         detalhes: { segundos: Math.ceil(faltaMs / 1000) },
       });
     }
-    await repo.atualizar(pedidoId, { naoAtendidoEm: agora, ganhoEntregadorCentavos: atual.pedido.valorEntregadorCentavos ?? 0 }, tx);
+    const ganho = atual.pedido.valorEntregadorCentavos ?? 0;
+    await repo.atualizar(pedidoId, { naoAtendidoEm: agora, ganhoEntregadorCentavos: ganho }, tx);
+    // Etapa 4: a taxa dele entra no dia de hoje (o fechamento diário).
+    await lancarGanho(tx, { entregadorId: usuarioId, pedidoId, lojaId: atual.lojaId, valorCentavos: ganho, agora });
     return repo.buscar(pedidoId, tx);
   }, OPCOES_TRANSACAO);
   await depoisDoPasso(c);
@@ -147,6 +151,8 @@ async function marcarEntregue(tx, atual, { quem, agora, formaPagamento = null })
     },
     tx,
   );
+  // Etapa 4: a taxa do entregador que aceitou (também quando o ADMIN marca por ele).
+  await lancarGanho(tx, { entregadorId: atual.entregadorId, pedidoId: atual.pedidoId, lojaId: atual.lojaId, valorCentavos: p.valorEntregadorCentavos ?? 0, agora });
   let finalizado = null;
   if (pago) {
     finalizado = await finalizarNaTransacao(tx, atual.lojaId, atual.pedidoId, { agora, entregaJaResolvida: true });
@@ -206,9 +212,11 @@ export async function perdi(usuarioId, pedidoId, agora = new Date()) {
         },
       });
     }
-    await tx.ocorrenciaEntrega.create({
+    const ocorrencia = await tx.ocorrenciaEntrega.create({
       data: { tipo: 'PEDIDO_PERDIDO', pedidoId, lojaId: atual.lojaId, entregadorId: usuarioId, valorCentavos: valor, registradoPorId: usuarioId, criadoEm: agora },
     });
+    // Etapa 4: o desconto entra no dia do "Perdi" (o fechamento diário dele).
+    await lancarPerda(tx, { entregadorId: usuarioId, pedidoId, lojaId: atual.lojaId, valorCentavos: valor, ocorrenciaId: ocorrencia.id, agora });
     const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: atual.lojaId, pedidoId, tipo: 'PEDIDO', agora, refacao: true });
     return { c: await repo.buscar(pedidoId, tx), trabalho };
   }, OPCOES_TRANSACAO);

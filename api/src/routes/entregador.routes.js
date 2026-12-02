@@ -4,6 +4,7 @@ import { autenticar } from '../middlewares/autenticar.js';
 import { exigirPapel } from '../middlewares/exigirPapel.js';
 import { criarAreaEntregadorController } from '../controllers/entregador.controller.js';
 import { criarEntregaEntregadorController } from '../controllers/entrega.controller.js';
+import { criarExtratoController } from '../controllers/fechamentoEntregador.controller.js';
 
 /**
  * Área do entregador do Taaki no app (só o papel ENTREGADOR; desativado já é recusado pelo
@@ -13,6 +14,7 @@ import { criarEntregaEntregadorController } from '../controllers/entrega.control
 export function criarEntregadorRoutes({ relogio } = {}) {
   const c = criarAreaEntregadorController(relogio);
   const e = criarEntregaEntregadorController(relogio);
+  const x = criarExtratoController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -31,6 +33,8 @@ export function criarEntregadorRoutes({ relogio } = {}) {
   r.post('/chamados/:pedidoId/nao-atendeu', assincrono(e.naoAtendeu));
   r.post('/chamados/:pedidoId/entregue', assincrono(e.entregue));
   r.post('/chamados/:pedidoId/perdi', assincrono(e.perdi));
+  // Extrato (Etapa 4).
+  r.get('/extrato', assincrono(x.extrato));
   r.put('/aparelho', assincrono(c.registrarAparelho));
   r.delete('/aparelho', assincrono(c.removerAparelho));
   return r;

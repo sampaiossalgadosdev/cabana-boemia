@@ -382,7 +382,9 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async cancelarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       // Pago online: recusa com estorno (antes do aceite) ou 409 (depois); os outros, como sempre.
-      res.json({ pedido: await pagamentos.cancelarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
+      // Com o dinheiro do pedido com o entregador do Taaki, só o ADMIN cancela (Etapa 4).
+      const admin = req.usuario.papel === 'ADMIN';
+      res.json({ pedido: await pagamentos.cancelarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio(), admin }) });
     },
 
     async criarPedido(req, res) {

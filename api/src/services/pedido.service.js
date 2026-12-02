@@ -518,6 +518,9 @@ export function pedidoDaEquipe(p) {
     chaveNfce: p.chaveNfce ?? null,
     // Entrega pelos entregadores do Taaki (o PDV troca "Finalizar" por "Recebi o dinheiro").
     entregaPlataforma: p.valorEntregadorCentavos != null,
+    // Etapa 3: "Não entregue: cliente não atendeu" e "Cancelado pelo cliente" (o PDV destaca).
+    naoEntregueEm: p.naoEntregueEm ?? null,
+    canceladoPeloCliente: Boolean(p.canceladoPeloCliente),
     // Chamado do entregador do Taaki: situação e, depois do aceite, o nome e o telefone dele.
     chamado: p.chamado
       ? {
@@ -525,6 +528,16 @@ export function pedidoDaEquipe(p) {
           disponivelDesde: p.chamado.disponivelDesde,
           aceitoEm: p.chamado.aceitoEm ?? null,
           retiradoEm: p.chamado.retiradoEm ?? null,
+          // Etapa 3: a situação da entrega (PDV: saiu, chegou, cliente não atendeu, refação, dinheiro pendente).
+          chegouEm: p.chamado.chegouEm ?? null,
+          naoAtendidoEm: p.chamado.naoAtendidoEm ?? null,
+          entregueEm: p.chamado.entregueEm ?? null,
+          refacoes: p.chamado.refacoes ?? 0,
+          refacaoDesde: p.chamado.refacaoDesde ?? null,
+          refacaoProntaEm: p.chamado.refacaoProntaEm ?? null,
+          dinheiroCentavos: p.chamado.dinheiroCentavos ?? null,
+          dinheiroRecebidoEm: p.chamado.dinheiroRecebidoEm ?? null,
+          dinheiroLiberadoEm: p.chamado.dinheiroLiberadoEm ?? null,
           entregador: p.chamado.entregador ? { nome: p.chamado.entregador.usuario.nome, telefone: p.chamado.entregador.telefone } : null,
         }
       : null,
@@ -1266,6 +1279,11 @@ export async function alterarStatus(lojaId, id, status, agora = new Date()) {
   const pedido = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId) || atual.canal === 'SALAO') throw pedidoNaoEncontrado();
+    // Entregadores, Etapa 3: depois do "Retirei" quem anda com o pedido é o entregador.
+    const ch = await tx.chamadoEntrega.findUnique({ where: { pedidoId: id }, select: { status: true, retiradoEm: true, entregueEm: true, naoAtendidoEm: true } });
+    if (ch?.status === 'ACEITO' && (ch.retiradoEm || ch.entregueEm || ch.naoAtendidoEm)) {
+      throw new ErroHttp(409, 'O pedido já está com o entregador do Taaki: a loja não muda mais o status.', { codigo: 'PEDIDO_COM_ENTREGADOR' });
+    }
     if (status === 'SAIU_ENTREGA') {
       const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true, enderecoTexto: true, retirarNoBalcao: true } });
       if (entregaPeloTaaki(p)) {

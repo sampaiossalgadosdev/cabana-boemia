@@ -115,6 +115,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
 
   const passo = (e, id, nome) => api('POST', `/entregador/chamados/${id}/${nome}`, { token: e.token });
   const etapaDoCliente = async (c, id) => (await api('GET', '/cliente/pedidos', { token: c.token })).corpo.pedidos.find((p) => p.id === id).etapa;
+  const daEquipe = async (id) => (await api('GET', '/equipe/pedidos?status=todos', { token: tk.ana })).corpo.pedidos.find((p) => p.id === id);
   const meus = async (e) => (await api('GET', '/entregador/chamados', { token: e.token })).corpo;
 
   before(async () => {
@@ -190,6 +191,8 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     const r = await passo(e, a.id, 'retirei');
     assert.equal(r.status, 200, JSON.stringify(r.corpo));
     assert.equal(r.corpo.pedido.situacao, 'A_CAMINHO');
+    const voltar = await api('PATCH', `/equipe/pedidos/${a.id}/status`, { token: tk.ana, corpo: { status: 'EM_PREPARO' } });
+    assert.equal(voltar.corpo.erro.codigo, 'PEDIDO_COM_ENTREGADOR', 'depois do Retirei a loja não muda o status');
     assert.equal((await prisma.pedido.findUnique({ where: { id: a.id } })).status, 'SAIU_ENTREGA');
     assert.equal(await etapaDoCliente(a.cliente, a.id), 'SAIU_PARA_ENTREGA');
     assert.equal((await meus(e)).aceitos.find((x) => x.pedidoId === b.id).situacao, 'IR_PARA_LOJA');
@@ -229,6 +232,9 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     assert.equal(ent.corpo.pedido.situacao, 'DINHEIRO_PENDENTE');
     assert.equal(ent.corpo.pedido.dinheiroCentavos, (await prisma.pedido.findUnique({ where: { id: a.id } })).totalCentavos);
     assert.equal(await etapaDoCliente(a.cliente, a.id), 'ENTREGUE');
+    const pdvPendente = (await daEquipe(a.id)).chamado;
+    assert.ok(pdvPendente.entregueEm);
+    assert.equal(pdvPendente.dinheiroCentavos, ent.corpo.pedido.dinheiroCentavos);
     // Pendente: continua na tela dele com o aviso; o pedido do mesmo agrupamento segue normal.
     const tela = await meus(e);
     assert.equal(tela.dinheiroPendente, true);
@@ -306,6 +312,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     const na = await passo(e, a.id, 'nao-atendeu');
     assert.equal(na.status, 200, JSON.stringify(na.corpo));
     assert.equal(na.corpo.pedido.situacao, 'VOLTANDO');
+    assert.ok((await daEquipe(a.id)).chamado.naoAtendidoEm);
     // A loja não finaliza: usa "Pedido devolvido".
     await caixaAberto();
     assert.equal((await api('PATCH', `/equipe/pedidos/${a.id}/finalizar`, { token: tk.ana, corpo: { formaPagamento: 'DINHEIRO' } })).corpo.erro.codigo, 'ENTREGA_EM_ANDAMENTO');
@@ -315,6 +322,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     assert.equal(dev.corpo.pedido.status, 'CANCELADO');
     const p = await prisma.pedido.findUnique({ where: { id: a.id } });
     assert.ok(p.naoEntregueEm);
+    assert.ok((await daEquipe(a.id)).naoEntregueEm, 'o PDV vê o "Não entregue"');
     const ch = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: a.id } });
     assert.equal(ch.ganhoEntregadorCentavos, 600, 'o entregador recebe a taxa');
     assert.equal(ch.taxaPagaPeloTaakiCentavos, 600, 'em dinheiro o Taaki banca');
@@ -382,6 +390,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     assert.equal(antes.podeCancelar, true);
     const ok = await api('POST', `/cliente/pedidos/${antes.id}/cancelar`, { token: c.token });
     assert.equal(ok.status, 200, JSON.stringify(ok.corpo));
+    assert.equal((await daEquipe(antes.id)).canceladoPeloCliente, true, 'o PDV vê "Cancelado pelo cliente"');
     // Depois do "Pronto": a API recusa e o botão some.
     const a = await aceito(e, { cliente: c });
     const lista = (await api('GET', '/cliente/pedidos', { token: c.token })).corpo.pedidos;
@@ -429,6 +438,10 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     assert.equal(await prisma.trabalhoImpressao.count({ where: { pedidoId: a.id } }), trabalhosAntes + refacao.length);
     assert.equal((await prisma.pedido.findUnique({ where: { id: a.id } })).status, 'EM_PREPARO');
     assert.equal(await etapaDoCliente(a.cliente, a.id), 'ATRASADO');
+    // O PDV recebe a situação da entrega (refação) no pedido da equipe.
+    const noPdv = await daEquipe(a.id);
+    assert.ok(noPdv.chamado.refacaoDesde);
+    assert.equal(noPdv.chamado.refacoes, 1);
     assert.equal(await prisma.ocorrenciaEntrega.count({ where: { pedidoId: a.id, tipo: 'PEDIDO_PERDIDO', valorCentavos: valor } }), 1);
     // A comanda de refação só vai para o PDV novo (documentos >= 4), com o nome do entregador.
     const velho = await api('POST', '/equipe/impressoes/reservar', { token: tk.ana, corpo: { agente: 'pdv-velho', ilhas: true, documentos: 3 } });

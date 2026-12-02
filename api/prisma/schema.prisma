@@ -18,6 +18,7 @@ enum Papel {
   DONO
   ATENDENTE
   GARCOM // só o app do garçom (Taaki Garçom); não entra no PDV nem na retaguarda
+  ENTREGADOR // entregador do Taaki: só a área do entregador no app; sem loja (como o ADMIN)
 }
 
 enum TipoPreco {
@@ -140,6 +141,9 @@ model Loja {
   ticketContaSalao          TicketContaSalao @default(PERGUNTAR)
   /// "Salão pelo celular" (app Taaki Garçom): desligado = as rotas /garcom recusam (403).
   salaoCelularAtivo         Boolean          @default(false)
+  /// "Aceita retirada no balcão": o app e o site oferecem a retirada (sem endereço nem taxa).
+  /// O PDV continua com a retirada da encomenda, sem depender disto.
+  aceitaRetirada            Boolean          @default(false)
   /// Última reserva de um agente de impressão da loja (PDV logado e imprimindo). O app do garçom
   /// avisa "PDV da loja desconectado" sem reserva há mais de 75 s.
   agenteVistoEm             DateTime?
@@ -218,6 +222,7 @@ model Usuario {
   itensLancados         ItemPedido[]          @relation("ItemLancadoPor")
   enviosGarcom          EnvioGarcom[]
   informesInsumo        InformeInsumo[]
+  entregador            Entregador?
 
   @@index([lojaId])
 }
@@ -311,6 +316,7 @@ model Bairro {
 
   enderecos Endereco[]
   areas     AreaEntrega[]
+  taxaTaaki TaxaBairroTaaki?
 }
 
 /// Área de entrega da loja: bairros onde ela entrega, com a taxa dela.
@@ -1087,6 +1093,7 @@ enum OrigemFreteGratis {
 enum OrigemTaxaEntrega {
   KM // R$ 1,00 + R$ 0,90/km (shared/taxaKm)
   AREA // taxa da área de entrega (reserva do PDV sem pino)
+  TABELA_TAAKI // tabela de bairros do Taaki (lojas com entregador do Taaki, dezembro/2026)
 }
 
 enum StatusConexaoMp {
@@ -1361,4 +1368,79 @@ model AlertaPlataforma {
   @@index([resolvidoEm, criadoEm])
   @@index([lojaId])
   @@index([fechamentoId])
+}
+
+// ───────── Entregadores do Taaki (Etapa 1: base) ─────────
+
+/// Por que o entregador ficou offline (null = online, ou nunca ficou online).
+enum MotivoOfflineEntregador {
+  MANUAL // tocou em "Ficar offline"
+  SEM_ACEITE // passou o tempo com chamado disponível sem aceitar nenhum
+  RECUSAS // recusou o limite de chamados seguidos no mesmo dia (dia dos entregadores: vira às 03:00)
+}
+
+/// Perfil do entregador (1:1 com o Usuario de papel ENTREGADOR). Ativo/inativo = Usuario.ativo.
+model Entregador {
+  usuarioId              Int                      @id
+  telefone               String                   @db.VarChar(11) // celular, só dígitos
+  chavePix               String                   @db.VarChar(140)
+  dataNascimento         DateTime                 @db.Date
+  cnhCategoria           String                   @db.VarChar(2) // A, B, C, D, E, AB, AC, AD, AE (CHECK)
+  cnhPrimeiraHabilitacao DateTime                 @db.Date
+  cursoMotofrete         Boolean                  @default(false)
+  colete                 Boolean                  @default(false)
+  online                 Boolean                  @default(false)
+  /// Quando o estado (online/offline) mudou por último.
+  estadoEm               DateTime                 @default(now())
+  motivoOffline          MotivoOfflineEntregador?
+  /// Recusas seguidas no dia dos entregadores `recusasDia` (aceitar ou virar o dia zera).
+  recusasSeguidas        Int                      @default(0)
+  recusasDia             DateTime?                @db.Date
+  /// Desde quando há chamado disponível para ele sem aceite (preenchido pela Etapa 2).
+  chamadoDisponivelDesde DateTime?
+  criadoEm               DateTime                 @default(now())
+  atualizadoEm           DateTime                 @updatedAt
+
+  usuario   Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  historico HistoricoEstadoEntregador[]
+}
+
+/// Histórico das mudanças de online/offline (só inserção).
+model HistoricoEstadoEntregador {
+  id           Int                      @id @default(autoincrement())
+  entregadorId Int
+  online       Boolean
+  motivo       MotivoOfflineEntregador?
+  criadoEm     DateTime                 @default(now())
+
+  entregador Entregador @relation(fields: [entregadorId], references: [usuarioId], onDelete: Cascade)
+
+  @@index([entregadorId, criadoEm])
+}
+
+/// Configurações globais da plataforma (uma linha só, id = 1; CHECKs de faixa).
+model ConfiguracaoPlataforma {
+  id                         Int      @id @default(1)
+  /// Tempo máximo de espera do chamado (Etapa 2).
+  esperaChamadoMin           Int      @default(15)
+  /// Minutos com chamado disponível sem aceitar nenhum até ficar offline sozinho.
+  offlineSemAceiteMin        Int      @default(15)
+  /// Recusas seguidas no mesmo dia até ficar offline sozinho.
+  recusasSeguidasMax         Int      @default(5)
+  /// Espera mínima para "cliente não atendeu" (Etapa 3).
+  esperaClienteNaoAtendeuMin Int      @default(5)
+  /// Parte da taxa de entrega do Taaki que é do entregador (%); vale para pedidos novos.
+  percentualEntregador       Int      @default(100)
+  atualizadoEm               DateTime @updatedAt
+}
+
+/// Tabela de bairros do Taaki: a taxa de TODAS as lojas com entregador do Taaki (modoEntrega
+/// PLATAFORMA), no lugar da área de entrega delas. Um valor por bairro da lista da cidade.
+model TaxaBairroTaaki {
+  bairroId     Int      @id
+  taxaCentavos Int
+  ativo        Boolean  @default(true)
+  atualizadoEm DateTime @updatedAt
+
+  bairro Bairro @relation(fields: [bairroId], references: [id], onDelete: Restrict)
 }

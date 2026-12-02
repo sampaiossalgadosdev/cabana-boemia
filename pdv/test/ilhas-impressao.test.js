@@ -182,7 +182,7 @@ describe('agente: ilhas de impressão', () => {
     assert.deepEqual(imp.obter('BALCAO').impressos, [doBalcao, doLanche]);
     assert.deepEqual(imp.obter('192.168.0.50').impressos, [doPastel]);
     assert.ok(servidor.reservas.every((r) => r.ilhas === true), 'o agente avisa que entende ilhas');
-    assert.ok(servidor.reservas.every((r) => r.documentos === 3), 'e os layouts com o CANCELADO do item e a pré-conta (0.3.10)');
+    assert.ok(servidor.reservas.every((r) => r.documentos === 4), 'e os layouts com o CANCELADO do item, a pré-conta (0.3.10) e a refação (0.3.17)');
 
     const [textoPastel] = imp.obter('192.168.0.50').textos;
     assert.match(textoPastel, /Ordem de produção - Pastel/);

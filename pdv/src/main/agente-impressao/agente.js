@@ -467,8 +467,9 @@ export function criarAgente({
       let r;
       try {
         // Reserva os pendentes da loja para este computador (renova os que já eram dele).
-        // `ilhas`: este agente sabe imprimir os documentos das ilhas.
-        r = await api.requisitar('POST', '/equipe/impressoes/reservar', { agente: idAgente(), ilhas: true, documentos: 3 });
+        // `ilhas`: este agente sabe imprimir os documentos das ilhas. `documentos: 4`: entende a
+        // comanda de refação (pedido perdido pelo entregador do Taaki, PDV 0.3.17).
+        r = await api.requisitar('POST', '/equipe/impressoes/reservar', { agente: idAgente(), ilhas: true, documentos: 4 });
       } catch (err) {
         erroApi(err);
         return;

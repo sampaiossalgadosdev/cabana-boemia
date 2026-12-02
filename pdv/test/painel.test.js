@@ -237,3 +237,52 @@ describe('chamado do entregador do Taaki', () => {
     assert.deepEqual(contatosDoPedido({ ...base, telefone: null }), []);
   });
 });
+
+describe('entrega e exceções (Etapa 3)', async () => {
+  const m = await import('../src/renderer/src/lib/painel.js');
+  const agora = new Date('2026-12-02T20:10:00Z');
+  const e = { nome: 'Marcos', telefone: '43988887777' };
+  const base = { id: 1, numeroDia: 5, canal: 'APP', status: 'SAIU_ENTREGA', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', formaPagamento: 'DINHEIRO' };
+  const comChamado = (c) => ({ ...base, chamado: { status: 'ACEITO', entregador: e, ...c } });
+
+  test('situação da entrega no painel', () => {
+    assert.equal(m.textoDoChamado(comChamado({ retiradoEm: agora }), agora).texto, 'Marcos saiu para entrega');
+    assert.equal(m.textoDoChamado(comChamado({ retiradoEm: agora, chegouEm: agora }), agora).texto, 'Marcos chegou no endereço do cliente');
+    const voltando = m.textoDoChamado(comChamado({ retiradoEm: agora, chegouEm: agora, naoAtendidoEm: agora }), agora);
+    assert.deepEqual(voltando, { classe: 'alerta', texto: 'Cliente não atendeu: Marcos voltando para a loja' });
+    assert.match(m.textoDoChamado(comChamado({ refacaoDesde: agora }), agora).texto, /REFAÇÃO: pedido perdido por Marcos/);
+    assert.equal(m.textoDoChamado(comChamado({ refacaoDesde: agora, refacaoProntaEm: agora }), agora).texto, 'Refação pronta: Marcos vem buscar');
+    const pendente = m.textoDoChamado(comChamado({ retiradoEm: agora, entregueEm: agora, dinheiroCentavos: 4250 }), agora);
+    assert.deepEqual(pendente, { classe: 'alerta', texto: 'Dinheiro pendente com Marcos: R$ 42,50 (dar baixa ao receber)' });
+  });
+
+  test('finalizar só depois do "Entregue"; a baixa vira "Recebi o dinheiro do entregador"', () => {
+    assert.equal(m.podeFinalizar(comChamado({ retiradoEm: agora })), false);
+    assert.equal(m.entregaEmAndamento(comChamado({ retiradoEm: agora })), true);
+    const entregue = comChamado({ retiradoEm: agora, entregueEm: agora, dinheiroCentavos: 4250 });
+    assert.equal(m.podeFinalizar(entregue), true);
+    assert.equal(m.rotuloFinalizar(entregue), 'Recebi o dinheiro do entregador');
+    assert.equal(m.podeFinalizar({ ...base, chamado: { status: 'DISPONIVEL' } }), true, 'sem entregador ainda');
+  });
+
+  test('refação pronta, devolvido e "Saiu para entrega" fora do menu com entregador do Taaki', () => {
+    assert.equal(m.podeMarcarRefacaoPronta(comChamado({ refacaoDesde: agora })), true);
+    assert.equal(m.podeMarcarRefacaoPronta(comChamado({ refacaoDesde: agora, refacaoProntaEm: agora })), false);
+    assert.equal(m.podeDevolver(comChamado({ retiradoEm: agora })), false, 'só depois do "Cliente não atendeu"');
+    assert.equal(m.podeDevolver(comChamado({ retiradoEm: agora, chegouEm: agora, naoAtendidoEm: agora })), true);
+    assert.equal(m.podeDevolver({ ...base, entregaPlataforma: false }), true, 'motoboy próprio: a loja decide');
+    assert.equal(m.podeDevolver({ ...base, entregaPlataforma: false, retirarNoBalcao: true, enderecoTexto: null }), false);
+    assert.deepEqual(m.statusDoMenu(base), ['ABERTO', 'EM_PREPARO']);
+    assert.deepEqual(m.statusDoMenu({ ...base, entregaPlataforma: false }), ['ABERTO', 'EM_PREPARO', 'SAIU_ENTREGA']);
+  });
+
+  test('avisos: não entregue e cancelado pelo cliente (toca uma vez)', () => {
+    assert.match(m.avisoDoPedido({ ...base, status: 'CANCELADO', naoEntregueEm: agora }).texto, /Não entregue: cliente não atendeu/);
+    assert.equal(m.avisoDoPedido({ ...base, status: 'CANCELADO', canceladoPeloCliente: true }).texto, 'Cancelado pelo cliente');
+    assert.equal(m.avisoDoPedido(base), null);
+    const cancelado = { ...base, status: 'CANCELADO', canceladoPeloCliente: true };
+    assert.equal(m.canceladoPeloClienteAgora(base, cancelado), true);
+    assert.equal(m.canceladoPeloClienteAgora(cancelado, cancelado), false);
+    assert.equal(m.canceladoPeloClienteAgora(base, { ...cancelado, canceladoPeloCliente: false }), false);
+  });
+});

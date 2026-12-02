@@ -427,6 +427,10 @@ input.detalhe-pedido__nfce {
 .chamado-entregador--aceito {
   color: var(--cor-ok);
 }
+/* Etapa 3: cliente não atendeu, refação, dinheiro pendente, não entregue, cancelado pelo cliente. */
+.chamado-entregador--alerta {
+  color: var(--cor-erro);
+}
 .detalhe-pedido__entregador {
   display: flex;
   flex-direction: column;

@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('pdv', {
     finalizarOnline: (id) => chamar('pedidos:finalizarOnline', Number(id)),
     aceitar: (id) => chamar('pedidos:aceitar', Number(id)),
     pronto: (id) => chamar('pedidos:pronto', Number(id)),
+    devolvido: (id) => chamar('pedidos:devolvido', Number(id)),
     cancelar: (id) => chamar('pedidos:cancelar', Number(id)),
     criar: (dados) => chamar('pedidos:criar', dados),
     // Sem ilha = impressora principal; com ilha = o documento dela.

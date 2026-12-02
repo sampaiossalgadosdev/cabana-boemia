@@ -506,6 +506,8 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     'pedidos:aceitar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/aceitar`),
     // "Pronto (chamar entregador)": o chamado dos entregadores do Taaki.
     'pedidos:pronto': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/pronto`),
+    // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu".
+    'pedidos:devolvido': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/devolvido`),
 
     'pedidos:cancelar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/cancelar`),
 

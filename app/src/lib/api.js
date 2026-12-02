@@ -225,7 +225,7 @@ export const removerEndereco = (token, id) => requisitar('DELETE', `/cliente/end
  */
 export const enviarPedido = (token, corpo) => requisitar('POST', '/cliente/pedidos', { token, corpo });
 
-/** POST /cliente/pedidos/previa → { previa } (taxa por km ou da área, frete grátis, campanha, formas). */
+/** POST /cliente/pedidos/previa → { previa } (taxa da área ou da tabela do Taaki, frete grátis, campanha, formas). */
 export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false, lojaSlug }) =>
   requisitar('POST', '/cliente/pedidos/previa', {
     token,

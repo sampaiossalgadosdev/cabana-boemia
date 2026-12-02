@@ -545,15 +545,18 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'LOJA_SEM_LOCALIZACAO' } }), 0);
   });
 
-  test('ADMIN não muda a loja para PLATAFORMA sem o pino; o dono não apaga o pino de loja PLATAFORMA', async () => {
+  test('loja PLATAFORMA sem pino: o ADMIN muda o modo e o dono apaga o pino (a exigência volta com a taxa por km)', async () => {
     const { editarLoja } = await import('../src/services/loja.service.js');
     const { definirLocalizacao } = await import('../src/services/identidade.service.js');
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO', latitude: null, longitude: null } });
-    await assert.rejects(() => editarLoja(1, { modoEntrega: 'PLATAFORMA' }), (e) => e.codigo === 'LOJA_SEM_LOCALIZACAO');
-    // Com o pino na mesma gravação, passa.
-    assert.equal((await editarLoja(1, { modoEntrega: 'PLATAFORMA', ...PINO_LOJA })).modoEntrega, 'PLATAFORMA');
-    await assert.rejects(() => definirLocalizacao(1, { latitude: null, longitude: null }), (e) => e.codigo === 'LOJA_SEM_LOCALIZACAO');
-    await assert.rejects(() => editarLoja(1, { latitude: null, longitude: null }), (e) => e.codigo === 'LOJA_SEM_LOCALIZACAO');
+    assert.equal((await editarLoja(1, { modoEntrega: 'PLATAFORMA' })).modoEntrega, 'PLATAFORMA');
+    await editarLoja(1, { ...PINO_LOJA });
+    await definirLocalizacao(1, { latitude: null, longitude: null });
+    assert.equal((await prisma.loja.findUnique({ where: { id: 1 } })).latitude, null);
+    await editarLoja(1, { ...PINO_LOJA });
+    await editarLoja(1, { latitude: null, longitude: null });
+    assert.equal((await prisma.loja.findUnique({ where: { id: 1 } })).latitude, null);
+    await editarLoja(1, { ...PINO_LOJA });
   });
 
   test('campanha: reservada na criação (frete grátis, plataforma paga o entregador), usada na finalização', async () => {

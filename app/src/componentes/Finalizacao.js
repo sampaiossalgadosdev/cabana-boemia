@@ -41,7 +41,7 @@ import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
  * Endereço sem pino (antigo ou salvo sem mapa): depois de "Confirmar dados" pede
  * para confirmar no mapa, sem bloquear ("Agora não" segue sem pino).
  * Pagamento (Etapa 4 do pagamento online): a PRÉVIA da API (/cliente/pedidos/previa) dá a taxa
- * (por km na loja com entregadores do Taaki), o frete grátis (da loja ou da primeira compra) e as
+ * (da tabela do Taaki na loja com entregadores do Taaki), o frete grátis (da loja ou da primeira compra) e as
  * formas da loja; sem ela (API antiga, sem rede), fica a prévia local de antes. "Pix pelo app"
  * cria o pedido aguardando o pagamento e abre a tela do Pix (a sacola só esvazia na aprovação).
  * "Cartão pelo app" (Etapa 7) faz o mesmo e abre a tela do cartão, que abre o Checkout Pro.

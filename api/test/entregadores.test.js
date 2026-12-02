@@ -364,6 +364,34 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     assert.equal((await pedir(c)).corpo.erro.codigo, 'BAIRRO_FORA_DA_AREA');
   });
 
+  test('pino do cliente opcional na loja PLATAFORMA: app e site sem pino passam; com os dois pinos grava a distância', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300 });
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA', latitude: null, longitude: null } });
+    const c = await novoCliente();
+    // App sem pino (nem da loja nem do cliente).
+    const app = await pedir(c);
+    assert.equal(app.status, 201, JSON.stringify(app.corpo));
+    let banco = await prisma.pedido.findUnique({ where: { id: app.corpo.pedido.id } });
+    assert.equal(banco.latitudeEntrega, null);
+    assert.equal(banco.distanciaMetros, null);
+    // Site (sem origem) sem pino.
+    const site = await api('POST', '/cliente/pedidos', {
+      token: c.token,
+      corpo: { itens: itens(), enderecoId: c.endereco.id, totalEsperadoCentavos: app.corpo.pedido.totalCentavos, formaPagamento: 'DINHEIRO' },
+    });
+    assert.equal(site.status, 201, JSON.stringify(site.corpo));
+    assert.equal(site.corpo.pedido.taxaEntregaCentavos, 300);
+    // Com o pino da loja e o do cliente: a distância fica gravada (estimada, sem Google no teste).
+    await prisma.loja.update({ where: { id: 1 }, data: { latitude: -23.3049, longitude: -50.3133 } });
+    await prisma.endereco.update({ where: { id: c.endereco.id }, data: { latitude: -23.31, longitude: -50.32 } });
+    const comPino = await pedir(c);
+    assert.equal(comPino.status, 201, JSON.stringify(comPino.corpo));
+    banco = await prisma.pedido.findUnique({ where: { id: comPino.corpo.pedido.id } });
+    assert.equal(banco.latitudeEntrega, -23.31);
+    assert.ok(banco.distanciaMetros > 0);
+    await prisma.loja.update({ where: { id: 1 }, data: { latitude: null, longitude: null } });
+  });
+
   test('tabela do Taaki nas listas: vitrine/app, endereços, PDV e a retaguarda do dono (só leitura)', async () => {
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300 });
     await prisma.taxaBairroTaaki.deleteMany({ where: { bairroId: vila.id } });

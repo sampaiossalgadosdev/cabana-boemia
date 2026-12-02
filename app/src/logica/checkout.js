@@ -80,7 +80,7 @@ export function trocoDoCheckout({ forma, precisaTroco, texto, totalCentavos }) {
  *   mesma chave de idempotência garante que reenviar não duplica).
  * @param {{ itens: any[], taxaBairroCentavos: number, taxaEntregaCentavos: number }} ctx
  */
-export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEntregaCentavos }) {
+export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEntregaCentavos, cupomCentavos = 0 }) {
   if (erro?.status === 401) return { acao: 'sair' };
   if (erro?.codigo === 'PRECO_ALTERADO') {
     const d = erro.detalhes ?? {};
@@ -89,6 +89,19 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
     const taxa = d.taxaEntregaCentavos;
     if (Number.isInteger(taxa) && taxa !== taxaEntregaCentavos) {
       linhas.push(taxa === 0 ? 'Seu pedido ganhou frete grátis.' : `A taxa de entrega mudou para ${formatarPreco(taxa)}.`);
+    }
+    // Cupom de lançamento: o período acabou (ou o cupom já foi usado) ou o desconto mudou.
+    if ('cupom' in d) {
+      const novo = d.cupom?.descontoCentavos ?? 0;
+      if (novo !== cupomCentavos) {
+        linhas.push(
+          novo === 0
+            ? 'O cupom de lançamento não vale mais para este pedido.'
+            : cupomCentavos === 0
+              ? `Seu pedido ganhou o cupom de lançamento (${formatarPreco(novo)} de desconto).`
+              : `O desconto do cupom de lançamento mudou para ${formatarPreco(novo)}.`,
+        );
+      }
     }
     return {
       acao: 'preco',

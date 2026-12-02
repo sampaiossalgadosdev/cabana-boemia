@@ -81,6 +81,12 @@ export default function TelaPedidoEnviado() {
             <Text style={[s.texto, pedido.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(pedido.taxaEntregaCentavos)}</Text>
           </View>
         )}
+        {pedido.cupomLancamento && (
+          <View style={s.linha}>
+            <Text style={[s.texto, s.gratis, { flex: 1 }]}>{pedido.cupomLancamento.nome}</Text>
+            <Text style={[s.texto, s.gratis]}>{`− ${formatarPreco(pedido.cupomLancamento.descontoCentavos)}`}</Text>
+          </View>
+        )}
         <View style={[s.linha, s.total]}>
           <Text style={s.forte}>Total</Text>
           <Text style={s.forte}>{formatarPreco(pedido.totalCentavos)}</Text>

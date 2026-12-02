@@ -19,12 +19,13 @@ import { Botao } from './basicos.js';
 import { Campo, TextoErro } from './formulario.js';
 
 /**
- * Faixa do checkout "Verifique seu telefone para ganhar frete grátis na primeira compra"
+ * Faixa do checkout "Verifique seu telefone para ganhar frete grátis na primeira compra" (ou, com
+ * `texto`, a do cupom de lançamento)
  * (campanha da plataforma; só vale com o telefone confirmado por código). Mesmo fluxo do
  * login com celular (número → código de 6 números → reenviar depois de 60 s), mas na conta
  * já logada: a API marca o telefone desta conta como verificado. `aoVerificar` recebe o cadastro novo.
  */
-export function VerificarTelefone({ aoVerificar }) {
+export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
   const s = useEstilos(criarEstilos);
   const { cliente, chamar } = useCliente();
   const [aberto, setAberto] = useState(false);
@@ -76,7 +77,7 @@ export function VerificarTelefone({ aoVerificar }) {
   if (!aberto) {
     return (
       <View style={s.faixa}>
-        <Text style={s.texto}>{TEXTO_CAMPANHA}</Text>
+        <Text style={s.texto}>{texto}</Text>
         <Botao titulo="Verificar" variante="secundario" onPress={() => setAberto(true)} />
       </View>
     );
@@ -84,7 +85,7 @@ export function VerificarTelefone({ aoVerificar }) {
 
   return (
     <View style={s.faixa}>
-      <Text style={s.texto}>{TEXTO_CAMPANHA}</Text>
+      <Text style={s.texto}>{texto}</Text>
       {etapa === 'numero' ? (
         <>
           <Campo

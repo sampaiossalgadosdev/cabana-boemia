@@ -4,6 +4,7 @@
  * a API recalcula preços, taxa e frete grátis ao criar o pedido.
  */
 import { ganhouFreteGratis, progressoFreteGratis } from '@restaurante/shared/frete';
+import { descontoDoCupom } from '@restaurante/shared/cupomLancamento';
 import { QUANTIDADE_MAX, totalCentavos } from './carrinho.js';
 
 export const MAX_SUGESTOES = 10;
@@ -65,16 +66,32 @@ export function enderecoDaTaxa(enderecos) {
  * Valores da sacola. `taxaBairroCentavos` null = ainda desconhecida (sem
  * login ou sem endereço). Frete grátis atingido vale mesmo sem saber o bairro.
  */
-export function resumoDaSacola(itens, { taxaBairroCentavos = null, freteGratis = null } = {}) {
+export function resumoDaSacola(itens, { taxaBairroCentavos = null, freteGratis = null, cupom = null } = {}) {
   const subtotal = totalCentavos(itens);
   const gratis = ganhouFreteGratis(subtotal, freteGratis);
   const taxa = gratis ? 0 : taxaBairroCentavos;
+  const descontoCupom = descontoDaPrevia(subtotal, cupom);
   return {
     subtotalCentavos: subtotal,
     taxaEntregaCentavos: taxa,
     gratis,
-    totalCentavos: subtotal + (taxa ?? 0),
+    // Cupom de lançamento (prévia; a API confere no checkout): null = sem cupom.
+    cupom: descontoCupom > 0 ? { nome: cupom.nome, descontoCentavos: descontoCupom } : null,
+    totalCentavos: subtotal + (taxa ?? 0) - descontoCupom,
     rotuloTotal: gratis ? 'Total com entrega grátis' : taxa == null ? 'Subtotal' : 'Total com entrega',
     progresso: progressoFreteGratis(subtotal, freteGratis),
   };
+}
+
+/**
+ * Desconto do cupom de lançamento na prévia da sacola (`cupom` = o de GET /cliente/cupom-lancamento:
+ * percentual, teto por pedido e o que sobra do teto total). A mesma regra da API (shared).
+ */
+export function descontoDaPrevia(subtotalCentavos, cupom) {
+  if (!cupom) return 0;
+  try {
+    return descontoDoCupom(subtotalCentavos, { percentual: cupom.percentual, tetoCentavos: cupom.tetoCentavos }, cupom.restanteCentavos ?? null);
+  } catch {
+    return 0;
+  }
 }

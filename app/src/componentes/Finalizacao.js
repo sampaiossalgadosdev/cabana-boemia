@@ -19,6 +19,7 @@ import {
   pixParaGuardar,
   salvarCartaoPendente,
   salvarPixPendente,
+  TEXTO_CUPOM_VERIFICAR,
 } from '../logica/pagamento.js';
 import { VerificarTelefone } from './VerificarTelefone.js';
 import { AVISO_SOMENTE_ONLINE, ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
@@ -118,7 +119,13 @@ export function Finalizacao({ onEditarTelefone }) {
   const taxaBairro = retirar ? 0 : (taxaNaLoja(endereco, bairros) ?? 0);
   const resumoLocal = useMemo(() => resumoDoPedido(itens, taxaBairro, freteGratis), [itens, taxaBairro, freteGratis]);
   const resumo = previa
-    ? { subtotalCentavos: previa.subtotalCentavos, taxaEntregaCentavos: previa.taxaEntregaCentavos, totalCentavos: previa.totalCentavos }
+    ? {
+        subtotalCentavos: previa.subtotalCentavos,
+        taxaEntregaCentavos: previa.taxaEntregaCentavos,
+        totalCentavos: previa.totalCentavos,
+        // Cupom de lançamento já aplicado pela API (vem sozinho; quem não tem direito não vê nada).
+        cupom: previa.cupom ?? null,
+      }
     : resumoLocal;
   const somenteOnline = Boolean(cliente?.somenteOnline || previa?.somenteOnline);
   const formasDaPrevia = previa?.formasPagamento ?? (somenteOnline ? { online: [], naEntrega: [] } : null);
@@ -400,6 +407,7 @@ export function Finalizacao({ onEditarTelefone }) {
         itens,
         taxaBairroCentavos: taxaBairro,
         taxaEntregaCentavos: resumo.taxaEntregaCentavos,
+        cupomCentavos: resumo.cupom?.descontoCentavos ?? 0,
       });
       if (r.acao === 'sair') return; // a sessão já foi encerrada: a tela volta para o login
       if (r.acao === 'endereco') {
@@ -480,6 +488,16 @@ export function Finalizacao({ onEditarTelefone }) {
         />
       )}
 
+      {previa?.verificarTelefoneCupom && (
+        <VerificarTelefone
+          texto={TEXTO_CUPOM_VERIFICAR}
+          aoVerificar={(novo) => {
+            aplicarCliente(novo);
+            setVersaoPrevia((n) => n + 1);
+          }}
+        />
+      )}
+
       {previa?.campanha?.disponivelSeVerificar && (
         <VerificarTelefone
           aoVerificar={(novo) => {
@@ -525,6 +543,12 @@ export function Finalizacao({ onEditarTelefone }) {
           </View>
         )}
         {previa?.origemFreteGratis === 'CAMPANHA' && <Text style={[s.nota, s.gratis]}>Frete grátis da primeira compra 🎉</Text>}
+        {resumo.cupom && (
+          <View style={s.linhaResumo} accessibilityLabel={`${resumo.cupom.nome}: menos ${formatarPreco(resumo.cupom.descontoCentavos)}`}>
+            <Text style={[s.rotuloResumo, s.gratis, { flexShrink: 1 }]}>{resumo.cupom.nome}</Text>
+            <Text style={[s.valor, s.gratis]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
+          </View>
+        )}
         <View style={[s.linhaResumo, s.divisoria]}>
           <Text style={s.total}>Total</Text>
           <Text style={s.total}>{formatarPreco(resumo.totalCentavos)}</Text>

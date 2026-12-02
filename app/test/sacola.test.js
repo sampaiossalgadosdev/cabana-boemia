@@ -66,7 +66,7 @@ test('resumoDaSacola: taxa conhecida, desconhecida e frete grátis (mesmo sem sa
 
   assert.deepEqual(
     { ...resumoDaSacola(itens, { taxaBairroCentavos: 500, freteGratis: frete }), progresso: undefined },
-    { subtotalCentavos: 4100, taxaEntregaCentavos: 500, gratis: false, totalCentavos: 4600, rotuloTotal: 'Total com entrega', progresso: undefined },
+    { subtotalCentavos: 4100, taxaEntregaCentavos: 500, gratis: false, cupom: null, totalCentavos: 4600, rotuloTotal: 'Total com entrega', progresso: undefined },
   );
   assert.deepEqual(resumoDaSacola(itens, { taxaBairroCentavos: 500, freteGratis: frete }).progresso, {
     atingido: false,
@@ -94,4 +94,19 @@ test('auxiliares: rótulo de itens e mapa de produtos com a categoria', () => {
   assert.equal(rotuloItens(1), '1 item');
   assert.equal(rotuloItens(3), '3 itens');
   assert.equal(produtosDoCardapio(cardapio().categorias).get(23).categoria, 'Bebidas');
+});
+
+test('resumoDaSacola: cupom de lançamento (7% dos itens até o teto, sem mexer na taxa)', () => {
+  const itens = adicionar(adicionar([], XBACON, 2), COCA, 1); // 4100
+  const cupom = { nome: 'Cupom de lançamento: 7% de desconto, até R$ 3', percentual: 7, tetoCentavos: 300, restanteCentavos: null };
+  const r = resumoDaSacola(itens, { taxaBairroCentavos: 500, cupom });
+  assert.deepEqual(r.cupom, { nome: cupom.nome, descontoCentavos: 287 }); // 7% de 41,00 = 2,87
+  assert.equal(r.taxaEntregaCentavos, 500);
+  assert.equal(r.totalCentavos, 4100 + 500 - 287);
+  // Teto por pedido e o que sobra do teto total.
+  assert.equal(resumoDaSacola(adicionar(itens, XBACON, 2), { cupom }).cupom.descontoCentavos, 300);
+  assert.equal(resumoDaSacola(itens, { cupom: { ...cupom, restanteCentavos: 100 } }).cupom.descontoCentavos, 100);
+  // Sem cupom (sem direito ou sem login): nada aparece.
+  assert.equal(resumoDaSacola(itens, { cupom: null }).cupom, null);
+  assert.equal(resumoDaSacola(itens, { cupom: { ...cupom, restanteCentavos: 0 } }).cupom, null);
 });

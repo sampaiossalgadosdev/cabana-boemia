@@ -102,6 +102,30 @@ function useTaxaDoCliente(emFoco, slug) {
   return taxa;
 }
 
+/**
+ * Cupom de lançamento que o cliente logado tem agora (null = sem cupom ou sem login). Só a prévia
+ * da sacola: o checkout usa o desconto que a API calculou.
+ */
+function useCupomDoCliente(emFoco) {
+  const { status, chamar } = useCliente();
+  const [cupom, setCupom] = useState(null);
+  useEffect(() => {
+    if (status !== 'logado') {
+      setCupom(null);
+      return undefined;
+    }
+    if (!emFoco) return undefined;
+    let vivo = true;
+    chamar((token) => api.buscarCupomLancamento(token))
+      .then((r) => vivo && setCupom(r?.cupom ?? null))
+      .catch(() => vivo && setCupom(null));
+    return () => {
+      vivo = false;
+    };
+  }, [status, chamar, emFoco]);
+  return cupom;
+}
+
 function CartaoSugestao({ produto, adicionado, onAdicionar }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
@@ -154,7 +178,8 @@ export default function TelaSacola() {
   const produtos = useMemo(() => produtosDoCardapio(dados?.categorias), [dados]);
   const freteGratis = dados?.freteGratis ?? null;
   const taxaBairro = useTaxaDoCliente(emFoco, slug);
-  const resumo = resumoDaSacola(itens, { taxaBairroCentavos: taxaBairro, freteGratis });
+  const cupom = useCupomDoCliente(emFoco);
+  const resumo = resumoDaSacola(itens, { taxaBairroCentavos: taxaBairro, freteGratis, cupom });
   const listaSugestoes = podePedir ? listarSugestoes(dados, itens, recem) : [];
 
   const limpar = () =>
@@ -260,6 +285,12 @@ export default function TelaSacola() {
                   : formatarPreco(resumo.taxaEntregaCentavos)}
             </Text>
           </View>
+          {resumo.cupom && (
+            <View style={s.linhaResumo}>
+              <Text style={[s.resumoRotulo, s.cupom]}>{resumo.cupom.nome}</Text>
+              <Text style={[s.resumoValor, s.cupom]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
+            </View>
+          )}
           <View style={[s.linhaResumo, s.linhaTotal]}>
             <Text style={s.totalRotulo}>Total</Text>
             <Text style={s.totalValor}>{formatarPreco(resumo.totalCentavos)}</Text>
@@ -385,6 +416,8 @@ const criarEstilos = (t) =>
     resumoRotulo: { color: t.cores.textoSuave, fontSize: t.fontes.tamanho.normal },
     resumoValor: { color: t.cores.texto, fontSize: t.fontes.tamanho.normal, flexShrink: 1, textAlign: 'right' },
     gratis: { color: t.cores.sucesso, fontWeight: t.fontes.peso.forte },
+    // Cupom de lançamento: mesma cor do frete grátis (é um ganho do cliente); o nome pode quebrar a linha.
+    cupom: { color: t.cores.sucesso, fontWeight: t.fontes.peso.forte, flexShrink: 1 },
     depois: { color: t.cores.textoSuave, fontStyle: 'italic' },
     linhaTotal: { borderTopWidth: 1, borderTopColor: t.cores.borda, paddingTop: 10 },
     totalRotulo: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },

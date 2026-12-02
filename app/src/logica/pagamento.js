@@ -32,6 +32,8 @@ export const MENSAGEM_PIX_EXPIRADO = 'O prazo para pagar o Pix acabou e o pedido
 export const MENSAGEM_PAGO_TARDE =
   'O pagamento chegou depois do prazo e o pedido não foi enviado à loja. O valor será devolvido para a sua conta. Sua sacola continua guardada.';
 export const TEXTO_CAMPANHA = 'Verifique seu telefone para ganhar frete grátis na primeira compra';
+/** Faixa do cupom de lançamento (só no período e com "Exigir telefone verificado" ligado). */
+export const TEXTO_CUPOM_VERIFICAR = 'Verifique seu telefone para ganhar o cupom de lançamento';
 
 /**
  * Opções da tela de pagamento a partir das formas da loja (`formasPagamento` da prévia):

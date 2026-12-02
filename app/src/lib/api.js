@@ -182,6 +182,12 @@ export const aceitarTermos = (token, versao) => requisitar('POST', '/cliente/ace
 /** PUT /cliente/marketing { aceito } → { cliente } (consentimento opcional e revogável) */
 export const definirMarketing = (token, aceito) => requisitar('PUT', '/cliente/marketing', { token, corpo: { aceito } });
 
+/**
+ * GET /cliente/cupom-lancamento → { cupom: { nome, percentual, tetoCentavos, restanteCentavos } | null,
+ * verificarTelefone } (cupom de lançamento: a sacola mostra a prévia; o checkout usa a prévia da API).
+ */
+export const buscarCupomLancamento = (token) => requisitar('GET', '/cliente/cupom-lancamento', { token });
+
 /** POST /cliente/auth/renovar → { token, refreshToken, cliente } (o refresh usado deixa de valer). */
 export const renovarSessao = (refreshToken) => requisitar('POST', '/cliente/auth/renovar', { corpo: { refreshToken } });
 

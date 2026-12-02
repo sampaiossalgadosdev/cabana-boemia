@@ -7,23 +7,25 @@ const FG_LOJA = { minimoCentavos: 3000 }; // frete grátis da loja a partir de R
 const TAXA_KM = taxaPorKm(2000); // 2 km de ida: R$ 1,00 + 0,90 × 4 = R$ 4,60
 
 const plataforma = (extra = {}) =>
-  calcularSplit({ subtotalCentavos: 4000, modoEntrega: 'PLATAFORMA', taxaEntregaCentavos: TAXA_KM, origemTaxa: 'KM', ...extra });
+  calcularSplit({ subtotalCentavos: 4000, modoEntrega: 'PLATAFORMA', taxaEntregaCentavos: TAXA_KM, origemTaxa: 'KM', percentualEntregador: 95, ...extra });
 const proprio = (extra = {}) =>
   calcularSplit({ subtotalCentavos: 4000, modoEntrega: 'PROPRIO', taxaEntregaCentavos: 500, origemTaxa: 'AREA', ...extra });
 
 test('divisão 95/5: entregador meio para cima, plataforma com o resto, soma igual à taxa', () => {
-  assert.deepEqual(dividirTaxaEntrega(460), { entregadorCentavos: 437, plataformaCentavos: 23 }); // 437,0
-  assert.deepEqual(dividirTaxaEntrega(470), { entregadorCentavos: 447, plataformaCentavos: 23 }); // 446,5 → 447
-  assert.deepEqual(dividirTaxaEntrega(469), { entregadorCentavos: 446, plataformaCentavos: 23 }); // 445,55 → 446
-  assert.deepEqual(dividirTaxaEntrega(101), { entregadorCentavos: 96, plataformaCentavos: 5 }); // 95,95 → 96
-  assert.deepEqual(dividirTaxaEntrega(10), { entregadorCentavos: 10, plataformaCentavos: 0 }); // 9,5 → 10
-  assert.deepEqual(dividirTaxaEntrega(0), { entregadorCentavos: 0, plataformaCentavos: 0 });
+  assert.deepEqual(dividirTaxaEntrega(460, 95), { entregadorCentavos: 437, plataformaCentavos: 23 }); // 437,0
+  assert.deepEqual(dividirTaxaEntrega(470, 95), { entregadorCentavos: 447, plataformaCentavos: 23 }); // 446,5 → 447
+  assert.deepEqual(dividirTaxaEntrega(469, 95), { entregadorCentavos: 446, plataformaCentavos: 23 }); // 445,55 → 446
+  assert.deepEqual(dividirTaxaEntrega(101, 95), { entregadorCentavos: 96, plataformaCentavos: 5 }); // 95,95 → 96
+  assert.deepEqual(dividirTaxaEntrega(10, 95), { entregadorCentavos: 10, plataformaCentavos: 0 }); // 9,5 → 10
+  assert.deepEqual(dividirTaxaEntrega(0, 95), { entregadorCentavos: 0, plataformaCentavos: 0 });
   for (let t = 0; t <= 5000; t++) {
-    const { entregadorCentavos: e, plataformaCentavos: p } = dividirTaxaEntrega(t);
+    const { entregadorCentavos: e, plataformaCentavos: p } = dividirTaxaEntrega(t, 95);
     assert.equal(e + p, t);
     assert.ok(Math.abs(e - (t * 95) / 100) <= 0.5);
   }
   assert.throws(() => dividirTaxaEntrega(-1), RangeError);
+  assert.throws(() => dividirTaxaEntrega(100, 101), RangeError);
+  assert.throws(() => dividirTaxaEntrega(100, 9.5), RangeError);
   assert.throws(() => dividirTaxaEntrega(1.5), RangeError);
 });
 
@@ -198,4 +200,21 @@ test('entradas inválidas são recusadas', () => {
   assert.throws(() => plataforma({ subtotalCentavos: -1 }), RangeError);
   // PROPRIO não exige a origem da taxa.
   assert.doesNotThrow(() => proprio({ origemTaxa: undefined }));
+});
+
+test('percentual padrão 100: a taxa inteira é do entregador; o split leva a taxa inteira ao Taaki', () => {
+  assert.deepEqual(dividirTaxaEntrega(470), { entregadorCentavos: 470, plataformaCentavos: 0 });
+  assert.deepEqual(dividirTaxaEntrega(470, 0), { entregadorCentavos: 0, plataformaCentavos: 470 });
+  assert.deepEqual(dividirTaxaEntrega(470, 80), { entregadorCentavos: 376, plataformaCentavos: 94 });
+  const r = calcularSplit({ subtotalCentavos: 4000, modoEntrega: 'PLATAFORMA', taxaEntregaCentavos: 500, origemTaxa: 'TABELA_TAAKI' });
+  assert.equal(r.origemTaxaEntrega, 'TABELA_TAAKI');
+  assert.equal(r.valorEntregadorCentavos, 500);
+  assert.equal(r.valorPlataformaEntregaCentavos, 0);
+  // O percentual só divide a taxa por dentro: o split do Mercado Pago continua com a taxa inteira.
+  for (const percentualEntregador of [0, 80, 95, 100]) {
+    const s = calcularSplit({ subtotalCentavos: 4000, modoEntrega: 'PLATAFORMA', taxaEntregaCentavos: 500, origemTaxa: 'TABELA_TAAKI', percentualEntregador });
+    assert.equal(s.valorPlataformaSplitCentavos, 500);
+    assert.equal(s.devidoPelaLojaCentavos, 500);
+    assert.equal(s.valorEntregadorCentavos + s.valorPlataformaEntregaCentavos, 500);
+  }
 });

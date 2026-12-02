@@ -19,7 +19,9 @@
     "./origem": "./src/origem.js",
     "./ilhas": "./src/ilhas.js",
     "./recebimento": "./src/recebimento.js",
-    "./reajuste": "./src/reajuste.js"
+    "./reajuste": "./src/reajuste.js",
+    "./entregador": "./src/entregador.js",
+    "./endereco": "./src/endereco.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

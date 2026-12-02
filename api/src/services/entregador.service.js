@@ -28,6 +28,15 @@ const dataTexto = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
 const naoEncontrado = () => new ErroHttp(404, 'Entregador não encontrado', { codigo: 'NAO_ENCONTRADO' });
 
+/**
+ * Quantos entregadores do Taaki estão disponíveis agora: o ÚNICO lugar dessa conta (a
+ * `entregadoresDisponiveis` da config pública e o 422 SEM_ENTREGADORES do pedido usam esta).
+ * Hoje = online e ativos. Etapa 3: quem tem dinheiro pendente deixa de contar (mudar só aqui).
+ */
+export function contarDisponiveis(db = prisma) {
+  return repo.contarOnlineAtivos(db);
+}
+
 /** Como o ADMIN vê: cadastro, situação e os avisos da lei (não bloqueiam). */
 export function paraAdmin(e, agora = new Date()) {
   const dados = {

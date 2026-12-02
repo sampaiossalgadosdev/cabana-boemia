@@ -8,7 +8,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki, entregadorOnline } from './helpers/banco.js';
 import { criarClienteMercadoPago, erroNoEmailDoPagador, ErroMercadoPago, manifestoDoWebhook } from '../src/lib/mercadoPago.js';
 import { resultadoIncerto } from '../src/services/pagamento.service.js';
 
@@ -282,6 +282,7 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     ({ prisma } = await import('../src/lib/prisma.js'));
     const { seed } = await import('../prisma/seed.js');
     await seed(prisma, { log: () => {} });
+    await entregadorOnline(prisma);
     const { criarApp } = await import('../src/app.js');
     const usuarios = await import('../src/services/usuario.service.js');
     const { criarServicoPagamentos } = await import('../src/services/pagamento.service.js');

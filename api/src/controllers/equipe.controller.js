@@ -10,6 +10,7 @@ import * as impressaoService from '../services/impressao.service.js';
 import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as ilhaService from '../services/ilha.service.js';
+import * as chamadoService from '../services/chamado.service.js';
 import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
 import * as insumoDiarioService from '../services/insumoDiario.service.js';
 
@@ -364,6 +365,12 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async aceitarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       res.json({ pedido: await pedidoService.aceitarPedido(req.lojaId, id, relogio()) });
+    },
+
+    /** "Pronto (chamar entregador)": cria o chamado dos entregadores do Taaki (Etapa 2). */
+    async marcarPronto(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ pedido: await chamadoService.marcarPronto(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
 
     async alterarAgendamento(req, res) {

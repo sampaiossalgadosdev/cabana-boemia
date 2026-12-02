@@ -1,7 +1,7 @@
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki, entregadorOnline } from './helpers/banco.js';
 
 /**
  * Entregadores do Taaki, Etapa 1 (base): cadastro pelo ADMIN, login e perfil no app, online/offline
@@ -88,6 +88,7 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     ({ prisma } = await import('../src/lib/prisma.js'));
     const { seed } = await import('../prisma/seed.js');
     await seed(prisma, { log: () => {} });
+    await entregadorOnline(prisma);
     const { criarApp } = await import('../src/app.js');
     entregadorService = await import('../src/services/entregador.service.js');
     const usuarios = await import('../src/services/usuario.service.js');

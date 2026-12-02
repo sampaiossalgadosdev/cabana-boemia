@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
 import { verificarAccessToken } from './tokens.js';
-import { aoEmitirParaEquipe, aoEventoInterno } from './eventos.js';
+import { aoEmitirParaEquipe, aoEmitirParaEntregadores, aoEventoInterno } from './eventos.js';
 import { buscarPorId } from '../repositories/usuario.repository.js';
 import { lojaDoUsuario } from '../services/loja.service.js';
 import { PAPEIS_DO_GARCOM, resumoDaComanda, salaoCelularAtivo } from '../services/garcom.service.js';
@@ -17,6 +17,8 @@ export const salaDoSalao = (lojaId) => `salao:${lojaId}`;
 const PARA_O_SALAO = new Set(['pedido:novo', 'pedido:atualizado', 'cardapio:atualizado', 'salao:configurado', 'salao:pdv']);
 /** Sala só com as conexões de um usuário (para derrubá-las ao desativar). */
 export const salaDoUsuario = (id) => `usuario:${id}`;
+/** Sala do app do entregador do Taaki (sem loja): recebe só `chamados:mudou` (Etapa 2). */
+export const SALA_ENTREGADORES = 'entregadores';
 
 /**
  * Socket.IO no mesmo servidor HTTP da API. Só entra quem manda o access
@@ -46,6 +48,11 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
       const usuario = await buscarPorId(Number(payload.sub));
       if (!usuario?.ativo) return next(new Error('NAO_AUTENTICADO'));
       socket.data.usuario = { id: usuario.id, papel: usuario.papel };
+      // Entregador do Taaki (sem loja): só a sala dos entregadores e a dele.
+      if (usuario.papel === 'ENTREGADOR') {
+        socket.data.entregador = true;
+        return next();
+      }
       socket.data.lojaId = await lojaDoUsuario(usuario, socket.handshake.auth?.loja ?? null);
       // App do garçom (auth.app = "garcom"; o papel GARCOM sempre): só a sala do salão, com o
       // recurso ligado na loja. O GARCOM nunca entra na sala da equipe.
@@ -63,6 +70,10 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
   });
 
   io.on('connection', (socket) => {
+    if (socket.data.entregador) {
+      socket.join([SALA_ENTREGADORES, salaDoUsuario(socket.data.usuario.id)]);
+      return;
+    }
     const sala = socket.data.salao ? salaDoSalao(socket.data.lojaId) : salaDaLoja(socket.data.lojaId);
     socket.join([sala, salaDoUsuario(socket.data.usuario.id)]);
   });
@@ -78,6 +89,9 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
     // Desligado: avisa e derruba as conexões do app do garçom (a reconexão é recusada).
     if (evento === 'salao:configurado' && !dados?.ativo) io.in(salaDoSalao(lojaId)).disconnectSockets(true);
   });
+  const pararEntregadores = aoEmitirParaEntregadores((evento, dados, usuarioId) => {
+    io.to(usuarioId == null ? SALA_ENTREGADORES : salaDoUsuario(usuarioId)).emit(evento, dados);
+  });
   // Desativado perde o acesso na hora também no tempo real (a reconexão é
   // recusada pelo middleware, que lê o usuário do banco).
   const pararDesativado = aoEventoInterno('usuario:desativado', ({ usuarioId }) => {
@@ -85,6 +99,7 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
   });
   servidorHttp.on('close', () => {
     pararEquipe();
+    pararEntregadores();
     pararDesativado();
   });
 

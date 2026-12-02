@@ -1,4 +1,6 @@
 /** Operações da equipe logada (PDV): fila do dia, finalizar pedido, tempo estimado. */
+import * as chamadoRepo from '../repositories/chamado.repository.js';
+import { avisarEncerrado as avisarChamadoEncerrado } from './chamado.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { ErroHttp } from '../lib/erros.js';
 import { diaOperacional } from '../lib/fuso.js';
@@ -106,11 +108,14 @@ export async function finalizarPedido(lojaId, id, { formaPagamento }, agora = ne
     // Livro-razão: taxa do entregador do Taaki recebida pela loja ("Recebi o dinheiro") e
     // crédito da campanha em loja com motoboy próprio (Etapa 6).
     await lancarNaFinalizacao(tx, id, agora);
+    // Chamado do entregador do Taaki (se havia): sai de todas as listas.
+    await chamadoRepo.encerrar(id, agora, tx);
     return pedidoRepo.buscarPorId(id, tx);
   }, OPCOES_TRANSACAO);
 
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
+  if (pedido.chamado) void avisarChamadoEncerrado(id, agora);
   return equipe;
 }
 

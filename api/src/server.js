@@ -12,7 +12,7 @@ import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
 import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
 import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
-import { iniciarRotinaEntregadores } from './services/entregador.service.js';
+import { iniciarRotinaChamados } from './services/chamado.service.js';
 import { conexaoMpPadrao } from './services/conexaoMp.service.js';
 import { pagamentosPadrao } from './services/pagamento.service.js';
 
@@ -93,8 +93,9 @@ const pararFechamento = iniciarFechamentoSemanal();
 // Insumos do dia: avisa a loja quando uma pendência começa (início de turno, a cada minuto;
 // mudança na retaguarda, na hora).
 const monitorInsumos = iniciarMonitorDePendencias();
-// Entregadores: a cada minuto, offline quem passou do tempo com chamado disponível sem aceitar.
-const pararRotinaEntregadores = iniciarRotinaEntregadores();
+// Entregadores (chamado): a cada minuto, alerta do chamado sem aceite no tempo máximo, o
+// "chamado disponível" de cada online e o offline de quem passou do tempo sem aceitar.
+const pararRotinaEntregadores = iniciarRotinaChamados();
 
 const porta = Number(process.env.PORT) || 3000;
 const app = criarApp();

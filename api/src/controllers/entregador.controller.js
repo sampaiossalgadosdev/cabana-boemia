@@ -3,6 +3,7 @@
  * plataforma (/plataforma/configuracoes) e a área do entregador no app (/entregador).
  */
 import { z } from 'zod';
+import * as chamadoService from '../services/chamado.service.js';
 import { validar } from '../lib/validar.js';
 import { CATEGORIAS_CNH } from '@restaurante/shared/entregador';
 import { telefone } from './esquemas.js';
@@ -92,6 +93,9 @@ export async function salvarConfiguracao(req, res) {
   res.json({ configuracao: await configuracao.atualizar(validar(configSchema, req.body)) });
 }
 
+const pedidoIdSchema = z.object({ pedidoId: z.coerce.number().int().positive() });
+const aparelhoSchema = z.object({ token: z.string().min(1).max(200), plataforma: z.enum(['android', 'ios']) });
+
 const onlineSchema = z.object({ online: z.boolean({ error: 'Informe online ou offline' }) });
 
 /** Área do entregador no app (o próprio entregador logado). */
@@ -102,7 +106,34 @@ export function criarAreaEntregadorController(relogio = () => new Date()) {
     },
     async online(req, res) {
       const { online } = validar(onlineSchema, req.body);
-      res.json({ entregador: await entregadorService.definirOnline(req.usuario.id, online, relogio()) });
+      const agora = relogio();
+      const entregador = await entregadorService.definirOnline(req.usuario.id, online, agora);
+      // Ficou online: talvez já haja chamado para ele (começa a contar o tempo sem aceite).
+      await chamadoService.aoMudarOnline(agora);
+      res.json({ entregador });
+    },
+    /** Chamados disponíveis (com as regras) e os pedidos que ele aceitou. */
+    async chamados(req, res) {
+      res.json(await chamadoService.listarParaEntregador(req.usuario.id, relogio()));
+    },
+    async aceitar(req, res) {
+      const { pedidoId } = validar(pedidoIdSchema, req.params);
+      res.json({ pedido: await chamadoService.aceitar(req.usuario.id, pedidoId, relogio()) });
+    },
+    async recusar(req, res) {
+      const { pedidoId } = validar(pedidoIdSchema, req.params);
+      res.json(await chamadoService.recusar(req.usuario.id, pedidoId, relogio()));
+    },
+    /** Aparelho que recebe o push do chamado (o app manda ao entrar e quando o token muda). */
+    async registrarAparelho(req, res) {
+      const dados = validar(aparelhoSchema, req.body ?? {});
+      await chamadoService.registrarAparelho(req.usuario.id, dados);
+      res.status(204).end();
+    },
+    async removerAparelho(req, res) {
+      const { token } = validar(z.object({ token: z.string().max(200) }), req.body ?? {});
+      await chamadoService.removerAparelho(req.usuario.id, token);
+      res.status(204).end();
     },
   };
 }

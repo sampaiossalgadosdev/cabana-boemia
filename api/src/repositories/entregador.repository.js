@@ -35,3 +35,8 @@ export function listarComChamado(db = prisma) {
     select: { usuarioId: true, chamadoDisponivelDesde: true },
   });
 }
+
+/** Online e ativos (a contagem de "entregadores disponíveis"; ver `entregadoresDisponiveis`). */
+export function contarOnlineAtivos(db = prisma) {
+  return db.entregador.count({ where: { online: true, usuario: { ativo: true } } });
+}

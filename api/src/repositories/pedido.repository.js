@@ -84,6 +84,16 @@ export const SELECT_PEDIDO = {
   tipoPagamentoOnline: true,
   aceitoEm: true,
   valorEntregadorCentavos: true,
+  // Chamado do entregador do Taaki (Etapa 2): etapa do cliente e, para a equipe, quem aceitou.
+  chamado: {
+    select: {
+      status: true,
+      disponivelDesde: true,
+      aceitoEm: true,
+      retiradoEm: true,
+      entregador: { select: { telefone: true, usuario: { select: { nome: true } } } },
+    },
+  },
   pagamentos: {
     orderBy: { id: 'desc' },
     take: 1,

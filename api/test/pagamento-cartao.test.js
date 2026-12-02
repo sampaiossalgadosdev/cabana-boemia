@@ -8,7 +8,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki, entregadorOnline } from './helpers/banco.js';
 import { criarClienteMercadoPago, manifestoDoWebhook, urlDeRetornoCartao, TIPOS_EXCLUIDOS_CARTAO } from '../src/lib/mercadoPago.js';
 import { mensagemDaRecusa, tipoDoPagamento, MENSAGEM_RECUSA_PADRAO } from '../src/lib/cartaoOnline.js';
 import { pagoOnlinePorMeio } from '../src/services/relatorio.service.js';
@@ -325,6 +325,7 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
     ({ prisma } = await import('../src/lib/prisma.js'));
     const { seed } = await import('../prisma/seed.js');
     await seed(prisma, { log: () => {} });
+    await entregadorOnline(prisma);
     const { criarApp } = await import('../src/app.js');
     const { criarAtendente } = await import('../src/services/usuario.service.js');
     const { criarServicoPagamentos } = await import('../src/services/pagamento.service.js');

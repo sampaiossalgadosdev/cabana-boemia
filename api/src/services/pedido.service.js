@@ -21,6 +21,10 @@ import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
 import { enderecoCompleto } from '@restaurante/shared/endereco';
+import { etapaDoCliente } from '@restaurante/shared/chamado';
+import * as chamadoRepo from '../repositories/chamado.repository.js';
+import { avisarEncerrado as avisarChamadoEncerrado } from './chamado.service.js';
+import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -423,6 +427,8 @@ export function pedidoPublico(p) {
     pagamentoOnline: pagamentoOnlineDoPedido(p),
     aceitoEm: p.aceitoEm ?? null,
     podeCancelar: clientePodeCancelar(p),
+    // Etapa do pedido para o cliente (Aguardando a loja → … → Entregue; Etapa 2 dos entregadores).
+    ...(p.canal !== 'SALAO' && { etapa: etapaDoCliente(p) }),
     // Loja do pedido (histórico do app multi-loja; o site atual ignora).
     ...(p.loja && { loja: { nome: p.loja.nome, slug: p.loja.slug, logoUrl: p.loja.logoUrl ?? null } }),
     itens: p.itens.map((i) => ({
@@ -500,6 +506,16 @@ export function pedidoDaEquipe(p) {
     chaveNfce: p.chaveNfce ?? null,
     // Entrega pelos entregadores do Taaki (o PDV troca "Finalizar" por "Recebi o dinheiro").
     entregaPlataforma: p.valorEntregadorCentavos != null,
+    // Chamado do entregador do Taaki: situação e, depois do aceite, o nome e o telefone dele.
+    chamado: p.chamado
+      ? {
+          status: p.chamado.status,
+          disponivelDesde: p.chamado.disponivelDesde,
+          aceitoEm: p.chamado.aceitoEm ?? null,
+          retiradoEm: p.chamado.retiradoEm ?? null,
+          entregador: p.chamado.entregador ? { nome: p.chamado.entregador.usuario.nome, telefone: p.chamado.entregador.telefone } : null,
+        }
+      : null,
   };
 }
 
@@ -769,6 +785,23 @@ export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagament
 }
 
 /**
+ * Loja com os entregadores do Taaki, pedido do app ou do site com entrega e nenhum entregador
+ * disponível = 422 SEM_ENTREGADORES (retirada passa). O PDV lança mesmo assim (a tela avisa).
+ * A contagem é a única da plataforma (`entregador.service.contarDisponiveis`).
+ */
+async function conferirEntregadores(loja, d, tx) {
+  if (loja?.modoEntrega !== 'PLATAFORMA' || !ehCanalDoCliente(d.canal) || !d.endereco) return;
+  if ((await contarEntregadoresDisponiveis(tx)) > 0) return;
+  throw new ErroHttp(
+    422,
+    loja.aceitaRetirada
+      ? 'Sem entregadores disponíveis no momento. Você pode pedir para retirar no balcão.'
+      : 'Sem entregadores disponíveis no momento. Tente de novo em alguns minutos.',
+    { codigo: 'SEM_ENTREGADORES', detalhes: { aceitaRetirada: Boolean(loja.aceitaRetirada) } },
+  );
+}
+
+/**
  * Taxa de entrega cheia (antes de qualquer frete grátis) e de onde veio:
  * - taxa digitada no PDV (só loja com motoboy próprio): ela mesma (origem AREA);
  * - o resto: a do bairro, que já vem de `taxaDaLoja`: a área de entrega da loja (origem AREA)
@@ -817,6 +850,7 @@ async function calcularCobranca(tx, d) {
     bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: config?.modoEntrega }, tx);
   }
   conferirModoEntrega(config, d);
+  await conferirEntregadores(config, d, tx);
   if (d.entrega.retirarNoBalcao && ehCanalDoCliente(d.canal) && !config?.aceitaRetirada) {
     throw new ErroHttp(422, `${config?.nome ?? 'A loja'} não aceita retirada no balcão. Escolha um endereço de entrega.`, {
       codigo: 'RETIRADA_INDISPONIVEL',
@@ -1321,6 +1355,8 @@ export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, ag
   }
 
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
+  // Chamado do entregador do Taaki (se havia): sai de todas as listas.
+  await chamadoRepo.encerrar(id, agora, tx);
   // Frete grátis da primeira compra volta para o telefone (reservado ou já usado).
   await liberarCampanha(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
@@ -1339,6 +1375,7 @@ export function avisarCancelamento(lojaId, pedido, trabalho) {
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
   if (trabalho) emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
+  if (pedido.chamado) void avisarChamadoEncerrado(pedido.id);
   return equipe;
 }
 

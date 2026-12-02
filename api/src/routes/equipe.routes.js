@@ -31,6 +31,7 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/cancelar', assincrono(c.cancelarPedido));
   r.patch('/pedidos/:id/status', assincrono(c.alterarStatus));
   r.patch('/pedidos/:id/aceitar', assincrono(c.aceitarPedido));
+  r.patch('/pedidos/:id/pronto', assincrono(c.marcarPronto));
   r.patch('/pedidos/:id/agendamento', assincrono(c.alterarAgendamento));
   r.post('/pedidos/:id/reimprimir', assincrono(c.reimprimirPedido));
   r.get('/pedidos/:id/destinos-impressao', assincrono(c.destinosDeReimpressao));

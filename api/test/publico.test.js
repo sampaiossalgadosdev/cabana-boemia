@@ -248,6 +248,7 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
       googleClientId: process.env.GOOGLE_CLIENT_ID,
       freteGratis: null,
       aceitaRetirada: false,
+      entregadoresDisponiveis: true,
       // Pagamento online desligado e motoboy próprio: as formas de hoje.
       formasPagamento: { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: [] },
     });

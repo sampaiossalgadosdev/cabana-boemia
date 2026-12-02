@@ -2,6 +2,7 @@
  * Área do entregador do Taaki: botão grande online/offline, o motivo quando o sistema deixou
  * offline sozinho (Etapa 1) e os chamados (Etapa 2): pedidos aceitos e disponíveis. Tocar na
  * notificação de um pedido que outro já aceitou avisa "Pedido já aceito por outro entregador".
+ * Etapa 3: o alarme de tela cheia do pedido refeito e o aviso do pedido cancelado com ele a caminho.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,6 +13,7 @@ import { useEntregador } from '../estado/Entregador.js';
 import { situacaoDaTela } from '../logica/entregador.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
 import { ChamadosEntregador } from './ChamadosEntregador.js';
+import { AlarmeRefacao } from './AlarmeRefacao.js';
 import { aoTocarNotificacao } from '../lib/notificacoes.js';
 import { pedidoAindaMeu } from '../logica/chamados.js';
 import { TextoErro } from './formulario.js';
@@ -19,7 +21,8 @@ import { TextoErro } from './formulario.js';
 export function AreaEntregador() {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
-  const { entregador, lista, conectado, definirOnline, atualizar, atualizarChamados, aceitar, recusar, sair } = useEntregador();
+  const { entregador, lista, conectado, definirOnline, atualizar, atualizarChamados, aceitar, recusar, sair, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso } =
+    useEntregador();
   const [mudando, setMudando] = useState(false);
   const [puxando, setPuxando] = useState(false);
   const [erro, setErro] = useState('');
@@ -28,14 +31,24 @@ export function AreaEntregador() {
   // Toque na notificação do chamado: recarrega e, se outro já levou, avisa (plano B do iPhone).
   const recarregar = useRef(atualizarChamados);
   recarregar.current = atualizarChamados;
+  const alarmar = useRef(abrirAlarme);
+  alarmar.current = abrirAlarme;
   useEffect(
     () =>
-      aoTocarNotificacao(async ({ pedidoId }) => {
+      aoTocarNotificacao(async ({ tipo, pedidoId }) => {
         const r = await recarregar.current();
+        if (tipo === 'refacao-pronta') return alarmar.current({ pedidoId });
+        if (tipo !== 'chamado') return;
         if (r && !pedidoAindaMeu(r, pedidoId)) Alert.alert('Pedido já aceito por outro entregador.', 'Ele não está mais disponível.');
       }),
     [],
   );
+
+  // Pedido cancelado com ele a caminho (cliente ou loja): aviso na hora.
+  useEffect(() => {
+    if (!aviso) return;
+    Alert.alert('Pedido cancelado', aviso.mensagem, [{ text: 'Entendi', onPress: fecharAviso }]);
+  }, [aviso, fecharAviso]);
 
   async function alternar() {
     setMudando(true);
@@ -108,8 +121,9 @@ export function AreaEntregador() {
         {tela.online && !conectado ? (
           <Text style={s.conexao}>Reconectando… a lista é atualizada a cada 30 segundos.</Text>
         ) : null}
-        <ChamadosEntregador lista={lista} online={tela.online} aceitar={aceitar} recusar={recusar} />
+        <ChamadosEntregador lista={lista} online={tela.online} aceitar={aceitar} recusar={recusar} passo={passo} />
       </ScrollView>
+      <AlarmeRefacao alarme={alarme} aoFechar={fecharAlarme} />
     </SafeAreaView>
   );
 }

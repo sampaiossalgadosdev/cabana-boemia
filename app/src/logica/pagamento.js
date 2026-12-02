@@ -226,7 +226,7 @@ export function avisoDoPedidoOnline(pedido, formatar = (c) => `R$ ${(c / 100).to
   const p = pedido?.pagamentoOnline;
   if (!p) return null;
   const volta = VOLTA[p.meio] ?? VOLTA.PIX;
-  if (pedido.podeCancelar) return { tipo: 'aguardando', texto: 'Pago. Aguardando a loja aceitar.' };
+  if (pedido.podeCancelar && !pedido.aceitoEm) return { tipo: 'aguardando', texto: 'Pago. Aguardando a loja aceitar.' };
   if (pedido.status === 'CANCELADO') {
     if (p.situacao === 'ESTORNADO') return { tipo: 'estorno', texto: `Pedido cancelado e estornado. ${volta}` };
     if (p.situacao === 'ESTORNADO_PARCIAL') {
@@ -247,9 +247,22 @@ export function mensagemDoCancelamento(erro) {
   switch (erro?.codigo) {
     case 'PEDIDO_JA_ACEITO':
       return 'A loja já aceitou o pedido. Para cancelar, fale com a loja pelo WhatsApp.';
+    case 'PEDIDO_PRONTO':
+      return 'O pedido já está pronto. Fale com a loja.';
     case 'PEDIDO_ENCERRADO':
       return 'Este pedido já foi encerrado.';
     default:
       return erro?.message || 'Não foi possível cancelar agora. Confira sua conexão e tente de novo.';
   }
+}
+
+/**
+ * Texto da confirmação do "Cancelar pedido" (o botão só aparece quando a API deixa: podeCancelar).
+ * Pago online: o valor volta pelo Mercado Pago. Na entrega (entregador do Taaki, Etapa 3): nada a devolver.
+ */
+export function textoDoCancelamento(pedido) {
+  const n = pedido?.numeroDia ? ` nº ${pedido.numeroDia}` : '';
+  if (!pedido?.pagamentoOnline) return `Cancelar o pedido${n}? Ele ainda não ficou pronto e você ainda não pagou nada.`;
+  if (pedido.aceitoEm) return `Cancelar o pedido${n}? Ele ainda não ficou pronto. O valor pago volta para você pelo Mercado Pago.`;
+  return `A loja ainda não aceitou o pedido${n}. O valor pago volta para você pelo Mercado Pago.`;
 }

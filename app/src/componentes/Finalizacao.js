@@ -21,7 +21,7 @@ import {
   salvarPixPendente,
 } from '../logica/pagamento.js';
 import { VerificarTelefone } from './VerificarTelefone.js';
-import { ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
+import { AVISO_SOMENTE_ONLINE, ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
 import { enderecoInicialNaLoja, taxaNaLoja } from '../logica/lojas.js';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { Botao } from './basicos.js';
@@ -120,7 +120,9 @@ export function Finalizacao({ onEditarTelefone }) {
   const resumo = previa
     ? { subtotalCentavos: previa.subtotalCentavos, taxaEntregaCentavos: previa.taxaEntregaCentavos, totalCentavos: previa.totalCentavos }
     : resumoLocal;
-  const opcoes = opcoesDePagamento(retirar ? formasDaRetirada(previa?.formasPagamento) : (previa?.formasPagamento ?? null));
+  const somenteOnline = Boolean(cliente?.somenteOnline || previa?.somenteOnline);
+  const formasDaPrevia = previa?.formasPagamento ?? (somenteOnline ? { online: [], naEntrega: [] } : null);
+  const opcoes = opcoesDePagamento(retirar ? formasDaRetirada(previa?.formasPagamento, somenteOnline) : formasDaPrevia);
   useEffect(() => {
     if (loja?.entregadoresDisponiveis === true) setRecusadoSemEntregadores(false);
   }, [loja?.entregadoresDisponiveis]);
@@ -454,6 +456,11 @@ export function Finalizacao({ onEditarTelefone }) {
       >
         Forma de pagamento
       </Titulo>
+      {somenteOnline ? (
+        <Text style={s.rotulo} accessibilityRole="alert">
+          {opcoes.length ? AVISO_SOMENTE_ONLINE : `${AVISO_SOMENTE_ONLINE} Esta loja não aceita pagamento online agora.`}
+        </Text>
+      ) : null}
       {opcoes.map((f, i) => (
         <View key={f.valor}>
           {!f.agora && i > 0 && opcoes[i - 1].agora && <Text style={[s.rotulo, s.grupo]}>{retirar ? 'Pagar na retirada' : 'Pagar na entrega'}</Text>}

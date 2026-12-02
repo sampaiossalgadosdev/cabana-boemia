@@ -9,6 +9,10 @@
  * Etapa 2 (chamado): a lista de chamados e os pedidos aceitos (`lista`), em tempo real pelo
  * Socket.IO da API (`chamados:mudou`, `entregador:estado`) com consulta a cada 30 s de reserva;
  * o push do aparelho é registrado ao entrar e apagado ao sair.
+ *
+ * Etapa 3 (entrega e exceções): os passos de cada pedido aceito (`passo`), o alarme do pedido
+ * refeito (`alarme`, socket `entrega:refacao-pronta` ou a notificação) e o aviso de pedido
+ * cancelado com ele a caminho (`aviso`, socket `entrega:cancelada` ou a notificação).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -38,6 +42,8 @@ export function EntregadorProvider({ children }) {
   const [entregador, setEntregador] = useState(null);
   const [lista, setLista] = useState(null); // { online, chamados, aceitos, bairrosEmAndamento, recebidoEm }
   const [conectado, setConectado] = useState(false);
+  const [alarme, setAlarme] = useState(null); // { pedidoId, numeroDia, loja } do pedido refeito pronto
+  const [aviso, setAviso] = useState(null); // { pedidoId, mensagem } do pedido cancelado
   const sessao = useRef(null);
   const renovando = useRef(null);
   const tokenPush = useRef(null);
@@ -175,6 +181,15 @@ export function EntregadorProvider({ children }) {
       if (e) setEntregador(e);
       atualizarChamados();
     });
+    // Etapa 3: só para ele (a API manda na sala do usuário).
+    socket.on('entrega:refacao-pronta', (d) => {
+      if (d?.pedidoId) setAlarme(d);
+      atualizarChamados();
+    });
+    socket.on('entrega:cancelada', (d) => {
+      if (d?.mensagem) setAviso(d);
+      atualizarChamados();
+    });
     return () => {
       socket.removeAllListeners();
       socket.disconnect();
@@ -197,7 +212,10 @@ export function EntregadorProvider({ children }) {
         // tenta de novo na próxima abertura
       }
     })();
-    const parar = aoReceberNotificacao(() => atualizarChamados());
+    const parar = aoReceberNotificacao((d) => {
+      if (d?.tipo === 'refacao-pronta') setAlarme((a) => a ?? { pedidoId: d.pedidoId });
+      atualizarChamados();
+    });
     return () => {
       vivo = false;
       parar();
@@ -276,6 +294,24 @@ export function EntregadorProvider({ children }) {
     [chamar, atualizarChamados],
   );
 
+  /** Um passo da entrega (Retirei, Cheguei, Entregue, Cliente não atendeu, Perdi): devolve o pedido. */
+  const passo = useCallback(
+    async (pedidoId, acao) => {
+      try {
+        const r = await chamar((t) => api.passoDaEntrega(t, pedidoId, acao));
+        if (acao === 'retirei') setAlarme((a) => (a?.pedidoId === Number(pedidoId) ? null : a));
+        return r.pedido;
+      } finally {
+        await atualizarChamados();
+      }
+    },
+    [chamar, atualizarChamados],
+  );
+
+  const fecharAlarme = useCallback(() => setAlarme(null), []);
+  const fecharAviso = useCallback(() => setAviso(null), []);
+  const abrirAlarme = useCallback((d) => setAlarme(d), []);
+
   const sair = useCallback(async () => {
     const refresh = sessao.current?.refreshToken;
     const t = tokenPush.current;
@@ -286,8 +322,26 @@ export function EntregadorProvider({ children }) {
   }, [esquecer, chamar]);
 
   const valor = useMemo(
-    () => ({ status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar }),
-    [status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar],
+    () => ({
+      status,
+      entregador,
+      lista,
+      conectado,
+      entrar,
+      sair,
+      atualizar,
+      atualizarChamados,
+      definirOnline,
+      aceitar,
+      recusar,
+      passo,
+      alarme,
+      abrirAlarme,
+      fecharAlarme,
+      aviso,
+      fecharAviso,
+    }),
+    [status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

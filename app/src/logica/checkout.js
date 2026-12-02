@@ -20,8 +20,18 @@ export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPON
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;
 
-/** Na retirada no balcão o cliente paga na loja: qualquer forma (a regra "só dinheiro" é da entrega). */
-export const formasDaRetirada = (formas) => ({ online: formas?.online ?? [], naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'] });
+/**
+ * Na retirada no balcão o cliente paga na loja: qualquer forma (a regra "só dinheiro" é da entrega).
+ * Cliente marcado ("cliente não atendeu", entregadores Etapa 3): só online, também na retirada.
+ */
+export const formasDaRetirada = (formas, somenteOnline = false) => ({
+  online: formas?.online ?? [],
+  naEntrega: somenteOnline ? [] : ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'],
+});
+
+/** Aviso do checkout para o cliente marcado (só paga online pelo app). */
+export const AVISO_SOMENTE_ONLINE =
+  'Por causa de uma entrega em que você não atendeu o entregador, nesta conta os pedidos são só com pagamento online pelo app.';
 
 /** Endereço pré-selecionado: o principal com bairro ativo, senão o primeiro ativo. */
 export function enderecoInicial(enderecos) {

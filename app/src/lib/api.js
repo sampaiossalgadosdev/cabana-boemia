@@ -298,6 +298,16 @@ export const aceitarChamado = (token, pedidoId) => requisitar('POST', `/entregad
 /** POST /entregador/chamados/:id/recusar → { entregador, ficouOffline }. */
 export const recusarChamado = (token, pedidoId) => requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/recusar`, { token });
 
+/**
+ * Entrega e exceções (Etapa 3): POST /entregador/chamados/:id/(retirei | cheguei | nao-atendeu |
+ * entregue | perdi) → { pedido } (o pedido aceito com a situação nova).
+ */
+export const PASSOS_DA_ENTREGA = ['retirei', 'cheguei', 'nao-atendeu', 'entregue', 'perdi'];
+export const passoDaEntrega = (token, pedidoId, passo) => {
+  if (!PASSOS_DA_ENTREGA.includes(passo)) throw new Error(`Passo inválido: ${passo}`);
+  return requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/${passo}`, { token });
+};
+
 /** PUT /entregador/aparelho { token, plataforma } (204): este aparelho recebe o push do chamado. */
 export const registrarAparelho = (token, { tokenPush, plataforma }) =>
   requisitar('PUT', '/entregador/aparelho', { token, corpo: { token: tokenPush, plataforma } });

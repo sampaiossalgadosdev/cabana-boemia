@@ -3,15 +3,18 @@
  * os botões "Ligar" e "WhatsApp") e os disponíveis, do mais antigo para o mais novo, com o
  * mais antigo pulsando. Quem pode ser aceito agora é decidido pela API (regra dos 10 minutos e
  * mesmo bairro); os outros aparecem desabilitados com o motivo.
+ * Etapa 3: cada pedido aceito com os passos da entrega (`EntregaAceita`) e, com dinheiro pendente,
+ * a faixa vermelha no topo (não aceita pedido novo até levar o dinheiro à loja).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { formatarPreco } from '../logica/dinheiro.js';
+import { EntregaAceita } from './EntregaAceita.js';
 import {
   INTERVALO_RELOGIO_MS,
-  contatosDoAceito,
+  avisoDinheiroPendente,
   esperaAgora,
   mensagemDoChamado,
   seloDoCard,
@@ -19,13 +22,16 @@ import {
   textoPagamento,
 } from '../logica/chamados.js';
 
+/** O "Cliente não atendeu" conta os segundos: o relógio da tela anda de segundo em segundo. */
+const RELOGIO_ENTREGA_MS = 1_000;
+
 /** Relógio da tela (a espera muda sem recarregar). */
-function useAgora() {
+function useAgora(intervalo = INTERVALO_RELOGIO_MS) {
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
-    const t = setInterval(() => setAgora(Date.now()), INTERVALO_RELOGIO_MS);
+    const t = setInterval(() => setAgora(Date.now()), intervalo);
     return () => clearInterval(t);
-  }, []);
+  }, [intervalo]);
   return agora;
 }
 
@@ -48,10 +54,11 @@ function Pulsar({ ativo, estilo, children }) {
   return <Animated.View style={[estilo, { borderWidth }]}>{children}</Animated.View>;
 }
 
-export function ChamadosEntregador({ lista, online, aceitar, recusar }) {
+export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
-  const agora = useAgora();
+  const agora = useAgora((lista?.aceitos ?? []).some((a) => a.situacao === 'NO_CLIENTE') ? RELOGIO_ENTREGA_MS : INTERVALO_RELOGIO_MS);
+  const dinheiro = avisoDinheiroPendente(lista);
   const [ocupado, setOcupado] = useState(null); // pedidoId em aceite/recusa
   const aceitos = lista?.aceitos ?? [];
   const chamados = lista?.chamados ?? [];
@@ -90,46 +97,17 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar }) {
 
   return (
     <View style={s.blocos}>
+      {dinheiro ? (
+        <View style={s.faixaDinheiro} accessibilityRole="alert">
+          <Ionicons name="cash" size={28} color={tema.cores.textoInverso} />
+          <Text style={s.faixaDinheiroTexto}>{dinheiro}</Text>
+        </View>
+      ) : null}
       {aceitos.length > 0 && (
         <>
           <Text style={s.secao}>Seus pedidos</Text>
           {aceitos.map((a) => (
-            <View key={a.pedidoId} style={[s.card, s.cardAceito]}>
-              <Text style={s.etapa}>A caminho da loja</Text>
-              <Text style={s.loja}>
-                {a.loja.nome}
-                {a.numeroDia ? ` · pedido nº ${a.numeroDia}` : ''}
-              </Text>
-              {a.loja.endereco ? <Text style={s.linha}>Buscar em: {a.loja.endereco}</Text> : null}
-              <Text style={s.linhaForte}>Entregar para: {a.cliente.nome}</Text>
-              {a.cliente.endereco ? <Text style={s.linha}>{a.cliente.endereco}</Text> : null}
-              <Text style={s.linha}>Bairro: {a.bairroNome}</Text>
-              <Text style={s.linhaForte}>{textoPagamento(a)}</Text>
-              {!a.pagoOnline && !a.pagoAgora ? (
-                <Text style={s.linha}>
-                  Cobrar {formatarPreco(a.totalCentavos)}
-                  {a.trocoParaCentavos ? ` · troco para ${formatarPreco(a.trocoParaCentavos)}` : ''}
-                </Text>
-              ) : null}
-              {a.observacao ? <Text style={s.linha}>Obs.: {a.observacao}</Text> : null}
-              <Text style={s.taxa}>Você recebe {formatarPreco(a.valorEntregadorCentavos)}</Text>
-              <View style={s.contatos}>
-                {contatosDoAceito(a).map((c) => (
-                  <Pressable
-                    key={c.chave}
-                    onPress={() => Linking.openURL(c.link).catch(() => Alert.alert('Não foi possível abrir', c.link))}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${c.rotulo} para ${c.quem.toLowerCase() === 'cliente' ? 'o cliente' : 'a loja'}`}
-                    style={({ pressed }) => [s.contato, pressed && s.pressionado]}
-                  >
-                    <Ionicons name={c.icone} size={18} color={tema.cores.acaoTexto} />
-                    <Text style={s.contatoTexto}>
-                      {c.rotulo} · {c.quem}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
+            <EntregaAceita key={a.pedidoId} a={a} agora={agora} passo={passo} />
           ))}
         </>
       )}
@@ -212,7 +190,15 @@ const criarEstilos = (t) =>
     },
     cardAntigo: { borderColor: t.cores.acao, borderWidth: 2 },
     cardTravado: { opacity: 0.75 },
-    cardAceito: { borderColor: t.cores.sucesso, borderWidth: 2 },
+    faixaDinheiro: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: t.espaco.sm,
+      padding: t.espaco.md,
+      borderRadius: t.raio.normal,
+      backgroundColor: t.cores.erro,
+    },
+    faixaDinheiroTexto: { flex: 1, color: t.cores.textoInverso, fontWeight: t.fontes.peso.pesado, fontSize: t.fontes.tamanho.medio },
     cardTopo: { flexDirection: 'row', alignItems: 'center', gap: t.espaco.sm },
     etapa: { color: t.cores.sucesso, fontWeight: t.fontes.peso.pesado, fontSize: t.fontes.tamanho.normal },
     loja: { flex: 1, fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.pesado, color: t.cores.texto },

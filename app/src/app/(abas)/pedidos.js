@@ -16,7 +16,7 @@ import { TelaSemInternet } from '../../componentes/TelaSemInternet.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { LogoLoja } from '../../componentes/Loja.js';
 import { LOJA_DA_SACOLA_ANTIGA } from '../../logica/lojas.js';
-import { avisoDoPedidoOnline, mensagemDoCancelamento } from '../../logica/pagamento.js';
+import { avisoDoPedidoOnline, mensagemDoCancelamento, textoDoCancelamento } from '../../logica/pagamento.js';
 
 const ERRO_GENERICO = 'Não foi possível carregar seus pedidos. Confira sua conexão e tente de novo.';
 
@@ -30,7 +30,7 @@ function CartaoPedido({ pedido, onRepetir, onCancelar }) {
   const [erroCancelar, setErroCancelar] = useState('');
 
   const pedirCancelamento = () =>
-    Alert.alert('Cancelar pedido?', `A loja ainda não aceitou o pedido nº ${pedido.numeroDia}. O valor pago volta para você pelo Mercado Pago.`, [
+    Alert.alert('Cancelar pedido?', textoDoCancelamento(pedido), [
       { text: 'Voltar', style: 'cancel' },
       {
         text: 'Cancelar pedido',

@@ -206,7 +206,7 @@ export function aplicarPrecosNovos(itens, precosNovos) {
 
 
 /** Etapas em que o pedido ainda anda (a aba Pedidos consulta de novo a cada 30 s). */
-const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA']);
+const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA', 'ATRASADO']);
 export const INTERVALO_PEDIDOS_MS = 30_000;
 
 export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);

@@ -80,7 +80,8 @@ export async function configurarNotificacoes() {
     N.setNotificationHandler({
       handleNotification: async (n) => {
         const d = dadosDaNotificacao(n?.request?.content?.data);
-        const visivel = d?.tipo === 'chamado';
+        // Etapa 3: o alarme do pedido refeito e o aviso de pedido cancelado também aparecem.
+        const visivel = ['chamado', 'refacao-pronta', 'pedido-cancelado'].includes(d?.tipo);
         return { shouldShowBanner: visivel, shouldShowList: visivel, shouldPlaySound: visivel, shouldSetBadge: false };
       },
     });
@@ -131,7 +132,7 @@ export function aoTocarNotificacao(aoTocar) {
   if (!N) return () => {};
   const tratar = (resposta) => {
     const d = dadosDaNotificacao(resposta?.notification?.request?.content?.data);
-    if (d?.tipo === 'chamado') aoTocar(d);
+    if (d && d.tipo !== 'chamado-removido') aoTocar(d);
   };
   try {
     N.getLastNotificationResponseAsync?.().then((r) => r && tratar(r)).catch(() => {});

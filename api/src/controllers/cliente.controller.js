@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { telefone, enderecoSchema, idSchema, itemPedidoSchema, trocoSoEmDinheiro } from './esquemas.js';
+import { telefone, enderecoClienteSchema, idSchema, itemPedidoSchema, trocoSoEmDinheiro } from './esquemas.js';
 import { validar } from '../lib/validar.js';
 import * as clienteService from '../services/cliente.service.js';
 import * as enderecoService from '../services/endereco.service.js';
@@ -68,11 +68,23 @@ const itensSchema = z.array(itemPedidoSchema, { error: 'A sacola está vazia' })
 // O app manda 'APP'; o site não manda nada (= SITE), como os builds antigos do app.
 const origemSchema = z.enum(['APP', 'SITE'], { error: 'Origem inválida' }).optional();
 
+/** Entrega com o endereço, ou retirada no balcão sem endereço (nunca os dois). */
+function enderecoOuRetirada(dados, ctx) {
+  if (dados.retirarNoBalcao && dados.enderecoId != null) {
+    ctx.addIssue({ code: 'custom', path: ['enderecoId'], message: 'Retirada no balcão é sem endereço' });
+  }
+  if (!dados.retirarNoBalcao && dados.enderecoId == null) {
+    ctx.addIssue({ code: 'custom', path: ['enderecoId'], message: 'Escolha o endereço de entrega' });
+  }
+}
+
 /** Pedido do site e do app (itens: ver itemPedidoSchema; o preço sempre sai do banco). */
 const pedidoSchema = z
   .object({
     itens: itensSchema,
-    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive(),
+    // Sem endereço só com a retirada no balcão (loja que aceita retirada).
+    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive().optional(),
+    retirarNoBalcao: z.boolean({ error: 'Retirada inválida' }).optional(),
     // Pagamento online (só app): sem forma na entrega.
     pagamentoOnline: z.enum(pedidoService.PAGAMENTOS_ONLINE, { error: 'Pagamento online inválido' }).optional(),
     formaPagamento: z.enum(pedidoService.FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }).optional(),
@@ -85,6 +97,7 @@ const pedidoSchema = z
     origem: origemSchema,
   })
   .superRefine((dados, ctx) => {
+    enderecoOuRetirada(dados, ctx);
     if (!dados.pagamentoOnline && !dados.formaPagamento) {
       ctx.addIssue({ code: 'custom', path: ['formaPagamento'], message: 'Escolha a forma de pagamento' });
     }
@@ -95,12 +108,15 @@ const pedidoSchema = z
   });
 
 /** Prévia do checkout do app (taxa por km, frete grátis, campanha, formas). */
-const previaSchema = z.object({
-  itens: itensSchema,
-  enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive(),
-  lojaSlug: slugLoja.optional(),
-  origem: origemSchema,
-});
+const previaSchema = z
+  .object({
+    itens: itensSchema,
+    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive().optional(),
+    retirarNoBalcao: z.boolean({ error: 'Retirada inválida' }).optional(),
+    lojaSlug: slugLoja.optional(),
+    origem: origemSchema,
+  })
+  .superRefine(enderecoOuRetirada);
 
 const emailSchema = z.object({ email: z.email({ error: 'E-mail inválido' }).max(200) });
 
@@ -215,13 +231,13 @@ export function criarClienteController(
     },
 
     async criarEndereco(req, res) {
-      const dados = validar(enderecoSchema, req.body);
+      const dados = validar(enderecoClienteSchema, req.body);
       res.status(201).json({ endereco: await enderecoService.criar(req.cliente.id, dados, { lojaId: req.lojaId }) });
     },
 
     async atualizarEndereco(req, res) {
       const { id } = validar(idSchema, req.params);
-      const dados = validar(enderecoSchema, req.body);
+      const dados = validar(enderecoClienteSchema, req.body);
       res.json({ endereco: await enderecoService.atualizar(req.cliente.id, id, dados, { lojaId: req.lojaId }) });
     },
 

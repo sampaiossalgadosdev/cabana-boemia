@@ -13,7 +13,7 @@ import * as equipeRepo from '../repositories/equipe.repository.js';
 import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
-import { bairroParaLoja } from './bairro.service.js';
+import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
 import { OPCOES_TRANSACAO, pedidoDaEquipe, pagamentoOnlineDoPedido, STATUS_ABERTOS, STATUS_FORA_DO_PDV, ehDaLoja } from './pedido.service.js';
 import { exigirCaixaAberto } from './caixa.service.js';
 import { usarCampanha } from './campanha.service.js';
@@ -146,7 +146,7 @@ export const BUSCA_LIMITE = 10;
  * loja (taxa dela; `ativo` = a loja entrega lá).
  * `doSite`: cadastro feito pelo login do Google (nome e e-mail são do cliente).
  */
-function clienteDaEquipe(c, lojaId) {
+function clienteDaEquipe(c, lojaId, modoEntrega) {
   return {
     id: c.id,
     nome: c.nome,
@@ -164,15 +164,15 @@ function clienteDaEquipe(c, lojaId) {
       cidade: e.cidade ?? null,
       estado: e.estado ?? null,
       principal: e.principal,
-      bairro: bairroParaLoja(e.bairro, lojaId),
+      bairro: bairroParaLoja(e.bairro, lojaId, modoEntrega),
     })),
   };
 }
 
-const clienteJaExiste = (existente, lojaId) =>
+const clienteJaExiste = (existente, lojaId, modoEntrega) =>
   new ErroHttp(409, `Já existe cliente com este telefone: ${existente.nome}`, {
     codigo: 'CLIENTE_JA_EXISTE',
-    detalhes: { cliente: clienteDaEquipe(existente, lojaId) },
+    detalhes: { cliente: clienteDaEquipe(existente, lojaId, modoEntrega) },
   });
 
 const clienteNaoEncontrado = () => new ErroHttp(404, 'Cliente não encontrado', { codigo: 'NAO_ENCONTRADO' });
@@ -188,7 +188,8 @@ export async function buscarClientes(lojaId, busca) {
     { termo: paraBusca(busca), digitos: digitos.length >= 3 ? digitos : null },
     BUSCA_LIMITE,
   );
-  return clientes.map((c) => clienteDaEquipe(c, lojaId));
+  const modo = await modoEntregaDaLoja(lojaId);
+  return clientes.map((c) => clienteDaEquipe(c, lojaId, modo));
 }
 
 /**
@@ -198,7 +199,7 @@ export async function buscarClientes(lojaId, busca) {
  */
 export async function criarCliente(lojaId, { nome, telefone, email = null, observacao = null, endereco = null }) {
   const existente = await equipeRepo.buscarClientePorTelefone(telefone);
-  if (existente) throw clienteJaExiste(existente, lojaId);
+  if (existente) throw clienteJaExiste(existente, lojaId, await modoEntregaDaLoja(lojaId));
   if (endereco) {
     // Pino (se vier) com a mesma regra do endereço do cliente (raio da cidade).
     const { latitude, longitude, ...resto } = endereco;
@@ -212,7 +213,7 @@ export async function criarCliente(lojaId, { nome, telefone, email = null, obser
     if (endereco) await tx.endereco.create({ data: { ...endereco, clienteId: cliente.id, principal: true } });
     return cliente.id;
   });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId);
+  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 /**
@@ -228,25 +229,25 @@ export async function atualizarCliente(lojaId, id, { nome, telefone, email = nul
   else if (!atual.telefone) dados.telefone = telefone;
   if (dados.telefone && dados.telefone !== atual.telefone) {
     const outro = await equipeRepo.buscarClientePorTelefone(dados.telefone, undefined, id);
-    if (outro) throw clienteJaExiste(outro, lojaId);
+    if (outro) throw clienteJaExiste(outro, lojaId, await modoEntregaDaLoja(lojaId));
   }
   // Telefone trocado pelo PDV: o novo não foi confirmado por código.
   await equipeRepo.atualizarCliente(id, { ...dados, ...desfazVerificacaoSeMudou(atual, dados.telefone) });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId);
+  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 /** Endereço novo para cliente existente (vira o principal: é para onde vai agora). */
 export async function adicionarEndereco(lojaId, clienteId, endereco) {
   if (!(await equipeRepo.buscarClientePorId(clienteId))) throw clienteNaoEncontrado();
   await enderecoService.criar(clienteId, { ...endereco, principal: true }, { lojaId });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId);
+  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 /** Corrige um endereço do cliente (de outro cliente = 404); vira o principal, como o novo. */
 export async function atualizarEndereco(lojaId, clienteId, enderecoId, endereco) {
   if (!(await equipeRepo.buscarClientePorId(clienteId))) throw clienteNaoEncontrado();
   await enderecoService.atualizar(clienteId, enderecoId, { ...endereco, principal: true }, { lojaId });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId);
+  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 // ───────── Cardápio do PDV ─────────

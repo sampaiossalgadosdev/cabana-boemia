@@ -7,6 +7,7 @@ import { criarLimitadorMapa, criarMapaController } from '../controllers/mapa.con
 import { criarPagamentosController } from '../controllers/pagamentosAdmin.controller.js';
 import { pagamentosPadrao } from '../services/pagamento.service.js';
 import { criarFinanceiroController } from '../controllers/financeiro.controller.js';
+import * as ent from '../controllers/entregador.controller.js';
 
 /**
  * Rotas da plataforma (Taaki Delivery): só ADMIN (o DONO leva 403), nunca em cache.
@@ -19,6 +20,8 @@ import { criarFinanceiroController } from '../controllers/financeiro.controller.
  * - Alertas para o ADMIN (renovação do Mercado Pago que falhou, pagamentos que pedem ação).
  * - Pagamentos online: cancelar com estorno (total ou parcial, motivo obrigatório), estornar
  *   pedido finalizado e os reembolsos pendentes (tentar de novo, resolvido por fora).
+ * - Entregadores do Taaki (criar, editar, ativar/desativar, redefinir acesso), configurações
+ *   globais da plataforma e a tabela de bairros do Taaki (lojas com entregador do Taaki).
  */
 /** Corpo cru da imagem (até 500 KB; o tipo é conferido pelos bytes no service). */
 export const corpoImagem = () => express.raw({ type: () => true, limit: '520kb' });
@@ -29,6 +32,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const pag = criarPagamentosController(pagamentos, relogio);
   const fin = criarFinanceiroController(relogio);
   const mapa = criarMapaController(mapas);
+  const entregadores = ent.criarEntregadoresAdminController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -47,6 +51,18 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/bairros', assincrono(c.listarBairros));
   r.post('/bairros', assincrono(c.criarBairro));
   r.patch('/bairros/:id', assincrono(c.alterarBairro));
+  // Tabela de bairros do Taaki: a taxa de todas as lojas com entregador do Taaki.
+  r.get('/bairros-taaki', assincrono(c.listarBairrosTaaki));
+  r.put('/bairros-taaki/:id', assincrono(c.definirBairroTaaki));
+  // Entregadores do Taaki e configurações globais.
+  r.get('/entregadores', assincrono(entregadores.listar));
+  r.post('/entregadores', assincrono(entregadores.criar));
+  r.patch('/entregadores/:id', assincrono(entregadores.editar));
+  r.post('/entregadores/:id/desativar', assincrono(entregadores.desativar));
+  r.post('/entregadores/:id/reativar', assincrono(entregadores.reativar));
+  r.put('/entregadores/:id/senha', assincrono(entregadores.redefinirAcesso));
+  r.get('/configuracoes', assincrono(ent.obterConfiguracao));
+  r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));
   r.post('/anuncios/imagens', corpoImagem(), assincrono(anuncios.enviarImagem));
   r.post('/anuncios', assincrono(anuncios.criar));

@@ -7,7 +7,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
 import {
   criarClienteMercadoPago,
   detalheDoErro,
@@ -207,21 +207,12 @@ describe('módulo do Mercado Pago: Pix, consulta, cancelamento e assinatura', ()
   });
 });
 
-test('taxa: km só no app em loja PLATAFORMA com distância; senão a área (loja sem pino = alerta)', () => {
-  const base = { comEntrega: true, taxaManualCentavos: null, taxaAreaCentavos: 500, regraKm: { baseCentavos: 100, porKmCentavos: 90 } };
-  assert.deepEqual(resolverTaxa({ ...base, canal: 'APP', modoEntrega: 'PLATAFORMA', distanciaMetros: DISTANCIA }), {
-    taxaCheiaCentavos: 676,
-    origemTaxa: 'KM',
-    lojaSemPino: false,
-  });
-  assert.deepEqual(resolverTaxa({ ...base, canal: 'APP', modoEntrega: 'PLATAFORMA', distanciaMetros: null }), {
-    taxaCheiaCentavos: 500,
-    origemTaxa: 'AREA',
-    lojaSemPino: true,
-  });
-  assert.equal(resolverTaxa({ ...base, canal: 'SITE', modoEntrega: 'PLATAFORMA', distanciaMetros: DISTANCIA }).origemTaxa, 'AREA');
-  assert.equal(resolverTaxa({ ...base, canal: 'APP', modoEntrega: 'PROPRIO', distanciaMetros: DISTANCIA }).taxaCheiaCentavos, 500);
-  assert.equal(resolverTaxa({ ...base, canal: 'APP', modoEntrega: 'PLATAFORMA', comEntrega: false, distanciaMetros: DISTANCIA }).taxaCheiaCentavos, 0);
+test('taxa: a do bairro (área da loja ou tabela do Taaki); digitada no PDV vence; retirada = zero', () => {
+  const base = { comEntrega: true, taxaManualCentavos: null, taxaBairroCentavos: 500 };
+  assert.deepEqual(resolverTaxa({ ...base, origemBairro: 'TABELA_TAAKI' }), { taxaCheiaCentavos: 500, origemTaxa: 'TABELA_TAAKI' });
+  assert.deepEqual(resolverTaxa({ ...base, origemBairro: 'AREA' }), { taxaCheiaCentavos: 500, origemTaxa: 'AREA' });
+  assert.deepEqual(resolverTaxa({ ...base, taxaManualCentavos: 300 }), { taxaCheiaCentavos: 300, origemTaxa: 'AREA' });
+  assert.deepEqual(resolverTaxa({ ...base, comEntrega: false }), { taxaCheiaCentavos: 0, origemTaxa: null });
 });
 
 describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)', { skip: semBancoDeTeste }, () => {
@@ -357,7 +348,7 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
       },
     });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: centro.id, principal: true, ...(pino ?? {}) },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: centro.id, principal: true, ...(pino ?? {}) },
     });
     return { cliente, endereco, token: gerarTokenCliente(cliente) };
   }
@@ -461,6 +452,8 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
       where: { id: 1 },
       data: { modoEntrega: 'PLATAFORMA', ...PINO_LOJA, pagamentoOnlineAtivo: true, freteGratisAtivo: false, freteGratisMinimoCentavos: null },
     });
+    // Entregador do Taaki: a taxa é a da tabela do Taaki (aqui igual à da área, R$ 5,00), 95% do entregador.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 95 });
     await prisma.conexaoMercadoPago.update({ where: { lojaId: 1 }, data: { status: 'CONECTADA', mpUserId: CONTA_MP } });
   });
 
@@ -491,7 +484,7 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     );
   });
 
-  test('site em loja PLATAFORMA: entrega sem pino com a taxa da área (AREA, 95/5) e só dinheiro na entrega', async () => {
+  test('site em loja PLATAFORMA: entrega sem pino com a taxa da tabela do Taaki (95/5) e só dinheiro na entrega', async () => {
     const c = await novoCliente({ pino: null });
     const pix = await pedir(c, { origem: undefined, formaPagamento: 'PIX' });
     assert.equal(pix.status, 422);
@@ -501,7 +494,7 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     const p = await pedidoNoBanco(r.corpo.pedido.id);
     assert.equal(p.canal, 'SITE');
     assert.equal(p.taxaEntregaCentavos, 500);
-    assert.equal(p.origemTaxaEntrega, 'AREA');
+    assert.equal(p.origemTaxaEntrega, 'TABELA_TAAKI');
     assert.equal(p.valorEntregadorCentavos, 475);
     assert.equal(p.valorPlataformaEntregaCentavos, 25);
     // Pagamento online é só do app.
@@ -509,12 +502,13 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(online.status, 400);
   });
 
-  test('app em loja PLATAFORMA: taxa por km pela distância (KM, 95/5); sem pino = 422; prévia igual ao pedido', async () => {
+  test('app em loja PLATAFORMA: taxa da tabela do Taaki (95/5), distância gravada; sem pino passa; prévia igual ao pedido', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 676, percentualEntregador: 95 });
     const c = await novoCliente();
     const p = await previa(c);
     assert.equal(p.status, 200, JSON.stringify(p.corpo));
     assert.equal(p.corpo.previa.taxaEntregaCentavos, 676);
-    assert.equal(p.corpo.previa.origemTaxa, 'KM');
+    assert.equal(p.corpo.previa.origemTaxa, 'TABELA_TAAKI');
     assert.equal(p.corpo.previa.distanciaMetros, DISTANCIA);
     assert.deepEqual(p.corpo.previa.formasPagamento, { naEntrega: ['DINHEIRO'], online: ['PIX', 'CARTAO_ONLINE'] });
     const r = await pedir(c, { formaPagamento: 'DINHEIRO' });
@@ -522,7 +516,8 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     const banco = await pedidoNoBanco(r.corpo.pedido.id);
     assert.equal(banco.taxaEntregaCentavos, 676);
     assert.equal(banco.totalCentavos, p.corpo.previa.totalCentavos);
-    assert.equal(banco.origemTaxaEntrega, 'KM');
+    assert.equal(banco.origemTaxaEntrega, 'TABELA_TAAKI');
+    assert.equal(banco.distanciaMetros, DISTANCIA);
     assert.equal(banco.valorEntregadorCentavos, 642);
     assert.equal(banco.valorPlataformaEntregaCentavos, 34);
     // O total vem sempre do servidor: um total diferente do recalculado = 409.
@@ -531,19 +526,23 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
       corpo: { itens: itens(), enderecoId: c.endereco.id, totalEsperadoCentavos: 1, origem: 'APP', formaPagamento: 'DINHEIRO' },
     });
     assert.equal(errado.corpo.erro.codigo, 'PRECO_ALTERADO');
+    // Sem pino o pedido segue normal (a taxa é a da tabela; só não há distância).
     const semPino = await novoCliente({ pino: null });
-    assert.equal((await previa(semPino)).corpo.erro.codigo, 'PINO_OBRIGATORIO');
+    const sp = await previa(semPino);
+    assert.equal(sp.status, 200, JSON.stringify(sp.corpo));
+    assert.equal(sp.corpo.previa.taxaEntregaCentavos, 676);
+    const r2 = await pedir(semPino, { formaPagamento: 'DINHEIRO' });
+    assert.equal(r2.status, 201, JSON.stringify(r2.corpo));
+    assert.equal((await pedidoNoBanco(r2.corpo.pedido.id)).distanciaMetros, null);
   });
 
-  test('loja PLATAFORMA sem pino: pedido do app usa a área (AREA) e o ADMIN recebe um alerta só', async () => {
+  test('loja PLATAFORMA sem pino: o app usa a tabela do Taaki e não há mais alerta de taxa por km', async () => {
     await prisma.loja.update({ where: { id: 1 }, data: { latitude: null, longitude: null } });
     const c = await novoCliente();
-    for (let i = 0; i < 2; i += 1) {
-      const r = await pedir(c, { formaPagamento: 'DINHEIRO' });
-      assert.equal(r.status, 201, JSON.stringify(r.corpo));
-      assert.equal((await pedidoNoBanco(r.corpo.pedido.id)).origemTaxaEntrega, 'AREA');
-    }
-    assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'LOJA_SEM_LOCALIZACAO', resolvidoEm: null } }), 1);
+    const r = await pedir(c, { formaPagamento: 'DINHEIRO' });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal((await pedidoNoBanco(r.corpo.pedido.id)).origemTaxaEntrega, 'TABELA_TAAKI');
+    assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'LOJA_SEM_LOCALIZACAO' } }), 0);
   });
 
   test('ADMIN não muda a loja para PLATAFORMA sem o pino; o dono não apaga o pino de loja PLATAFORMA', async () => {
@@ -567,7 +566,7 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     let banco = await pedidoNoBanco(r.corpo.pedido.id);
     assert.equal(banco.origemFreteGratis, 'CAMPANHA');
     assert.equal(banco.taxaEntregaCentavos, 0);
-    assert.equal(banco.valorEntregadorCentavos, 642); // o entregador recebe mesmo com frete grátis
+    assert.equal(banco.valorEntregadorCentavos, 475); // o entregador recebe mesmo com frete grátis (95% de R$ 5,00)
     assert.equal(banco.usoCampanha.situacao, 'RESERVADO');
     // Segundo pedido do mesmo telefone: sem campanha (já reservada).
     assert.equal((await previa(c)).corpo.previa.origemFreteGratis, 'NENHUM');
@@ -637,7 +636,7 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(new Date(r.corpo.pagamento.expiraEm).getTime(), agora.getTime() + 15 * 60_000);
     const pix = chamadasDe('criarPix').at(-1);
     assert.equal(pix.token, TOKEN_LOJA);
-    assert.equal(pix.dados.comissaoCentavos, 676); // a taxa por km inteira vai para a plataforma no split
+    assert.equal(pix.dados.comissaoCentavos, 500); // a taxa de entrega inteira vai para a plataforma no split
     assert.equal(pix.dados.valorCentavos, r.corpo.pedido.totalCentavos);
     assert.equal(pix.dados.email, c.cliente.email);
     assert.equal(pix.dados.expiraEm.getTime(), agora.getTime() + 30 * 60_000);
@@ -658,10 +657,22 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(await prisma.pagamento.count({ where: { pedidoId: banco.id } }), 1);
   });
 
+  test('percentual do entregador 100: a comissão do Pix continua sendo a taxa de entrega inteira (vai para o Taaki)', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 100 });
+    const r = await pedir(await novoCliente(), { pagamentoOnline: 'PIX' });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal(chamadasDe('criarPix').at(-1).dados.comissaoCentavos, 500, 'a taxa inteira no split');
+    const banco = await pedidoNoBanco(r.corpo.pedido.id);
+    assert.equal(banco.valorEntregadorCentavos, 500, 'o percentual só divide a taxa por dentro');
+    assert.equal(banco.valorPlataformaEntregaCentavos, 0);
+    assert.equal((await prisma.pagamento.findFirst({ where: { pedidoId: banco.id } })).valorPlataformaCentavos, 500);
+  });
+
   test('trava de 50%: taxa maior que metade do pedido = comissão limitada no Pix e alerta para o ADMIN só na aprovação', async () => {
     const precoAntes = produto.precoCentavos;
     await prisma.produto.update({ where: { id: produto.id }, data: { precoCentavos: 500 } });
     try {
+      await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 676, percentualEntregador: 95 });
       const c = await novoCliente();
       const r = await pedir(c, { pagamentoOnline: 'PIX' });
       assert.equal(r.status, 201, JSON.stringify(r.corpo));

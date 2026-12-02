@@ -161,7 +161,7 @@ describe('insumos do dia: pendência, bloqueio em todos os canais, informe e iso
 
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
     cliente = await prisma.cliente.create({ data: { googleId: 'ins-1', nome: 'Ana', email: 'ana@ex.com', telefone: '43999990001' } });
-    endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
+    endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     tokenCliente = gerarTokenCliente(cliente);
 
     await criarDono({ nome: 'Dono', email: 'dono@teste.com', senha: 'senha-do-dono' });

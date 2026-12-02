@@ -609,7 +609,7 @@ describe('app: login, sessão longa, exclusão de conta e /excluir-conta', { ski
   test('excluir: apaga cliente, endereços e refresh; pedidos ficam com valores e itens, sem dados pessoais', async () => {
     const { token, refreshToken, cliente } = (await entrarGoogle({})).corpo;
     await req('PUT', '/cliente/me', { token, corpo: { nome: 'Ana Souza', telefone: '43999990000' } });
-    const e = await req('POST', '/cliente/enderecos', { token, corpo: { rua: 'Rua A', numero: '10', bairroId: centro.id } });
+    const e = await req('POST', '/cliente/enderecos', { token, corpo: { rua: 'Rua A', numero: '10', complemento: 'Casa 1', referencia: 'Perto da praça', bairroId: centro.id } });
     assert.equal(e.status, 201);
     const p1 = await pedidoDe(cliente.id, 'FINALIZADO');
     const p2 = await pedidoDe(cliente.id, 'CANCELADO');

@@ -41,7 +41,7 @@ describe('cliente do site: isolamento entre clientes (histórico, perfil, endere
     for (const [c, nome, telefone] of [[a, 'Ana', '43999990001'], [b, 'Bruno', '43999990002']]) {
       c.cliente = await prisma.cliente.create({ data: { googleId: `iso-${nome}`, nome, email: `${nome}@ex.com`, telefone } });
       c.endereco = await prisma.endereco.create({
-        data: { clienteId: c.cliente.id, rua: `Rua ${nome}`, numero: '1', bairroId: centro.id, principal: true },
+        data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: c.cliente.id, rua: `Rua ${nome}`, numero: '1', bairroId: centro.id, principal: true },
       });
       c.token = gerarTokenCliente(c.cliente);
       c.pedidos = [];
@@ -119,7 +119,7 @@ describe('cliente do site: isolamento entre clientes (histórico, perfil, endere
     const lista = await api('GET', `/cliente/enderecos?clienteId=${b.cliente.id}`, { token: a.token });
     assert.deepEqual(lista.corpo.enderecos.map((e) => e.id), [a.endereco.id]);
 
-    const corpo = { rua: 'Invadida', numero: '9', bairroId: b.endereco.bairroId };
+    const corpo = { rua: 'Invadida', numero: '9', complemento: 'Fundos', referencia: 'Perto da praça', bairroId: b.endereco.bairroId };
     const put = await api('PUT', `/cliente/enderecos/${b.endereco.id}`, { token: a.token, corpo });
     assert.equal(put.status, 404);
     const del = await api('DELETE', `/cliente/enderecos/${b.endereco.id}`, { token: a.token });

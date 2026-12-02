@@ -38,3 +38,12 @@ export async function criarBairro(prisma, { nome, taxaCentavos, ativo = true, lo
   await prisma.areaEntrega.create({ data: { lojaId, bairroId: bairro.id, taxaCentavos, ativo } });
   return { id: bairro.id, nome, taxaCentavos, ativo };
 }
+
+/**
+ * Loja com entregador do Taaki: a taxa vem da tabela de bairros do Taaki (não da área da loja).
+ * Põe o bairro na tabela e o percentual do entregador da configuração da plataforma.
+ */
+export async function usarTabelaTaaki(prisma, { bairroId, taxaCentavos, ativo = true, percentualEntregador = 100 }) {
+  await prisma.taxaBairroTaaki.upsert({ where: { bairroId }, create: { bairroId, taxaCentavos, ativo }, update: { taxaCentavos, ativo } });
+  await prisma.configuracaoPlataforma.upsert({ where: { id: 1 }, create: { id: 1, percentualEntregador }, update: { percentualEntregador } });
+}

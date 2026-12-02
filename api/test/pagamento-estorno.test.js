@@ -8,7 +8,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
 import { criarClienteMercadoPago, erroNoEmailDoPagador, ErroMercadoPago, manifestoDoWebhook } from '../src/lib/mercadoPago.js';
 import { resultadoIncerto } from '../src/services/pagamento.service.js';
 
@@ -227,7 +227,7 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
       data: { nome: `Cliente ${seq}`, email, telefone: tel, telefoneVerificado: verificado, telefoneVerificadoEm: verificado ? agora : null },
     });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua B', numero: '20', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua B', numero: '20', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
     });
     return { cliente, endereco, token: gerarTokenCliente(cliente) };
   }
@@ -318,6 +318,8 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
       where: { id: 1 },
       data: { modoEntrega: 'PLATAFORMA', ...PINO_LOJA, pagamentoOnlineAtivo: true, freteGratisAtivo: false, freteGratisMinimoCentavos: null },
     });
+    // Entregador do Taaki: a taxa é a da tabela do Taaki (aqui igual à da área, R$ 5,00), 95% do entregador.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 95 });
   });
 
   after(async () => {

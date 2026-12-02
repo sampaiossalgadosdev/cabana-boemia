@@ -135,6 +135,8 @@ export async function config(lojaId) {
     whatsapp: c.whatsapp,
     // null = desligado; { minimoCentavos } = frete grátis com subtotal >= mínimo.
     freteGratis: freteGratisDaConfig(c),
+    // A loja oferece "Retirar no balcão" no app e no site (aditivo).
+    aceitaRetirada: Boolean(c.aceitaRetirada),
     // Formas que o app oferece (tipo de loja; online só com a flag, a loja ligada e
     // a conexão com o Mercado Pago ativa). Aditivo: o site ignora.
     formasPagamento: formasDaLoja(c, pagamentoOnlineLigado() ? await lojaRepo.buscarConexaoMp(lojaId) : null),

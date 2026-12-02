@@ -42,11 +42,11 @@ const BAIRROS_DEMO = [
 ];
 
 const CLIENTES = [
-  { chave: 'ana', nome: 'Ana Souza', telefone: '43990000001', rua: 'Rua Paraná', numero: '120', bairro: 0 },
-  { chave: 'bruno', nome: 'Bruno Lima', telefone: '43990000002', rua: 'Rua São Paulo', numero: '45', complemento: 'Casa 2', bairro: 0 },
-  { chave: 'carla', nome: 'Carla Mendes', telefone: '43990000003', rua: 'Avenida Brasil', numero: '890', bairro: 1 },
-  { chave: 'diego', nome: 'Diego Rocha', telefone: '43990000004', rua: 'Rua das Flores', numero: '33', referencia: 'perto da praça', bairro: 1 },
-  { chave: 'elaine', nome: 'Elaine Costa', telefone: '43990000005', rua: 'Rua Goiás', numero: '210', bairro: 0 },
+  { chave: 'ana', nome: 'Ana Souza', telefone: '43990000001', rua: 'Rua Paraná', numero: '120', complemento: 'Casa amarela', referencia: 'perto do mercado', bairro: 0 },
+  { chave: 'bruno', nome: 'Bruno Lima', telefone: '43990000002', rua: 'Rua São Paulo', numero: '45', complemento: 'Casa 2', referencia: 'em frente à escola', bairro: 0 },
+  { chave: 'carla', nome: 'Carla Mendes', telefone: '43990000003', rua: 'Avenida Brasil', numero: '890', complemento: 'Apto 3', referencia: 'ao lado da farmácia', bairro: 1 },
+  { chave: 'diego', nome: 'Diego Rocha', telefone: '43990000004', rua: 'Rua das Flores', numero: '33', complemento: 'Portão verde', referencia: 'perto da praça', bairro: 1 },
+  { chave: 'elaine', nome: 'Elaine Costa', telefone: '43990000005', rua: 'Rua Goiás', numero: '210', complemento: 'Casa dos fundos', referencia: 'perto da igreja', bairro: 0 },
 ];
 
 // Itens por NOME (o seed cria os produtos por nome; ids mudam entre bancos).

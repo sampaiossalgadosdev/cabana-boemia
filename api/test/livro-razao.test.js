@@ -9,7 +9,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
 import { manifestoDoWebhook } from '../src/lib/mercadoPago.js';
 import {
   complementoDaAprovacao,
@@ -205,7 +205,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
       data: { nome: `Cliente ${seq}`, email: `l${seq}@teste.com`, telefone: tel, telefoneVerificado: verificado, telefoneVerificadoEm: verificado ? agora : null },
     });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua C', numero: '30', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua C', numero: '30', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
     });
     return { cliente, endereco, token: gerarTokenCliente(cliente) };
   }
@@ -302,6 +302,8 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
       where: { id: 1 },
       data: { modoEntrega: 'PLATAFORMA', ...PINO_LOJA, pagamentoOnlineAtivo: true, freteGratisAtivo: false, freteGratisMinimoCentavos: null },
     });
+    // Entregador do Taaki: a taxa é a da tabela do Taaki (aqui igual à da área, R$ 5,00), 95% do entregador.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 95 });
   });
 
   after(async () => {
@@ -315,7 +317,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
   test('entrega pelo Taaki pago na entrega: "Recebi o dinheiro" (app e PDV) lança a taxa cheia', async () => {
     const app = await pedirPeloApp(await novoCliente());
     const doApp = await prisma.pedido.findUnique({ where: { id: app } });
-    assert.equal(doApp.origemTaxaEntrega, 'KM');
+    assert.equal(doApp.origemTaxaEntrega, 'TABELA_TAAKI');
     assert.deepEqual(await tipos(app), [], 'nada antes de finalizar');
     assert.equal((await finalizar(app)).status, 200);
     const cheia = doApp.valorEntregadorCentavos + doApp.valorPlataformaEntregaCentavos;
@@ -382,7 +384,8 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
   });
 
   test('trava de 50%: complemento na aprovação do Pix, desfeito no cancelamento com estorno', async () => {
-    distancia = 20000; // taxa por km alta: passa de 50% do valor cobrado
+    // Taxa da tabela do Taaki alta: passa de 50% do valor cobrado.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 5000, percentualEntregador: 95 });
     const { id, pagamento } = await pagarPix(await novoCliente());
     const p = await prisma.pedido.findUnique({ where: { id } });
     const devido = p.valorEntregadorCentavos + p.valorPlataformaEntregaCentavos;

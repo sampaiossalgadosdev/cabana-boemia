@@ -20,6 +20,7 @@ import * as comandaRepo from '../repositories/comanda.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
+import { enderecoCompleto } from '@restaurante/shared/endereco';
 import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -27,6 +28,7 @@ import { calcularTurnoAtivo } from './turno.service.js';
 import { calcularTempoEstimado } from './publico.service.js';
 import { garantirTelefone } from './cliente.service.js';
 import { taxaDaLoja } from './bairro.service.js';
+import * as configuracaoPlataforma from './configuracaoPlataforma.service.js';
 import { mapasPadrao } from './mapa.service.js';
 import * as mapaRepo from '../repositories/mapa.repository.js';
 import { limparChave, problemaNaChave } from '../lib/nfce.js';
@@ -35,12 +37,9 @@ import { estornarDoPedido } from './livroRazao.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
-import { taxaPorKm } from '@restaurante/shared/taxaKm';
-import { lerConfigMapas } from '../lib/mapas.js';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
-import { alertarUmaVez } from './alerta.service.js';
 import * as ilhaService from './ilha.service.js';
 import { conferirSemPendencia } from './insumoDiario.service.js';
 
@@ -682,7 +681,6 @@ export async function criarPedido({
     throw err;
   }
 
-  await alertasDaCriacao(lojaId, resultado);
   // Só depois do commit: a equipe nunca recebe pedido que não existe. Pagamento online:
   // nada vai à equipe até a aprovação (pagamento.service).
   if (!resultado.pagamentoId) {
@@ -708,14 +706,18 @@ function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, p
     retirarNoBalcao: entrega.retirarNoBalcao === true,
   };
   const aj = { descontoCentavos: ajustes.descontoCentavos ?? 0, taxaManualCentavos: ajustes.taxaManualCentavos ?? null };
-  // Encomenda, retirada, desconto, taxa digitada e "pago agora" são da equipe no
-  // delivery: o cliente nunca manda (preço e taxa do site/app saem só do banco).
-  const temExtras = ent.encomenda || ent.retirarNoBalcao || aj.descontoCentavos !== 0 || aj.taxaManualCentavos != null || pagoAgora;
-  if (canal !== 'WHATSAPP' && temExtras) {
+  // Encomenda, desconto, taxa digitada e "pago agora" são da equipe no delivery: o cliente
+  // nunca manda (preço e taxa do site/app saem só do banco). Retirada no balcão: a encomenda
+  // do PDV e o cliente (app e site) na loja que aceita retirada (conferido em calcularCobranca).
+  const temExtras = ent.encomenda || aj.descontoCentavos !== 0 || aj.taxaManualCentavos != null || pagoAgora;
+  if ((canal !== 'WHATSAPP' && temExtras) || (ent.retirarNoBalcao && canal === 'SALAO')) {
     throw new ErroHttp(400, 'Opção não permitida neste canal', { codigo: 'VALIDACAO' });
   }
-  if (ent.retirarNoBalcao && (!ent.encomenda || endereco)) {
+  if (ent.retirarNoBalcao && canal === 'WHATSAPP' && (!ent.encomenda || endereco)) {
     throw new ErroHttp(400, 'Retirada no balcão é só para encomenda, sem endereço', { codigo: 'VALIDACAO' });
+  }
+  if (ent.retirarNoBalcao && endereco) {
+    throw new ErroHttp(400, 'Retirada no balcão é sem endereço', { codigo: 'VALIDACAO' });
   }
   if (!Number.isInteger(aj.descontoCentavos) || aj.descontoCentavos < 0) {
     throw new ErroHttp(400, 'Desconto inválido', { codigo: 'DESCONTO_INVALIDO' });
@@ -728,24 +730,6 @@ function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, p
   return { ent, aj };
 }
 
-/** Alertas do ADMIN gerados pela criação (depois do commit; falha aqui nunca derruba o pedido). */
-async function alertasDaCriacao(lojaId, { lojaSemPino }) {
-  // A trava dos 50% (TAXA_ENTREGA_COMPLEMENTO) alerta na aprovação do pagamento (pagamento.service),
-  // não aqui: um Pix que expira não deixa débito nenhum.
-  try {
-    if (lojaSemPino) {
-      await alertarUmaVez({
-        tipo: 'LOJA_SEM_LOCALIZACAO',
-        lojaId,
-        mensagem:
-          'A loja usa os entregadores do Taaki mas está sem a localização no mapa: os pedidos do app estão usando a taxa ' +
-          'da área de entrega no lugar da taxa por km. Marque a localização em Lojas ou no Perfil da loja.',
-      });
-    }
-  } catch (err) {
-    console.warn(`[pedido] alerta da criação não gravado: ${err.message}`);
-  }
-}
 
 function reaproveitar(existente, cliente, lojaId) {
   if ((cliente?.id && existente.clienteId !== cliente.id) || existente.lojaId !== lojaId) {
@@ -758,8 +742,8 @@ const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'dinheiro', DEBITO: 'cartão de débi
 
 /**
  * Regras do entregador da plataforma (docs/pagamento-online.md, Decisão 11 e as das Etapas 2 a 4):
- * - pedido do APP com entrega precisa do pino no mapa (a taxa é por km): 422 PINO_OBRIGATORIO;
- *   o site e o PDV não marcam pino e usam a taxa da área (origem AREA);
+ * - a taxa é a da tabela de bairros do Taaki em todos os canais (entregadores, Etapa 1): o pino
+ *   deixou de ser obrigatório no app; marcado, a distância continua gravada;
  * - pago na entrega, só dinheiro (o entregador não leva maquininha nem recebe Pix da loja):
  *   422 FORMA_INDISPONIVEL. Retirada no balcão, "pago agora" no balcão e o pagamento online
  *   (que não é na entrega) aceitam;
@@ -767,24 +751,11 @@ const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'dinheiro', DEBITO: 'cartão de débi
  *   Etapa 3). Retirada no balcão não tem taxa.
  * Loja com motoboy próprio: nada muda.
  */
-/**
- * PINO_ENTREGA_OPCIONAL=sim desliga o PINO_OBRIGATORIO (fase de testes, enquanto o Google Maps
- * não está configurado): o pedido do app sem pino usa a taxa da área. Vazio = exige o pino.
- */
-export function pinoEntregaOpcional(env = process.env) {
-  return String(env?.PINO_ENTREGA_OPCIONAL ?? '').trim().toLowerCase() === 'sim';
-}
-
-export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagamentoOnline = null, pagoAgora = false, ajustes = {}, entrega = {}, env = process.env }) {
+export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagamentoOnline = null, pagoAgora = false, ajustes = {}, entrega = {} }) {
   if (loja?.modoEntrega !== 'PLATAFORMA' || canal === 'SALAO') return;
   if (ajustes.taxaManualCentavos != null && !entrega.retirarNoBalcao) {
-    throw new ErroHttp(422, 'Nesta loja a entrega é dos entregadores do Taaki e a taxa é a da área de entrega: não dá para digitar outra.', {
+    throw new ErroHttp(422, 'Nesta loja a entrega é dos entregadores do Taaki e a taxa é a da tabela do Taaki: não dá para digitar outra.', {
       codigo: 'TAXA_MANUAL_PROIBIDA',
-    });
-  }
-  if (canal === 'APP' && endereco && !endereco.pin && !pinoEntregaOpcional(env)) {
-    throw new ErroHttp(422, 'Marque no mapa onde fica o endereço de entrega para pedir nesta loja.', {
-      codigo: 'PINO_OBRIGATORIO',
     });
   }
   const forma = pagamento?.forma;
@@ -798,20 +769,16 @@ export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagament
 }
 
 /**
- * Taxa de entrega cheia (antes de qualquer frete grátis) e de onde veio (Decisão 1 e as da Etapa 4):
- * - taxa digitada no PDV (só loja com motoboy próprio): ela mesma;
- * - APP em loja PLATAFORMA com distância: por km (`taxaPorKm`, origem KM);
- * - o resto: a da área de entrega da loja (origem AREA). APP em loja PLATAFORMA sem distância
- *   (loja sem pino) cai aqui e marca `lojaSemPino` (alerta para o ADMIN).
+ * Taxa de entrega cheia (antes de qualquer frete grátis) e de onde veio:
+ * - taxa digitada no PDV (só loja com motoboy próprio): ela mesma (origem AREA);
+ * - o resto: a do bairro, que já vem de `taxaDaLoja`: a área de entrega da loja (origem AREA)
+ *   ou, na loja com entregador do Taaki, a tabela de bairros do Taaki (origem TABELA_TAAKI), em
+ *   todos os canais. A taxa por km (`shared/taxaKm.js`, origem KM) fica sem uso até janeiro/2027.
  */
-export function resolverTaxa({ canal, modoEntrega, comEntrega, taxaManualCentavos, taxaAreaCentavos, distanciaMetros, regraKm }) {
-  if (!comEntrega) return { taxaCheiaCentavos: 0, origemTaxa: null, lojaSemPino: false };
-  if (taxaManualCentavos != null) return { taxaCheiaCentavos: taxaManualCentavos, origemTaxa: 'AREA', lojaSemPino: false };
-  const appNaPlataforma = canal === 'APP' && modoEntrega === 'PLATAFORMA';
-  if (appNaPlataforma && distanciaMetros != null) {
-    return { taxaCheiaCentavos: taxaPorKm(distanciaMetros, regraKm), origemTaxa: 'KM', lojaSemPino: false };
-  }
-  return { taxaCheiaCentavos: taxaAreaCentavos, origemTaxa: 'AREA', lojaSemPino: appNaPlataforma };
+export function resolverTaxa({ comEntrega, taxaManualCentavos, taxaBairroCentavos, origemBairro = 'AREA' }) {
+  if (!comEntrega) return { taxaCheiaCentavos: 0, origemTaxa: null };
+  if (taxaManualCentavos != null) return { taxaCheiaCentavos: taxaManualCentavos, origemTaxa: 'AREA' };
+  return { taxaCheiaCentavos: taxaBairroCentavos, origemTaxa: origemBairro };
 }
 
 /**
@@ -846,8 +813,15 @@ async function calcularCobranca(tx, d) {
   //    entrega lá = 422 BAIRRO_FORA_DA_AREA. Regras do entregador da plataforma.
   const config = await lojaRepo.buscarPorId(d.lojaId, tx);
   let bairro = null;
-  if (d.endereco) bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome }, tx);
+  if (d.endereco) {
+    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: config?.modoEntrega }, tx);
+  }
   conferirModoEntrega(config, d);
+  if (d.entrega.retirarNoBalcao && ehCanalDoCliente(d.canal) && !config?.aceitaRetirada) {
+    throw new ErroHttp(422, `${config?.nome ?? 'A loja'} não aceita retirada no balcão. Escolha um endereço de entrega.`, {
+      codigo: 'RETIRADA_INDISPONIVEL',
+    });
+  }
 
   // 4. Preços, taxa e frete grátis recalculados. Frete grátis da loja: site e app sempre;
   //    WhatsApp só com `freteGratisWhatsapp`. Taxa digitada no PDV substitui a do bairro e o
@@ -856,15 +830,14 @@ async function calcularCobranca(tx, d) {
   if (d.ajustes.descontoCentavos > doItens.subtotalCentavos) aplicarAjustes(doItens, { descontoCentavos: d.ajustes.descontoCentavos });
   const modoEntrega = config?.modoEntrega ?? 'PROPRIO';
   const comEntrega = Boolean(d.endereco);
-  const { taxaCheiaCentavos, origemTaxa, lojaSemPino } = resolverTaxa({
-    canal: d.canal,
-    modoEntrega,
+  const { taxaCheiaCentavos, origemTaxa } = resolverTaxa({
     comEntrega,
     taxaManualCentavos: d.ajustes.taxaManualCentavos,
-    taxaAreaCentavos: bairro?.taxaCentavos ?? 0,
-    distanciaMetros: d.geo?.distanciaMetros ?? null,
-    regraKm: lerConfigMapas(d.env).taxaKm,
+    taxaBairroCentavos: bairro?.taxaCentavos ?? 0,
+    origemBairro: bairro?.origem,
   });
+  // Parte do entregador do Taaki na taxa (configuração da plataforma; só divide a taxa por dentro).
+  const { percentualEntregador } = await configuracaoPlataforma.obter(tx);
   const freteGratis = freteGratisDaConfig(config, { canal: ehCanalDoCliente(d.canal) ? 'SITE' : d.canal });
   const elegivel =
     d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
@@ -875,6 +848,7 @@ async function calcularCobranca(tx, d) {
     comEntrega,
     taxaEntregaCentavos: taxaCheiaCentavos,
     origemTaxa: origemTaxa ?? 'AREA',
+    percentualEntregador,
     freteGratisLoja: d.ajustes.taxaManualCentavos != null ? null : freteGratis,
     campanhaElegivel: elegivel,
   });
@@ -884,7 +858,7 @@ async function calcularCobranca(tx, d) {
     descontoCentavos: d.ajustes.descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, lojaSemPino, taxaCheiaCentavos };
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos };
 }
 
 async function criarNaTransacao(tx, d) {
@@ -899,7 +873,7 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, lojaSemPino, taxaCheiaCentavos } = await calcularCobranca(tx, d);
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos } = await calcularCobranca(tx, d);
   if (d.entrega.encomenda) validarAgendamento(d.entrega.agendadoPara, d.agora, horaViradaDe(config));
   if (ehCanalDoCliente(d.canal)) {
     conferirTotalEsperado(d.totalEsperadoCentavos, valores, {
@@ -1009,12 +983,12 @@ async function criarNaTransacao(tx, d) {
       },
       tx,
     );
-    return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split, lojaSemPino };
+    return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split };
   }
   // Cupom completo na principal e um documento por ilha com impressora própria.
   const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', agora: d.agora });
 
-  return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split, lojaSemPino };
+  return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split };
 }
 
 // ───────── Site e app ─────────
@@ -1027,20 +1001,21 @@ async function criarNaTransacao(tx, d) {
 export async function criarPedidoDoSite(
   lojaId,
   cliente,
-  { itens, enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline },
+  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline },
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
   if (pagamentoOnline && !cliente.email) {
     throw new ErroHttp(422, 'Informe seu e-mail para pagar pelo app', { codigo: 'EMAIL_OBRIGATORIO' });
   }
-  const endereco = await enderecoDoCliente(cliente, enderecoId);
+  const endereco = retirarNoBalcao ? null : await enderecoDoCliente(cliente, enderecoId, { exigirCompleto: true });
   return criarPedido({
     lojaId,
     canal: origem === 'APP' ? 'APP' : 'SITE',
     itens,
     cliente: clienteDoPedido(cliente),
     endereco,
+    entrega: { retirarNoBalcao },
     pagamento: { forma: pagamentoOnline ? FORMA_DO_ONLINE[pagamentoOnline] : formaPagamento, trocoParaCentavos: pagamentoOnline ? null : (trocoParaCentavos ?? null) },
     pagamentoOnline: pagamentoOnline ?? null,
     chaveIdempotencia,
@@ -1053,10 +1028,20 @@ export async function criarPedidoDoSite(
 
 const clienteDoPedido = (c) => ({ id: c.id, nome: c.nome, telefone: c.telefone, telefoneVerificado: Boolean(c.telefoneVerificado) });
 
-async function enderecoDoCliente(cliente, enderecoId) {
+/**
+ * Endereço do cliente para o pedido. `exigirCompleto`: sem complemento ou referência (endereço
+ * salvo antes da regra) = 422 ENDERECO_INCOMPLETO; o app e o site pedem para completar.
+ */
+async function enderecoDoCliente(cliente, enderecoId, { exigirCompleto = false } = {}) {
   const endereco = await enderecoRepo.buscarDoCliente(cliente.id, enderecoId);
   if (!endereco) {
     throw new ErroHttp(422, 'Escolha um endereço de entrega', { codigo: 'ENDERECO_INVALIDO' });
+  }
+  if (exigirCompleto && !enderecoCompleto(endereco)) {
+    throw new ErroHttp(422, 'Complete o endereço: informe o complemento e o ponto de referência.', {
+      codigo: 'ENDERECO_INCOMPLETO',
+      detalhes: { enderecoId },
+    });
   }
   return { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
 }
@@ -1067,10 +1052,15 @@ async function enderecoDoCliente(cliente, enderecoId) {
  * manda o total no pedido (`totalEsperadoCentavos`). Mesmas recusas da criação (loja fechada,
  * produto indisponível, fora da área, sem pino em loja PLATAFORMA).
  */
-export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, origem }, { agora = new Date(), mapas, env = process.env } = {}) {
+export async function previaDoPedido(
+  lojaId,
+  cliente,
+  { itens, enderecoId, retirarNoBalcao = false, origem },
+  { agora = new Date(), mapas, env = process.env } = {},
+) {
   const canal = origem === 'APP' ? 'APP' : 'SITE';
-  const endereco = await enderecoDoCliente(cliente, enderecoId);
-  const geo = await distanciaDaEntrega(lojaId, endereco.pin ?? null, agora, mapas);
+  const endereco = retirarNoBalcao ? null : await enderecoDoCliente(cliente, enderecoId);
+  const geo = endereco ? await distanciaDaEntrega(lojaId, endereco.pin ?? null, agora, mapas) : null;
   const d = {
     lojaId,
     canal,
@@ -1079,7 +1069,7 @@ export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, orige
     endereco,
     pagamento: {},
     ajustes: { descontoCentavos: 0, taxaManualCentavos: null },
-    entrega: {},
+    entrega: { retirarNoBalcao },
     agora,
     geo,
     env,

@@ -1,7 +1,7 @@
 import { test, describe, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki } from './helpers/banco.js';
 import { conferirModoEntrega } from '../src/services/pedido.service.js';
 
 const PLATAFORMA = { nome: 'Cabana Boemia', modoEntrega: 'PLATAFORMA' };
@@ -26,23 +26,14 @@ describe('regras do entregador da plataforma no pedido (conferirModoEntrega)', (
     }
   });
 
-  test('PINO_ENTREGA_OPCIONAL=sim: app sem pino passa; vazio ou outro valor continua exigindo', () => {
-    const semPino = (env) =>
-      codigo(() => conferirModoEntrega(PLATAFORMA, { canal: 'APP', endereco: SEM_PINO, pagamento: { forma: 'DINHEIRO' }, env }));
-    assert.equal(semPino({ PINO_ENTREGA_OPCIONAL: ' SIM ' }), null);
-    assert.equal(semPino({ PINO_ENTREGA_OPCIONAL: '' }), 'PINO_OBRIGATORIO');
-    assert.equal(semPino({ PINO_ENTREGA_OPCIONAL: 'true' }), 'PINO_OBRIGATORIO');
-    // Continua só dinheiro na entrega.
-    assert.equal(
-      codigo(() => conferirModoEntrega(PLATAFORMA, { canal: 'APP', endereco: SEM_PINO, pagamento: { forma: 'DEBITO' }, env: { PINO_ENTREGA_OPCIONAL: 'sim' } })),
-      'FORMA_INDISPONIVEL',
-    );
-  });
-
-  test('app sem pino em loja PLATAFORMA: 422 PINO_OBRIGATORIO; o site passa (taxa da área)', () => {
+  test('app sem pino em loja PLATAFORMA passa (a taxa é a da tabela do Taaki); débito na entrega não', () => {
     assert.equal(
       codigo(() => conferirModoEntrega(PLATAFORMA, { canal: 'APP', endereco: SEM_PINO, pagamento: { forma: 'DINHEIRO' } })),
-      'PINO_OBRIGATORIO',
+      null,
+    );
+    assert.equal(
+      codigo(() => conferirModoEntrega(PLATAFORMA, { canal: 'APP', endereco: SEM_PINO, pagamento: { forma: 'DEBITO' } })),
+      'FORMA_INDISPONIVEL',
     );
     assert.equal(
       codigo(() => conferirModoEntrega(PLATAFORMA, { canal: 'APP', endereco: COM_PINO, pagamento: { forma: 'DINHEIRO' } })),
@@ -147,6 +138,8 @@ describe('formas de pagamento da loja na API (pedido do PDV e config pública)',
     await prisma.produto.updateMany({ data: { disponivelHoje: true, ativo: true } });
     await prisma.insumo.updateMany({ data: { estoque: 50 } });
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
+    // Em loja PLATAFORMA a taxa é a da tabela do Taaki.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500 });
     await criarAtendente({ nome: 'Ana', email: 'ana@teste.com', senha: 'senha-da-ana' });
 
     servidor = http.createServer(criarApp({ log: false, relogio: () => new Date('2026-11-14T20:00-03:00') }));

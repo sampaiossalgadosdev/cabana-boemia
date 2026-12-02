@@ -307,14 +307,14 @@ describe('cliente do site: login Google, perfil e endereços', { skip: semBancoD
 
   // ───────── Endereços ─────────
 
-  const endereco = (campos = {}) => ({ rua: 'Rua das Flores', numero: '120', bairroId: centro.id, ...campos });
+  const endereco = (campos = {}) => ({ rua: 'Rua das Flores', numero: '120', complemento: 'Casa 2', referencia: 'Perto da praça', bairroId: centro.id, ...campos });
 
   test('POST /cliente/enderecos: o primeiro vira principal; marcar outro como principal desmarca o anterior', async () => {
     const { token } = await novoCliente();
-    const a = await api('POST', '/cliente/enderecos', { token, corpo: endereco({ complemento: '', referencia: ' Perto da praça ' }) });
+    const a = await api('POST', '/cliente/enderecos', { token, corpo: endereco({ complemento: ' Casa 2 ', referencia: ' Perto da praça ' }) });
     assert.equal(a.status, 201);
     assert.equal(a.corpo.endereco.principal, true);
-    assert.equal(a.corpo.endereco.complemento, null);
+    assert.equal(a.corpo.endereco.complemento, 'Casa 2');
     assert.equal(a.corpo.endereco.referencia, 'Perto da praça');
     assert.deepEqual(a.corpo.endereco.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true });
 

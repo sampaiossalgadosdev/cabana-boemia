@@ -63,7 +63,7 @@ describe('ilhas de impressão: roteamento e controle por documento', { skip: sem
 
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
     cliente = await prisma.cliente.create({ data: { nome: 'Ana', telefone: '43999990001' } });
-    endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
+    endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     await criarDono({ nome: 'Dono', email: 'dono-ilha@teste.com', senha: 'senha-do-dono' });
     await criarAtendente({ lojaId: 1, nome: 'Atendente', email: 'atendente-ilha@teste.com', senha: 'senha-da-atendente' });
 

@@ -94,6 +94,8 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/fechamento/:id', assincrono(fin.detalheDaLoja));
   r.get('/salao-celular', assincrono(c.obterSalaoCelular));
   r.put('/salao-celular', assincrono(c.definirSalaoCelular));
+  r.get('/retirada', assincrono(c.obterRetirada));
+  r.put('/retirada', assincrono(c.definirRetirada));
   r.get('/config', assincrono(c.obterConfig));
   r.put('/config', assincrono(c.definirConfig));
   return r;

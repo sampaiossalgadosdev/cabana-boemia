@@ -11,6 +11,7 @@ import {
   STATUS,
   avisoDoPedido,
   contatosDoPedido,
+  descontosDoPedido,
   entregaEmAndamento,
   podeDevolver,
   podeFinalizar,
@@ -269,10 +270,16 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
               <dd>{pedido.taxaEntregaCentavos === 0 ? 'Grátis' : formatarPreco(pedido.taxaEntregaCentavos)}</dd>
             </>
           )}
-          {pedido.descontoCentavos > 0 && (
+          {descontosDoPedido(pedido).lojaCentavos > 0 && (
             <>
               <dt>Desconto</dt>
-              <dd>− {formatarPreco(pedido.descontoCentavos)}</dd>
+              <dd>− {formatarPreco(descontosDoPedido(pedido).lojaCentavos)}</dd>
+            </>
+          )}
+          {descontosDoPedido(pedido).cupomCentavos > 0 && (
+            <>
+              <dt>Cupom de lançamento</dt>
+              <dd title={pedido.cupomLancamento.nome}>− {formatarPreco(descontosDoPedido(pedido).cupomCentavos)} (pago pelo Taaki)</dd>
             </>
           )}
           <dt className="pedido__total">Total</dt>

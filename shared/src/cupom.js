@@ -175,15 +175,21 @@ function obsDoPedido(l, pedido) {
   if (pedido.observacao) l.rotulo('OBS DO PEDIDO:', pedido.observacao, { negrito: true });
 }
 
-/** "Total de produtos" (com entrega ou desconto), taxa ("Grátis" com entrega sem taxa), desconto e "Total geral". */
+/**
+ * "Total de produtos" (com entrega ou desconto), taxa ("Grátis" com entrega sem taxa), desconto da
+ * loja, cupom de lançamento (a parte dele dentro do desconto total, linha própria) e "Total geral".
+ */
 function blocoTotais(l, pedido) {
   const entrega = pedido.taxaEntregaCentavos > 0 || pedido.enderecoTexto;
+  const cupom = pedido.cupomLancamento?.descontoCentavos ?? 0;
+  const daLoja = (pedido.descontoCentavos ?? 0) - cupom;
   if (entrega || pedido.descontoCentavos > 0) l.esqDir('Total de produtos', formatarDinheiro(pedido.subtotalCentavos));
   if (entrega) {
     const gratis = pedido.enderecoTexto && pedido.taxaEntregaCentavos === 0;
     l.esqDir('Taxa de entrega', gratis ? 'Grátis' : formatarDinheiro(pedido.taxaEntregaCentavos));
   }
-  if (pedido.descontoCentavos > 0) l.esqDir('Desconto', `-${formatarDinheiro(pedido.descontoCentavos)}`);
+  if (daLoja > 0) l.esqDir('Desconto', `-${formatarDinheiro(daLoja)}`);
+  if (cupom > 0) l.esqDir('Cupom de lançamento', `-${formatarDinheiro(cupom)}`);
   l.esqDir('Total geral', formatarDinheiro(pedido.totalCentavos), { negrito: true });
 }
 

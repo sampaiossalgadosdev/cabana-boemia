@@ -367,3 +367,13 @@ export function contatosDoPedido(p) {
   }
   return lista.filter((c) => c.link);
 }
+
+/**
+ * Descontos do pedido separados: o da loja (digitado no PDV) e o cupom de lançamento do app (Etapa 5
+ * dos entregadores; pago pelo Taaki, a parte dele já está dentro de `descontoCentavos`). API antiga
+ * sem `cupomLancamento` = tudo como desconto da loja.
+ */
+export function descontosDoPedido(p) {
+  const cupom = p?.cupomLancamento?.descontoCentavos ?? 0;
+  return { lojaCentavos: Math.max(0, (p?.descontoCentavos ?? 0) - cupom), cupomCentavos: cupom };
+}

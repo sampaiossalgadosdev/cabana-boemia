@@ -16,6 +16,7 @@ import {
   entraNoPainel,
   seloOrigem,
   textoRegistro,
+  descontosDoPedido,
 } from '../src/renderer/src/lib/painel.js';
 
 const pedido = (extra = {}) => ({
@@ -287,4 +288,11 @@ describe('entrega e exceções (Etapa 3)', async () => {
     assert.equal(m.canceladoPeloClienteAgora(cancelado, cancelado), false);
     assert.equal(m.canceladoPeloClienteAgora(base, { ...cancelado, canceladoPeloCliente: false }), false);
   });
+});
+
+test('descontos do pedido: o da loja e o cupom de lançamento separados', () => {
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 0 }), { lojaCentavos: 0, cupomCentavos: 0 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 700 }), { lojaCentavos: 700, cupomCentavos: 0 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 210, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 0, cupomCentavos: 210 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 710, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 500, cupomCentavos: 210 });
 });

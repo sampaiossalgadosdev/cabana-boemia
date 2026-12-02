@@ -1432,10 +1432,11 @@ export function avisarCancelamento(lojaId, pedido, trabalho) {
 /** Pedido cancelado com o entregador a caminho: aviso imediato no app e push. Nunca lança. */
 async function avisarEntregadorDoCancelamento(pedido) {
   const c = pedido.chamado;
-  const quem = pedido.canceladoPeloCliente ? 'pelo cliente' : 'pela loja';
+  // Pelo cliente (antes do Pronto) ou pela loja/Taaki (o cancelamento comum não diz quem).
+  const quem = pedido.canceladoPeloCliente ? ' pelo cliente' : '';
   const mensagem = c.retiradoEm
-    ? `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado ${quem}. Devolva o pedido à loja.`
-    : `Pedido cancelado ${quem}, não precisa ir à loja.`;
+    ? `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado${quem}. Devolva o pedido à loja.`
+    : `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado${quem}, não precisa ir à loja.`;
   try {
     emitirParaEntregadores('entrega:cancelada', { pedidoId: pedido.id, numeroDia: pedido.numeroDia, mensagem }, c.entregadorId);
     await notificarEntregador(c.entregadorId, { title: 'Pedido cancelado', body: mensagem, data: { tipo: 'pedido-cancelado', pedidoId: pedido.id } });

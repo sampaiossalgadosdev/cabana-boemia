@@ -58,10 +58,8 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
     if (p.retirarNoBalcao || !p.enderecoTexto || p.valorEntregadorCentavos == null) {
       throw new ErroHttp(409, 'Este pedido não é entregue pelos entregadores do Taaki.', { codigo: 'SEM_ENTREGADOR_TAAKI' });
     }
-    if (!(await repo.buscar(pedidoId, tx))) {
-      await repo.criar({ pedidoId, lojaId, bairroNome: (p.bairroNome ?? '').slice(0, 80), chamadoPorId: usuarioId, disponivelDesde: agora }, tx);
-      criado = true;
-    }
+    // Dois "Pronto" ao mesmo tempo: um cria, o outro acha o criado (sem erro).
+    criado = await repo.criarSeNaoExiste({ pedidoId, lojaId, bairroNome: (p.bairroNome ?? '').slice(0, 80), chamadoPorId: usuarioId, disponivelDesde: agora }, tx);
     if (p.meioOnline && !p.aceitoEm) {
       await tx.pedido.updateMany({ where: { id: pedidoId, aceitoEm: null }, data: { aceitoEm: agora } });
     }
@@ -169,7 +167,12 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
     if (!meu.podeAceitar) {
       throw new ErroHttp(409, meu.motivo, { codigo: meu.bloqueio === 'BAIRRO' ? 'SO_MESMO_BAIRRO' : 'CHAMADO_MAIS_ANTIGO_PRIMEIRO' });
     }
-    if ((await repo.aceitarSeDisponivel(pedidoId, usuarioId, agora, tx)) === 0) throw jaAceito();
+    if ((await repo.aceitarSeDisponivel(pedidoId, usuarioId, agora, tx)) === 0) {
+      // Perdeu: outro entregador levou ou o pedido foi finalizado/cancelado no mesmo instante.
+      const depois = await repo.buscar(pedidoId, tx);
+      if (depois?.status === 'ENCERRADO') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
+      throw jaAceito();
+    }
     // Aceitar zera as recusas seguidas e o "chamado disponível" (o tempo sem aceite recomeça).
     await entregadorRepo.atualizar(
       usuarioId,
@@ -247,9 +250,10 @@ export async function avisarEncerrado(pedidoId, agora = new Date()) {
 // ───────── "Chamado disponível" e rotina ─────────
 
 /**
- * Para cada entregador online: há chamado que ele pode aceitar agora? Começa a contar (desde o
- * mais antigo deles, mas nunca antes de ele ficar online) ou para de contar. Base do offline
- * por falta de aceite (`verificarSemAceite`). Nunca lança.
+ * Para cada entregador online: há chamado que ele pode aceitar agora? Começa a contar (a partir
+ * de agora: o primeiro momento em que ele pôde aceitar; recalculado em cada mudança e na rotina
+ * de 1 minuto) ou para de contar. Base do offline por falta de aceite (`verificarSemAceite`).
+ * Nunca lança.
  */
 export async function recalcularDisponiveis(agora = new Date()) {
   try {
@@ -263,8 +267,7 @@ export async function recalcularDisponiveis(agora = new Date()) {
         continue;
       }
       if (e.chamadoDisponivelDesde) continue;
-      const maisAntigo = Math.min(...aceitaveis.map((a) => new Date(a.disponivelDesde).getTime()));
-      await entregadorService.marcarChamadoDisponivel(e.usuarioId, new Date(Math.max(maisAntigo, new Date(e.estadoEm).getTime())));
+      await entregadorService.marcarChamadoDisponivel(e.usuarioId, agora);
     }
   } catch (err) {
     console.warn(`[chamados] recalcular disponíveis falhou: ${err.message}`);

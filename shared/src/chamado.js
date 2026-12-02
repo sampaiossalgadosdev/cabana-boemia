@@ -20,6 +20,7 @@ const ms = (d) => (d instanceof Date ? d.getTime() : new Date(d).getTime());
  * @param {Array<{ pedidoId: number, bairroNome: string, disponivelDesde: Date|string }>} chamados
  * @param {{ agora: Date|string|number, bairrosEmAndamento?: string[] }} opcoes
  * @returns {Array<object>} cada chamado com `esperaMs`, `mesmoBairro`, `podeAceitar`, `motivo`,
+ *   `bloqueio` ('BAIRRO' | 'PRIORIDADE' | null),
  *   `prioritario` e `maisAntigo` (o primeiro da lista)
  */
 export function avaliarChamados(chamados, { agora, bairrosEmAndamento = [] }) {
@@ -36,12 +37,15 @@ export function avaliarChamados(chamados, { agora, bairrosEmAndamento = [] }) {
   const prioritario = aceitaveis.find((c) => c.esperaMs > ESPERA_PRIORIDADE_MS) ?? null;
   return comBairro.map((c, i) => {
     let motivo = null;
+    let bloqueio = null;
     if (agrupando && !c.mesmoBairro) {
+      bloqueio = 'BAIRRO';
       motivo = `Enquanto leva pedidos para ${[...bairros].join(', ')}, só aceita pedidos do mesmo bairro.`;
     } else if (prioritario && c.pedidoId !== prioritario.pedidoId) {
+      bloqueio = 'PRIORIDADE';
       motivo = `Aceite antes o pedido que espera há mais de ${ESPERA_PRIORIDADE_MIN} minutos.`;
     }
-    return { ...c, podeAceitar: motivo === null, motivo, prioritario: prioritario?.pedidoId === c.pedidoId, maisAntigo: i === 0 };
+    return { ...c, podeAceitar: motivo === null, motivo, bloqueio, prioritario: prioritario?.pedidoId === c.pedidoId, maisAntigo: i === 0 };
   });
 }
 

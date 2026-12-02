@@ -20,6 +20,7 @@ test('regra dos 10 minutos: só o mais antigo acima de 10 min pode ser aceito', 
   assert.deepEqual(r.map((c) => c.podeAceitar), [true, false, false]);
   assert.equal(r[0].prioritario, true);
   assert.match(r[1].motivo, /10 minutos/);
+  assert.equal(r[1].bloqueio, 'PRIORIDADE');
   // Exatamente 10 min ainda não é prioridade.
   const borda = avaliarChamados([{ pedidoId: 1, bairroNome: 'A', disponivelDesde: new Date(agora - ESPERA_PRIORIDADE_MS) }, ch(2, 'B', 1)], { agora });
   assert.ok(borda.every((c) => c.podeAceitar));
@@ -30,6 +31,7 @@ test('agrupamento: só o mesmo bairro; a regra dos 10 min vale só entre os que 
   const porId = Object.fromEntries(r.map((c) => [c.pedidoId, c]));
   assert.equal(porId[1].podeAceitar, false);
   assert.match(porId[1].motivo, /mesmo bairro/);
+  assert.equal(porId[1].bloqueio, 'BAIRRO');
   assert.equal(porId[2].mesmoBairro, true);
   assert.equal(porId[2].podeAceitar, true);
   assert.equal(porId[3].podeAceitar, true);

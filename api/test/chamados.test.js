@@ -179,6 +179,30 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     }
   });
 
+  test('"Pronto" duas vezes ao mesmo tempo: um chamado só, as duas respostas 200', async () => {
+    await novoEntregador();
+    const c = await novoCliente();
+    const r = await pedir(c);
+    const id = r.corpo.pedido.id;
+    const respostas = await Promise.all([1, 2, 3].map(() => api('PATCH', `/equipe/pedidos/${id}/pronto`, { token: tk.ana })));
+    assert.deepEqual(respostas.map((x) => x.status), [200, 200, 200]);
+    assert.equal(await prisma.chamadoEntrega.count({ where: { pedidoId: id } }), 1);
+  });
+
+  test('aceite e cancelamento ao mesmo tempo: estado final coerente, nunca "aceito" num pedido cancelado', async () => {
+    const e = await novoEntregador();
+    for (let i = 0; i < 4; i++) {
+      const { id } = await chamadoPronto();
+      const [aceite, cancel] = await Promise.all([
+        api('POST', `/entregador/chamados/${id}/aceitar`, { token: e.token }),
+        api('PATCH', `/equipe/pedidos/${id}/cancelar`, { token: tk.ana }),
+      ]);
+      assert.equal(cancel.status, 200);
+      assert.ok(aceite.status === 200 || aceite.corpo.erro.codigo === 'CHAMADO_ENCERRADO', JSON.stringify(aceite.corpo));
+      assert.equal((await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } })).status, 'ENCERRADO');
+    }
+  });
+
   test('lista: só online; mais antigo primeiro com o "mais antigo"; taxa do entregador, forma e espera; nada do cliente', async () => {
     const e = await novoEntregador();
     const a = await chamadoPronto(vila);

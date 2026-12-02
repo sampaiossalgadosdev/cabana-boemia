@@ -33,8 +33,10 @@ const SELECT_CHAMADO = {
   pedido: { select: SELECT_PEDIDO_CHAMADO },
 };
 
-export function criar(dados, db = prisma) {
-  return db.chamadoEntrega.create({ data: dados });
+/** Cria o chamado se o pedido ainda não tem um (INSERT … ON CONFLICT DO NOTHING). Devolve se criou. */
+export async function criarSeNaoExiste(dados, db = prisma) {
+  const { count } = await db.chamadoEntrega.createMany({ data: [dados], skipDuplicates: true });
+  return count > 0;
 }
 
 export function buscar(pedidoId, db = prisma) {

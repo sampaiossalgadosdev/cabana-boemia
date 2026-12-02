@@ -65,6 +65,7 @@ export function trocoDoCheckout({ forma, precisaTroco, texto, totalCentavos }) {
  *   novos e pedir para tocar em "Enviar pedido" de novo (mesma chave).
  * - 'cardapio': estoque, produto ou loja mudou; recarregar o cardápio.
  * - 'endereco' (422 BAIRRO_FORA_DA_AREA): a loja não entrega no endereço; mostrar a mensagem e trocar o endereço.
+ * - 'semEntregadores' (422 SEM_ENTREGADORES): ninguém para entregar agora; voltar a "Como receber".
  * - 'mensagem': a API recusou (mostra o texto dela) ou rede (genérico; a
  *   mesma chave de idempotência garante que reenviar não duplica).
  * @param {{ itens: any[], taxaBairroCentavos: number, taxaEntregaCentavos: number }} ctx
@@ -93,5 +94,7 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.codigo === 'BAIRRO_FORA_DA_AREA') return { acao: 'endereco', mensagem: erro.message };
   // Endereço salvo antes da regra, sem complemento ou referência: completar antes de enviar.
   if (erro?.codigo === 'ENDERECO_INCOMPLETO') return { acao: 'completar', mensagem: erro.message };
+  // Loja com os entregadores do Taaki e ninguém disponível: só retirada (se a loja aceita).
+  if (erro?.codigo === 'SEM_ENTREGADORES') return { acao: 'semEntregadores', mensagem: erro.message };
   return { acao: 'mensagem', mensagem: erro?.status ? erro.message : ERRO_GENERICO_ENVIO };
 }

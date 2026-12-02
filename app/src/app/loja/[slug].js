@@ -7,7 +7,7 @@ import { AvisosNaTela } from '../../estado/Avisos.js';
 import { useUltimoPedido } from '../../estado/UltimoPedido.js';
 import { Botao } from '../../componentes/basicos.js';
 import { Cabecalho } from '../../componentes/Cabecalho.js';
-import { AvisoFechado, FaixaSemConexao } from '../../componentes/Faixas.js';
+import { AvisoFechado, AvisoSemEntregadores, FaixaSemConexao } from '../../componentes/Faixas.js';
 import { AbasCategorias, ListaCardapio } from '../../componentes/ListaCardapio.js';
 import { BarraSacola } from '../../componentes/BarraSacola.js';
 import { TelaSemInternet } from '../../componentes/TelaSemInternet.js';
@@ -96,6 +96,7 @@ function Cardapio({ slug }) {
           <>
             {semConexao && <FaixaSemConexao salvoEm={salvoEm} podePedir={podePedir} />}
             {fechado && <AvisoFechado proximaAbertura={dados.proximaAbertura} />}
+            {!fechado && config?.entregadoresDisponiveis === false && <AvisoSemEntregadores aceitaRetirada={Boolean(config?.aceitaRetirada)} />}
             {podePedir && ultimoPedido?.itens.length > 0 && categorias.length > 0 && (
               <View style={s.repetir}>
                 <Text style={s.repetirTexto}>Bateu a vontade de novo?</Text>

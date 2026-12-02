@@ -65,6 +65,10 @@ export function Finalizacao({ onEditarTelefone }) {
   // Retirada no balcão (só na loja que aceita).
   const aceitaRetirada = Boolean(loja?.aceitaRetirada);
   const [retirar, setRetirar] = useState(false);
+  // Loja com os entregadores do Taaki sem ninguém disponível (config, recarregada a cada 30 s
+  // com o cardápio; ou a recusa da API no envio): só retirada. O aviso some sozinho.
+  const [recusadoSemEntregadores, setRecusadoSemEntregadores] = useState(false);
+  const semEntregadores = loja?.entregadoresDisponiveis === false || (recusadoSemEntregadores && loja?.entregadoresDisponiveis !== true);
   const [etapa, setEtapa] = useState('confirmar'); // 'confirmar' | 'pino' | 'pagamento'
   // Endereços em que a pessoa tocou "Agora não" no pino (só neste checkout).
   const [pinoPulado, setPinoPulado] = useState(() => new Set());
@@ -117,6 +121,13 @@ export function Finalizacao({ onEditarTelefone }) {
     ? { subtotalCentavos: previa.subtotalCentavos, taxaEntregaCentavos: previa.taxaEntregaCentavos, totalCentavos: previa.totalCentavos }
     : resumoLocal;
   const opcoes = opcoesDePagamento(retirar ? formasDaRetirada(previa?.formasPagamento) : (previa?.formasPagamento ?? null));
+  useEffect(() => {
+    if (loja?.entregadoresDisponiveis === true) setRecusadoSemEntregadores(false);
+  }, [loja?.entregadoresDisponiveis]);
+  useEffect(() => {
+    if (semEntregadores && aceitaRetirada) setRetirar(true);
+  }, [semEntregadores, aceitaRetirada]);
+
   const troco = trocoDoCheckout({ forma, precisaTroco, texto: trocoTexto, totalCentavos: resumo.totalCentavos });
 
   // Prévia da API ao chegar no pagamento (e a cada mudança de endereço, itens ou campanha).
@@ -246,10 +257,17 @@ export function Finalizacao({ onEditarTelefone }) {
         </View>
         <Botao titulo="Alterar" variante="texto" onPress={onEditarTelefone} />
       </View>
+      {semEntregadores ? (
+        <View style={[s.divisoria, { paddingTop: 8 }]}>
+          <TextoErro>
+            {`Sem entregadores disponíveis no momento.${aceitaRetirada ? ' Você pode retirar no balcão.' : ' Tente de novo em alguns minutos.'}`}
+          </TextoErro>
+        </View>
+      ) : null}
       {aceitaRetirada && (
         <View style={[s.divisoria, { paddingTop: 8 }]}>
           <Text style={s.rotulo}>Como receber</Text>
-          <Opcao titulo="Entregar no endereço" marcada={!retirar} onPress={() => setRetirar(false)} />
+          <Opcao titulo="Entregar no endereço" marcada={!retirar} desabilitada={semEntregadores} onPress={() => setRetirar(false)} />
           <Opcao titulo="Retirar no balcão" detalhe={loja?.endereco ?? undefined} marcada={retirar} onPress={() => setRetirar(true)} />
         </View>
       )}
@@ -285,7 +303,7 @@ export function Finalizacao({ onEditarTelefone }) {
         ) : (
           <Botao
             titulo="Confirmar dados"
-            desabilitado={!retirar && !endereco}
+            desabilitado={!retirar && (!endereco || semEntregadores)}
             onPress={() =>
               setEtapa(!retirar && comMapa && precisaConfirmarPino(endereco) && !pinoPulado.has(endereco.id) ? 'pino' : 'pagamento')
             }
@@ -389,6 +407,13 @@ export function Finalizacao({ onEditarTelefone }) {
         setEnderecoId(null);
         setEtapa('confirmar');
         setModoEndereco('escolher');
+        return;
+      }
+      if (r.acao === 'semEntregadores') {
+        setRecusadoSemEntregadores(true);
+        recarregarCardapio();
+        setEtapa('confirmar');
+        setErro(r.mensagem);
         return;
       }
       if (r.acao === 'completar') {

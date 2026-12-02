@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Alert, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCliente } from '../../estado/Cliente.js';
 import { useUltimoPedido } from '../../estado/UltimoPedido.js';
 import { AvisosNaTela } from '../../estado/Avisos.js';
 import * as api from '../../lib/api.js';
 import { formatarPreco } from '../../logica/dinheiro.js';
-import { dataDoPedido, resumoItens, rotuloPagamento } from '../../logica/pedido.js';
+import { INTERVALO_PEDIDOS_MS, dataDoPedido, etapaEmAndamento, juntarPedidos, resumoItens, rotuloPagamento, textoDaEtapa } from '../../logica/pedido.js';
 import { Botao } from '../../componentes/basicos.js';
 import { EntrarCom } from '../../componentes/EntrarCom.js';
 import { TextoErro } from '../../componentes/formulario.js';
@@ -59,6 +60,11 @@ function CartaoPedido({ pedido, onRepetir, onCancelar }) {
         <Text style={s.numero}>{`Pedido nº ${pedido.numeroDia}`}</Text>
         <Text style={s.data}>{dataDoPedido(pedido.criadoEm)}</Text>
       </View>
+      {textoDaEtapa(pedido) ? (
+        <Text style={[s.etapa, !etapaEmAndamento(pedido) && s.etapaFinal]} accessibilityLiveRegion="polite">
+          {textoDaEtapa(pedido)}
+        </Text>
+      ) : null}
       <Text style={s.itens}>{resumoItens(pedido.itens)}</Text>
       {aviso && <Text style={aviso.tipo === 'estorno' ? s.avisoEstorno : s.avisoAguardando}>{aviso.texto}</Text>}
       {pedido.podeCancelar && (
@@ -126,6 +132,23 @@ export default function Pedidos() {
     if (status === 'logado') carregar();
     else setPedidos(null);
   }, [status, carregar]);
+
+  // Pedido em andamento: com a aba aberta, consulta de novo a cada 30 s (a etapa muda sozinha).
+  const emAndamento = (pedidos ?? []).some(etapaEmAndamento);
+  useFocusEffect(
+    useCallback(() => {
+      if (status !== 'logado' || !emAndamento) return undefined;
+      const t = setInterval(async () => {
+        try {
+          const r = await chamar((token) => api.listarPedidos(token));
+          setPedidos((atual) => juntarPedidos(atual, r.pedidos));
+        } catch {
+          // sem rede: fica com a lista que tem
+        }
+      }, INTERVALO_PEDIDOS_MS);
+      return () => clearInterval(t);
+    }, [status, emAndamento, chamar]),
+  );
 
   let corpo;
   if (status === 'carregando') {
@@ -218,6 +241,8 @@ const criarEstilos = (t) =>
     linha: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     pagamento: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave },
     avisoAguardando: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.forte },
+    etapa: { fontSize: t.fontes.tamanho.normal, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.pesado },
+    etapaFinal: { color: t.cores.textoSuave, fontWeight: t.fontes.peso.forte },
     avisoEstorno: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.texto, backgroundColor: t.cores.avisoFundo, padding: 8, borderRadius: t.raio.pequeno, overflow: 'hidden' },
     selo: {
       fontSize: 11,

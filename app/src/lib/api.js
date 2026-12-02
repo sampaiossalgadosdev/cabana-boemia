@@ -286,3 +286,21 @@ export const buscarEntregador = (token) => requisitar('GET', '/entregador/eu', {
 
 /** PUT /entregador/online { online } → { entregador }. */
 export const definirOnlineEntregador = (token, online) => requisitar('PUT', '/entregador/online', { token, corpo: { online } });
+
+// ───────── Chamado do entregador (Etapa 2) ─────────
+
+/** GET /entregador/chamados → { online, chamados, aceitos, bairrosEmAndamento }. */
+export const buscarChamados = (token) => requisitar('GET', '/entregador/chamados', { token });
+
+/** POST /entregador/chamados/:id/aceitar → { pedido } (409 CHAMADO_JA_ACEITO: outro levou). */
+export const aceitarChamado = (token, pedidoId) => requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/aceitar`, { token });
+
+/** POST /entregador/chamados/:id/recusar → { entregador, ficouOffline }. */
+export const recusarChamado = (token, pedidoId) => requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/recusar`, { token });
+
+/** PUT /entregador/aparelho { token, plataforma } (204): este aparelho recebe o push do chamado. */
+export const registrarAparelho = (token, { tokenPush, plataforma }) =>
+  requisitar('PUT', '/entregador/aparelho', { token, corpo: { token: tokenPush, plataforma } });
+
+/** DELETE /entregador/aparelho { token } (204): sair para de receber. */
+export const removerAparelho = (token, tokenPush) => requisitar('DELETE', '/entregador/aparelho', { token, corpo: { token: tokenPush } });

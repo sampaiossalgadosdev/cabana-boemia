@@ -19,6 +19,17 @@ export function AvisoFechado({ proximaAbertura }) {
   );
 }
 
+/** Loja com os entregadores do Taaki e ninguém disponível agora (some sozinho quando alguém fica online). */
+export function AvisoSemEntregadores({ aceitaRetirada }) {
+  const s = useEstilos(criarEstilos);
+  return (
+    <View style={s.faixa} accessibilityRole="alert">
+      <Text style={s.titulo}>Sem entregadores disponíveis no momento.</Text>
+      <Text style={s.texto}>{aceitaRetirada ? 'Você pode pedir para retirar no balcão.' : 'Tente de novo em alguns minutos.'}</Text>
+    </View>
+  );
+}
+
 /** Sem internet (ou a API não respondeu): o cardápio mostrado é o último que chegou. */
 export function FaixaSemConexao({ salvoEm, podePedir, textoSalvo = textoCardapioSalvo }) {
   const s = useEstilos(criarEstilos);

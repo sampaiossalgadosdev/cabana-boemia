@@ -1,8 +1,9 @@
 /**
- * Área do entregador do Taaki (Etapa 1): botão grande online/offline, o motivo quando o sistema
- * deixou offline sozinho e a lista de pedidos (vazia até a Etapa 2, que traz os chamados).
+ * Área do entregador do Taaki: botão grande online/offline, o motivo quando o sistema deixou
+ * offline sozinho (Etapa 1) e os chamados (Etapa 2): pedidos aceitos e disponíveis. Tocar na
+ * notificação de um pedido que outro já aceitou avisa "Pedido já aceito por outro entregador".
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,16 +11,31 @@ import { useEstilos, useTema } from '../tema/tema.js';
 import { useEntregador } from '../estado/Entregador.js';
 import { situacaoDaTela } from '../logica/entregador.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
+import { ChamadosEntregador } from './ChamadosEntregador.js';
+import { aoTocarNotificacao } from '../lib/notificacoes.js';
+import { pedidoAindaMeu } from '../logica/chamados.js';
 import { TextoErro } from './formulario.js';
 
 export function AreaEntregador() {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
-  const { entregador, definirOnline, atualizar, sair } = useEntregador();
+  const { entregador, lista, conectado, definirOnline, atualizar, atualizarChamados, aceitar, recusar, sair } = useEntregador();
   const [mudando, setMudando] = useState(false);
   const [puxando, setPuxando] = useState(false);
   const [erro, setErro] = useState('');
   const tela = situacaoDaTela(entregador);
+
+  // Toque na notificação do chamado: recarrega e, se outro já levou, avisa (plano B do iPhone).
+  const recarregar = useRef(atualizarChamados);
+  recarregar.current = atualizarChamados;
+  useEffect(
+    () =>
+      aoTocarNotificacao(async ({ pedidoId }) => {
+        const r = await recarregar.current();
+        if (r && !pedidoAindaMeu(r, pedidoId)) Alert.alert('Pedido já aceito por outro entregador.', 'Ele não está mais disponível.');
+      }),
+    [],
+  );
 
   async function alternar() {
     setMudando(true);
@@ -89,11 +105,10 @@ export function AreaEntregador() {
         </Pressable>
         <TextoErro>{erro}</TextoErro>
 
-        <Text style={s.secao}>Pedidos</Text>
-        <View style={s.vazio}>
-          <Ionicons name="bicycle-outline" size={36} color={tema.cores.textoSuave} />
-          <Text style={s.vazioTexto}>Nenhum pedido no momento</Text>
-        </View>
+        {tela.online && !conectado ? (
+          <Text style={s.conexao}>Reconectando… a lista é atualizada a cada 30 segundos.</Text>
+        ) : null}
+        <ChamadosEntregador lista={lista} online={tela.online} aceitar={aceitar} recusar={recusar} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -141,15 +156,5 @@ const criarEstilos = (t) =>
     botaoTexto: { fontSize: t.fontes.tamanho.titulo, fontWeight: t.fontes.peso.pesado },
     botaoTextoOffline: { color: t.cores.textoAcao },
     botaoTextoOnline: { color: t.cores.textoInverso },
-    secao: { fontSize: t.fontes.tamanho.grande, fontWeight: t.fontes.peso.forte, color: t.cores.texto, marginTop: t.espaco.lg },
-    vazio: {
-      alignItems: 'center',
-      gap: t.espaco.sm,
-      paddingVertical: t.espaco.xl,
-      borderRadius: t.raio.normal,
-      borderWidth: 1,
-      borderColor: t.cores.borda,
-      backgroundColor: t.cores.superficie,
-    },
-    vazioTexto: { fontSize: t.fontes.tamanho.medio, color: t.cores.textoSuave },
+    conexao: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, textAlign: 'center' },
   });

@@ -4,6 +4,7 @@
  * O total mostrado aqui é só uma prévia: a API recalcula tudo com os preços
  * do banco e o pedido devolvido é a fonte da verdade.
  */
+import { TEXTO_ETAPA_CLIENTE } from '@restaurante/shared/chamado';
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
@@ -199,4 +200,27 @@ export function aplicarPrecosNovos(itens, precosNovos) {
     return mudou ? { ...atualizado, adicionais } : item;
   });
   return { itens: novos, alterados: [...alterados.values()] };
+}
+
+// ───────── Etapa do pedido para o cliente (entregadores do Taaki, Etapa 2) ─────────
+
+
+/** Etapas em que o pedido ainda anda (a aba Pedidos consulta de novo a cada 30 s). */
+const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA']);
+export const INTERVALO_PEDIDOS_MS = 30_000;
+
+export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);
+
+/** Texto da etapa ("Pronto, chamando entregador"…); null sem etapa (API antiga, aguardando pagamento) e no cancelado. */
+export function textoDaEtapa(p) {
+  if (!p?.etapa || p.etapa === 'CANCELADO') return null;
+  return TEXTO_ETAPA_CLIENTE[p.etapa] ?? null;
+}
+
+/** Atualiza a lista com a primeira página nova sem perder as páginas antigas já carregadas. */
+export function juntarPedidos(atual, novos) {
+  if (!atual) return novos;
+  const porId = new Map(novos.map((p) => [p.id, p]));
+  const restantes = atual.filter((p) => !porId.has(p.id));
+  return [...novos, ...restantes].sort((a, b) => b.id - a.id);
 }

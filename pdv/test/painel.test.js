@@ -274,6 +274,8 @@ describe('entrega e exceções (Etapa 3)', async () => {
     assert.equal(m.podeDevolver({ ...base, entregaPlataforma: false, retirarNoBalcao: true, enderecoTexto: null }), false);
     assert.deepEqual(m.statusDoMenu(base), ['ABERTO', 'EM_PREPARO']);
     assert.deepEqual(m.statusDoMenu({ ...base, entregaPlataforma: false }), ['ABERTO', 'EM_PREPARO', 'SAIU_ENTREGA']);
+    assert.deepEqual(m.statusDoMenu(comChamado({ retiradoEm: agora })), [], 'depois do Retirei a loja não muda o status');
+    assert.deepEqual(m.statusDoMenu(comChamado({})), ['ABERTO', 'EM_PREPARO'], 'antes do Retirei ainda muda');
   });
 
   test('avisos: não entregue e cancelado pelo cliente (toca uma vez)', () => {

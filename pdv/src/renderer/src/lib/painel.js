@@ -301,9 +301,15 @@ export const podeMarcarRefacaoPronta = (p) => estaAberto(p) && Boolean(aceito(p)
 export const podeDevolver = (p) =>
   estaAberto(p) && p.canal !== 'SALAO' && Boolean(p.enderecoTexto) && !p.retirarNoBalcao && (p.entregaPlataforma ? Boolean(aceito(p)?.naoAtendidoEm) : true);
 
-/** Status do menu: com entregador do Taaki, "Saiu para entrega" é o "Retirei" dele. */
-export const statusDoMenu = (p) =>
-  STATUS_ANDAMENTO.filter((s) => s !== 'SAIU_ENTREGA' || !(p?.entregaPlataforma && !p.retirarNoBalcao && p.enderecoTexto));
+/**
+ * Status do menu: com entregador do Taaki, "Saiu para entrega" é o "Retirei" dele; depois que ele
+ * retirou (ou entregou, ou o cliente não atendeu), a loja não muda mais o status (lista vazia).
+ */
+export function statusDoMenu(p) {
+  const c = aceito(p);
+  if (c && (c.retiradoEm || c.entregueEm || c.naoAtendidoEm)) return [];
+  return STATUS_ANDAMENTO.filter((s) => s !== 'SAIU_ENTREGA' || !(p?.entregaPlataforma && !p.retirarNoBalcao && p.enderecoTexto));
+}
 
 /** Aviso do pedido encerrado: não entregue (cliente não atendeu) ou cancelado pelo cliente. */
 export function avisoDoPedido(p) {

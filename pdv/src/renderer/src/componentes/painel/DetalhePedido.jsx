@@ -292,7 +292,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           )}
         </dl>
 
-        {aberto && (
+        {aberto && statusDoMenu(pedido).length > 0 && (
           <fieldset className="painel__grupo">
             <legend>Alterar status</legend>
             <div className="segmentado" role="group" aria-label="Status do pedido">

@@ -7,6 +7,7 @@ import { sessaoExpirou } from '../cliente/sessao.js';
 import * as api from '../lib/api.js';
 import { formatarPreco } from '../lib/dinheiro.js';
 import { FormEndereco, textoEndereco } from './FormEndereco.jsx';
+import { enderecoCompleto } from '@restaurante/shared/endereco';
 import {
   FORMAS_PAGAMENTO,
   resumoDoPedido,
@@ -63,7 +64,11 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
   const [enderecos, setEnderecos] = useState(null);
   const [bairros, setBairros] = useState([]);
   const [enderecoId, setEnderecoId] = useState(null);
-  const [modoEndereco, setModoEndereco] = useState(null); // null | 'escolher' | 'novo'
+  const [modoEndereco, setModoEndereco] = useState(null); // null | 'escolher' | 'novo' | 'completar'
+  // Retirada no balcão: só com "Aceita retirada no balcão" ligado na loja (config pública).
+  const [aceitaRetirada, setAceitaRetirada] = useState(false);
+  const [retirar, setRetirar] = useState(false);
+  const [avisoEndereco, setAvisoEndereco] = useState('');
   const [etapa, setEtapa] = useState('confirmar'); // 'confirmar' | 'pagamento'
   const [forma, setForma] = useState('');
   const [precisaTroco, setPrecisaTroco] = useState(false);
@@ -74,6 +79,8 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
 
   useEffect(() => {
     let vivo = true;
+    // A config só diz se há retirada: sem ela (falhou), segue só com a entrega.
+    api.buscarConfig().then((c) => vivo && setAceitaRetirada(Boolean(c?.aceitaRetirada))).catch(() => {});
     Promise.all([api.listarEnderecos(token), api.buscarBairros()])
       .then(([{ enderecos: lista }, { bairros: b }]) => {
         if (!vivo) return;
@@ -95,8 +102,8 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
 
   const endereco = enderecos?.find((e) => e.id === enderecoId) ?? null;
   const resumo = useMemo(
-    () => resumoDoPedido(itens, endereco?.bairro.taxaCentavos ?? 0, freteGratis),
-    [itens, endereco, freteGratis],
+    () => resumoDoPedido(itens, retirar ? 0 : (endereco?.bairro.taxaCentavos ?? 0), freteGratis),
+    [itens, endereco, freteGratis, retirar],
   );
   const trocoCentavos = forma === 'DINHEIRO' && precisaTroco ? lerReais(trocoTexto) : null;
   const erroTroco =
@@ -116,17 +123,53 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
     );
   }
 
-  if (modoEndereco === 'novo' || (!endereco && modoEndereco !== 'escolher')) {
+  if (modoEndereco === 'completar' && endereco) {
     return (
+      <>
+        <p className="erro" role="alert">
+          {avisoEndereco || 'Complete o endereço: informe o complemento e um ponto de referência para o entregador.'}
+        </p>
+        <FormEndereco
+          bairros={bairros}
+          endereco={endereco}
+          titulo="Complete o endereço"
+          onCancelar={() => setModoEndereco(null)}
+          onSalvo={(atualizado) => {
+            setEnderecos((lista) => lista.map((e) => (e.id === atualizado.id ? atualizado : e)));
+            setAvisoEndereco('');
+            setModoEndereco(null);
+          }}
+        />
+      </>
+    );
+  }
+
+  if (modoEndereco === 'novo' || (!endereco && !retirar && modoEndereco !== 'escolher')) {
+    return (
+      <>
+        {aceitaRetirada && (
+          <button
+            type="button"
+            className="botao botao--secundario botao--bloco"
+            onClick={() => {
+              setRetirar(true);
+              setModoEndereco(null);
+            }}
+          >
+            Prefiro retirar no balcão
+          </button>
+        )}
       <FormEndereco
         bairros={bairros}
         onCancelar={enderecos.some((e) => e.bairro.ativo) ? () => setModoEndereco(null) : null}
         onSalvo={(novo) => {
           setEnderecos((lista) => [novo, ...lista.map((e) => (novo.principal ? { ...e, principal: false } : e))]);
           setEnderecoId(novo.id);
+          setRetirar(false);
           setModoEndereco(null);
         }}
       />
+      </>
     );
   }
 
@@ -138,6 +181,7 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           selecionado={enderecoId}
           onEscolher={(id) => {
             setEnderecoId(id);
+            setRetirar(false);
             setModoEndereco(null);
           }}
           onNovo={() => setModoEndereco('novo')}
@@ -157,21 +201,42 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           Alterar
         </button>
       </div>
-      <div className="dados-entrega__linha">
-        <div>
-          <span className="dados-entrega__rotulo">Entregar em</span>
-          <strong>{textoEndereco(endereco)}</strong>
-          <small>
-            {endereco.bairro.nome}
-            {endereco.referencia ? ` · ${endereco.referencia}` : ''}
-          </small>
+      {aceitaRetirada && (
+        <fieldset className="opcoes">
+          <legend className="dados-entrega__rotulo">Como receber</legend>
+          <label className="opcao">
+            <input type="radio" name="receber" checked={!retirar} onChange={() => setRetirar(false)} />
+            <span>Entregar no endereço</span>
+          </label>
+          <label className="opcao">
+            <input type="radio" name="receber" checked={retirar} onChange={() => setRetirar(true)} />
+            <span>Retirar no balcão</span>
+          </label>
+        </fieldset>
+      )}
+      {!retirar && endereco && (
+        <div className="dados-entrega__linha">
+          <div>
+            <span className="dados-entrega__rotulo">Entregar em</span>
+            <strong>{textoEndereco(endereco)}</strong>
+            <small>
+              {endereco.bairro.nome}
+              {endereco.referencia ? ` · ${endereco.referencia}` : ''}
+            </small>
+          </div>
+          <button type="button" className="botao botao--texto" onClick={() => setModoEndereco('escolher')}>
+            Trocar
+          </button>
         </div>
-        <button type="button" className="botao botao--texto" onClick={() => setModoEndereco('escolher')}>
-          Trocar
+      )}
+      {!retirar && !endereco && (
+        <button type="button" className="botao botao--texto" onClick={() => setModoEndereco(enderecos.length ? 'escolher' : 'novo')}>
+          Escolher endereço de entrega
         </button>
-      </div>
+      )}
     </div>
   );
+  const incompleto = !retirar && endereco && !enderecoCompleto(endereco);
 
   if (etapa === 'confirmar') {
     return (
@@ -180,13 +245,23 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           Confirme seus dados, {cliente.nome.split(' ')[0]}
         </h3>
         {cartaoDados}
-        <button
-          type="button"
-          className="botao botao--primario botao--bloco checkout-passo__acao"
-          onClick={() => setEtapa('pagamento')}
-        >
-          Confirmar dados
-        </button>
+        {incompleto ? (
+          <>
+            <p className="erro">Complete o endereço: informe o complemento e um ponto de referência para o entregador.</p>
+            <button type="button" className="botao botao--primario botao--bloco checkout-passo__acao" onClick={() => setModoEndereco('completar')}>
+              Completar endereço
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="botao botao--primario botao--bloco checkout-passo__acao"
+            disabled={!retirar && !endereco}
+            onClick={() => setEtapa('pagamento')}
+          >
+            Confirmar dados
+          </button>
+        )}
         <button type="button" className="botao botao--texto botao--bloco" onClick={sair}>
           Não é você? Sair
         </button>
@@ -203,6 +278,7 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
     try {
       const corpo = corpoDoPedido(itens, {
         enderecoId,
+        retirarNoBalcao: retirar,
         formaPagamento: forma,
         trocoParaCentavos: trocoCentavos,
         chaveIdempotencia: chave.current,
@@ -213,6 +289,12 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
       onPedidoEnviado(pedido);
     } catch (err) {
       if (sessaoExpirou(err)) return sair();
+      if (err.codigo === 'ENDERECO_INCOMPLETO') {
+        setAvisoEndereco(err.message);
+        setEtapa('confirmar');
+        setModoEndereco('completar');
+        return;
+      }
       if (err.codigo === 'PRECO_ALTERADO') {
         // Nada foi criado nem baixado: atualiza carrinho e taxa e pede nova confirmação.
         // O aviso vai no texto da própria gaveta: os avisos flutuantes ficam
@@ -222,7 +304,7 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
         const linhas = mensagensDaConciliacao({ removidos: [], precosAlterados: r.alterados });
         // Taxa do bairro e regra de frete grátis vigentes: a prévia passa a bater com a API.
         const d = err.detalhes ?? {};
-        if (Number.isInteger(d.taxaBairroCentavos) && d.taxaBairroCentavos !== endereco.bairro.taxaCentavos) {
+        if (endereco && Number.isInteger(d.taxaBairroCentavos) && d.taxaBairroCentavos !== endereco.bairro.taxaCentavos) {
           setEnderecos((lista) =>
             lista.map((e) => (e.id === enderecoId ? { ...e, bairro: { ...e.bairro, taxaCentavos: d.taxaBairroCentavos } } : e)),
           );
@@ -254,7 +336,7 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
         <legend id="titulo-pagamento" className="checkout-passo__titulo">
           Forma de pagamento
         </legend>
-        <p className="nota nota--esquerda">Pagamento na entrega.</p>
+        <p className="nota nota--esquerda">{retirar ? 'Pagamento no balcão, ao retirar.' : 'Pagamento na entrega.'}</p>
         {FORMAS_PAGAMENTO.map((f) => (
           <label key={f.valor} className="opcao">
             <input type="radio" name="pagamento" value={f.valor} checked={forma === f.valor} onChange={() => setForma(f.valor)} />
@@ -296,19 +378,26 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           <dt>Itens</dt>
           <dd>{formatarPreco(resumo.subtotalCentavos)}</dd>
         </div>
-        <div>
-          <dt>Taxa de entrega ({endereco.bairro.nome})</dt>
-          <dd className={resumo.taxaEntregaCentavos === 0 ? 'resumo__gratis' : undefined}>
-            {textoTaxa(resumo.taxaEntregaCentavos)}
-          </dd>
-        </div>
+        {retirar ? (
+          <div>
+            <dt>Retirada no balcão</dt>
+            <dd>Sem taxa</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Taxa de entrega ({endereco.bairro.nome})</dt>
+            <dd className={resumo.taxaEntregaCentavos === 0 ? 'resumo__gratis' : undefined}>
+              {textoTaxa(resumo.taxaEntregaCentavos)}
+            </dd>
+          </div>
+        )}
         <div className="resumo__total">
           <dt>Total</dt>
           <dd>{formatarPreco(resumo.totalCentavos)}</dd>
         </div>
       </dl>
       <p className="nota nota--esquerda">
-        {textoEndereco(endereco)} · {formatarTelefone(cliente.telefone)}{' '}
+        {retirar ? 'Retirar no balcão' : textoEndereco(endereco)} · {formatarTelefone(cliente.telefone)}{' '}
         <button type="button" className="botao botao--texto" onClick={() => setEtapa('confirmar')}>
           Alterar
         </button>

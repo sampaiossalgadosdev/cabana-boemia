@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useCliente } from '../cliente/ClienteContext.jsx';
 import * as api from '../lib/api.js';
 import { formatarPreco } from '../lib/dinheiro.js';
+import { PLACEHOLDER_COMPLEMENTO, PLACEHOLDER_REFERENCIA, errosDoComplemento } from '@restaurante/shared/endereco';
 
 const ERRO_GENERICO = 'Não foi possível salvar agora. Confira sua conexão e tente de novo.';
 
@@ -32,6 +33,8 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
     if (!dados.rua.trim()) novos.rua = 'Informe a rua';
     if (!dados.numero.trim()) novos.numero = 'Informe o número';
     if (!dados.bairroId) novos.bairroId = 'Escolha o bairro';
+    // Complemento e ponto de referência obrigatórios (o entregador acha a casa por eles).
+    Object.assign(novos, errosDoComplemento(dados));
     setErros(novos);
     if (Object.keys(novos).length) return;
 
@@ -80,8 +83,8 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
         {endereco && !bairroAtivo && <p className="nota nota--esquerda">Não entregamos mais em {endereco.bairro.nome}. Escolha outro bairro.</p>}
         {erros.bairroId && <p className="erro">{erros.bairroId}</p>}
       </div>
-      {campo('complemento', 'Complemento (opcional)', { maxLength: 120 })}
-      {campo('referencia', 'Ponto de referência (opcional)', { maxLength: 200 })}
+      {campo('complemento', 'Complemento', { maxLength: 120, placeholder: PLACEHOLDER_COMPLEMENTO })}
+      {campo('referencia', 'Ponto de referência', { maxLength: 200, placeholder: PLACEHOLDER_REFERENCIA })}
       {erros.geral && (
         <p className="erro" role="alert">
           {erros.geral}

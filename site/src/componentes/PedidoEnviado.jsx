@@ -43,20 +43,27 @@ export function PedidoEnviado({ pedido, onFechar }) {
             <span>{formatarPreco(i.totalCentavos)}</span>
           </li>
         ))}
-        <li>
-          <span>Taxa de entrega ({pedido.bairroNome})</span>
-          <span>{textoTaxa(pedido.taxaEntregaCentavos)}</span>
-        </li>
+        {pedido.retirarNoBalcao ? (
+          <li>
+            <span>Retirada no balcão</span>
+            <span>Sem taxa</span>
+          </li>
+        ) : (
+          <li>
+            <span>Taxa de entrega ({pedido.bairroNome})</span>
+            <span>{textoTaxa(pedido.taxaEntregaCentavos)}</span>
+          </li>
+        )}
         <li className="sucesso__total">
           <span>Total</span>
           <span>{formatarPreco(pedido.totalCentavos)}</span>
         </li>
       </ul>
       <p className="nota nota--esquerda">
-        {rotuloPagamento(pedido.formaPagamento)} na entrega
+        {rotuloPagamento(pedido.formaPagamento)} {pedido.retirarNoBalcao ? 'no balcão' : 'na entrega'}
         {pedido.trocoParaCentavos ? ` · troco para ${formatarPreco(pedido.trocoParaCentavos)}` : ''}
         <br />
-        {pedido.enderecoTexto}
+        {pedido.retirarNoBalcao ? 'Retire o pedido no balcão do restaurante.' : pedido.enderecoTexto}
       </p>
 
       <button type="button" className="botao botao--primario botao--bloco checkout-passo__acao" onClick={onFechar}>

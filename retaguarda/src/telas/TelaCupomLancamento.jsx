@@ -49,7 +49,7 @@ function FormCupom({ dados, aoSalvar }) {
   const [f, setF] = useState(() => formularioDoCupom(dados.configuracao));
   const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
-  const situacao = situacaoDoCupom(dados.configuracao);
+  const situacao = situacaoDoCupom(dados.configuracao, new Date(), { segredoOk: dados.segredoOk });
   const mudar = (campo, valor) => {
     setF((x) => ({ ...x, [campo]: valor }));
     setErros((x) => ({ ...x, [campo]: undefined }));
@@ -83,13 +83,13 @@ function FormCupom({ dados, aoSalvar }) {
       </div>
       <div className="cartao__corpo">
         {!dados.segredoOk && (
-          <p className="estado estado--erro" role="alert">
-            O servidor está sem o CAMPANHA_TELEFONE_SECRET (variável do Railway): o cupom não pode ser ligado.
-          </p>
+          <div className="alerta" role="alert">
+            O servidor está sem o CAMPANHA_TELEFONE_SECRET (variável do Railway): o cupom não é oferecido e não pode ser ligado.
+          </div>
         )}
         <p className="suave">
           Gasto até agora: <strong>{textoDoGasto(dados.gastoTotalCentavos, dados.configuracao.orcamentoCentavos)}</strong> · O cliente vê
-          “Cupom de lançamento: {textoDaRegra(dados.configuracao)}”.
+          “{textoDaRegra(dados.configuracao)}”.
         </p>
         <div className="grade-form">
           <div className="campo">

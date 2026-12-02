@@ -4,6 +4,7 @@
  */
 import { centavosParaCampo, formatarReais, lerReais } from './dinheiro.js';
 import { deCampoDataHora, formatarDataHora, paraCampoDataHora } from './formatar.js';
+import { nomeDoCupom } from '@restaurante/shared/cupomLancamento';
 
 export const PERCENTUAL_MIN = 1;
 export const PERCENTUAL_MAX = 50;
@@ -56,12 +57,13 @@ export function cupomParaApi(f) {
   return { corpo, erros };
 }
 
-/** "7% de desconto, até R$ 3,00" (o nome que o cliente vê). */
-export const textoDaRegra = (c) => `${c.percentual}% de desconto, até ${formatarReais(c.tetoCentavos)}`;
+/** "Cupom de lançamento: 7% de desconto, até R$ 3" (o nome que o cliente vê no app, da mesma regra). */
+export const textoDaRegra = (c) => nomeDoCupom({ percentual: c.percentual, tetoCentavos: c.tetoCentavos });
 
-/** Situação de agora: `{ texto, classe }` para a etiqueta. */
-export function situacaoDoCupom(c, agora = new Date()) {
+/** Situação de agora: `{ texto, classe }` para a etiqueta. Sem o segredo no servidor, não está no ar. */
+export function situacaoDoCupom(c, agora = new Date(), { segredoOk = true } = {}) {
   if (!c.ativo) return { texto: 'Desligado', classe: 'etiqueta' };
+  if (!segredoOk) return { texto: 'Fora do ar: falta o segredo no servidor', classe: 'etiqueta etiqueta--alerta' };
   const t = agora.getTime();
   if (c.inicio && t < new Date(c.inicio).getTime()) return { texto: `Ligado: começa em ${formatarDataHora(c.inicio)}`, classe: 'etiqueta etiqueta--aviso' };
   if (c.fim && t >= new Date(c.fim).getTime()) return { texto: 'Ligado, mas o período já acabou', classe: 'etiqueta' };

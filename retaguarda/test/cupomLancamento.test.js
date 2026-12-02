@@ -64,7 +64,8 @@ test('situação de agora, regra, gasto e forma', () => {
   assert.match(situacaoDoCupom(config, new Date('2026-12-10T12:00:00Z')).texto, /^Ligado: começa em 11\/12\/26 00:00/);
   assert.match(situacaoDoCupom(config, new Date('2026-12-12T12:00:00Z')).texto, /^No ar até 13\/12\/26 00:00/);
   assert.equal(situacaoDoCupom(config, new Date('2026-12-13T03:00:00Z')).texto, 'Ligado, mas o período já acabou');
-  assert.equal(textoDaRegra(config), '7% de desconto, até R$ 3,00');
+  assert.equal(textoDaRegra(config), 'Cupom de lançamento: 7% de desconto, até R$ 3');
+  assert.match(situacaoDoCupom(config, new Date('2026-12-12T12:00:00Z'), { segredoOk: false }).texto, /^Fora do ar/);
   assert.equal(textoDoGasto(12000, 70000), 'R$ 120,00 de R$ 700,00');
   assert.equal(textoDoGasto(12000, null), 'R$ 120,00 (sem teto total)');
   assert.equal(textoDaForma({ formaPagamento: 'PIX', pagoOnline: true }), 'Pix pelo app');

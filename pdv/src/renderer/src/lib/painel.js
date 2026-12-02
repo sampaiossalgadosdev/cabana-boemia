@@ -50,8 +50,12 @@ export const FILTROS_TIPO = [
 export const estaAberto = (p) => STATUS_ABERTOS.includes(p.status);
 export const entraNoPainel = (p) => Boolean(p?.canal) && !CANAIS_FORA_DO_PAINEL.includes(p.canal) && !STATUS_OCULTOS.includes(p.status);
 
-/** "Delivery #20 - LILIAN" / "Encomenda #18 (Balcão) - DAIANE" */
+/**
+ * "Delivery #20 - LILIAN" / "Encomenda #18 (Balcão) - DAIANE" / "Retirada #21 - ANA" (retirada no
+ * balcão pedida pelo app ou pelo site, sem horário marcado).
+ */
 export function tituloDoPedido(p) {
+  if (!p.encomenda && p.retirarNoBalcao) return `Retirada #${p.numeroDia} - ${p.nomeCliente}`;
   const tipo = p.encomenda ? 'Encomenda' : 'Delivery';
   return `${tipo} #${p.numeroDia}${p.retirarNoBalcao ? ' (Balcão)' : ''} - ${p.nomeCliente}`;
 }

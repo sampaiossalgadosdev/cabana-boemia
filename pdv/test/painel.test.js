@@ -36,6 +36,8 @@ describe('painel de delivery', () => {
     assert.equal(tituloDoPedido(pedido()), 'Delivery #20 - Lílian');
     assert.equal(tituloDoPedido(pedido({ encomenda: true, retirarNoBalcao: true, numeroDia: 18, nomeCliente: 'Daiane' })),
       'Encomenda #18 (Balcão) - Daiane');
+    // Retirada pedida pelo app ou pelo site (sem horário marcado).
+    assert.equal(tituloDoPedido(pedido({ canal: 'APP', retirarNoBalcao: true, numeroDia: 21, nomeCliente: 'Ana' })), 'Retirada #21 - Ana');
   });
 
   test('prazo e atraso: delivery pelo tempo informado, encomenda pelo horário; encerrado não atrasa', () => {

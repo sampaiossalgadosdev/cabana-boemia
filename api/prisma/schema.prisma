@@ -173,6 +173,7 @@ model Loja {
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
   chamados           ChamadoEntrega[]
+  ocorrenciasEntrega OcorrenciaEntrega[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja), servida em /api/publico/imagens/:id.
@@ -205,27 +206,32 @@ model Usuario {
 
   loja Loja? @relation(fields: [lojaId], references: [id], onDelete: Restrict)
 
-  refreshTokens         RefreshToken[]
-  pedidosCriados        Pedido[]
-  movimentacoes         MovimentacaoEstoque[]
-  caixasAbertos         Caixa[]               @relation("CaixaAbertoPor")
-  caixasFechados        Caixa[]               @relation("CaixaFechadoPor")
-  movimentosCaixa       MovimentoCaixa[]
-  anuncios              Anuncio[]
-  lancamentos           LancamentoLoja[]
-  fechamentosQuitados   FechamentoSemanal[]
-  alertasResolvidos     AlertaPlataforma[]
-  estornos              Estorno[]             @relation("EstornoUsuario")
-  estornosResolvidos    Estorno[]             @relation("EstornoResolvidoPor")
-  impressoes            TrabalhoImpressao[]
-  recebimentos          Recebimento[]         @relation("RecebimentoPor")
-  recebimentosDesfeitos Recebimento[]         @relation("RecebimentoDesfeitoPor")
-  itensLancados         ItemPedido[]          @relation("ItemLancadoPor")
-  enviosGarcom          EnvioGarcom[]
-  informesInsumo        InformeInsumo[]
-  entregador            Entregador?
-  chamadosPronto        ChamadoEntrega[]      @relation("ChamadoPor")
-  dispositivosPush      DispositivoPush[]
+  refreshTokens          RefreshToken[]
+  pedidosCriados         Pedido[]
+  movimentacoes          MovimentacaoEstoque[]
+  caixasAbertos          Caixa[]               @relation("CaixaAbertoPor")
+  caixasFechados         Caixa[]               @relation("CaixaFechadoPor")
+  movimentosCaixa        MovimentoCaixa[]
+  anuncios               Anuncio[]
+  lancamentos            LancamentoLoja[]
+  fechamentosQuitados    FechamentoSemanal[]
+  alertasResolvidos      AlertaPlataforma[]
+  estornos               Estorno[]             @relation("EstornoUsuario")
+  estornosResolvidos     Estorno[]             @relation("EstornoResolvidoPor")
+  impressoes             TrabalhoImpressao[]
+  recebimentos           Recebimento[]         @relation("RecebimentoPor")
+  recebimentosDesfeitos  Recebimento[]         @relation("RecebimentoDesfeitoPor")
+  itensLancados          ItemPedido[]          @relation("ItemLancadoPor")
+  enviosGarcom           EnvioGarcom[]
+  informesInsumo         InformeInsumo[]
+  entregador             Entregador?
+  chamadosPronto         ChamadoEntrega[]      @relation("ChamadoPor")
+  dispositivosPush       DispositivoPush[]
+  chamadosEntregues      ChamadoEntrega[]      @relation("ChamadoEntreguePor")
+  dinheirosRecebidos     ChamadoEntrega[]      @relation("ChamadoDinheiroRecebidoPor")
+  dinheirosLiberados     ChamadoEntrega[]      @relation("ChamadoDinheiroLiberadoPor")
+  pedidosDevolvidos      Pedido[]              @relation("PedidoDevolvidoPor")
+  ocorrenciasRegistradas OcorrenciaEntrega[]   @relation("OcorrenciaRegistradaPor")
 
   @@index([lojaId])
 }
@@ -253,29 +259,35 @@ model RefreshToken {
 // ───────────── Clientes ─────────────
 
 model Cliente {
-  id                   Int       @id @default(autoincrement())
-  googleId             String?   @unique
-  appleId              String?   @unique // "sub" do Entrar com Apple (app iOS)
-  nome                 String
+  id                    Int       @id @default(autoincrement())
+  googleId              String?   @unique
+  appleId               String?   @unique // "sub" do Entrar com Apple (app iOS)
+  nome                  String
   /// Nome sem acento e minúsculo (busca do PDV: "joao" acha "João"). Calculado
   /// pela extensão em src/lib/prisma.js a cada gravação de `nome`; sem default.
-  nomeBusca            String
-  email                String?
-  telefone             String?
+  nomeBusca             String
+  email                 String?
+  telefone              String?
   /// Telefone confirmado por código (login com celular). Mudar o telefone desfaz.
   /// Único entre os verificados: índice parcial "Cliente_telefone_verificado_key"
   /// (só na migration telefone_verificado; o Prisma não declara índice parcial).
-  telefoneVerificado   Boolean   @default(false)
-  telefoneVerificadoEm DateTime?
-  observacao           String?   @db.VarChar(300) // anotação da equipe (PDV)
+  telefoneVerificado    Boolean   @default(false)
+  telefoneVerificadoEm  DateTime?
+  observacao            String?   @db.VarChar(300) // anotação da equipe (PDV)
   /// Versão dos termos/política do app aceita por último (null = nunca aceitou; o site não usa).
-  termosVersao         String?   @db.VarChar(20)
-  termosAceitosEm      DateTime?
+  termosVersao          String?   @db.VarChar(20)
+  termosAceitosEm       DateTime?
   /// Consentimento de marketing (opcional, revogável no Perfil do app; nasce desligado).
-  marketing            Boolean   @default(false)
-  marketingEm          DateTime?
-  criadoEm             DateTime  @default(now())
-  atualizadoEm         DateTime  @updatedAt
+  marketing             Boolean   @default(false)
+  marketingEm           DateTime?
+  /// Entregadores, Etapa 3: o cliente não atendeu o entregador. Enquanto marcado, no app e no
+  /// site só paga online (entrega e retirada); o PDV só avisa. Só o ADMIN desmarca.
+  somenteOnline         Boolean   @default(false)
+  somenteOnlineEm       DateTime?
+  /// Pedido que marcou (sem chave estrangeira: só para mostrar ao ADMIN).
+  somenteOnlinePedidoId Int?
+  criadoEm              DateTime  @default(now())
+  atualizadoEm          DateTime  @updatedAt
 
   enderecos      Endereco[]
   pedidos        Pedido[]
@@ -610,20 +622,29 @@ model Pedido {
   /// Taxa de entrega antes do frete grátis (só com entrega; gravada na criação). Base do
   /// crédito da campanha no livro-razão (loja com motoboy próprio).
   taxaEntregaCheiaCentavos       Int?
+  /// Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu" (pago online = FINALIZADO;
+  /// pago na entrega = CANCELADO). Vale também para loja com motoboy próprio. CHECK: devolvido
+  /// por alguém só com a data.
+  naoEntregueEm                  DateTime?
+  devolvidoPorId                 Int?
+  /// Cancelado pelo cliente no app (o PDV mostra com destaque).
+  canceladoPeloCliente           Boolean                @default(false)
 
-  loja         Loja                    @relation(fields: [lojaId], references: [id])
-  cliente      Cliente?                @relation(fields: [clienteId], references: [id])
-  caixa        Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
-  criadoPor    Usuario?                @relation(fields: [criadoPorId], references: [id])
-  itens        ItemPedido[]
-  enviosGarcom EnvioGarcom[]
-  impressoes   TrabalhoImpressao[]
-  pagamentos   Pagamento[]
-  recebimentos Recebimento[]
-  lancamentos  LancamentoLoja[]
-  usoCampanha  UsoCampanhaFreteGratis?
-  alertas      AlertaPlataforma[]
-  chamado      ChamadoEntrega?
+  loja               Loja                    @relation(fields: [lojaId], references: [id])
+  devolvidoPor       Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
+  ocorrenciasEntrega OcorrenciaEntrega[]
+  cliente            Cliente?                @relation(fields: [clienteId], references: [id])
+  caixa              Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  criadoPor          Usuario?                @relation(fields: [criadoPorId], references: [id])
+  itens              ItemPedido[]
+  enviosGarcom       EnvioGarcom[]
+  impressoes         TrabalhoImpressao[]
+  pagamentos         Pagamento[]
+  recebimentos       Recebimento[]
+  lancamentos        LancamentoLoja[]
+  usoCampanha        UsoCampanhaFreteGratis?
+  alertas            AlertaPlataforma[]
+  chamado            ChamadoEntrega?
 
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
@@ -810,6 +831,9 @@ model TrabalhoImpressao {
   adicional     Boolean                 @default(false)
   /// Quem enviou à cozinha ou removeu o item (OP do salão e CANCELAMENTO_ITEM).
   usuarioId     Int?
+  /// Comanda de refação (pedido perdido pelo entregador do Taaki): aviso grande no topo. Só o
+  /// PDV 0.3.17+ recebe (reserva com documentos >= 4).
+  refacao       Boolean                 @default(false)
 
   loja    Loja                    @relation(fields: [lojaId], references: [id])
   usuario Usuario?                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
@@ -1142,6 +1166,7 @@ enum TipoLancamentoLoja {
   TAXA_ENTREGA_DINHEIRO // a loja recebeu o dinheiro e deve a taxa (entregador da plataforma)
   TAXA_ENTREGA_COMPLEMENTO // parte da taxa que não coube no split (trava de 50%)
   CREDITO_CAMPANHA // crédito da loja: taxa da área na campanha em loja PROPRIO
+  CREDITO_PERDA_ENTREGA // crédito da loja: produtos perdidos/derrubados pelo entregador do Taaki (negativo)
   AJUSTE_MANUAL
   ESTORNO // desfaz um lançamento (lançamento nunca se apaga nem se altera)
 }
@@ -1406,10 +1431,11 @@ model Entregador {
   criadoEm               DateTime                 @default(now())
   atualizadoEm           DateTime                 @updatedAt
 
-  usuario   Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
-  historico HistoricoEstadoEntregador[]
-  chamados  ChamadoEntrega[]
-  recusas   RecusaChamado[]
+  usuario     Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  historico   HistoricoEstadoEntregador[]
+  chamados    ChamadoEntrega[]
+  recusas     RecusaChamado[]
+  ocorrencias OcorrenciaEntrega[]
 }
 
 /// Histórico das mudanças de online/offline (só inserção).
@@ -1465,26 +1491,55 @@ enum StatusChamado {
 /// vence). CHECKs na migration: aceito sempre com entregador e data; disponível sem entregador;
 /// encerrado = encerradoEm preenchido.
 model ChamadoEntrega {
-  pedidoId        Int           @id
-  lojaId          Int
+  pedidoId                  Int           @id
+  lojaId                    Int
   /// Bairro de entrega (cópia do pedido; nomes únicos na cidade): base do agrupamento.
-  bairroNome      String        @db.VarChar(80)
-  status          StatusChamado @default(DISPONIVEL)
-  disponivelDesde DateTime      @default(now())
-  chamadoPorId    Int?
-  entregadorId    Int?
-  aceitoEm        DateTime?
+  bairroNome                String        @db.VarChar(80)
+  status                    StatusChamado @default(DISPONIVEL)
+  disponivelDesde           DateTime      @default(now())
+  chamadoPorId              Int?
+  entregadorId              Int?
+  aceitoEm                  DateTime?
   /// "Retirei" (Etapa 3). Enquanto houver aceito sem retirada, ele só aceita o mesmo bairro.
-  retiradoEm      DateTime?
-  encerradoEm     DateTime?
+  retiradoEm                DateTime?
+  encerradoEm               DateTime?
   /// Alerta CHAMADO_SEM_ACEITE já criado (um por chamado).
-  alertadoEm      DateTime?
+  alertadoEm                DateTime?
+  // ───── Etapa 3: entrega e exceções (CHECKs de ordem na migration) ─────
+  /// "Cheguei" no endereço do cliente (base do "Cliente não atendeu").
+  chegouEm                  DateTime?
+  /// "Cliente não atendeu": voltando para a loja (a loja marca "Pedido devolvido").
+  naoAtendidoEm             DateTime?
+  /// "Entregue" (pelo entregador ou, sem o celular dele, pelo ADMIN: `entreguePorId`).
+  entregueEm                DateTime?
+  entreguePorId             Int?
+  /// Refação (pedido perdido/derrubado): quantas vezes, desde quando a loja refaz (até o novo
+  /// "Retirei") e quando a loja marcou a refação pronta (alarme só para este entregador).
+  refacoes                  Int           @default(0)
+  refacaoDesde              DateTime?
+  refacaoProntaEm           DateTime?
+  /// Dinheiro que o entregador leva à loja (total do pedido em dinheiro, no "Entregue"). Pendente
+  /// = entregue, sem baixa da loja e sem liberação do ADMIN: ele não aceita outro pedido.
+  dinheiroCentavos          Int?
+  dinheiroRecebidoEm        DateTime?
+  dinheiroRecebidoPorId     Int?
+  dinheiroLiberadoEm        DateTime?
+  dinheiroLiberadoPorId     Int?
+  /// Valores para o fechamento diário dos entregadores (Etapa 4): o que ele ganha neste pedido
+  /// (a taxa dele; 0 se cancelado; null = ainda não decidido), o que o Taaki banca (cliente não
+  /// atendeu em dinheiro) e o desconto pelas perdas (produtos sem a taxa).
+  ganhoEntregadorCentavos   Int?
+  taxaPagaPeloTaakiCentavos Int           @default(0)
+  descontoPerdaCentavos     Int           @default(0)
 
-  pedido     Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
-  loja       Loja            @relation(fields: [lojaId], references: [id], onDelete: Restrict)
-  chamadoPor Usuario?        @relation("ChamadoPor", fields: [chamadoPorId], references: [id], onDelete: Restrict)
-  entregador Entregador?     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
-  recusas    RecusaChamado[]
+  pedido              Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja                Loja            @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  chamadoPor          Usuario?        @relation("ChamadoPor", fields: [chamadoPorId], references: [id], onDelete: Restrict)
+  entregador          Entregador?     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  entreguePor         Usuario?        @relation("ChamadoEntreguePor", fields: [entreguePorId], references: [id], onDelete: Restrict)
+  dinheiroRecebidoPor Usuario?        @relation("ChamadoDinheiroRecebidoPor", fields: [dinheiroRecebidoPorId], references: [id], onDelete: Restrict)
+  dinheiroLiberadoPor Usuario?        @relation("ChamadoDinheiroLiberadoPor", fields: [dinheiroLiberadoPorId], references: [id], onDelete: Restrict)
+  recusas             RecusaChamado[]
 
   @@index([status, disponivelDesde])
   @@index([entregadorId, status])
@@ -1516,4 +1571,36 @@ model DispositivoPush {
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId])
+}
+
+/// Ocorrências da entrega (Etapa 3 dos entregadores), para o ADMIN: cliente não atendeu,
+/// cancelado depois do aceite do entregador e pedido perdido/refeito. Só inserção.
+enum TipoOcorrenciaEntrega {
+  CLIENTE_NAO_ATENDEU
+  CANCELADO_APOS_ACEITE
+  PEDIDO_PERDIDO
+}
+
+model OcorrenciaEntrega {
+  id              Int                   @id @default(autoincrement())
+  tipo            TipoOcorrenciaEntrega
+  pedidoId        Int
+  lojaId          Int
+  /// null = loja com motoboy próprio (cliente não atendeu sem entregador do Taaki).
+  entregadorId    Int?
+  /// Perda: valor dos produtos (subtotal − desconto). Os outros: null.
+  valorCentavos   Int?
+  detalhe         String?               @db.VarChar(200)
+  registradoPorId Int?
+  criadoEm        DateTime              @default(now())
+
+  pedido        Pedido      @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja          Loja        @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  entregador    Entregador? @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  registradoPor Usuario?    @relation("OcorrenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+
+  @@index([criadoEm])
+  @@index([pedidoId])
+  @@index([lojaId])
+  @@index([entregadorId])
 }

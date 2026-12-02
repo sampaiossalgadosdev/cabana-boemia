@@ -1683,3 +1683,15 @@ textarea.entrada {
     justify-content: flex-start;
   }
 }
+
+/* Rótulo dos números das tabelas empilhadas (só aparece no celular, onde o cabeçalho some). */
+.rotulo-celular {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tabela--empilhada .rotulo-celular {
+    display: inline;
+    color: var(--cor-texto-suave);
+    font-weight: 600;
+  }
+}

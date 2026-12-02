@@ -182,6 +182,11 @@ export const api = {
       clientesMarcados: () => get('/plataforma/clientes-marcados'),
       desmarcarCliente: (id) => post(`/plataforma/clientes/${id}/desmarcar`),
     },
+    pagamentosEntregadores: {
+      listar: ({ dia, status } = {}) => get(`/plataforma/pagamentos-entregadores${consulta({ dia, status })}`),
+      detalhe: (id) => get(`/plataforma/pagamentos-entregadores/${id}`),
+      pagar: (id, dados) => post(`/plataforma/pagamentos-entregadores/${id}/pago`, dados),
+    },
     alertas: {
       listar: () => get('/plataforma/alertas'),
       contagem: () => get('/plataforma/alertas/contagem'),

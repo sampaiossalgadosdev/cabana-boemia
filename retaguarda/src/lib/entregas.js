@@ -19,6 +19,7 @@ export const NOME_OCORRENCIA = {
   CLIENTE_NAO_ATENDEU: 'Cliente não atendeu',
   CANCELADO_APOS_ACEITE: 'Cancelado depois do aceite',
   PEDIDO_PERDIDO: 'Pedido perdido/refeito',
+  CANCELADO_COM_DINHEIRO: 'Cancelado com o dinheiro com o entregador',
 };
 
 /** O ADMIN pode finalizar pelo entregador (celular sem bateria)? Não no "cliente não atendeu" (a loja devolve). */

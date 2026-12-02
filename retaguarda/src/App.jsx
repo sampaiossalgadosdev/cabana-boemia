@@ -52,6 +52,7 @@ import { TelaFechamento } from './telas/TelaFechamento.jsx';
 import { TelaFinanceiro } from './telas/TelaFinanceiro.jsx';
 import { TelaEntregadores } from './telas/TelaEntregadores.jsx';
 import { TelaEntregas } from './telas/TelaEntregas.jsx';
+import { TelaPagamentoEntregadores } from './telas/TelaPagamentoEntregadores.jsx';
 import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
 
 const ICONES = {
@@ -79,6 +80,7 @@ const ICONES = {
   financeiro: IconeCofre,
   entregadores: IconeMoto,
   entregas: IconeMoto,
+  'pagamento-entregadores': IconeCofre,
   'config-plataforma': IconeConfig,
 };
 
@@ -107,6 +109,7 @@ const COMPONENTES = {
   financeiro: TelaFinanceiro,
   entregadores: TelaEntregadores,
   entregas: TelaEntregas,
+  'pagamento-entregadores': TelaPagamentoEntregadores,
   'config-plataforma': TelaConfigPlataforma,
 };
 

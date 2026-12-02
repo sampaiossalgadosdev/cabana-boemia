@@ -48,7 +48,7 @@ export function TelaPagamentoEntregadores() {
         <div>
           <h1 className="pagina__titulo">Pagamento dos entregadores</h1>
           <p className="pagina__sub">
-            Fechamento diário dos entregadores do Taaki (das 03:00 às 03:00). O Pix é feito por você: aqui você confere, copia a chave e marca como pago.
+            Fechamento diário dos entregadores do Taaki (das 03:00 às 03:00). O Pix é feito por você: aqui você confere, copia a chave e marca como pago. Toque no nome para ver os pedidos.
           </p>
         </div>
       </div>
@@ -89,17 +89,20 @@ export function TelaPagamentoEntregadores() {
       </div>
 
       <EstadoCarga carga={carga}>
-        {(d) => (
+        {(d) => {
+          // Decide pelos dados recebidos (não pelo filtro): na troca, a resposta antiga ainda está na tela.
+          const aguardando = Boolean(d.status);
+          return (
           <>
             {d.visaoTaaki && <VisaoTaaki v={d.visaoTaaki} />}
 
             <section className="cartao" style={{ marginTop: 16 }}>
               <div className="cartao__topo">
-                <h2 className="cartao__titulo">{soAguardando ? 'Aguardando pagamento' : `Fechamento de ${formatarDia(d.dia)}`}</h2>
+                <h2 className="cartao__titulo">{aguardando ? 'Aguardando pagamento' : `Fechamento de ${formatarDia(d.dia)}`}</h2>
               </div>
               {d.fechamentos.length === 0 ? (
                 <p className="estado">
-                  {soAguardando
+                  {aguardando
                     ? 'Nenhum fechamento aguardando pagamento.'
                     : d.dia >= d.hoje
                       ? 'Este dia ainda não terminou: o fechamento sai depois das 03:00.'
@@ -110,9 +113,8 @@ export function TelaPagamentoEntregadores() {
                   <table className="tabela tabela--empilhada">
                     <thead>
                       <tr>
-                        <th>Entregador</th>
-                        {soAguardando && <th>Dia</th>}
-                        <th>Chave Pix</th>
+                        <th>Entregador e chave Pix</th>
+                        {aguardando && <th>Dia</th>}
                         <th className="num">Entregas</th>
                         <th className="num">Bruto</th>
                         <th className="num">Descontos</th>
@@ -127,19 +129,18 @@ export function TelaPagamentoEntregadores() {
                     <tbody>
                       {d.fechamentos.map((f) => (
                         <tr key={f.id}>
-                          <td>
-                            <button type="button" className="botao botao--texto botao--pequeno" onClick={() => setDetalhe(f.id)} title="Ver os pedidos">
+                          <td style={{ whiteSpace: 'normal', minWidth: 220 }}>
+                            <button type="button" className="botao botao--texto botao--pequeno" onClick={() => setDetalhe(f.id)} title="Ver os pedidos deste fechamento">
                               {f.entregador.nome}
                             </button>
+                            <div className="pix-linha">
+                              <span className="suave">Pix:</span> <span className="pix-chave">{f.entregador.chavePix}</span>
+                              <button type="button" className="botao botao--pequeno" onClick={() => copiar(f.entregador.chavePix)}>
+                                Copiar
+                              </button>
+                            </div>
                           </td>
-                          {soAguardando && <td>{formatarDia(f.dia)}</td>}
-                          <td style={{ whiteSpace: 'normal' }}>
-                            <span className="rotulo-celular">Pix: </span>
-                            <span style={{ wordBreak: 'break-all' }}>{f.entregador.chavePix}</span>{' '}
-                            <button type="button" className="botao botao--pequeno" onClick={() => copiar(f.entregador.chavePix)}>
-                              Copiar
-                            </button>
-                          </td>
+                          {aguardando && <td>{formatarDia(f.dia)}</td>}
                           <td className="num">
                             <span className="rotulo-celular">Entregas: </span>
                             {f.quantidadeEntregas}
@@ -159,22 +160,18 @@ export function TelaPagamentoEntregadores() {
                           <td className="num">
                             <span className="rotulo-celular">A pagar: </span>
                             <strong>{formatarReais(f.aPagarCentavos)}</strong>
-                            {f.saldoCentavos < 0 && <span className="suave"> (negativo {formatarReais(-f.saldoCentavos)} passa)</span>}
+                            {f.saldoCentavos < 0 && <div className="suave">negativo {formatarReais(-f.saldoCentavos)} passa</div>}
                           </td>
                           <td>
                             <span className={CLASSE_STATUS[f.status]}>{NOME_STATUS[f.status]}</span>
                             {f.status === 'PAGO' && (
-                              <span className="suave">
-                                {' '}
+                              <div className="suave" style={{ whiteSpace: 'normal' }}>
                                 {formatarDataHora(f.pagoEm)} · {f.pagoPor}
-                              </span>
+                              </div>
                             )}
                           </td>
                           <td className="fim">
                             <div className="acoes">
-                              <button type="button" className="botao botao--pequeno" onClick={() => setDetalhe(f.id)}>
-                                Pedidos
-                              </button>
                               {podeMarcarPago(f) && (
                                 <button type="button" className="botao botao--pequeno botao--primario" onClick={() => setPagar(f)}>
                                   Marcar como pago
@@ -190,7 +187,7 @@ export function TelaPagamentoEntregadores() {
               )}
             </section>
 
-            {!soAguardando && d.emAberto.length > 0 && (
+            {!aguardando && d.emAberto.length > 0 && (
               <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
                 <div className="cartao__topo">
                   <h2 className="cartao__titulo">{d.dia >= d.hoje ? 'Dia em andamento' : 'Ainda sem fechamento'}</h2>
@@ -230,7 +227,8 @@ export function TelaPagamentoEntregadores() {
               </section>
             )}
           </>
-        )}
+          );
+        }}
       </EstadoCarga>
 
       <DialogoDetalhe id={detalhe} aoFechar={() => setDetalhe(null)} copiar={copiar} />

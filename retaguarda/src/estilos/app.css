@@ -1695,3 +1695,16 @@ textarea.entrada {
     font-weight: 600;
   }
 }
+
+/* Chave Pix do entregador (Pagamento dos entregadores): a chave inteira, quebrando só se não couber. */
+.pix-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.pix-chave {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}

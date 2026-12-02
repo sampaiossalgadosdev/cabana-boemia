@@ -17,6 +17,7 @@ const SELECT_TRABALHO = {
   ilhaId: true,
   naPrincipal: true,
   adicional: true,
+  refacao: true,
   ilha: { select: { id: true, nome: true } },
   usuario: { select: { nome: true } },
 };
@@ -56,6 +57,8 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
   const semAvisoDeItem = documentos < 2;
   // Agente anterior ao receber por item (PDV 0.3.9): não conhece a PRE_CONTA (travaria a fila).
   const semPreConta = documentos < 3;
+  // Agente anterior à Etapa 3 dos entregadores (PDV 0.3.16): imprimiria a refação sem o aviso.
+  const semRefacao = documentos < 4;
   const linhas = await db.$queryRaw`
     UPDATE "TrabalhoImpressao" SET "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
     WHERE "id" IN (
@@ -64,6 +67,7 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
         AND (${soPrincipal} = false OR "ilhaId" IS NULL)
         AND (${semAvisoDeItem} = false OR "tipo"::text <> 'CANCELAMENTO_ITEM')
         AND (${semPreConta} = false OR "tipo"::text <> 'PRE_CONTA')
+        AND (${semRefacao} = false OR "refacao" = false)
         AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
       ORDER BY "id"
       LIMIT ${limite}

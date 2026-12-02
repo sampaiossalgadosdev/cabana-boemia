@@ -171,7 +171,10 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
       const { id } = await chamadoPronto();
       const r = await Promise.all(entregadores.map((e) => api('POST', `/entregador/chamados/${id}/aceitar`, { token: e.token })));
       assert.equal(r.filter((x) => x.status === 200).length, 1);
-      // Finaliza para liberar o agrupamento do vencedor na próxima rodada.
+      // O vencedor retira e entrega, e a loja dá a baixa do dinheiro (libera para a próxima rodada).
+      const vencedor = entregadores[r.findIndex((x) => x.status === 200)];
+      assert.equal((await api('POST', `/entregador/chamados/${id}/retirei`, { token: vencedor.token })).status, 200);
+      assert.equal((await api('POST', `/entregador/chamados/${id}/entregue`, { token: vencedor.token })).status, 200);
       if (!(await prisma.caixa.findFirst({ where: { fechadoEm: null } }))) {
         await api('POST', '/equipe/caixa/abrir', { token: tk.ana, corpo: { valorInicialCentavos: 0 } });
       }
@@ -386,8 +389,10 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     // O cliente não recebe os dados do entregador.
     const doCliente = (await api('GET', '/cliente/pedidos', { token: c.token })).corpo.pedidos.find((p) => p.id === id);
     assert.equal(doCliente.chamado, undefined);
-    // "Saiu para entrega" no PDV continua valendo até a Etapa 3.
-    await api('PATCH', `/equipe/pedidos/${id}/status`, { token: tk.ana, corpo: { status: 'SAIU_ENTREGA' } });
+    // Etapa 3: "Saiu para entrega" é o "Retirei" do entregador (o PDV não marca mais).
+    const pdv = await api('PATCH', `/equipe/pedidos/${id}/status`, { token: tk.ana, corpo: { status: 'SAIU_ENTREGA' } });
+    assert.equal(pdv.corpo.erro.codigo, 'SAIU_PELO_ENTREGADOR');
+    await api('POST', `/entregador/chamados/${id}/retirei`, { token: e.token });
     assert.equal(await etapa(), 'SAIU_PARA_ENTREGA');
   });
 

@@ -32,6 +32,8 @@ export function clientePublico(c) {
     termosVersao: c.termosVersao ?? null,
     precisaAceite: precisaAceite(c.termosVersao ?? null),
     marketing: Boolean(c.marketing),
+    // Entregadores, Etapa 3: "cliente não atendeu" = só pagamento online até o ADMIN desmarcar.
+    somenteOnline: Boolean(c.somenteOnline),
   };
 }
 

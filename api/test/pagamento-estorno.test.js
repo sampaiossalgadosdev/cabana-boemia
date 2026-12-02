@@ -358,10 +358,14 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     assert.equal(equipe.entregaPlataforma, true);
     const lista = (await api('GET', '/cliente/pedidos', { token: c.token })).corpo.pedidos;
     assert.equal(lista.find((p) => p.id === id).podeCancelar, true);
-    // Pago na entrega: sem pagamento online, sem "pode cancelar".
+    // Pago na entrega com entregador do Taaki (Etapa 3 dos entregadores): cancela até o "Pronto".
     const naEntrega = await pedir(c);
     assert.equal(naEntrega.corpo.pedido.pagamentoOnline, null);
-    assert.equal(naEntrega.corpo.pedido.podeCancelar, false);
+    assert.equal(naEntrega.corpo.pedido.podeCancelar, true);
+    // Loja com motoboy próprio: pago na entrega continua sem "pode cancelar".
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
+    const proprio = await pedir(c);
+    assert.equal(proprio.corpo.pedido.podeCancelar, false);
   });
 
   test('recusa da loja antes do aceite: estorno total, cancelado, estoque, campanha e cupom', async () => {
@@ -408,10 +412,19 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     const loja = await api('PATCH', `/equipe/pedidos/${a.id}/cancelar`, { token: tk.ana });
     assert.equal(loja.status, 409);
     assert.equal(loja.corpo.erro.codigo, 'CANCELAR_COM_TAAKI');
+    assert.equal((await noBanco(a.id)).status, 'CONFIRMADO');
+    // Entrega pelo Taaki (Etapa 3): depois do aceite o cliente ainda cancela, até o "Pronto".
+    await api('PATCH', `/equipe/pedidos/${a.id}/pronto`, { token: tk.ana });
     const cliente = await api('POST', `/cliente/pedidos/${a.id}/cancelar`, { token: c.token });
     assert.equal(cliente.status, 409);
-    assert.equal(cliente.corpo.erro.codigo, 'PEDIDO_JA_ACEITO');
-    assert.equal((await noBanco(a.id)).status, 'CONFIRMADO');
+    assert.equal(cliente.corpo.erro.codigo, 'PEDIDO_PRONTO');
+    assert.equal(cliente.corpo.erro.mensagem, 'O pedido já está pronto. Fale com a loja.');
+    // Loja com motoboy próprio: depois do aceite, só o Taaki (regra da Etapa 5).
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
+    const proprio = await pedidoPago(c);
+    await api('PATCH', `/equipe/pedidos/${proprio.id}/aceitar`, { token: tk.ana });
+    assert.equal((await api('POST', `/cliente/pedidos/${proprio.id}/cancelar`, { token: c.token })).corpo.erro.codigo, 'PEDIDO_JA_ACEITO');
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
 
     const b = await pedidoPago(c);
     await api('PATCH', `/equipe/pedidos/${b.id}/status`, { token: tk.ana, corpo: { status: 'EM_PREPARO' } });
@@ -437,8 +450,15 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     const banco = await noBanco(id);
     assert.equal(banco.pagamentos[0].status, 'REEMBOLSADO');
     assert.equal(banco.pagamentos[0].estornos[0].motivo, 'Cancelado pelo cliente antes do aceite da loja');
+    // Pago na entrega com entregador do Taaki (Etapa 3): cancela pelo app antes do "Pronto".
     const naEntrega = (await pedir(c)).corpo.pedido;
-    assert.equal((await api('POST', `/cliente/pedidos/${naEntrega.id}/cancelar`, { token: c.token })).corpo.erro.codigo, 'CANCELAR_PELO_WHATSAPP');
+    const cancelado = await api('POST', `/cliente/pedidos/${naEntrega.id}/cancelar`, { token: c.token });
+    assert.equal(cancelado.status, 200, JSON.stringify(cancelado.corpo));
+    assert.equal((await noBanco(naEntrega.id)).canceladoPeloCliente, true);
+    // Motoboy próprio: pago na entrega continua pelo WhatsApp.
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
+    const proprio = (await pedir(c)).corpo.pedido;
+    assert.equal((await api('POST', `/cliente/pedidos/${proprio.id}/cancelar`, { token: c.token })).corpo.erro.codigo, 'CANCELAR_PELO_WHATSAPP');
   });
 
   test('ADMIN: parcial em pedido aceito (cancela, estoque volta), motivo obrigatório, valor até o pago; DONO = 403', async () => {
@@ -763,5 +783,43 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     assert.equal(await alertas('PEDIDO_SEM_ACEITE', id), 1);
     // O cliente ainda pode cancelar enquanto não for aceito.
     assert.equal((await api('POST', `/cliente/pedidos/${id}/cancelar`, { token: c.token })).status, 200);
+  });
+
+  test('entregador do Taaki (Etapa 3) com pago online: Entregue finaliza sem caixa; cliente não atendeu = finalizado sem estorno', async () => {
+    const chamado = await import('../src/services/chamado.service.js');
+    const entrega = await import('../src/services/entrega.service.js');
+    const eu = await prisma.usuario.findUniqueOrThrow({ where: { email: 'entregador-online@teste.test' } });
+    await prisma.chamadoEntrega.updateMany({ where: { status: { not: 'ENCERRADO' } }, data: { status: 'ENCERRADO', encerradoEm: new Date() } });
+    const c = await novoCliente();
+
+    const a = await pedidoPago(c);
+    assert.equal((await api('PATCH', `/equipe/pedidos/${a.id}/pronto`, { token: tk.ana })).status, 200);
+    await chamado.aceitar(eu.id, a.id, agora);
+    await entrega.retirei(eu.id, a.id, agora);
+    const r = await entrega.entregue(eu.id, a.id, agora);
+    assert.equal(r.situacao, 'CONCLUIDO');
+    assert.equal(r.cobrarCentavos, 0);
+    const pa = await noBanco(a.id);
+    assert.equal(pa.status, 'FINALIZADO');
+    assert.equal(pa.caixaId, null, 'pago online não passa pelo caixa');
+
+    const b = await pedidoPago(c);
+    await api('PATCH', `/equipe/pedidos/${b.id}/pronto`, { token: tk.ana });
+    await chamado.aceitar(eu.id, b.id, agora);
+    await entrega.retirei(eu.id, b.id, agora);
+    await entrega.cheguei(eu.id, b.id, agora);
+    const depois = new Date(agora.getTime() + 5 * 60_000);
+    await entrega.clienteNaoAtendeu(eu.id, b.id, depois);
+    const dev = await api('PATCH', `/equipe/pedidos/${b.id}/devolvido`, { token: tk.ana });
+    assert.equal(dev.status, 200, JSON.stringify(dev.corpo));
+    assert.equal(dev.corpo.pedido.status, 'FINALIZADO');
+    const pb = await noBanco(b.id);
+    assert.equal(pb.pagamentos[0].status, 'APROVADO', 'sem estorno');
+    assert.equal(pb.pagamentos[0].estornos.length, 0);
+    assert.ok(pb.naoEntregueEm);
+    const ch = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: b.id } });
+    assert.equal(ch.taxaPagaPeloTaakiCentavos, 0, 'pago online: o Taaki não banca nada');
+    assert.ok(ch.ganhoEntregadorCentavos > 0);
+    await prisma.cliente.update({ where: { id: c.cliente.id }, data: { somenteOnline: false, somenteOnlineEm: null } });
   });
 });

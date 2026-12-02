@@ -23,7 +23,8 @@ import * as enderecoRepo from '../repositories/endereco.repository.js';
 import { enderecoCompleto } from '@restaurante/shared/endereco';
 import { etapaDoCliente } from '@restaurante/shared/chamado';
 import * as chamadoRepo from '../repositories/chamado.repository.js';
-import { avisarEncerrado as avisarChamadoEncerrado } from './chamado.service.js';
+import { avisarEncerrado as avisarChamadoEncerrado, notificarEntregador } from './chamado.service.js';
+import { emitirParaEntregadores } from '../lib/eventos.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
@@ -93,9 +94,20 @@ export function pagamentoOnlineDoPedido(p) {
   };
 }
 
-/** O cliente ainda pode cancelar pelo app: pago online, pago, aberto e sem o aceite da loja. */
-export const clientePodeCancelar = (p) =>
-  pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && STATUS_ABERTOS.includes(p.status) && !p.aceitoEm;
+/** Entrega pelos entregadores do Taaki (decidido na criação do pedido). */
+export const entregaPeloTaaki = (p) => p.valorEntregadorCentavos != null && Boolean(p.enderecoTexto) && !p.retirarNoBalcao;
+
+/**
+ * O cliente ainda pode cancelar pelo app?
+ * - Entrega pelo Taaki (Etapa 3 dos entregadores), em dinheiro ou online: até a loja marcar
+ *   "Pronto (chamar entregador)" (o chamado existe); online, com o pagamento aprovado.
+ * - Os outros: pago online, aberto e sem o aceite da loja (Etapa 5 do pagamento).
+ */
+export const clientePodeCancelar = (p) => {
+  if (!STATUS_ABERTOS.includes(p.status)) return false;
+  if (entregaPeloTaaki(p)) return !p.chamado && (!p.meioOnline || pagamentoOnlineDoPedido(p)?.situacao === 'PAGO');
+  return pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && !p.aceitoEm;
+};
 
 /** Pedido feito pelo próprio cliente (site ou app): mesmas regras de cardápio, horário e total. */
 export const ehCanalDoCliente = (canal) => canal === 'SITE' || canal === 'APP';
@@ -1039,6 +1051,7 @@ export async function criarPedidoDoSite(
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
+  if (cliente.somenteOnline && !pagamentoOnline) throw somenteOnline();
   if (pagamentoOnline && !cliente.email) {
     throw new ErroHttp(422, 'Informe seu e-mail para pagar pelo app', { codigo: 'EMAIL_OBRIGATORIO' });
   }
@@ -1059,6 +1072,12 @@ export async function criarPedidoDoSite(
     env,
   });
 }
+
+/** Cliente marcado ("cliente não atendeu"): só paga online, até o ADMIN desmarcar. */
+const somenteOnline = () =>
+  new ErroHttp(422, 'Nesta conta os pedidos são só com pagamento online pelo app, por causa de uma entrega em que o cliente não atendeu.', {
+    codigo: 'SOMENTE_PAGAMENTO_ONLINE',
+  });
 
 const clienteDoPedido = (c) => ({ id: c.id, nome: c.nome, telefone: c.telefone, telefoneVerificado: Boolean(c.telefoneVerificado) });
 
@@ -1129,9 +1148,13 @@ export async function previaDoPedido(
     freteGratis: r.freteGratis,
     // Sem telefone verificado o app oferece "Verifique seu telefone para ganhar frete grátis".
     campanha: { aplicada: r.split.origemFreteGratis === 'CAMPANHA', disponivelSeVerificar: campanhaPossivel },
-    formasPagamento: formasDePagamentoDaLoja(r.config, conexao, env, canal),
+    formasPagamento: semNaEntrega(formasDePagamentoDaLoja(r.config, conexao, env, canal), cliente),
+    somenteOnline: Boolean(cliente.somenteOnline),
   };
 }
+
+/** Cliente marcado: some o pagamento na entrega. */
+const semNaEntrega = (formas, cliente) => (cliente.somenteOnline ? { ...formas, naEntrega: [] } : formas);
 
 /** Formas que o cliente pode escolher (o online só no app e com a loja apta). */
 function formasDePagamentoDaLoja(loja, conexao, env, canal) {
@@ -1243,6 +1266,12 @@ export async function alterarStatus(lojaId, id, status, agora = new Date()) {
   const pedido = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId) || atual.canal === 'SALAO') throw pedidoNaoEncontrado();
+    if (status === 'SAIU_ENTREGA') {
+      const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true, enderecoTexto: true, retirarNoBalcao: true } });
+      if (entregaPeloTaaki(p)) {
+        throw new ErroHttp(409, 'Com entregador do Taaki, quem marca a saída é o entregador ("Retirei").', { codigo: 'SAIU_PELO_ENTREGADOR' });
+      }
+    }
     // Pago online: Em preparo ou Saiu para entrega também é o aceite da loja (Decisão 1 da Etapa 5).
     const aceite = atual.meioOnline && !atual.aceitoEm && status !== 'ABERTO' ? { aceitoEm: agora } : {};
     if ((await pedidoRepo.atualizarSeAberto(id, { status, ...aceite }, STATUS_ABERTOS, tx)) === 0) throw pedidoEncerrado(atual.status);
@@ -1346,12 +1375,30 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
  * que acrescenta o estorno): status (condicionado), estoque, campanha e cupom.
  * @returns {Promise<{ pedido: object, trabalho: object | null }>}
  */
-export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
+export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false } = {}) {
   const count = await pedidoRepo.cancelarSeAberto(lojaId, id, agora, STATUS_ABERTOS, tx);
   if (count === 0) {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId)) throw pedidoNaoEncontrado();
     throw pedidoEncerrado(atual.status);
+  }
+  if (peloCliente) await tx.pedido.update({ where: { id }, data: { canceladoPeloCliente: true } });
+  // Entregadores, Etapa 3: cancelado com o entregador a caminho (não é a devolução "cliente não
+  // atendeu"): ele não recebe a taxa (se ainda não entregou) e a ocorrência vai para o ADMIN.
+  const chamado = await tx.chamadoEntrega.findUnique({ where: { pedidoId: id }, select: { status: true, entregadorId: true, entregueEm: true } });
+  if (chamado?.status === 'ACEITO' && !devolucao) {
+    if (!chamado.entregueEm) await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: 0 }, tx);
+    await tx.ocorrenciaEntrega.create({
+      data: {
+        tipo: 'CANCELADO_APOS_ACEITE',
+        pedidoId: id,
+        lojaId,
+        entregadorId: chamado.entregadorId,
+        detalhe: peloCliente ? 'Cancelado pelo cliente' : usuarioId ? 'Cancelado pela loja ou pelo Taaki' : 'Cancelado',
+        registradoPorId: usuarioId,
+        criadoEm: agora,
+      },
+    });
   }
 
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
@@ -1376,7 +1423,25 @@ export function avisarCancelamento(lojaId, pedido, trabalho) {
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
   if (trabalho) emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
   if (pedido.chamado) void avisarChamadoEncerrado(pedido.id);
+  // Etapa 3: o entregador que aceitou recebe o aviso na hora (socket + push), menos na devolução.
+  const c = pedido.chamado;
+  if (c?.entregadorId && c.aceitoEm && !c.entregueEm && !pedido.naoEntregueEm) void avisarEntregadorDoCancelamento(pedido);
   return equipe;
+}
+
+/** Pedido cancelado com o entregador a caminho: aviso imediato no app e push. Nunca lança. */
+async function avisarEntregadorDoCancelamento(pedido) {
+  const c = pedido.chamado;
+  const quem = pedido.canceladoPeloCliente ? 'pelo cliente' : 'pela loja';
+  const mensagem = c.retiradoEm
+    ? `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado ${quem}. Devolva o pedido à loja.`
+    : `Pedido cancelado ${quem}, não precisa ir à loja.`;
+  try {
+    emitirParaEntregadores('entrega:cancelada', { pedidoId: pedido.id, numeroDia: pedido.numeroDia, mensagem }, c.entregadorId);
+    await notificarEntregador(c.entregadorId, { title: 'Pedido cancelado', body: mensagem, data: { tipo: 'pedido-cancelado', pedidoId: pedido.id } });
+  } catch (err) {
+    console.warn(`[entrega] aviso de cancelamento falhou: ${err.message}`);
+  }
 }
 
 // ───────── NFC-e (prova de emissão da nota) ─────────

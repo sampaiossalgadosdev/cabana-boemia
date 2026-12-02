@@ -91,9 +91,23 @@ export const SELECT_PEDIDO = {
       disponivelDesde: true,
       aceitoEm: true,
       retiradoEm: true,
+      entregadorId: true,
+      // Etapa 3: entrega e exceções.
+      chegouEm: true,
+      naoAtendidoEm: true,
+      entregueEm: true,
+      refacoes: true,
+      refacaoDesde: true,
+      refacaoProntaEm: true,
+      dinheiroCentavos: true,
+      dinheiroRecebidoEm: true,
+      dinheiroLiberadoEm: true,
       entregador: { select: { telefone: true, usuario: { select: { nome: true } } } },
     },
   },
+  // Etapa 3: "Pedido devolvido: cliente não atendeu" e cancelado pelo cliente.
+  naoEntregueEm: true,
+  canceladoPeloCliente: true,
   pagamentos: {
     orderBy: { id: 'desc' },
     take: 1,

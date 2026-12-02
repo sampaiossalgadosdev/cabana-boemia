@@ -8,6 +8,7 @@ import { criarPagamentosController } from '../controllers/pagamentosAdmin.contro
 import { pagamentosPadrao } from '../services/pagamento.service.js';
 import { criarFinanceiroController } from '../controllers/financeiro.controller.js';
 import * as ent from '../controllers/entregador.controller.js';
+import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 
 /**
  * Rotas da plataforma (Taaki Delivery): só ADMIN (o DONO leva 403), nunca em cache.
@@ -33,6 +34,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const fin = criarFinanceiroController(relogio);
   const mapa = criarMapaController(mapas);
   const entregadores = ent.criarEntregadoresAdminController(relogio);
+  const entregas = criarEntregaAdminController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -61,6 +63,14 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.post('/entregadores/:id/desativar', assincrono(entregadores.desativar));
   r.post('/entregadores/:id/reativar', assincrono(entregadores.reativar));
   r.put('/entregadores/:id/senha', assincrono(entregadores.redefinirAcesso));
+  // Entrega e exceções (Etapa 3): dinheiro pendente, finalizar pelo entregador, ocorrências e clientes marcados.
+  r.get('/entregas/em-andamento', assincrono(entregas.emAndamento));
+  r.get('/entregas/dinheiro-pendente', assincrono(entregas.dinheiroPendente));
+  r.post('/entregas/:pedidoId/liberar-dinheiro', assincrono(entregas.liberarDinheiro));
+  r.post('/entregas/:pedidoId/finalizar', assincrono(entregas.finalizar));
+  r.get('/entregas/ocorrencias', assincrono(entregas.ocorrencias));
+  r.get('/clientes-marcados', assincrono(entregas.clientesMarcados));
+  r.post('/clientes/:id/desmarcar', assincrono(entregas.desmarcarCliente));
   r.get('/configuracoes', assincrono(ent.obterConfiguracao));
   r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));

@@ -123,6 +123,8 @@ describe('cliente do site: login Google, perfil e endereços', { skip: semBancoD
       termosVersao: null,
       precisaAceite: true,
       marketing: false,
+      // entregadores, Etapa 3: sem a marca do "cliente não atendeu"
+      somenteOnline: false,
     });
     const payload = jwt.decode(r.corpo.token);
     assert.equal(payload.aud, 'cliente');

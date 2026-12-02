@@ -352,7 +352,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async finalizarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       const dados = validar(finalizarSchema, req.body ?? {});
-      res.json({ pedido: await equipeService.finalizarPedido(req.lojaId, id, dados, relogio()) });
+      res.json({ pedido: await equipeService.finalizarPedido(req.lojaId, id, dados, relogio(), { usuarioId: req.usuario.id }) });
     },
 
     async alterarStatus(req, res) {

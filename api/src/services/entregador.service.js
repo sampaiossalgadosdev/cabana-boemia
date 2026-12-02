@@ -20,6 +20,7 @@ import * as usuarioRepo from '../repositories/usuario.repository.js';
 import * as refreshRepo from '../repositories/refreshToken.repository.js';
 import * as repo from '../repositories/entregador.repository.js';
 import * as configuracao from './configuracaoPlataforma.service.js';
+import { comDinheiroPendente } from '../repositories/chamado.repository.js';
 
 /** Dia dos entregadores ("AAAA-MM-DD") de um instante: vira às 03:00 de Brasília. */
 export const diaDosEntregadores = (instante) => diaOperacional(instante, HORA_VIRADA_ENTREGADORES);
@@ -31,10 +32,15 @@ const naoEncontrado = () => new ErroHttp(404, 'Entregador não encontrado', { co
 /**
  * Quantos entregadores do Taaki estão disponíveis agora: o ÚNICO lugar dessa conta (a
  * `entregadoresDisponiveis` da config pública e o 422 SEM_ENTREGADORES do pedido usam esta).
- * Hoje = online e ativos. Etapa 3: quem tem dinheiro pendente deixa de contar (mudar só aqui).
+ * Online, ativos e sem dinheiro pendente (Etapa 3: quem entregou em dinheiro e ainda não levou o
+ * valor à loja não aceita pedido novo).
  */
-export function contarDisponiveis(db = prisma) {
-  return repo.contarOnlineAtivos(db);
+export async function contarDisponiveis(db = prisma) {
+  const [online, pendentes] = await Promise.all([
+    db.entregador.findMany({ where: { online: true, usuario: { ativo: true } }, select: { usuarioId: true } }),
+    comDinheiroPendente(db),
+  ]);
+  return online.filter((e) => !pendentes.has(e.usuarioId)).length;
 }
 
 /** Como o ADMIN vê: cadastro, situação e os avisos da lei (não bloqueiam). */

@@ -57,66 +57,107 @@ export async function listarPedidosDoDia(lojaId, { dataRef, canais, somenteAbert
  * e grava o `caixaId`: o pedido entra no caixa em que foi finalizado.
  * Avisa a equipe com "pedido:atualizado".
  */
-export async function finalizarPedido(lojaId, id, { formaPagamento }, agora = new Date()) {
+export async function finalizarPedido(lojaId, id, { formaPagamento }, agora = new Date(), { usuarioId = null } = {}) {
   // De outra loja = 404 antes de tudo (a loja do pedido nunca muda; o caixa é travado depois).
   const inicial = await pedidoRepo.buscarStatus(id);
   if (!ehDaLoja(inicial, lojaId)) {
     throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
   }
-  // Pago online (Decisão 9): sem caixa e sem escolher forma; o dinheiro não passa pela gaveta.
-  // O meio online nunca muda depois da criação, então dá para decidir antes de travar.
-  const online = Boolean(inicial.meioOnline);
-  if (!online && !formaPagamento) {
+  exigirForma(inicial, formaPagamento);
+  const pedido = await prisma.$transaction(
+    (tx) => finalizarNaTransacao(tx, lojaId, id, { formaPagamento, agora, usuarioId }),
+    OPCOES_TRANSACAO,
+  );
+  return avisarFinalizado(lojaId, pedido, agora);
+}
+
+/** Pago na entrega exige a forma; pago online finaliza sem (Decisão 9). */
+function exigirForma(pedido, formaPagamento) {
+  if (!pedido.meioOnline && !formaPagamento && !pedido.pagoEm) {
     throw new ErroHttp(400, 'Escolha a forma de pagamento', {
       codigo: 'VALIDACAO',
       detalhes: [{ campo: 'formaPagamento', mensagem: 'Escolha a forma de pagamento' }],
     });
   }
-  const pedido = await prisma.$transaction(async (tx) => {
-    // Caixa primeiro (mesma ordem de travas do fechamento de comanda): caixa → pedido.
-    const caixaId = online ? null : await exigirCaixaAberto(lojaId, tx);
-    const atual = await pedidoRepo.buscarPorId(id, tx);
-    if (!ehDaLoja(atual, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
-    // Estornado (por fora) ou contestado: avisa antes de entregar; parcial ainda vale (item faltando).
-    if (online && !['PAGO', 'ESTORNADO_PARCIAL'].includes(pagamentoOnlineDoPedido(atual)?.situacao)) {
-      throw new ErroHttp(409, 'O pagamento online deste pedido foi estornado ou contestado. Fale com o Taaki antes de entregar.', {
-        codigo: 'PAGAMENTO_ESTORNADO',
-      });
-    }
-    // Já pago ("pago agora" no PDV ou online): vale a forma em que foi pago; a informada é ignorada.
-    // O caixa do pagamento é o aberto agora (com pedido aberto o caixa não fecha).
-    const forma = atual.pagoEm || online ? atual.formaPagamento : formaPagamento;
+}
 
-    const count = await pedidoRepo.finalizarSeAberto(
-      id,
-      {
-        formaPagamento: forma,
-        trocoParaCentavos: forma === 'DINHEIRO' ? atual.trocoParaCentavos : null,
-        finalizadoEm: agora,
-        caixaId,
-      },
-      STATUS_ABERTOS,
-      tx,
+/**
+ * Núcleo do finalizar, dentro da transação de quem chama (também o "Entregue" do entregador, a
+ * devolução "cliente não atendeu" e o finalizar do ADMIN). Pago na entrega exige caixa aberto.
+ * Entregadores, Etapa 3:
+ * - pedido com entregador do Taaki que ainda não marcou "Entregue" = 409 ENTREGA_EM_ANDAMENTO
+ *   (quem finaliza a entrega é o entregador), a não ser com `entregaJaResolvida` (devolução,
+ *   ADMIN, o próprio "Entregue");
+ * - entregue em dinheiro: a finalização é a baixa ("Recebi o dinheiro do entregador"): grava quem
+ *   deu a baixa e quando, e libera o entregador.
+ */
+export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = null, agora = new Date(), usuarioId = null, entregaJaResolvida = false } = {}) {
+  const inicial = await pedidoRepo.buscarStatus(id, tx);
+  if (!ehDaLoja(inicial, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  // Pago online (Decisão 9): sem caixa e sem escolher forma; o dinheiro não passa pela gaveta.
+  // O meio online nunca muda depois da criação, então dá para decidir antes de travar.
+  const online = Boolean(inicial.meioOnline);
+  exigirForma(inicial, formaPagamento);
+  // Caixa primeiro (mesma ordem de travas do fechamento de comanda): caixa → pedido.
+  const caixaId = online ? null : await exigirCaixaAberto(lojaId, tx);
+  const atual = await pedidoRepo.buscarPorId(id, tx);
+  if (!ehDaLoja(atual, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  const chamado = atual.chamado?.status === 'ACEITO' ? atual.chamado : null;
+  if (chamado && !chamado.entregueEm && !entregaJaResolvida && STATUS_ABERTOS.includes(atual.status)) {
+    throw new ErroHttp(
+      409,
+      chamado.naoAtendidoEm
+        ? 'O cliente não atendeu: quando o entregador trouxer o pedido, use "Pedido devolvido".'
+        : 'O entregador do Taaki ainda não marcou a entrega. Quem finaliza é o entregador.',
+      { codigo: 'ENTREGA_EM_ANDAMENTO' },
     );
-    if (count === 0) {
-      // Já encerrado (ou outra atendente finalizou no mesmo instante).
-      const s = await pedidoRepo.buscarStatus(id, tx);
-      const situacao = s?.status === 'CANCELADO' ? 'cancelado' : 'finalizado';
-      throw new ErroHttp(409, `Pedido já está ${situacao}`, { codigo: 'PEDIDO_ENCERRADO' });
-    }
-    // Pago na entrega: a reserva do frete grátis da primeira compra vira uso.
-    await usarCampanha(tx, id, agora);
-    // Livro-razão: taxa do entregador do Taaki recebida pela loja ("Recebi o dinheiro") e
-    // crédito da campanha em loja com motoboy próprio (Etapa 6).
-    await lancarNaFinalizacao(tx, id, agora);
-    // Chamado do entregador do Taaki (se havia): sai de todas as listas.
-    await chamadoRepo.encerrar(id, agora, tx);
-    return pedidoRepo.buscarPorId(id, tx);
-  }, OPCOES_TRANSACAO);
+  }
+  // Estornado (por fora) ou contestado: avisa antes de entregar; parcial ainda vale (item faltando).
+  if (online && !['PAGO', 'ESTORNADO_PARCIAL'].includes(pagamentoOnlineDoPedido(atual)?.situacao)) {
+    throw new ErroHttp(409, 'O pagamento online deste pedido foi estornado ou contestado. Fale com o Taaki antes de entregar.', {
+      codigo: 'PAGAMENTO_ESTORNADO',
+    });
+  }
+  // Já pago ("pago agora" no PDV ou online): vale a forma em que foi pago; a informada é ignorada.
+  // O caixa do pagamento é o aberto agora (com pedido aberto o caixa não fecha).
+  const forma = atual.pagoEm || online ? atual.formaPagamento : formaPagamento;
 
+  const count = await pedidoRepo.finalizarSeAberto(
+    id,
+    {
+      formaPagamento: forma,
+      trocoParaCentavos: forma === 'DINHEIRO' ? atual.trocoParaCentavos : null,
+      finalizadoEm: agora,
+      caixaId,
+    },
+    STATUS_ABERTOS,
+    tx,
+  );
+  if (count === 0) {
+    // Já encerrado (ou outra atendente finalizou no mesmo instante).
+    const s = await pedidoRepo.buscarStatus(id, tx);
+    const situacao = s?.status === 'CANCELADO' ? 'cancelado' : 'finalizado';
+    throw new ErroHttp(409, `Pedido já está ${situacao}`, { codigo: 'PEDIDO_ENCERRADO' });
+  }
+  // Pago na entrega: a reserva do frete grátis da primeira compra vira uso.
+  await usarCampanha(tx, id, agora);
+  // Livro-razão: taxa do entregador do Taaki recebida pela loja ("Recebi o dinheiro") e
+  // crédito da campanha em loja com motoboy próprio (Etapa 6).
+  await lancarNaFinalizacao(tx, id, agora);
+  // Entregue em dinheiro: esta finalização é a baixa do dinheiro (libera o entregador).
+  if (chamado?.entregueEm && chamado.dinheiroCentavos != null && !chamado.dinheiroRecebidoEm && usuarioId != null) {
+    await chamadoRepo.registrarDinheiroRecebido(id, usuarioId, agora, tx);
+  }
+  // Chamado do entregador do Taaki (se havia): sai de todas as listas.
+  await chamadoRepo.encerrar(id, agora, tx);
+  return pedidoRepo.buscarPorId(id, tx);
+}
+
+/** Depois do commit do finalizar: avisa a equipe e tira o chamado das listas. Devolve o pedido da equipe. */
+export function avisarFinalizado(lojaId, pedido, agora = new Date()) {
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
-  if (pedido.chamado) void avisarChamadoEncerrado(id, agora);
+  if (pedido.chamado) void avisarChamadoEncerrado(pedido.id, agora);
   return equipe;
 }
 

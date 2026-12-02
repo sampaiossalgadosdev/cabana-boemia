@@ -16,10 +16,13 @@ const SELECT_PEDIDO_CHAMADO = {
   pagoEm: true,
   valorEntregadorCentavos: true,
   observacao: true,
+  subtotalCentavos: true,
+  descontoCentavos: true,
+  clienteId: true,
   loja: { select: { id: true, nome: true, whatsapp: true, endereco: true, logoUrl: true } },
 };
 
-const SELECT_CHAMADO = {
+export const SELECT_CHAMADO = {
   pedidoId: true,
   lojaId: true,
   bairroNome: true,
@@ -30,6 +33,19 @@ const SELECT_CHAMADO = {
   retiradoEm: true,
   encerradoEm: true,
   alertadoEm: true,
+  // Etapa 3: entrega e exceções.
+  chegouEm: true,
+  naoAtendidoEm: true,
+  entregueEm: true,
+  refacoes: true,
+  refacaoDesde: true,
+  refacaoProntaEm: true,
+  dinheiroCentavos: true,
+  dinheiroRecebidoEm: true,
+  dinheiroLiberadoEm: true,
+  ganhoEntregadorCentavos: true,
+  taxaPagaPeloTaakiCentavos: true,
+  descontoPerdaCentavos: true,
   pedido: { select: SELECT_PEDIDO_CHAMADO },
 };
 
@@ -61,10 +77,17 @@ export function emAndamentoDo(entregadorId, db = prisma) {
   });
 }
 
-/** Pedidos aceitos por ele que ainda não foram encerrados (tela "Meus pedidos"). */
+/**
+ * Pedidos aceitos por ele que ainda não foram encerrados (tela "Meus pedidos"). Entregue sai
+ * da lista, menos o em dinheiro ainda pendente (a loja não deu a baixa nem o ADMIN liberou).
+ */
 export function aceitosDo(entregadorId, db = prisma) {
   return db.chamadoEntrega.findMany({
-    where: { entregadorId, status: 'ACEITO' },
+    where: {
+      entregadorId,
+      status: 'ACEITO',
+      OR: [{ entregueEm: null }, { dinheiroCentavos: { not: null }, dinheiroRecebidoEm: null, dinheiroLiberadoEm: null }],
+    },
     select: SELECT_CHAMADO,
     orderBy: { aceitoEm: 'asc' },
   });
@@ -161,4 +184,58 @@ export function apagarTokens(tokens, db = prisma) {
 export function tokensDe(usuarioIds, db = prisma) {
   if (!usuarioIds.length) return Promise.resolve([]);
   return db.dispositivoPush.findMany({ where: { usuarioId: { in: usuarioIds } }, select: { token: true, usuarioId: true, plataforma: true } });
+}
+
+// ───────── Etapa 3: entrega e exceções ─────────
+
+/** Onde há dinheiro pendente: entregue em dinheiro, sem baixa da loja nem liberação do ADMIN. */
+const ONDE_DINHEIRO_PENDENTE = { status: 'ACEITO', entregueEm: { not: null }, dinheiroCentavos: { not: null }, dinheiroRecebidoEm: null, dinheiroLiberadoEm: null };
+
+/** Pedidos com dinheiro pendente deste entregador (o aceite de pedido novo fica bloqueado). */
+export function dinheiroPendenteDo(entregadorId, db = prisma) {
+  return db.chamadoEntrega.findMany({ where: { entregadorId, ...ONDE_DINHEIRO_PENDENTE }, select: SELECT_CHAMADO, orderBy: { entregueEm: 'asc' } });
+}
+
+/** Todos os pedidos com dinheiro pendente (tela do ADMIN), com o entregador. */
+export function listarDinheiroPendente(db = prisma) {
+  return db.chamadoEntrega.findMany({
+    where: ONDE_DINHEIRO_PENDENTE,
+    select: { ...SELECT_CHAMADO, entregador: { select: { telefone: true, usuario: { select: { id: true, nome: true } } } } },
+    orderBy: { entregueEm: 'asc' },
+  });
+}
+
+/** Ids dos entregadores com dinheiro pendente (fora da contagem de disponíveis). */
+export async function comDinheiroPendente(db = prisma) {
+  const linhas = await db.chamadoEntrega.findMany({ where: ONDE_DINHEIRO_PENDENTE, select: { entregadorId: true }, distinct: ['entregadorId'] });
+  return new Set(linhas.map((l) => l.entregadorId));
+}
+
+/** Trava o pedido e depois o chamado (ordem pedido → chamado, a mesma do cancelamento). */
+export async function travarParaEntrega(pedidoId, db) {
+  await db.$queryRaw`SELECT "id" FROM "Pedido" WHERE "id" = ${pedidoId} FOR UPDATE`;
+  const [linha] = await db.$queryRaw`SELECT "pedidoId" FROM "ChamadoEntrega" WHERE "pedidoId" = ${pedidoId} FOR UPDATE`;
+  return linha ? buscar(pedidoId, db) : null;
+}
+
+export function atualizar(pedidoId, dados, db = prisma) {
+  return db.chamadoEntrega.update({ where: { pedidoId }, data: dados });
+}
+
+/** A baixa da loja ("Recebi o dinheiro do entregador"): só a primeira grava. */
+export async function registrarDinheiroRecebido(pedidoId, usuarioId, agora, db = prisma) {
+  const { count } = await db.chamadoEntrega.updateMany({
+    where: { pedidoId, dinheiroCentavos: { not: null }, dinheiroRecebidoEm: null },
+    data: { dinheiroRecebidoEm: agora, dinheiroRecebidoPorId: usuarioId },
+  });
+  return count > 0;
+}
+
+/** ADMIN libera o entregador (o pedido continua aberto até a baixa da loja). */
+export async function liberarDinheiro(pedidoId, usuarioId, agora, db = prisma) {
+  const { count } = await db.chamadoEntrega.updateMany({
+    where: { pedidoId, ...ONDE_DINHEIRO_PENDENTE },
+    data: { dinheiroLiberadoEm: agora, dinheiroLiberadoPorId: usuarioId },
+  });
+  return count > 0;
 }

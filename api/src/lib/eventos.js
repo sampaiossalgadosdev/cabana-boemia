@@ -70,7 +70,7 @@ export function aoEventoInterno(evento, ouvinte) {
 /**
  * Entregadores do Taaki (Etapa 2): eventos para o app do entregador. `usuarioId` null = todos os
  * entregadores conectados (sala `entregadores`); senão só aquele usuário. Chamar SÓ depois do commit.
- * @param {'chamados:mudou' | 'entregador:estado'} evento
+ * @param {'chamados:mudou' | 'entregador:estado' | 'entrega:refacao-pronta' | 'entrega:cancelada'} evento
  */
 export function emitirParaEntregadores(evento, dados, usuarioId = null) {
   barramento.emit('entregadores', evento, dados, usuarioId);

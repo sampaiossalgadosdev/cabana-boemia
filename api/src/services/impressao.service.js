@@ -90,6 +90,9 @@ const trabalhoPublico = (t, { nomes = new Map(), padraoId = null } = {}) => {
     naPrincipal: Boolean(t.naPrincipal),
     // OP do salão do segundo envio em diante ("ADICIONAL – Comanda <nome>").
     adicional: Boolean(t.adicional),
+    // Comanda de refação (pedido perdido pelo entregador do Taaki): aviso grande no topo com o
+    // nome do entregador. Só vai para o PDV 0.3.17+ (reserva com documentos >= 4).
+    refacao: t.refacao ? { entregador: t.pedido?.chamado?.entregador?.usuario?.nome ?? null } : null,
     // Quem enviou à cozinha ou removeu o item.
     usuario: t.usuario ? { nome: t.usuario.nome } : null,
     // OP de um lote lançado pelo app do garçom: o rodapé diz "Garçom: <nome>".
@@ -131,7 +134,8 @@ async function comResumo(lojaId, t, agora, contexto) {
  *   documentos de ilha (PDV 0.3.8+). Sem isso, só os da principal: o PDV antigo nunca imprime um
  *   documento de ilha na impressora do balcão. `documentos` >= 2 (PDV 0.3.9+): entende o
  *   CANCELAMENTO_ITEM; sem isso, ele fica na fila esperando o PDV novo. `documentos` >= 3 (PDV 0.3.10+):
- *   entende a PRE_CONTA (pré-conta do salão).
+ *   entende a PRE_CONTA (pré-conta do salão). `documentos` >= 4 (PDV 0.3.17+): entende a comanda de
+ *   refação (pedido perdido pelo entregador do Taaki).
  */
 export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false, documentos = 1 } = {}) {
   const loja = await lojaService.buscar(lojaId);

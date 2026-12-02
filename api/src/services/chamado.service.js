@@ -18,7 +18,7 @@ import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
 import { enviadorPush, tokenExpoValido } from '../lib/push.js';
-import { avaliarChamados } from '@restaurante/shared/chamado';
+import { avaliarChamados, dinheiroPendente, situacaoDaEntrega, partesDoEndereco, valorDaPerda } from '@restaurante/shared/chamado';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { paraCampoData } from '../lib/fuso.js';
 import * as repo from '../repositories/chamado.repository.js';
@@ -45,7 +45,10 @@ const naoEncontrado = () => new ErroHttp(404, 'Pedido não encontrado', { codigo
  */
 export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora = new Date() } = {}) {
   let criado = false;
+  let refacaoPronta = null;
   const pedido = await prisma.$transaction(async (tx) => {
+    // Pedido travado: o cancelamento pelo cliente (permitido só sem chamado) não cruza com o "Pronto".
+    await tx.$queryRaw`SELECT "id" FROM "Pedido" WHERE "id" = ${pedidoId} FOR UPDATE`;
     const atual = await pedidoRepo.buscarStatus(pedidoId, tx);
     if (!ehDaLoja(atual, lojaId) || atual.canal === 'SALAO') throw naoEncontrado();
     const p = await tx.pedido.findUnique({
@@ -58,6 +61,15 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
     if (p.retirarNoBalcao || !p.enderecoTexto || p.valorEntregadorCentavos == null) {
       throw new ErroHttp(409, 'Este pedido não é entregue pelos entregadores do Taaki.', { codigo: 'SEM_ENTREGADOR_TAAKI' });
     }
+    // Refação (Etapa 3): o pedido perdido foi refeito; o "Pronto" avisa só o entregador dele.
+    const existente = await repo.buscar(pedidoId, tx);
+    if (existente?.status === 'ACEITO' && existente.refacaoDesde) {
+      if (!existente.refacaoProntaEm) {
+        await repo.atualizar(pedidoId, { refacaoProntaEm: agora }, tx);
+        refacaoPronta = await repo.buscar(pedidoId, tx);
+      }
+      return pedidoRepo.buscarPorId(pedidoId, tx);
+    }
     // Dois "Pronto" ao mesmo tempo: um cria, o outro acha o criado (sem erro).
     criado = await repo.criarSeNaoExiste({ pedidoId, lojaId, bairroNome: (p.bairroNome ?? '').slice(0, 80), chamadoPorId: usuarioId, disponivelDesde: agora }, tx);
     if (p.meioOnline && !p.aceitoEm) {
@@ -67,6 +79,10 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
   }, OPCOES_TRANSACAO);
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
+  if (refacaoPronta) {
+    const { avisarRefacaoPronta } = await import('./entrega.service.js');
+    await avisarRefacaoPronta(refacaoPronta);
+  }
   if (criado) {
     emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'novo' });
     await recalcularDisponiveis(agora);
@@ -91,14 +107,33 @@ function cardDoChamado(c) {
   };
 }
 
-/** Pedido aceito por ele: tudo o que precisa para buscar na loja e entregar (com os contatos). */
-function pedidoAceito(c) {
+/**
+ * Pedido aceito por ele: tudo o que precisa para buscar na loja e entregar (com os contatos) e a
+ * situação da entrega (Etapa 3: os botões). `esperaMin`: tempo do "Cliente não atendeu".
+ */
+export function pedidoAceito(c, esperaMin = null) {
   const p = c.pedido;
+  const partes = partesDoEndereco(p.enderecoTexto);
   return {
     pedidoId: c.pedidoId,
     numeroDia: p.numeroDia,
     aceitoEm: c.aceitoEm,
     retiradoEm: c.retiradoEm ?? null,
+    chegouEm: c.chegouEm ?? null,
+    naoAtendidoEm: c.naoAtendidoEm ?? null,
+    entregueEm: c.entregueEm ?? null,
+    refacoes: c.refacoes ?? 0,
+    refacaoDesde: c.refacaoDesde ?? null,
+    refacaoProntaEm: c.refacaoProntaEm ?? null,
+    situacao: situacaoDaEntrega(c),
+    dinheiroPendente: dinheiroPendente(c),
+    dinheiroCentavos: c.dinheiroCentavos ?? null,
+    // "Cliente não atendeu" aparece a partir daqui (null = ainda não chegou).
+    naoAtendeuApos: c.chegouEm && esperaMin != null ? new Date(new Date(c.chegouEm).getTime() + esperaMin * 60_000) : null,
+    // O que cobrar na entrega: nada (pago) ou o total em dinheiro, com o troco.
+    cobrarCentavos: p.meioOnline || p.pagoEm ? 0 : p.totalCentavos,
+    // "Perdi/derrubei": o desconto que a tela mostra antes de confirmar (produtos sem a taxa).
+    valorPerdaCentavos: valorDaPerda(p),
     bairroNome: c.bairroNome,
     valorEntregadorCentavos: p.valorEntregadorCentavos ?? 0,
     formaPagamento: p.formaPagamento,
@@ -107,22 +142,35 @@ function pedidoAceito(c) {
     totalCentavos: p.totalCentavos,
     trocoParaCentavos: p.trocoParaCentavos ?? null,
     observacao: p.observacao ?? null,
-    cliente: { nome: p.nomeCliente, telefone: p.telefone ?? null, endereco: p.enderecoTexto ?? null },
+    cliente: {
+      nome: p.nomeCliente,
+      telefone: p.telefone ?? null,
+      endereco: p.enderecoTexto ?? null,
+      rua: partes.endereco || null,
+      complemento: partes.complemento,
+      referencia: partes.referencia,
+    },
     loja: { nome: p.loja.nome, whatsapp: p.loja.whatsapp ?? null, endereco: p.loja.endereco ?? null, logoUrl: p.loja.logoUrl ?? null },
   };
 }
 
 /** Os disponíveis que ele vê (sem os recusados), avaliados com as regras. */
 async function avaliadosPara(usuarioId, agora, db = prisma) {
-  const [disponiveis, recusados, andamento] = await Promise.all([
+  const [disponiveis, recusados, andamento, pendentes] = await Promise.all([
     repo.listarDisponiveis(db),
     repo.recusadosPor(usuarioId, db),
     repo.emAndamentoDo(usuarioId, db),
+    repo.dinheiroPendenteDo(usuarioId, db),
   ]);
   const visiveis = disponiveis.filter((c) => !recusados.has(c.pedidoId));
   const bairrosEmAndamento = [...new Set(andamento.map((c) => c.bairroNome))];
-  return { avaliados: avaliarChamados(visiveis, { agora, bairrosEmAndamento }), visiveis, bairrosEmAndamento };
+  let avaliados = avaliarChamados(visiveis, { agora, bairrosEmAndamento });
+  // Etapa 3: com dinheiro pendente, nenhum pedido novo até levar o dinheiro à loja.
+  if (pendentes.length) avaliados = avaliados.map((a) => ({ ...a, podeAceitar: false, motivo: MOTIVO_DINHEIRO, bloqueio: 'DINHEIRO' }));
+  return { avaliados, visiveis, bairrosEmAndamento, pendentes };
 }
+
+const MOTIVO_DINHEIRO = 'Leve o dinheiro do pedido entregue à loja antes de aceitar outro pedido.';
 
 /**
  * Tela do entregador: chamados disponíveis (do mais antigo ao mais novo, com quem pode ser
@@ -131,8 +179,11 @@ async function avaliadosPara(usuarioId, agora, db = prisma) {
 export async function listarParaEntregador(usuarioId, agora = new Date()) {
   const eu = await entregadorRepo.buscar(usuarioId);
   if (!eu) throw new ErroHttp(404, 'Entregador não encontrado', { codigo: 'NAO_ENCONTRADO' });
-  const aceitos = (await repo.aceitosDo(usuarioId)).map(pedidoAceito);
-  if (!eu.online) return { online: false, chamados: [], aceitos, bairrosEmAndamento: [] };
+  const { esperaClienteNaoAtendeuMin } = await configuracao.obter();
+  const aceitos = (await repo.aceitosDo(usuarioId)).map((c) => pedidoAceito(c, esperaClienteNaoAtendeuMin));
+  const pendente = aceitos.some((a) => a.dinheiroPendente);
+  const base = { aceitos, dinheiroPendente: pendente, esperaClienteNaoAtendeuMin };
+  if (!eu.online) return { online: false, chamados: [], bairrosEmAndamento: [], ...base };
   const { avaliados, visiveis, bairrosEmAndamento } = await avaliadosPara(usuarioId, agora);
   const porId = new Map(visiveis.map((c) => [c.pedidoId, c]));
   const chamados = avaliados.map((a) => ({
@@ -144,7 +195,7 @@ export async function listarParaEntregador(usuarioId, agora = new Date()) {
     prioritario: a.prioritario,
     maisAntigo: a.maisAntigo,
   }));
-  return { online: true, chamados, aceitos, bairrosEmAndamento };
+  return { online: true, chamados, bairrosEmAndamento, ...base };
 }
 
 /**
@@ -161,7 +212,12 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
     if (atual.status === 'ACEITO' && atual.entregadorId === usuarioId) return atual; // repetido: já é dele
     if (atual.status === 'ACEITO') throw jaAceito();
     if (atual.status === 'ENCERRADO') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
-    const { avaliados } = await avaliadosPara(usuarioId, agora, tx);
+    const { avaliados, pendentes } = await avaliadosPara(usuarioId, agora, tx);
+    // Etapa 3: dinheiro pendente bloqueia o aceite (os já aceitos continuam normais).
+    if (pendentes.length) {
+      const n = pendentes[0].pedido.numeroDia;
+      throw new ErroHttp(409, `Leve o dinheiro do pedido${n ? ` nº ${n}` : ''} à loja antes de aceitar outro pedido.`, { codigo: 'DINHEIRO_PENDENTE' });
+    }
     const meu = avaliados.find((a) => a.pedidoId === pedidoId);
     if (!meu) throw new ErroHttp(409, 'Você recusou este pedido.', { codigo: 'CHAMADO_RECUSADO' });
     if (!meu.podeAceitar) {
@@ -187,7 +243,7 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
   emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'aceito', entregadorId: usuarioId });
   await recalcularDisponiveis(agora);
   await notificarRemovido(pedidoId, { exceto: usuarioId });
-  return pedidoAceito(chamado);
+  return pedidoAceito(chamado, (await configuracao.obter()).esperaClienteNaoAtendeuMin);
 }
 
 const jaAceito = () => new ErroHttp(409, 'Pedido já aceito por outro entregador.', { codigo: 'CHAMADO_JA_ACEITO' });
@@ -317,6 +373,29 @@ async function enviar(mensagens) {
   if (!mensagens.length) return;
   const { invalidos } = await enviadorPush().enviar(mensagens);
   if (invalidos.length) await repo.apagarTokens(invalidos);
+}
+
+/**
+ * Notificação para um entregador só (Etapa 3: refação pronta e pedido cancelado). `alarme`: no canal
+ * de alarme (Android) e com o som próprio (iOS). Nunca lança.
+ */
+export async function notificarEntregador(usuarioId, { title, body, data, alarme = false }) {
+  try {
+    if (!usuarioId) return;
+    const mensagens = (await repo.tokensDe([usuarioId])).map((d) => ({
+      to: d.token,
+      title,
+      body,
+      data,
+      priority: 'high',
+      channelId: CANAL_ANDROID_CHAMADOS,
+      ...(d.plataforma === 'ios' ? { sound: alarme ? SOM_CHAMADO : 'default', ...(alarme && { interruptionLevel: 'time-sensitive' }) } : {}),
+      ttl: 60 * 30,
+    }));
+    await enviar(mensagens);
+  } catch (err) {
+    console.warn(`[chamados] push para o entregador falhou: ${err.message}`);
+  }
 }
 
 /**

@@ -295,6 +295,7 @@ model Cliente {
   refreshTokens  RefreshTokenCliente[]
   consentimentos Consentimento[]
   usosCampanha   UsoCampanhaFreteGratis[]
+  usoCupom       UsoCupomLancamento?
 
   @@index([telefone])
 }
@@ -592,7 +593,7 @@ model Pedido {
   encomenda                      Boolean                @default(false)
   agendadoPara                   DateTime?
   retirarNoBalcao                Boolean                @default(false) // só encomenda, sem endereço nem taxa (CHECK)
-  descontoCentavos               Int                    @default(0) // só pedidos da equipe; total = subtotal + taxa − desconto
+  descontoCentavos               Int                    @default(0) // desconto total (da equipe + o cupom de lançamento); total = subtotal + taxa − desconto
   observacao                     String?                @db.VarChar(200) // observação do pedido inteiro
   pagoEm                         DateTime? // "pago agora" no PDV: forma e caixaId gravados na criação
   /// Chave de acesso da NFC-e emitida para a venda (prova de emissão), preenchida pela
@@ -633,6 +634,11 @@ model Pedido {
   devolvidoPorId                 Int?
   /// Cancelado pelo cliente no app (o PDV mostra com destaque).
   canceladoPeloCliente           Boolean                @default(false)
+  /// Cupom de lançamento (Etapa 5): a parte do cupom dentro de `descontoCentavos` e a regra que
+  /// valia na criação (percentual e teto por pedido). CHECK: os três juntos, cupom > 0 e <= desconto.
+  cupomLancamentoCentavos        Int?
+  cupomPercentual                Int?
+  cupomTetoCentavos              Int?
 
   loja                  Loja                    @relation(fields: [lojaId], references: [id])
   devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
@@ -647,6 +653,7 @@ model Pedido {
   recebimentos          Recebimento[]
   lancamentos           LancamentoLoja[]
   usoCampanha           UsoCampanhaFreteGratis?
+  usoCupom              UsoCupomLancamento?
   alertas               AlertaPlataforma[]
   chamado               ChamadoEntrega?
   lancamentosEntregador LancamentoEntregador[]
@@ -1330,6 +1337,20 @@ model UsoCampanhaFreteGratis {
   pedido  Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
 }
 
+/// Cupom de lançamento (Etapa 5 dos entregadores): uma linha por pedido que usou o cupom. Uma vez
+/// por telefone (só o HMAC, como a campanha: sobrevive à exclusão da conta) e uma vez por conta.
+/// Criada na criação do pedido; apagada no cancelamento e na expiração (o cupom volta).
+model UsoCupomLancamento {
+  id           Int      @id @default(autoincrement())
+  telefoneHash String   @unique @db.VarChar(64)
+  clienteId    Int?     @unique
+  pedidoId     Int      @unique
+  criadoEm     DateTime @default(now())
+
+  cliente Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  pedido  Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+}
+
 /// Livro-razão entre a loja e a plataforma. Positivo = a loja deve à plataforma;
 /// negativo = a plataforma deve à loja. Só inserção (trigger recusa DELETE e UPDATE,
 /// menos o vínculo ao fechamento); correção = lançamento ESTORNO. CHECK: valor != 0.
@@ -1471,6 +1492,16 @@ model ConfiguracaoPlataforma {
   esperaClienteNaoAtendeuMin Int      @default(5)
   /// Parte da taxa de entrega do Taaki que é do entregador (%); vale para pedidos novos.
   percentualEntregador       Int      @default(100)
+  /// Cupom de lançamento (Etapa 5): ligado, período [início, fim), percentual (1 a 50) sobre os
+  /// produtos, teto por pedido (1 a 5000 centavos), exigir telefone verificado e o teto total
+  /// opcional de gasto (nulo = sem teto). CHECKs na migration.
+  cupomAtivo                 Boolean   @default(false)
+  cupomInicio                DateTime?
+  cupomFim                   DateTime?
+  cupomPercentual            Int       @default(7)
+  cupomTetoCentavos          Int       @default(300)
+  cupomExigirVerificado      Boolean   @default(true)
+  cupomOrcamentoCentavos     Int?
   atualizadoEm               DateTime @updatedAt
 }
 

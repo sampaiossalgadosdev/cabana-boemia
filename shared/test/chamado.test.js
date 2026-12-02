@@ -105,6 +105,9 @@ test('valor da perda = subtotal − desconto (sem a taxa)', () => {
   assert.equal(valorDaPerda({ subtotalCentavos: 3000, descontoCentavos: 500, taxaEntregaCentavos: 700 }), 2500);
   assert.equal(valorDaPerda({ subtotalCentavos: 3000 }), 3000);
   assert.equal(valorDaPerda({ subtotalCentavos: 100, descontoCentavos: 300 }), 0);
+  // Cupom de lançamento: não reduz a perda (a loja perdeu os produtos inteiros).
+  assert.equal(valorDaPerda({ subtotalCentavos: 3000, descontoCentavos: 210, cupomLancamentoCentavos: 210 }), 3000);
+  assert.equal(valorDaPerda({ subtotalCentavos: 3000, descontoCentavos: 710, cupomLancamentoCentavos: 210 }), 2500);
 });
 
 test('partes do endereço do pedido', () => {

@@ -22,7 +22,8 @@
     "./reajuste": "./src/reajuste.js",
     "./entregador": "./src/entregador.js",
     "./endereco": "./src/endereco.js",
-    "./chamado": "./src/chamado.js"
+    "./chamado": "./src/chamado.js",
+    "./cupomLancamento": "./src/cupomLancamento.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

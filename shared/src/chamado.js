@@ -168,9 +168,14 @@ export function situacaoDaEntrega(c) {
   return 'A_CAMINHO';
 }
 
-/** Valor dos produtos de um pedido perdido (sem a taxa): subtotal − desconto, nunca negativo. */
+/**
+ * Valor dos produtos de um pedido perdido (sem a taxa): subtotal − desconto da loja, nunca
+ * negativo. O cupom de lançamento (dentro do desconto total) não entra: quem paga o cupom é o
+ * Taaki e a loja perdeu os produtos inteiros (Etapa 5).
+ */
 export function valorDaPerda(p) {
-  return Math.max(0, (p.subtotalCentavos ?? 0) - (p.descontoCentavos ?? 0));
+  const descontoDaLoja = (p.descontoCentavos ?? 0) - (p.cupomLancamentoCentavos ?? 0);
+  return Math.max(0, (p.subtotalCentavos ?? 0) - Math.max(0, descontoDaLoja));
 }
 
 /**

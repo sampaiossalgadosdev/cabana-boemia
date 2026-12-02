@@ -206,32 +206,33 @@ model Usuario {
 
   loja Loja? @relation(fields: [lojaId], references: [id], onDelete: Restrict)
 
-  refreshTokens          RefreshToken[]
-  pedidosCriados         Pedido[]
-  movimentacoes          MovimentacaoEstoque[]
-  caixasAbertos          Caixa[]               @relation("CaixaAbertoPor")
-  caixasFechados         Caixa[]               @relation("CaixaFechadoPor")
-  movimentosCaixa        MovimentoCaixa[]
-  anuncios               Anuncio[]
-  lancamentos            LancamentoLoja[]
-  fechamentosQuitados    FechamentoSemanal[]
-  alertasResolvidos      AlertaPlataforma[]
-  estornos               Estorno[]             @relation("EstornoUsuario")
-  estornosResolvidos     Estorno[]             @relation("EstornoResolvidoPor")
-  impressoes             TrabalhoImpressao[]
-  recebimentos           Recebimento[]         @relation("RecebimentoPor")
-  recebimentosDesfeitos  Recebimento[]         @relation("RecebimentoDesfeitoPor")
-  itensLancados          ItemPedido[]          @relation("ItemLancadoPor")
-  enviosGarcom           EnvioGarcom[]
-  informesInsumo         InformeInsumo[]
-  entregador             Entregador?
-  chamadosPronto         ChamadoEntrega[]      @relation("ChamadoPor")
-  dispositivosPush       DispositivoPush[]
-  chamadosEntregues      ChamadoEntrega[]      @relation("ChamadoEntreguePor")
-  dinheirosRecebidos     ChamadoEntrega[]      @relation("ChamadoDinheiroRecebidoPor")
-  dinheirosLiberados     ChamadoEntrega[]      @relation("ChamadoDinheiroLiberadoPor")
-  pedidosDevolvidos      Pedido[]              @relation("PedidoDevolvidoPor")
-  ocorrenciasRegistradas OcorrenciaEntrega[]   @relation("OcorrenciaRegistradaPor")
+  refreshTokens              RefreshToken[]
+  pedidosCriados             Pedido[]
+  movimentacoes              MovimentacaoEstoque[]
+  caixasAbertos              Caixa[]                @relation("CaixaAbertoPor")
+  caixasFechados             Caixa[]                @relation("CaixaFechadoPor")
+  movimentosCaixa            MovimentoCaixa[]
+  anuncios                   Anuncio[]
+  lancamentos                LancamentoLoja[]
+  fechamentosQuitados        FechamentoSemanal[]
+  alertasResolvidos          AlertaPlataforma[]
+  estornos                   Estorno[]              @relation("EstornoUsuario")
+  estornosResolvidos         Estorno[]              @relation("EstornoResolvidoPor")
+  impressoes                 TrabalhoImpressao[]
+  recebimentos               Recebimento[]          @relation("RecebimentoPor")
+  recebimentosDesfeitos      Recebimento[]          @relation("RecebimentoDesfeitoPor")
+  itensLancados              ItemPedido[]           @relation("ItemLancadoPor")
+  enviosGarcom               EnvioGarcom[]
+  informesInsumo             InformeInsumo[]
+  entregador                 Entregador?
+  chamadosPronto             ChamadoEntrega[]       @relation("ChamadoPor")
+  dispositivosPush           DispositivoPush[]
+  chamadosEntregues          ChamadoEntrega[]       @relation("ChamadoEntreguePor")
+  dinheirosRecebidos         ChamadoEntrega[]       @relation("ChamadoDinheiroRecebidoPor")
+  dinheirosLiberados         ChamadoEntrega[]       @relation("ChamadoDinheiroLiberadoPor")
+  pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
+  ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
+  fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
 
   @@index([lojaId])
 }
@@ -613,6 +614,9 @@ model Pedido {
   origemTaxaEntrega              OrigemTaxaEntrega?
   valorEntregadorCentavos        Int?
   valorPlataformaEntregaCentavos Int?
+  /// Percentual do entregador na taxa que valia na criação (Etapa 4 dos entregadores; só com
+  /// entregador da plataforma, 0 a 100, CHECK). Os valores acima já saíram dele.
+  percentualEntregador           Int?
   /// Pago online (gravado na criação; nulo = pago na entrega). Nunca muda.
   meioOnline                     MetodoPagamentoOnline?
   /// Cartão pelo app: o tipo real que o Mercado Pago informou na aprovação (CHECK: só no CARTAO_ONLINE).
@@ -630,21 +634,22 @@ model Pedido {
   /// Cancelado pelo cliente no app (o PDV mostra com destaque).
   canceladoPeloCliente           Boolean                @default(false)
 
-  loja               Loja                    @relation(fields: [lojaId], references: [id])
-  devolvidoPor       Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
-  ocorrenciasEntrega OcorrenciaEntrega[]
-  cliente            Cliente?                @relation(fields: [clienteId], references: [id])
-  caixa              Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
-  criadoPor          Usuario?                @relation(fields: [criadoPorId], references: [id])
-  itens              ItemPedido[]
-  enviosGarcom       EnvioGarcom[]
-  impressoes         TrabalhoImpressao[]
-  pagamentos         Pagamento[]
-  recebimentos       Recebimento[]
-  lancamentos        LancamentoLoja[]
-  usoCampanha        UsoCampanhaFreteGratis?
-  alertas            AlertaPlataforma[]
-  chamado            ChamadoEntrega?
+  loja                  Loja                    @relation(fields: [lojaId], references: [id])
+  devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
+  ocorrenciasEntrega    OcorrenciaEntrega[]
+  cliente               Cliente?                @relation(fields: [clienteId], references: [id])
+  caixa                 Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  criadoPor             Usuario?                @relation(fields: [criadoPorId], references: [id])
+  itens                 ItemPedido[]
+  enviosGarcom          EnvioGarcom[]
+  impressoes            TrabalhoImpressao[]
+  pagamentos            Pagamento[]
+  recebimentos          Recebimento[]
+  lancamentos           LancamentoLoja[]
+  usoCampanha           UsoCampanhaFreteGratis?
+  alertas               AlertaPlataforma[]
+  chamado               ChamadoEntrega?
+  lancamentosEntregador LancamentoEntregador[]
 
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
@@ -1436,6 +1441,8 @@ model Entregador {
   chamados    ChamadoEntrega[]
   recusas     RecusaChamado[]
   ocorrencias OcorrenciaEntrega[]
+  lancamentos LancamentoEntregador[]
+  fechamentos FechamentoEntregador[]
 }
 
 /// Histórico das mudanças de online/offline (só inserção).
@@ -1579,6 +1586,8 @@ enum TipoOcorrenciaEntrega {
   CLIENTE_NAO_ATENDEU
   CANCELADO_APOS_ACEITE
   PEDIDO_PERDIDO
+  /// Cancelado pelo ADMIN com o dinheiro do pedido com o entregador (sem a baixa da loja): o ADMIN resolve.
+  CANCELADO_COM_DINHEIRO
 }
 
 model OcorrenciaEntrega {
@@ -1594,13 +1603,80 @@ model OcorrenciaEntrega {
   registradoPorId Int?
   criadoEm        DateTime              @default(now())
 
-  pedido        Pedido      @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
-  loja          Loja        @relation(fields: [lojaId], references: [id], onDelete: Restrict)
-  entregador    Entregador? @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
-  registradoPor Usuario?    @relation("OcorrenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  pedido               Pedido                @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja                 Loja                  @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  entregador           Entregador?           @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  registradoPor        Usuario?              @relation("OcorrenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  lancamentoEntregador LancamentoEntregador?
 
   @@index([criadoEm])
   @@index([pedidoId])
   @@index([lojaId])
   @@index([entregadorId])
+}
+
+// ───────── Entregadores, Etapa 4: fechamento diário (Pix manual) ─────────
+
+/// GANHO = a taxa do entregador num pedido (Entregue, Cliente não atendeu ou cancelado depois do
+/// "Retirei"); PERDA = desconto de um pedido perdido/derrubado (valor negativo).
+enum TipoLancamentoEntregador {
+  GANHO
+  PERDA
+}
+
+/// AGUARDANDO_PAGAMENTO = saldo a pagar (Pix manual); PAGO = o ADMIN marcou; SEM_PAGAMENTO = saldo
+/// zero ou negativo (o negativo passa para o próximo fechamento).
+enum StatusFechamentoEntregador {
+  AGUARDANDO_PAGAMENTO
+  PAGO
+  SEM_PAGAMENTO
+}
+
+/// Livro do entregador: gravado no momento do evento (só inserção; trigger: só ganha o fechamento).
+/// Um GANHO por pedido; uma PERDA por ocorrência.
+model LancamentoEntregador {
+  id            Int                      @id @default(autoincrement())
+  entregadorId  Int
+  pedidoId      Int
+  lojaId        Int
+  tipo          TipoLancamentoEntregador
+  valorCentavos Int
+  ocorrenciaId  Int?                     @unique
+  criadoEm      DateTime                 @default(now())
+  fechamentoId  Int?
+
+  entregador Entregador            @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  pedido     Pedido                @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  ocorrencia OcorrenciaEntrega?    @relation(fields: [ocorrenciaId], references: [id], onDelete: Restrict)
+  fechamento FechamentoEntregador? @relation(fields: [fechamentoId], references: [id], onDelete: Restrict)
+
+  @@index([entregadorId, fechamentoId])
+  @@index([criadoEm])
+  @@index([fechamentoId])
+}
+
+/// Fechamento do dia dos entregadores (03:00 a 03:00, Brasília) de um entregador. saldo = bruto −
+/// descontos + saldo anterior (o negativo do último fechamento). Não se apaga; só o pagamento muda.
+model FechamentoEntregador {
+  id                    Int                        @id @default(autoincrement())
+  entregadorId          Int
+  dia                   DateTime                   @db.Date
+  quantidadeEntregas    Int
+  brutoCentavos         Int
+  descontosCentavos     Int
+  saldoAnteriorCentavos Int
+  saldoCentavos         Int
+  status                StatusFechamentoEntregador
+  pagoEm                DateTime?
+  pagoPorId             Int?
+  observacao            String?                    @db.VarChar(300)
+  criadoEm              DateTime                   @default(now())
+
+  entregador  Entregador             @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  pagoPor     Usuario?               @relation("FechamentoEntregadorPagoPor", fields: [pagoPorId], references: [id], onDelete: Restrict)
+  lancamentos LancamentoEntregador[]
+
+  @@unique([entregadorId, dia])
+  @@index([dia])
+  @@index([status])
 }

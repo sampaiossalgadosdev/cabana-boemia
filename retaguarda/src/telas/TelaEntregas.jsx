@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { formatarDataHora } from '../lib/formatar.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { formatarCelular } from '../lib/entregadores.js';
-import { Campo, Confirmar, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { Confirmar, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 import {
   NOME_OCORRENCIA,
   NOME_SITUACAO,
@@ -135,20 +135,14 @@ export function TelaEntregas() {
       <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
         <div className="cartao__topo">
           <h2 className="cartao__titulo">Ocorrências</h2>
-        </div>
-        <div className="grade-form">
-          <Campo rotulo="Mostrar">
-            {(id) => (
-              <select id={id} className="entrada" value={tipo} onChange={(ev) => setTipo(ev.target.value)}>
-                <option value="">Todas (últimas 200)</option>
-                {Object.entries(NOME_OCORRENCIA).map(([valor, nome]) => (
-                  <option key={valor} value={valor}>
-                    {nome}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Campo>
+          <select className="entrada" aria-label="Mostrar ocorrências" value={tipo} onChange={(ev) => setTipo(ev.target.value)} style={{ width: 'auto' }}>
+            <option value="">Todas (últimas 200)</option>
+            {Object.entries(NOME_OCORRENCIA).map(([valor, nome]) => (
+              <option key={valor} value={valor}>
+                {nome}
+              </option>
+            ))}
+          </select>
         </div>
         <EstadoCarga carga={ocorrencias}>
           {({ ocorrencias: lista }) =>

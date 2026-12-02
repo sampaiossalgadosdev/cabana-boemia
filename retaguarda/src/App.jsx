@@ -26,6 +26,7 @@ import {
   IconeCartao,
   IconeSino,
   IconeCofre,
+  IconeMoto,
 } from './componentes/Icones.jsx';
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
@@ -49,6 +50,8 @@ import { TelaAlertas } from './telas/TelaAlertas.jsx';
 import { TelaPagamentosAdmin } from './telas/TelaPagamentosAdmin.jsx';
 import { TelaFechamento } from './telas/TelaFechamento.jsx';
 import { TelaFinanceiro } from './telas/TelaFinanceiro.jsx';
+import { TelaEntregadores } from './telas/TelaEntregadores.jsx';
+import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
 
 const ICONES = {
   'cardapio-do-dia': IconeCardapioDia,
@@ -73,6 +76,8 @@ const ICONES = {
   pagamentos: IconeCartao,
   fechamento: IconeCofre,
   financeiro: IconeCofre,
+  entregadores: IconeMoto,
+  'config-plataforma': IconeConfig,
 };
 
 const COMPONENTES = {
@@ -98,6 +103,8 @@ const COMPONENTES = {
   pagamentos: TelaPagamentosAdmin,
   fechamento: TelaFechamento,
   financeiro: TelaFinanceiro,
+  entregadores: TelaEntregadores,
+  'config-plataforma': TelaConfigPlataforma,
 };
 
 export function App() {

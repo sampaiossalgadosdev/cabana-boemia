@@ -171,3 +171,13 @@ export const IconeCofre = (p) => (
     <path d="M12 9v-1M7 19v2M17 19v2" />
   </Svg>
 );
+
+/** Moto (entregadores). */
+export const IconeMoto = (p) => (
+  <Svg {...p}>
+    <circle cx="6" cy="17" r="3" />
+    <circle cx="18" cy="17" r="3" />
+    <path d="M9 17h6l2-6h-4l-2-3H8" />
+    <path d="M14 8h3l1 3" />
+  </Svg>
+);

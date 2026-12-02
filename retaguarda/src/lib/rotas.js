@@ -23,11 +23,13 @@ export const TELAS_LOJA = [
 export const TELAS_PLATAFORMA = [
   { caminho: 'lojas', titulo: 'Lojas' },
   { caminho: 'bairros-cidade', titulo: 'Bairros da cidade' },
+  { caminho: 'entregadores', titulo: 'Entregadores' },
   { caminho: 'anuncios', titulo: 'Anúncios' },
   { caminho: 'exclusoes', titulo: 'Exclusão de contas' },
   { caminho: 'alertas', titulo: 'Alertas' },
   { caminho: 'pagamentos', titulo: 'Pagamentos online' },
   { caminho: 'financeiro', titulo: 'Financeiro' },
+  { caminho: 'config-plataforma', titulo: 'Configurações da plataforma' },
 ];
 
 /** Todas (para reconhecer o caminho). */

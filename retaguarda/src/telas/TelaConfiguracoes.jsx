@@ -16,8 +16,49 @@ export function TelaConfiguracoes() {
         </div>
       </div>
       <EstadoCarga carga={carga}>{({ config }) => <FormConfig config={config} aoSalvar={carga.recarregar} />}</EstadoCarga>
+      <RetiradaNoBalcao />
       <SalaoPeloCelular />
     </>
+  );
+}
+
+/**
+ * "Aceita retirada no balcão": o app e o site oferecem "Retirar no balcão" (sem endereço nem
+ * taxa). Salva na hora, à parte do formulário. O PDV continua com a retirada da encomenda.
+ */
+function RetiradaNoBalcao() {
+  const carga = useCarregar(() => api.retirada.obter());
+  const avisar = useAvisar();
+  const [salvando, setSalvando] = useState(false);
+  async function mudar(ativo) {
+    setSalvando(true);
+    try {
+      await api.retirada.definir(ativo);
+      avisar(ativo ? 'Retirada no balcão ligada.' : 'Retirada no balcão desligada.');
+      await carga.recarregar();
+    } catch (err) {
+      avisar(err.message, 'erro');
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <section className="cartao">
+      <EstadoCarga carga={carga}>
+        {({ ativo }) => (
+          <div className="cartao__topo">
+            <div>
+              <h2 className="cartao__titulo">Aceita retirada no balcão</h2>
+              <p className="pagina__sub">
+                No app e no site, o cliente pode escolher retirar o pedido na loja, sem taxa de entrega. Ele paga no
+                balcão (qualquer forma) ou pelo app.
+              </p>
+            </div>
+            <Interruptor ligado={ativo} desabilitado={salvando} rotulo="Aceita retirada no balcão" aoMudar={mudar} />
+          </div>
+        )}
+      </EstadoCarga>
+    </section>
   );
 }
 

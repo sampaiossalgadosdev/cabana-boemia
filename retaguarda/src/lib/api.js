@@ -202,6 +202,23 @@ export const api = {
       criar: (dados) => post('/plataforma/bairros', dados),
       alterar: (id, dados) => patch(`/plataforma/bairros/${id}`, dados),
     },
+    /** Tabela de bairros do Taaki (lojas com entregador do Taaki). */
+    bairrosTaaki: {
+      listar: () => get('/plataforma/bairros-taaki'),
+      definir: (bairroId, dados) => put(`/plataforma/bairros-taaki/${bairroId}`, dados),
+    },
+    entregadores: {
+      listar: () => get('/plataforma/entregadores'),
+      criar: (dados) => post('/plataforma/entregadores', dados),
+      alterar: (id, dados) => patch(`/plataforma/entregadores/${id}`, dados),
+      desativar: (id) => post(`/plataforma/entregadores/${id}/desativar`),
+      reativar: (id) => post(`/plataforma/entregadores/${id}/reativar`),
+      redefinirAcesso: (id, senha) => put(`/plataforma/entregadores/${id}/senha`, { senha }),
+    },
+    configuracoes: {
+      obter: () => get('/plataforma/configuracoes'),
+      salvar: (dados) => put('/plataforma/configuracoes', dados),
+    },
   },
   estoque: {
     obter: () => get('/retaguarda/estoque'),
@@ -210,6 +227,11 @@ export const api = {
     movimentacoes: (filtro) => get(`/retaguarda/estoque/movimentacoes${consulta(filtro)}`),
     criarInsumo: (dados) => post('/retaguarda/insumos', dados),
     alterarInsumo: (id, dados) => put(`/retaguarda/insumos/${id}`, dados),
+  },
+  /** "Aceita retirada no balcão" (app e site) da loja. */
+  retirada: {
+    obter: () => get('/retaguarda/retirada'),
+    definir: (ativo) => put('/retaguarda/retirada', { ativo }),
   },
   /** "Salão pelo celular" (app Taaki Garçom) da loja. */
   salaoCelular: {

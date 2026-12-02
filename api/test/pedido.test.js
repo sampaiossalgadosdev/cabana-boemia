@@ -397,6 +397,9 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
         taxaBairroCentavos: 500,
         freteGratis: null,
         origemFreteGratis: 'NENHUM',
+        // Cupom de lançamento (Etapa 5; o site nunca tem).
+        descontoCentavos: 0,
+        cupom: null,
         itens: [
           // `adicionais`: preço de agora dos adicionais do produto (nenhum ligado aqui).
           { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [] },

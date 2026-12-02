@@ -10,6 +10,7 @@ import { criarFinanceiroController } from '../controllers/financeiro.controller.
 import * as ent from '../controllers/entregador.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
+import { criarCupomAdminController } from '../controllers/cupomLancamento.controller.js';
 
 /**
  * Rotas da plataforma (Taaki Delivery): só ADMIN (o DONO leva 403), nunca em cache.
@@ -25,6 +26,7 @@ import { criarFechamentoEntregadorAdminController } from '../controllers/fechame
  * - Entregadores do Taaki (criar, editar, ativar/desativar, redefinir acesso), configurações
  *   globais da plataforma e a tabela de bairros do Taaki (lojas com entregador do Taaki).
  * - Pagamento dos entregadores: fechamento diário (03:00), visão do Taaki e "Marcar como pago".
+ * - Cupom de lançamento: ligar, período, regra, teto total e o desconto por loja.
  */
 /** Corpo cru da imagem (até 500 KB; o tipo é conferido pelos bytes no service). */
 export const corpoImagem = () => express.raw({ type: () => true, limit: '520kb' });
@@ -38,6 +40,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const entregadores = ent.criarEntregadoresAdminController(relogio);
   const entregas = criarEntregaAdminController(relogio);
   const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
+  const cupom = criarCupomAdminController();
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -78,6 +81,10 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/pagamentos-entregadores', assincrono(pagEntregadores.listar));
   r.get('/pagamentos-entregadores/:id', assincrono(pagEntregadores.detalhe));
   r.post('/pagamentos-entregadores/:id/pago', assincrono(pagEntregadores.pago));
+  // Cupom de lançamento (Etapa 5): configuração e o relatório por loja.
+  r.get('/cupom-lancamento', assincrono(cupom.obter));
+  r.put('/cupom-lancamento', assincrono(cupom.salvar));
+  r.get('/cupom-lancamento/relatorio', assincrono(cupom.relatorio));
   r.get('/configuracoes', assincrono(ent.obterConfiguracao));
   r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));

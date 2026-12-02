@@ -41,6 +41,7 @@ import * as mapaRepo from '../repositories/mapa.repository.js';
 import { limparChave, problemaNaChave } from '../lib/nfce.js';
 import { campanhaElegivel, liberarCampanha, reservarCampanha } from './campanha.service.js';
 import { estornarDoPedido } from './livroRazao.service.js';
+import { cupomDoPedido, cupomPublico, direitoAoCupom, liberarCupom, reservarCupom } from './cupomLancamento.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
@@ -168,7 +169,7 @@ export function motivoIndisponivel(produto, { canal, turnoId }) {
 export function conferirTotalEsperado(
   totalEsperadoCentavos,
   valores,
-  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM' } = {},
+  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM', cupom = null } = {},
 ) {
   if (totalEsperadoCentavos === valores.totalCentavos) return;
   throw new ErroHttp(409, 'Os preços mudaram. Confira o novo total e confirme de novo.', {
@@ -182,6 +183,9 @@ export function conferirTotalEsperado(
       taxaBairroCentavos,
       freteGratis,
       origemFreteGratis,
+      // Cupom de lançamento de agora (null = acabou o período, já usado ou sem direito).
+      descontoCentavos: valores.descontoCentavos ?? 0,
+      cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null,
       itens: [...new Map(valores.linhas.map((l) => [l.produto.id, l])).values()].map((l) => ({
         produtoId: l.produto.id,
         nome: l.produto.nome,
@@ -423,7 +427,9 @@ export function pedidoPublico(p) {
     bairroNome: p.bairroNome,
     subtotalCentavos: p.subtotalCentavos,
     taxaEntregaCentavos: p.taxaEntregaCentavos,
+    // Desconto total (da equipe + o cupom de lançamento); a parte do cupom vem à parte.
     descontoCentavos: p.descontoCentavos ?? 0,
+    cupomLancamento: cupomPublico(p),
     totalCentavos: p.totalCentavos,
     formaPagamento: p.formaPagamento,
     trocoParaCentavos: p.trocoParaCentavos,
@@ -900,11 +906,24 @@ async function calcularCobranca(tx, d) {
   // Parte do entregador do Taaki na taxa (configuração da plataforma; só divide a taxa por dentro).
   const { percentualEntregador } = await configuracaoPlataforma.obter(tx);
   const freteGratis = freteGratisDaConfig(config, { canal: ehCanalDoCliente(d.canal) ? 'SITE' : d.canal });
+  // Cupom de lançamento (Etapa 5): só no app, sobre os produtos (nunca a taxa). Na criação a
+  // leitura do direito e do teto total fica travada até o commit (`travarCupom`). Ligadas as
+  // duas, vale o cupom e a campanha de frete grátis não é aplicada.
+  const cupom =
+    d.canal === 'APP' && d.cliente
+      ? await cupomDoPedido(tx, d.cliente, doItens.subtotalCentavos, {
+          canal: d.canal,
+          agora: d.agora,
+          env: d.env,
+          travar: Boolean(d.travarCupom),
+        })
+      : null;
+  const descontoCentavos = d.ajustes.descontoCentavos + (cupom?.descontoCentavos ?? 0);
   const elegivel =
-    d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
+    !cupom && d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
   const split = calcularSplit({
     subtotalCentavos: doItens.subtotalCentavos,
-    descontoCentavos: d.ajustes.descontoCentavos,
+    descontoCentavos,
     modoEntrega,
     comEntrega,
     taxaEntregaCentavos: taxaCheiaCentavos,
@@ -916,10 +935,10 @@ async function calcularCobranca(tx, d) {
   const valores = {
     ...doItens,
     taxaEntregaCentavos: split.taxaCobradaCentavos,
-    descontoCentavos: d.ajustes.descontoCentavos,
+    descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador };
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom };
 }
 
 async function criarNaTransacao(tx, d) {
@@ -934,13 +953,17 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador } = await calcularCobranca(tx, d);
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom } = await calcularCobranca(tx, {
+    ...d,
+    travarCupom: true,
+  });
   if (d.entrega.encomenda) validarAgendamento(d.entrega.agendadoPara, d.agora, horaViradaDe(config));
   if (ehCanalDoCliente(d.canal)) {
     conferirTotalEsperado(d.totalEsperadoCentavos, valores, {
       taxaBairroCentavos: d.endereco ? taxaCheiaCentavos : null,
       freteGratis,
       origemFreteGratis: split.origemFreteGratis,
+      cupom,
     });
   }
   validarPagamento(d.pagamento, valores.totalCentavos, { obrigatorio: d.canal !== 'SALAO' });
@@ -1007,6 +1030,10 @@ async function criarNaTransacao(tx, d) {
       percentualEntregador: split.valorEntregadorCentavos != null ? percentualEntregador : null,
       // Taxa antes do frete grátis: base do crédito da campanha no livro-razão (Etapa 6).
       taxaEntregaCheiaCentavos: d.endereco ? split.taxaCheiaCentavos : null,
+      // Cupom de lançamento: a parte do cupom no desconto e a regra que valia (o relatório não muda depois).
+      cupomLancamentoCentavos: cupom?.descontoCentavos ?? null,
+      cupomPercentual: cupom?.percentual ?? null,
+      cupomTetoCentavos: cupom?.tetoCentavos ?? null,
       ...(d.geo ?? {}),
     },
     tx,
@@ -1027,6 +1054,18 @@ async function criarNaTransacao(tx, d) {
       throw new ErroHttp(409, 'O frete grátis da primeira compra já foi usado neste telefone. Confira o novo total.', {
         codigo: 'PRECO_ALTERADO',
         detalhes: { origemFreteGratis: 'NENHUM' },
+      });
+    }
+  }
+
+  // 9b. Cupom de lançamento: uma vez por telefone e por conta. A leitura já estava travada; o
+  //     único do banco é a segunda defesa (409, nada fica gravado).
+  if (cupom) {
+    const reservou = await reservarCupom(tx, { telefoneHash: cupom.telefoneHash, clienteId: d.cliente.id ?? null, pedidoId, agora: d.agora });
+    if (!reservou) {
+      throw new ErroHttp(409, 'O cupom de lançamento já foi usado neste telefone ou nesta conta. Confira o novo total.', {
+        codigo: 'PRECO_ALTERADO',
+        detalhes: { cupom: null },
       });
     }
   }
@@ -1146,7 +1185,14 @@ export async function previaDoPedido(
   };
   const r = await calcularCobranca(prisma, d);
   const conexao = await conexaoRepo.buscarDaLoja(lojaId);
+  // Cupom de lançamento: sem direito só porque o telefone não está verificado = a faixa.
+  const verificarTelefoneCupom =
+    canal === 'APP' && !r.cupom && (await direitoAoCupom(prisma, d.cliente, { canal, agora, env })).motivo === 'VERIFICAR_TELEFONE'
+      ? !(await direitoAoCupom(prisma, { ...d.cliente, telefoneVerificado: true }, { canal, agora, env })).motivo
+      : false;
   const campanhaPossivel =
+    !r.cupom &&
+    !verificarTelefoneCupom &&
     canal === 'APP' &&
     campanhaLigada(env) &&
     !cliente.telefoneVerificado &&
@@ -1157,7 +1203,13 @@ export async function previaDoPedido(
     subtotalCentavos: r.valores.subtotalCentavos,
     taxaEntregaCentavos: r.valores.taxaEntregaCentavos,
     taxaCheiaCentavos: r.taxaCheiaCentavos,
+    descontoCentavos: r.valores.descontoCentavos,
     totalCentavos: r.valores.totalCentavos,
+    // Cupom de lançamento já aplicado (null = sem cupom) e a faixa "Verifique seu telefone…".
+    cupom: r.cupom
+      ? { nome: r.cupom.nome, descontoCentavos: r.cupom.descontoCentavos, percentual: r.cupom.percentual, tetoCentavos: r.cupom.tetoCentavos }
+      : null,
+    verificarTelefoneCupom,
     origemTaxa: r.split.origemTaxaEntrega ?? (r.split.taxaCheiaCentavos > 0 ? 'AREA' : null),
     distanciaMetros: geo?.distanciaMetros ?? null,
     distanciaEstimada: geo?.distanciaOrigem === 'ESTIMADA',
@@ -1453,8 +1505,9 @@ export async function cancelarNaTransacao(
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
   // Chamado do entregador do Taaki (se havia): sai de todas as listas.
   await chamadoRepo.encerrar(id, agora, tx);
-  // Frete grátis da primeira compra volta para o telefone (reservado ou já usado).
+  // Frete grátis da primeira compra e cupom de lançamento voltam para o telefone.
   await liberarCampanha(tx, id);
+  await liberarCupom(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
   await estornarDoPedido(tx, id, { usuarioId, agora });
 

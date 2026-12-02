@@ -18,6 +18,7 @@ const SELECT_PEDIDO_CHAMADO = {
   observacao: true,
   subtotalCentavos: true,
   descontoCentavos: true,
+  cupomLancamentoCentavos: true,
   clienteId: true,
   loja: { select: { id: true, nome: true, whatsapp: true, endereco: true, logoUrl: true } },
 };

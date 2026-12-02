@@ -9,6 +9,7 @@ import { criarClienteController } from '../controllers/cliente.controller.js';
 import { lojaDoSite } from '../middlewares/loja.js';
 import { criarLimitadorMapa, criarMapaController } from '../controllers/mapa.controller.js';
 import { pagamentosPadrao } from '../services/pagamento.service.js';
+import { criarCupomClienteHandler } from '../controllers/cupomLancamento.controller.js';
 
 /** Dados pessoais: nunca em cache. */
 function semCache(req, res, next) {
@@ -65,6 +66,8 @@ export function criarClienteRoutes({
   r.post('/telefone/enviar', tel.porIp, tel.reenvio, tel.porHora, assincrono(c.enviarCodigoDaConta));
   r.post('/telefone/verificar', tel.errosCodigo, assincrono(c.verificarTelefoneDaConta));
   r.put('/marketing', assincrono(c.definirMarketing));
+  // Cupom de lançamento que o cliente tem agora (a sacola do app mostra a prévia).
+  r.get('/cupom-lancamento', assincrono(criarCupomClienteHandler(relogio ?? (() => new Date()))));
   // Busca do endereço no mapa (Geocoding pelo servidor; a chave não vai ao app).
   r.post('/mapa/geocodificar', criarLimitadorMapa({ chave: (req) => `cliente:${req.cliente.id}` }), assincrono(mapa.geocodificarEndereco));
   r.get('/enderecos', assincrono(c.listarEnderecos));

@@ -229,6 +229,11 @@ export const api = {
       reativar: (id) => post(`/plataforma/entregadores/${id}/reativar`),
       redefinirAcesso: (id, senha) => put(`/plataforma/entregadores/${id}/senha`, { senha }),
     },
+    cupomLancamento: {
+      obter: () => get('/plataforma/cupom-lancamento'),
+      salvar: (dados) => put('/plataforma/cupom-lancamento', dados),
+      relatorio: ({ de, ate } = {}) => get(`/plataforma/cupom-lancamento/relatorio${consulta({ de, ate })}`),
+    },
     configuracoes: {
       obter: () => get('/plataforma/configuracoes'),
       salvar: (dados) => put('/plataforma/configuracoes', dados),

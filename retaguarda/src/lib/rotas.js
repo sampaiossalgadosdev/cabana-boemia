@@ -31,6 +31,7 @@ export const TELAS_PLATAFORMA = [
   { caminho: 'alertas', titulo: 'Alertas' },
   { caminho: 'pagamentos', titulo: 'Pagamentos online' },
   { caminho: 'financeiro', titulo: 'Financeiro' },
+  { caminho: 'cupom-lancamento', titulo: 'Cupom de lançamento' },
   { caminho: 'config-plataforma', titulo: 'Configurações da plataforma' },
 ];
 

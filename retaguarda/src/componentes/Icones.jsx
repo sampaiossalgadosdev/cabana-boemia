@@ -164,6 +164,13 @@ export const IconeMegafone = (p) => (
   </Svg>
 );
 
+export const IconeCupom = (p) => (
+  <Svg {...p}>
+    <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" />
+    <path d="M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01" />
+  </Svg>
+);
+
 export const IconeCofre = (p) => (
   <Svg {...p}>
     <rect x="3" y="5" width="18" height="14" rx="2" />

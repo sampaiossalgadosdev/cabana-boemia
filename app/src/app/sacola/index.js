@@ -288,7 +288,7 @@ export default function TelaSacola() {
           {resumo.cupom && (
             <View style={s.linhaResumo}>
               <Text style={[s.resumoRotulo, s.cupom]}>{resumo.cupom.nome}</Text>
-              <Text style={[s.resumoValor, s.cupom]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
+              <Text style={[s.resumoValor, s.cupom, { flexShrink: 0 }]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
             </View>
           )}
           <View style={[s.linhaResumo, s.linhaTotal]}>

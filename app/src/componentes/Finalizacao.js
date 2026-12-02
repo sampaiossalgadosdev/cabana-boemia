@@ -546,7 +546,7 @@ export function Finalizacao({ onEditarTelefone }) {
         {resumo.cupom && (
           <View style={s.linhaResumo} accessibilityLabel={`${resumo.cupom.nome}: menos ${formatarPreco(resumo.cupom.descontoCentavos)}`}>
             <Text style={[s.rotuloResumo, s.gratis, { flexShrink: 1 }]}>{resumo.cupom.nome}</Text>
-            <Text style={[s.valor, s.gratis]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
+            <Text style={[s.valor, s.gratis, { flexShrink: 0 }]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
           </View>
         )}
         <View style={[s.linhaResumo, s.divisoria]}>

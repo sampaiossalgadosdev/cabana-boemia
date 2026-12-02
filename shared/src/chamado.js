@@ -59,6 +59,9 @@ export const ETAPAS_CLIENTE = [
   'ENTREGUE',
 ];
 
+/** Etapas de exceção (Etapa 3): refação (pedido perdido pelo entregador) e não entregue. */
+export const ETAPAS_EXCECAO_CLIENTE = ['ATRASADO', 'NAO_ENTREGUE'];
+
 export const TEXTO_ETAPA_CLIENTE = {
   AGUARDANDO_LOJA: 'Aguardando a loja',
   EM_PREPARO: 'Em preparo',
@@ -69,6 +72,8 @@ export const TEXTO_ETAPA_CLIENTE = {
   PRONTO_PARA_RETIRAR: 'Pronto para retirar',
   RETIRADO: 'Retirado',
   CANCELADO: 'Cancelado',
+  ATRASADO: 'Atrasado: seu pedido está sendo refeito',
+  NAO_ENTREGUE: 'Não entregue: cliente não atendeu',
 };
 
 /**
@@ -84,8 +89,13 @@ export const TEXTO_ETAPA_CLIENTE = {
 export function etapaDoCliente(p) {
   const { status, chamado } = p;
   if (status === 'AGUARDANDO_PAGAMENTO' || status === 'EXPIRADO') return null;
+  // "Pedido devolvido: cliente não atendeu" (pago online = finalizado; na entrega = cancelado).
+  if (p.naoEntregueEm) return 'NAO_ENTREGUE';
   if (status === 'CANCELADO') return 'CANCELADO';
   if (status === 'FINALIZADO') return p.retirarNoBalcao ? 'RETIRADO' : 'ENTREGUE';
+  // Etapa 3: entregue em dinheiro (espera a baixa da loja, mas para o cliente já chegou) e refação.
+  if (chamado?.status === 'ACEITO' && chamado.entregueEm) return 'ENTREGUE';
+  if (chamado?.status === 'ACEITO' && chamado.refacaoDesde) return 'ATRASADO';
   if (status === 'SAIU_ENTREGA') return 'SAIU_PARA_ENTREGA';
   if (chamado?.status === 'ACEITO') return chamado.retiradoEm ? 'SAIU_PARA_ENTREGA' : 'ENTREGADOR_A_CAMINHO';
   if (chamado?.status === 'DISPONIVEL') return 'CHAMANDO_ENTREGADOR';
@@ -113,4 +123,74 @@ export function linkWhatsapp(telefone, texto) {
   const n = numeroWhatsapp(telefone);
   if (!n) return null;
   return `https://wa.me/${n}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+}
+
+// ───────── Etapa 3: entrega e exceções ─────────
+
+const ms3 = (d) => (d == null ? null : d instanceof Date ? d.getTime() : new Date(d).getTime());
+
+/**
+ * Dinheiro pendente com o entregador: entregou um pedido em dinheiro e a loja ainda não deu a
+ * baixa ("Recebi o dinheiro do entregador") nem o ADMIN liberou. Enquanto houver, ele não aceita
+ * pedido novo.
+ */
+export function dinheiroPendente(c) {
+  return Boolean(c && c.entregueEm && c.dinheiroCentavos != null && !c.dinheiroRecebidoEm && !c.dinheiroLiberadoEm);
+}
+
+/**
+ * Quanto falta (ms) para o "Cliente não atendeu" aparecer: `esperaMin` depois do "Cheguei".
+ * 0 = já pode; null = ainda não chegou.
+ */
+export function esperaParaNaoAtendeu(chegouEm, esperaMin, agora = new Date()) {
+  const t = ms3(chegouEm);
+  if (t == null) return null;
+  return Math.max(0, t + esperaMin * 60_000 - ms3(agora));
+}
+
+/**
+ * Situação de um pedido aceito na tela do entregador (os botões que ele vê):
+ * - IR_PARA_LOJA: aceito, ainda não retirou ("Retirei");
+ * - REFAZENDO / REFACAO_PRONTA: perdeu o pedido; a loja refaz (e avisa quando está pronta);
+ * - A_CAMINHO: retirou ("Cheguei", "Entregue", "Perdi/derrubei");
+ * - NO_CLIENTE: chegou ("Entregue", "Cliente não atendeu" depois do tempo, "Perdi/derrubei");
+ * - VOLTANDO: cliente não atendeu, levando de volta à loja;
+ * - DINHEIRO_PENDENTE: entregou em dinheiro; levar o valor à loja;
+ * - CONCLUIDO: entregue sem dinheiro a acertar (ou dinheiro já acertado).
+ */
+export function situacaoDaEntrega(c) {
+  if (!c) return null;
+  if (c.entregueEm) return dinheiroPendente(c) ? 'DINHEIRO_PENDENTE' : 'CONCLUIDO';
+  if (c.naoAtendidoEm) return 'VOLTANDO';
+  if (c.refacaoDesde) return c.refacaoProntaEm ? 'REFACAO_PRONTA' : 'REFAZENDO';
+  if (!c.retiradoEm) return 'IR_PARA_LOJA';
+  if (c.chegouEm) return 'NO_CLIENTE';
+  return 'A_CAMINHO';
+}
+
+/** Valor dos produtos de um pedido perdido (sem a taxa): subtotal − desconto, nunca negativo. */
+export function valorDaPerda(p) {
+  return Math.max(0, (p.subtotalCentavos ?? 0) - (p.descontoCentavos ?? 0));
+}
+
+/**
+ * Separa complemento e referência do endereço gravado no pedido ("Rua, 12 - casa verde (Ref.:
+ * perto da igreja)"; o pedido guarda só o texto). Sem o padrão, tudo fica em `endereco`.
+ */
+export function partesDoEndereco(texto) {
+  let resto = String(texto ?? '').trim();
+  let referencia = null;
+  const ref = resto.match(/\s*\(Ref\.:\s*(.*)\)\s*$/);
+  if (ref) {
+    referencia = ref[1].trim() || null;
+    resto = resto.slice(0, ref.index).trim();
+  }
+  let complemento = null;
+  // O complemento vem depois do " - " que segue o número ("Rua, 12 - casa verde").
+  const comp = resto.match(/^(.*?,\s*[^,]+?)\s+-\s+(.+)$/);
+  if (comp) {
+    resto = comp[1].trim();
+    complemento = comp[2].trim() || null;
+  }
+  return { endereco: resto, complemento, referencia };
 }

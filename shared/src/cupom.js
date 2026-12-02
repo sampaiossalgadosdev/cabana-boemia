@@ -226,12 +226,27 @@ function rodape(l, pedido, { usuario = null, quando, prefixoData = '', rotulo = 
 
 const marca = (l) => l.pequeno(MARCA, { alinhar: 'centro' });
 
+/**
+ * Comanda de refação (Etapa 3 dos entregadores): o pedido foi perdido ou derrubado pelo
+ * entregador do Taaki e a loja refaz. Aviso grande no topo, com o número do pedido original e o
+ * nome do entregador (o pedido refeito volta para ele).
+ */
+function avisoDeRefacao(l, trabalho) {
+  if (!trabalho.refacao) return;
+  l.grande('REFAÇÃO', { alinhar: 'centro' });
+  l.centro('Pedido perdido pelo entregador', { negrito: true, alto: true });
+  l.rotulo('Pedido original:', `#${trabalho.pedido.numeroDia}`, { negrito: true });
+  if (trabalho.refacao.entregador) l.rotulo('Entregador:', maiusculas(trabalho.refacao.entregador), { negrito: true });
+  l.separador('*');
+}
+
 // ---------------------------------------------------------------- papéis
 
 /** Ticket de entrega (ou de retirada): o papel que vai com o pedido. */
 function ticket(l, trabalho, restaurante, { qrMapa }) {
   const { pedido } = trabalho;
   const salao = pedido.canal === 'SALAO';
+  avisoDeRefacao(l, trabalho);
   cabecalho(l, restaurante, salao ? 'Pedido' : pedido.retirarNoBalcao ? 'Ticket de retirada' : 'Ticket de entrega');
   l.grande(identificacao(pedido));
   linhaDaComanda(l, pedido);
@@ -306,6 +321,7 @@ function quemNaIlha(l, pedido) {
 function ordemDeProducao(l, trabalho) {
   const { pedido } = trabalho;
   const salao = pedido.canal === 'SALAO';
+  avisoDeRefacao(l, trabalho);
   cabecalhoDaIlha(l, `Ordem de produção - ${limparTexto(trabalho.ilha?.nome ?? '')}`);
   if (trabalho.adicional) l.grande('ADICIONAL');
   l.grande(identificacao(pedido));

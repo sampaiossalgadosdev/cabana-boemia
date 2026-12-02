@@ -20,6 +20,8 @@ export const PAPEIS = [
   ['Ordem de produção (delivery do PDV, com outra ilha)', F.opDeliveryPdv],
   ['Ordem de produção (tudo longo)', F.opLonga],
   ['Ordem de produção adicional (salão)', F.opSalaoAdicional],
+  ['Refação: ticket (pedido perdido pelo entregador)', F.ticketRefacao],
+  ['Refação: ordem de produção', F.opRefacao],
   ['Cancelado na ilha (item removido da comanda)', F.cancelamentoItem],
   ['Cancelado na ilha (pedido inteiro)', F.cancelamentoIlha],
   ['Cancelado na ilha (nome comprido)', F.canceladoLongo],

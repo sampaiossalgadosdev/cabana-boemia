@@ -61,6 +61,8 @@ describe('cupom.js', () => {
       ['Ticket longo pago online', ticketPagoOnline],
       ['OP longa', opLonga],
       ['CANCELADO com nome comprido', canceladoLongo],
+      ['Ticket de refação (pedido perdido)', fixtures.ticketRefacao],
+      ['OP de refação', fixtures.opRefacao],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });
@@ -595,4 +597,20 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.match(com, /19:59 Crédito - desfeito por Bia/);
     assert.doesNotMatch(cupomParaTexto(montarCupom(fechamentoCaixa, { colunas: 48 }), 48), /desfeitos/);
   });
+});
+
+test('refação: aviso grande no topo com o número original e o entregador, no ticket e na OP', () => {
+  for (const t of [fixtures.ticketRefacao, fixtures.opRefacao]) {
+    for (const colunas of [48, 32]) {
+      const linhas = montarCupom(t, { colunas, restaurante: 'Cabana Boemia' });
+      assert.equal(linhas[0].grande, true);
+      assert.match(linhas[0].texto, /REFAÇÃO/);
+      const texto = cupomParaTexto(linhas, colunas);
+      assert.match(texto, /Pedido perdido pelo entregador/);
+      assert.match(texto, new RegExp(`Pedido original: #${t.pedido.numeroDia}`));
+      assert.match(texto, /MARCOS DA SILVA/);
+    }
+  }
+  // Sem refação, nada muda.
+  assert.ok(!cupomParaTexto(montarCupom(fixtures.pedidoSite, { colunas: 48 }), 48).includes('REFAÇÃO'));
 });

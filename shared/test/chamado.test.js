@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { avaliarChamados, etapaDoCliente, linkLigar, linkWhatsapp, ESPERA_PRIORIDADE_MS } from '../src/chamado.js';
+import { avaliarChamados, etapaDoCliente, linkLigar, linkWhatsapp, ESPERA_PRIORIDADE_MS, dinheiroPendente, esperaParaNaoAtendeu, situacaoDaEntrega, valorDaPerda, partesDoEndereco, TEXTO_ETAPA_CLIENTE } from '../src/chamado.js';
 
 const agora = new Date('2026-12-02T20:00:00Z');
 const ha = (min) => new Date(agora.getTime() - min * 60_000);
@@ -60,4 +60,60 @@ test('links de contato', () => {
   assert.equal(linkWhatsapp('43999990000'), 'https://wa.me/5543999990000');
   assert.equal(linkWhatsapp('5543999990000', 'Olá'), 'https://wa.me/5543999990000?text=Ol%C3%A1');
   assert.equal(linkWhatsapp('123'), null);
+});
+
+// ───────── Etapa 3 ─────────
+
+test('etapa do cliente: entregue em dinheiro, refação e não entregue', () => {
+  const aceito = { status: 'ACEITO', retiradoEm: ha(5) };
+  assert.equal(etapaDoCliente({ status: 'SAIU_ENTREGA', chamado: { ...aceito, entregueEm: ha(1) } }), 'ENTREGUE');
+  assert.equal(etapaDoCliente({ status: 'SAIU_ENTREGA', chamado: { status: 'ACEITO', retiradoEm: null, refacaoDesde: ha(2) } }), 'ATRASADO');
+  assert.equal(etapaDoCliente({ status: 'CANCELADO', naoEntregueEm: ha(1) }), 'NAO_ENTREGUE');
+  assert.equal(etapaDoCliente({ status: 'FINALIZADO', naoEntregueEm: ha(1) }), 'NAO_ENTREGUE');
+  assert.equal(TEXTO_ETAPA_CLIENTE.NAO_ENTREGUE, 'Não entregue: cliente não atendeu');
+  assert.match(TEXTO_ETAPA_CLIENTE.ATRASADO, /refeito/);
+});
+
+test('dinheiro pendente: entregue em dinheiro sem baixa nem liberação', () => {
+  const c = { entregueEm: ha(1), dinheiroCentavos: 5000 };
+  assert.equal(dinheiroPendente(c), true);
+  assert.equal(dinheiroPendente({ ...c, dinheiroRecebidoEm: ha(0) }), false);
+  assert.equal(dinheiroPendente({ ...c, dinheiroLiberadoEm: ha(0) }), false);
+  assert.equal(dinheiroPendente({ entregueEm: ha(1), dinheiroCentavos: null }), false);
+  assert.equal(dinheiroPendente(null), false);
+});
+
+test('cliente não atendeu: só depois do tempo da configuração a partir do "Cheguei"', () => {
+  assert.equal(esperaParaNaoAtendeu(null, 5, agora), null);
+  assert.equal(esperaParaNaoAtendeu(ha(2), 5, agora), 3 * 60_000);
+  assert.equal(esperaParaNaoAtendeu(ha(5), 5, agora), 0);
+  assert.equal(esperaParaNaoAtendeu(ha(9), 5, agora), 0);
+});
+
+test('situação da entrega na tela do entregador', () => {
+  assert.equal(situacaoDaEntrega({}), 'IR_PARA_LOJA');
+  assert.equal(situacaoDaEntrega({ retiradoEm: ha(3) }), 'A_CAMINHO');
+  assert.equal(situacaoDaEntrega({ retiradoEm: ha(3), chegouEm: ha(1) }), 'NO_CLIENTE');
+  assert.equal(situacaoDaEntrega({ retiradoEm: ha(3), chegouEm: ha(1), naoAtendidoEm: ha(0) }), 'VOLTANDO');
+  assert.equal(situacaoDaEntrega({ refacaoDesde: ha(2) }), 'REFAZENDO');
+  assert.equal(situacaoDaEntrega({ refacaoDesde: ha(2), refacaoProntaEm: ha(1) }), 'REFACAO_PRONTA');
+  assert.equal(situacaoDaEntrega({ retiradoEm: ha(3), entregueEm: ha(1), dinheiroCentavos: 100 }), 'DINHEIRO_PENDENTE');
+  assert.equal(situacaoDaEntrega({ retiradoEm: ha(3), entregueEm: ha(1) }), 'CONCLUIDO');
+});
+
+test('valor da perda = subtotal − desconto (sem a taxa)', () => {
+  assert.equal(valorDaPerda({ subtotalCentavos: 3000, descontoCentavos: 500, taxaEntregaCentavos: 700 }), 2500);
+  assert.equal(valorDaPerda({ subtotalCentavos: 3000 }), 3000);
+  assert.equal(valorDaPerda({ subtotalCentavos: 100, descontoCentavos: 300 }), 0);
+});
+
+test('partes do endereço do pedido', () => {
+  assert.deepEqual(partesDoEndereco('Rua das Flores, 120 - casa verde, portão preto (Ref.: perto da igreja)'), {
+    endereco: 'Rua das Flores, 120',
+    complemento: 'casa verde, portão preto',
+    referencia: 'perto da igreja',
+  });
+  assert.deepEqual(partesDoEndereco('Rua A, 5'), { endereco: 'Rua A, 5', complemento: null, referencia: null });
+  assert.deepEqual(partesDoEndereco('Rua A, 5 (Ref.: igreja)'), { endereco: 'Rua A, 5', complemento: null, referencia: 'igreja' });
+  assert.deepEqual(partesDoEndereco(null), { endereco: '', complemento: null, referencia: null });
 });

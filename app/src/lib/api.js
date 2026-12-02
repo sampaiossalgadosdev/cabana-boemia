@@ -226,13 +226,14 @@ export const removerEndereco = (token, id) => requisitar('DELETE', `/cliente/end
 export const enviarPedido = (token, corpo) => requisitar('POST', '/cliente/pedidos', { token, corpo });
 
 /** POST /cliente/pedidos/previa → { previa } (taxa por km ou da área, frete grátis, campanha, formas). */
-export const buscarPrevia = (token, { itens, enderecoId, lojaSlug }) =>
+export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false, lojaSlug }) =>
   requisitar('POST', '/cliente/pedidos/previa', {
     token,
     corpo: {
       origem: 'APP',
       ...(lojaSlug ? { lojaSlug } : {}),
-      enderecoId,
+      // Retirada no balcão: sem endereço (a loja precisa aceitar retirada).
+      ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
       // Os mesmos itens do pedido (com os adicionais): a prévia tem de bater com o total do envio.
       itens: itensDoCorpo(itens),
     },
@@ -267,3 +268,21 @@ export const buscarUltimoPedido = (token, lojaSlug) =>
 /** GET /cliente/pedidos → { pedidos, proximo } (mais novo primeiro; `proximo` pagina) */
 export const listarPedidos = (token, antesDeId) =>
   requisitar('GET', `/cliente/pedidos${antesDeId ? `?antesDeId=${antesDeId}` : ''}`, { token });
+
+// ───────── Área do entregador do Taaki (login da equipe: e-mail e senha) ─────────
+
+/** POST /auth/login → { accessToken, refreshToken, usuario: { papel, ... } }. */
+export const entrarComoEntregador = ({ email, senha }) =>
+  requisitar('POST', '/auth/login', { corpo: { email: String(email).trim(), senha } });
+
+/** POST /auth/refresh → { accessToken, refreshToken } (o refresh gira a cada uso). */
+export const renovarEntregador = (refreshToken) => requisitar('POST', '/auth/refresh', { corpo: { refreshToken } });
+
+/** POST /auth/logout (204): encerra o refresh no servidor. */
+export const sairEntregador = (refreshToken) => requisitar('POST', '/auth/logout', { corpo: { refreshToken } });
+
+/** GET /entregador/eu → { entregador: { id, nome, online, estadoEm, motivoOffline, textoMotivo, recusasSeguidas } }. */
+export const buscarEntregador = (token) => requisitar('GET', '/entregador/eu', { token });
+
+/** PUT /entregador/online { online } → { entregador }. */
+export const definirOnlineEntregador = (token, online) => requisitar('PUT', '/entregador/online', { token, corpo: { online } });

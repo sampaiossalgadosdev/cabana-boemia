@@ -5,6 +5,9 @@
 import { formatarPreco } from './dinheiro.js';
 import { mensagensDaConciliacao } from './carrinho.js';
 import { aplicarPrecosNovos, erroDoTroco, lerReais } from './pedido.js';
+import { enderecoCompleto, errosDoComplemento } from '@restaurante/shared/endereco';
+
+export { enderecoCompleto };
 
 export const ERRO_GENERICO_ENVIO = 'Não foi possível enviar agora. Confira sua conexão e tente de novo.';
 export const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua conexão e tente de novo.';
@@ -17,6 +20,9 @@ export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPON
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;
 
+/** Na retirada no balcão o cliente paga na loja: qualquer forma (a regra "só dinheiro" é da entrega). */
+export const formasDaRetirada = (formas) => ({ online: formas?.online ?? [], naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'] });
+
 /** Endereço pré-selecionado: o principal com bairro ativo, senão o primeiro ativo. */
 export function enderecoInicial(enderecos) {
   return enderecos.find((e) => e.principal && e.bairro.ativo) ?? enderecos.find((e) => e.bairro.ativo) ?? null;
@@ -28,13 +34,17 @@ export function errosPorCampo(erro, generico = ERRO_GENERICO) {
   return Object.keys(porCampo).length ? porCampo : { geral: erro?.status ? erro.message : generico };
 }
 
-/** Formulário de endereço: rua, número e bairro obrigatórios. */
-export function validarEndereco(dados) {
+/**
+ * Formulário de endereço: rua, número, bairro, complemento e ponto de referência obrigatórios
+ * (os dois últimos com 2+ letras: o entregador acha a casa por eles). `completo: false` confere
+ * só o que a busca no mapa usa (rua, número e bairro).
+ */
+export function validarEndereco(dados, { completo = true } = {}) {
   const erros = {};
   if (!String(dados.rua ?? '').trim()) erros.rua = 'Informe a rua';
   if (!String(dados.numero ?? '').trim()) erros.numero = 'Informe o número';
   if (!dados.bairroId) erros.bairroId = 'Escolha o bairro';
-  return erros;
+  return completo ? { ...erros, ...errosDoComplemento(dados) } : erros;
 }
 
 /**
@@ -81,5 +91,7 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.status && CARDAPIO_MUDOU.has(erro.codigo)) return { acao: 'cardapio', mensagem: erro.message };
   // A loja não entrega no bairro do endereço (a API manda "<Loja> não entrega no bairro X..."): trocar o endereço.
   if (erro?.codigo === 'BAIRRO_FORA_DA_AREA') return { acao: 'endereco', mensagem: erro.message };
+  // Endereço salvo antes da regra, sem complemento ou referência: completar antes de enviar.
+  if (erro?.codigo === 'ENDERECO_INCOMPLETO') return { acao: 'completar', mensagem: erro.message };
   return { acao: 'mensagem', mensagem: erro?.status ? erro.message : ERRO_GENERICO_ENVIO };
 }

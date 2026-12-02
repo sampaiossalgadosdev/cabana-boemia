@@ -40,12 +40,12 @@ test('enderecoInicial: principal ativo; senão o primeiro ativo; nenhum ativo = 
 });
 
 test('validarEndereco e errosPorCampo (detalhes da API ou mensagem geral)', () => {
-  assert.deepEqual(validarEndereco({ rua: ' ', numero: '', bairroId: null }), {
+  assert.deepEqual(validarEndereco({ rua: ' ', numero: '', bairroId: null }, { completo: false }), {
     rua: 'Informe a rua',
     numero: 'Informe o número',
     bairroId: 'Escolha o bairro',
   });
-  assert.deepEqual(validarEndereco({ rua: 'A', numero: '1', bairroId: 3 }), {});
+  assert.deepEqual(validarEndereco({ rua: 'A', numero: '1', bairroId: 3, complemento: 'Casa', referencia: 'Igreja' }), {});
   assert.deepEqual(errosPorCampo(new ErroApiFalso(400, 'VALIDACAO', 'x', [{ campo: 'telefone', mensagem: 'Celular inválido' }])), {
     telefone: 'Celular inválido',
   });

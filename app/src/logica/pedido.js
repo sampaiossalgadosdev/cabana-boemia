@@ -76,7 +76,10 @@ export function itensDoCorpo(itens) {
  * quantidade, observação e os adicionais (id e quantidade por unidade). `totalEsperadoCentavos` é o total que o cliente
  * viu: a API recalcula e, se for diferente, responde 409 PRECO_ALTERADO.
  */
-export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug }) {
+export function corpoDoPedido(
+  itens,
+  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug },
+) {
   // "Pix pelo app" (PIX_ONLINE) e "Cartão pelo app" (CARTAO_APP): pagamento online, sem forma
   // na entrega nem troco.
   const online = { PIX_ONLINE: 'PIX', CARTAO_APP: 'CARTAO' }[formaPagamento] ?? null;
@@ -86,7 +89,8 @@ export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCent
     // Loja do pedido (multi-loja); sem ela a API usa a loja padrão.
     ...(lojaSlug ? { lojaSlug } : {}),
     itens: itensDoCorpo(itens),
-    enderecoId,
+    // Retirada no balcão (loja que aceita): sem endereço.
+    ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
     ...(online ? { pagamentoOnline: online } : { formaPagamento }),
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),
     ...(formaPagamento === 'DINHEIRO' && trocoParaCentavos ? { trocoParaCentavos } : {}),

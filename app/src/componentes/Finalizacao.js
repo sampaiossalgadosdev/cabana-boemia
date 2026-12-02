@@ -21,7 +21,7 @@ import {
   salvarPixPendente,
 } from '../logica/pagamento.js';
 import { VerificarTelefone } from './VerificarTelefone.js';
-import { ERRO_GENERICO, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
+import { ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
 import { enderecoInicialNaLoja, taxaNaLoja } from '../logica/lojas.js';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { Botao } from './basicos.js';
@@ -45,6 +45,9 @@ import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
  * formas da loja; sem ela (API antiga, sem rede), fica a prévia local de antes. "Pix pelo app"
  * cria o pedido aguardando o pagamento e abre a tela do Pix (a sacola só esvazia na aprovação).
  * "Cartão pelo app" (Etapa 7) faz o mesmo e abre a tela do cartão, que abre o Checkout Pro.
+ * Retirada no balcão (loja com "Aceita retirada"): sem endereço nem taxa; paga no balcão (qualquer
+ * forma) ou pelo app. Endereço sem complemento ou referência (salvo antes da regra): pede para
+ * completar antes de seguir (e o 422 ENDERECO_INCOMPLETO da API leva ao mesmo lugar).
  */
 export function Finalizacao({ onEditarTelefone }) {
   const s = useEstilos(criarEstilos);
@@ -58,7 +61,10 @@ export function Finalizacao({ onEditarTelefone }) {
   const [enderecos, setEnderecos] = useState(null);
   const [bairros, setBairros] = useState([]);
   const [enderecoId, setEnderecoId] = useState(null);
-  const [modoEndereco, setModoEndereco] = useState(null); // null | 'escolher' | 'novo'
+  const [modoEndereco, setModoEndereco] = useState(null); // null | 'escolher' | 'novo' | 'completar'
+  // Retirada no balcão (só na loja que aceita).
+  const aceitaRetirada = Boolean(loja?.aceitaRetirada);
+  const [retirar, setRetirar] = useState(false);
   const [etapa, setEtapa] = useState('confirmar'); // 'confirmar' | 'pino' | 'pagamento'
   // Endereços em que a pessoa tocou "Agora não" no pino (só neste checkout).
   const [pinoPulado, setPinoPulado] = useState(() => new Set());
@@ -90,7 +96,7 @@ export function Finalizacao({ onEditarTelefone }) {
         setBairros(b);
         const inicial = enderecoInicialNaLoja(lista, b);
         setEnderecoId(inicial?.id ?? null);
-        // Sem endereço nenhum: cadastra. Com endereços, mas nenhum onde a loja entrega: a lista com o motivo.
+        // Sem endereço nenhum: cadastra (ou retira no balcão). Com endereços, mas nenhum onde a loja entrega: a lista com o motivo.
         if (!lista.length) setModoEndereco('novo');
         else if (!inicial) {
           setAvisoEndereco(`${nomeLoja} não entrega nos seus endereços salvos. Cadastre um endereço num bairro atendido.`);
@@ -105,21 +111,21 @@ export function Finalizacao({ onEditarTelefone }) {
 
   const freteGratis = freteDaApi ? freteDaApi.valor : (cardapio?.freteGratis ?? null);
   const endereco = enderecos?.find((e) => e.id === enderecoId) ?? null;
-  const taxaBairro = taxaNaLoja(endereco, bairros) ?? 0;
+  const taxaBairro = retirar ? 0 : (taxaNaLoja(endereco, bairros) ?? 0);
   const resumoLocal = useMemo(() => resumoDoPedido(itens, taxaBairro, freteGratis), [itens, taxaBairro, freteGratis]);
   const resumo = previa
     ? { subtotalCentavos: previa.subtotalCentavos, taxaEntregaCentavos: previa.taxaEntregaCentavos, totalCentavos: previa.totalCentavos }
     : resumoLocal;
-  const opcoes = opcoesDePagamento(previa?.formasPagamento ?? null);
+  const opcoes = opcoesDePagamento(retirar ? formasDaRetirada(previa?.formasPagamento) : (previa?.formasPagamento ?? null));
   const troco = trocoDoCheckout({ forma, precisaTroco, texto: trocoTexto, totalCentavos: resumo.totalCentavos });
 
   // Prévia da API ao chegar no pagamento (e a cada mudança de endereço, itens ou campanha).
   // A linha (`id`) já inclui observação e adicionais: mudar um adicional refaz a prévia.
   const chaveItens = itens.map((i) => `${i.id}x${i.quantidade}`).join(',');
   useEffect(() => {
-    if (etapa !== 'pagamento' || !endereco) return undefined;
+    if (etapa !== 'pagamento' || (!endereco && !retirar)) return undefined;
     let vivo = true;
-    chamar((token) => api.buscarPrevia(token, { itens, enderecoId: endereco.id, lojaSlug: slug }))
+    chamar((token) => api.buscarPrevia(token, { itens, enderecoId: endereco?.id, retirarNoBalcao: retirar, lojaSlug: slug }))
       .then(({ previa: p }) => vivo && setPrevia(p))
       .catch((e) => {
         if (!vivo) return;
@@ -130,7 +136,7 @@ export function Finalizacao({ onEditarTelefone }) {
     return () => {
       vivo = false;
     };
-  }, [etapa, endereco?.id, chaveItens, slug, versaoPrevia]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [etapa, endereco?.id, retirar, chaveItens, slug, versaoPrevia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A forma escolhida saiu das opções da loja (ex.: a loja desligou o Pix pelo app): escolher de novo.
   useEffect(() => {
@@ -151,8 +157,40 @@ export function Finalizacao({ onEditarTelefone }) {
     );
   }
 
-  if (modoEndereco === 'novo' || (!endereco && modoEndereco !== 'escolher')) {
+  if (modoEndereco === 'completar' && endereco) {
     return (
+      <View>
+        <TextoErro>{avisoEndereco || 'Complete o endereço: o entregador acha a sua casa pelo complemento e pelo ponto de referência.'}</TextoErro>
+        <FormEndereco
+          bairros={bairros}
+          endereco={endereco}
+          titulo="Complete o endereço"
+          onCancelar={() => setModoEndereco(null)}
+          onSalvo={(atualizado) => {
+            setEnderecos((lista) => lista.map((e) => (e.id === atualizado.id ? atualizado : e)));
+            setAvisoEndereco('');
+            setModoEndereco(null);
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (modoEndereco === 'novo' || (!endereco && !retirar && modoEndereco !== 'escolher')) {
+    return (
+      <View>
+        {aceitaRetirada && (
+          <Botao
+            titulo="Prefiro retirar no balcão"
+            variante="secundario"
+            onPress={() => {
+              setRetirar(true);
+              setModoEndereco(null);
+            }}
+            bloco
+            estilo={{ marginBottom: 12 }}
+          />
+        )}
       <FormEndereco
         bairros={bairros}
         titulo={`Endereço de entrega (${nomeLoja} entrega nestes bairros)`}
@@ -161,9 +199,11 @@ export function Finalizacao({ onEditarTelefone }) {
           setEnderecos((lista) => [novo, ...lista.map((e) => (novo.principal ? { ...e, principal: false } : e))]);
           setEnderecoId(novo.id);
           setAvisoEndereco('');
+          setRetirar(false);
           setModoEndereco(null);
         }}
       />
+      </View>
     );
   }
 
@@ -183,6 +223,7 @@ export function Finalizacao({ onEditarTelefone }) {
               desabilitada={taxa == null}
               onPress={() => {
                 setEnderecoId(e.id);
+                setRetirar(false);
                 setAvisoEndereco('');
                 setErro('');
                 setModoEndereco(null);
@@ -195,6 +236,7 @@ export function Finalizacao({ onEditarTelefone }) {
     );
   }
 
+  const incompleto = !retirar && endereco && !enderecoCompleto(endereco);
   const cartaoDados = (
     <View style={s.cartao}>
       <View style={s.linhaDado}>
@@ -204,17 +246,29 @@ export function Finalizacao({ onEditarTelefone }) {
         </View>
         <Botao titulo="Alterar" variante="texto" onPress={onEditarTelefone} />
       </View>
-      <View style={[s.linhaDado, s.divisoria]}>
-        <View style={s.dado}>
-          <Text style={s.rotulo}>Entregar em</Text>
-          <Text style={s.valor}>{textoEndereco(endereco)}</Text>
-          <Text style={s.nota}>
-            {endereco.bairro.nome}
-            {endereco.referencia ? ` · ${endereco.referencia}` : ''}
-          </Text>
+      {aceitaRetirada && (
+        <View style={[s.divisoria, { paddingTop: 8 }]}>
+          <Text style={s.rotulo}>Como receber</Text>
+          <Opcao titulo="Entregar no endereço" marcada={!retirar} onPress={() => setRetirar(false)} />
+          <Opcao titulo="Retirar no balcão" detalhe={loja?.endereco ?? undefined} marcada={retirar} onPress={() => setRetirar(true)} />
         </View>
-        <Botao titulo="Trocar" variante="texto" onPress={() => setModoEndereco('escolher')} />
-      </View>
+      )}
+      {!retirar && endereco ? (
+        <View style={[s.linhaDado, s.divisoria]}>
+          <View style={s.dado}>
+            <Text style={s.rotulo}>Entregar em</Text>
+            <Text style={s.valor}>{textoEndereco(endereco)}</Text>
+            <Text style={s.nota}>
+              {endereco.bairro.nome}
+              {endereco.referencia ? ` · ${endereco.referencia}` : ''}
+            </Text>
+          </View>
+          <Botao titulo="Trocar" variante="texto" onPress={() => setModoEndereco('escolher')} />
+        </View>
+      ) : null}
+      {!retirar && !endereco ? (
+        <Botao titulo="Escolher endereço de entrega" variante="texto" onPress={() => setModoEndereco(enderecos.length ? 'escolher' : 'novo')} />
+      ) : null}
     </View>
   );
 
@@ -223,12 +277,22 @@ export function Finalizacao({ onEditarTelefone }) {
       <View>
         <Titulo>{`Confirme seus dados, ${cliente.nome.split(' ')[0]}`}</Titulo>
         {cartaoDados}
-        <Botao
-          titulo="Confirmar dados"
-          onPress={() => setEtapa(comMapa && precisaConfirmarPino(endereco) && !pinoPulado.has(endereco.id) ? 'pino' : 'pagamento')}
-          bloco
-          estilo={{ marginTop: 16 }}
-        />
+        {incompleto ? (
+          <>
+            <TextoErro>Complete o endereço: informe o complemento e um ponto de referência para o entregador.</TextoErro>
+            <Botao titulo="Completar endereço" onPress={() => setModoEndereco('completar')} bloco estilo={{ marginTop: 12 }} />
+          </>
+        ) : (
+          <Botao
+            titulo="Confirmar dados"
+            desabilitado={!retirar && !endereco}
+            onPress={() =>
+              setEtapa(!retirar && comMapa && precisaConfirmarPino(endereco) && !pinoPulado.has(endereco.id) ? 'pino' : 'pagamento')
+            }
+            bloco
+            estilo={{ marginTop: 16 }}
+          />
+        )}
         <Botao titulo="Não é você? Sair" variante="texto" onPress={sair} bloco estilo={{ marginTop: 4 }} />
       </View>
     );
@@ -273,6 +337,7 @@ export function Finalizacao({ onEditarTelefone }) {
       }
       const corpo = corpoDoPedido(itens, {
         enderecoId,
+        retirarNoBalcao: retirar,
         formaPagamento: forma,
         trocoParaCentavos: troco.trocoParaCentavos,
         chaveIdempotencia: chave.current,
@@ -326,11 +391,17 @@ export function Finalizacao({ onEditarTelefone }) {
         setModoEndereco('escolher');
         return;
       }
+      if (r.acao === 'completar') {
+        setAvisoEndereco(r.mensagem);
+        setEtapa('confirmar');
+        setModoEndereco('completar');
+        return;
+      }
       if (r.acao === 'preco') {
         // Nada foi criado nem baixado: atualiza a sacola, a taxa e a regra de frete; a mesma chave vale.
         if (r.itens) substituir(r.itens);
         if (r.taxaBairroCentavos != null) {
-          setBairros((b) => b.map((x) => (x.id === endereco.bairro.id ? { ...x, taxaCentavos: r.taxaBairroCentavos } : x)));
+          if (endereco) setBairros((b) => b.map((x) => (x.id === endereco.bairro.id ? { ...x, taxaCentavos: r.taxaBairroCentavos } : x)));
         }
         if (r.freteGratis) setFreteDaApi(r.freteGratis);
         recarregarCardapio();
@@ -345,10 +416,22 @@ export function Finalizacao({ onEditarTelefone }) {
 
   return (
     <View>
-      <Titulo subtitulo={opcoes.some((o) => o.agora) ? 'Pague agora pelo app ou na entrega.' : 'Pagamento na entrega.'}>Forma de pagamento</Titulo>
+      <Titulo
+        subtitulo={
+          retirar
+            ? opcoes.some((o) => o.agora)
+              ? 'Pague agora pelo app ou no balcão, ao retirar.'
+              : 'Pagamento no balcão, ao retirar.'
+            : opcoes.some((o) => o.agora)
+              ? 'Pague agora pelo app ou na entrega.'
+              : 'Pagamento na entrega.'
+        }
+      >
+        Forma de pagamento
+      </Titulo>
       {opcoes.map((f, i) => (
         <View key={f.valor}>
-          {!f.agora && i > 0 && opcoes[i - 1].agora && <Text style={[s.rotulo, s.grupo]}>Pagar na entrega</Text>}
+          {!f.agora && i > 0 && opcoes[i - 1].agora && <Text style={[s.rotulo, s.grupo]}>{retirar ? 'Pagar na retirada' : 'Pagar na entrega'}</Text>}
           <Opcao titulo={f.rotulo} detalhe={f.detalhe} marcada={forma === f.valor} onPress={() => setForma(f.valor)} />
         </View>
       ))}
@@ -398,10 +481,17 @@ export function Finalizacao({ onEditarTelefone }) {
           <Text style={s.rotuloResumo}>Itens</Text>
           <Text style={s.valor}>{formatarPreco(resumo.subtotalCentavos)}</Text>
         </View>
-        <View style={s.linhaResumo}>
-          <Text style={s.rotuloResumo}>{`Taxa de entrega (${endereco.bairro.nome})`}</Text>
-          <Text style={[s.valor, resumo.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(resumo.taxaEntregaCentavos)}</Text>
-        </View>
+        {retirar ? (
+          <View style={s.linhaResumo}>
+            <Text style={s.rotuloResumo}>Retirada no balcão</Text>
+            <Text style={s.valor}>Sem taxa</Text>
+          </View>
+        ) : (
+          <View style={s.linhaResumo}>
+            <Text style={s.rotuloResumo}>{`Taxa de entrega (${endereco.bairro.nome})`}</Text>
+            <Text style={[s.valor, resumo.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(resumo.taxaEntregaCentavos)}</Text>
+          </View>
+        )}
         {previa?.origemFreteGratis === 'CAMPANHA' && <Text style={[s.nota, s.gratis]}>Frete grátis da primeira compra 🎉</Text>}
         <View style={[s.linhaResumo, s.divisoria]}>
           <Text style={s.total}>Total</Text>
@@ -410,7 +500,7 @@ export function Finalizacao({ onEditarTelefone }) {
       </View>
       <View style={s.linhaDado}>
         <Text style={[s.nota, { flex: 1 }]}>
-          {textoEndereco(endereco)} · {formatarTelefone(cliente.telefone)}
+          {retirar ? `Retirar no balcão de ${nomeLoja}` : textoEndereco(endereco)} · {formatarTelefone(cliente.telefone)}
         </Text>
         <Botao titulo="Alterar" variante="texto" onPress={() => setEtapa('confirmar')} />
       </View>

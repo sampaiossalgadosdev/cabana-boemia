@@ -1,5 +1,6 @@
 import '../plataforma.js';
 import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -14,6 +15,8 @@ import { TelaSemInternet } from '../componentes/TelaSemInternet.js';
 import { AceiteTermos } from '../componentes/AceiteTermos.js';
 import { PedirNome } from '../componentes/PedirNome.js';
 import { RetomarPix } from '../componentes/RetomarPix.js';
+import { EntregadorProvider, useEntregador } from '../estado/Entregador.js';
+import { AreaEntregador } from '../componentes/AreaEntregador.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -30,7 +33,9 @@ export function ErrorBoundary({ error, retry }) {
 function EsconderSplash() {
   const { carregado } = useCarrinho();
   const { lojas, primeiraTentativa } = useLojas();
-  const pronto = carregado && (Boolean(lojas) || primeiraTentativa);
+  const { status: statusEntregador } = useEntregador();
+  // Entregador logado: a área dele não depende das lojas.
+  const pronto = statusEntregador === 'dentro' || (statusEntregador !== 'carregando' && carregado && (Boolean(lojas) || primeiraTentativa));
   useEffect(() => {
     if (pronto) SplashScreen.hideAsync().catch(() => {});
   }, [pronto]);
@@ -39,6 +44,10 @@ function EsconderSplash() {
 
 function Navegacao() {
   const tema = useTema();
+  const { status: statusEntregador } = useEntregador();
+  // Conta de entregador ativo: a área do entregador cobre as lojas (o mesmo app). O Stack continua
+  // montado por baixo (o Expo Router precisa do navegador raiz).
+  const areaEntregador = statusEntregador === 'dentro';
   return (
     <>
       <StatusBar style="light" />
@@ -57,12 +66,21 @@ function Navegacao() {
         <Stack.Screen name="produto" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sacola" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sobre" options={{ title: 'Sobre' }} />
+        <Stack.Screen name="entregador" options={{ title: 'Entregador Taaki' }} />
         {/* Volta do Checkout Pro (cartão): só retorna à tela do cartão. */}
         <Stack.Screen name="cartao-retorno" options={{ headerShown: false, animation: 'none' }} />
       </Stack>
-      <AceiteTermos />
-      <PedirNome />
-      <RetomarPix />
+      {areaEntregador ? (
+        <View style={StyleSheet.absoluteFill}>
+          <AreaEntregador />
+        </View>
+      ) : (
+        <>
+          <AceiteTermos />
+          <PedirNome />
+          <RetomarPix />
+        </>
+      )}
     </>
   );
 }
@@ -76,7 +94,9 @@ export default function LayoutRaiz() {
             <CardapioProvider>
               <ClienteProvider>
                 <UltimoPedidoProvider>
-                  <Navegacao />
+                  <EntregadorProvider>
+                    <Navegacao />
+                  </EntregadorProvider>
                 </UltimoPedidoProvider>
               </ClienteProvider>
             </CardapioProvider>

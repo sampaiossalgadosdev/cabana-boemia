@@ -24,6 +24,7 @@ export const TELAS_PLATAFORMA = [
   { caminho: 'lojas', titulo: 'Lojas' },
   { caminho: 'bairros-cidade', titulo: 'Bairros da cidade' },
   { caminho: 'entregadores', titulo: 'Entregadores' },
+  { caminho: 'entregas', titulo: 'Entregas' },
   { caminho: 'anuncios', titulo: 'Anúncios' },
   { caminho: 'exclusoes', titulo: 'Exclusão de contas' },
   { caminho: 'alertas', titulo: 'Alertas' },

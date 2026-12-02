@@ -173,6 +173,15 @@ export const api = {
       criar: (dados) => post('/plataforma/anuncios', dados),
       alterar: (id, dados) => patch(`/plataforma/anuncios/${id}`, dados),
     },
+    // Entregadores do Taaki, Etapa 3: entregas em andamento, dinheiro pendente, ocorrências e clientes marcados.
+    entregas: {
+      emAndamento: () => get('/plataforma/entregas/em-andamento'),
+      liberarDinheiro: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/liberar-dinheiro`),
+      finalizar: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/finalizar`),
+      ocorrencias: (tipo) => get(`/plataforma/entregas/ocorrencias${consulta({ tipo })}`),
+      clientesMarcados: () => get('/plataforma/clientes-marcados'),
+      desmarcarCliente: (id) => post(`/plataforma/clientes/${id}/desmarcar`),
+    },
     alertas: {
       listar: () => get('/plataforma/alertas'),
       contagem: () => get('/plataforma/alertas/contagem'),

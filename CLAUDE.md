@@ -114,7 +114,7 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
 - **Site**: o mesmo aviso e bloqueio no checkout (config a cada 30 s).
 - **Retaguarda**: alerta "Chamado sem entregador" na tela Alertas do ADMIN.
 - Push: o que configurar (Firebase, chave FCM V1 e APNs no EAS, `EXPO_ACCESS_TOKEN`, build novo) em **`app/CONFIGURACAO_PUSH.md`**. Política: rascunho em `docs/rascunho-privacidade-entregadores.md` (o entregador recebe nome, telefone e endereço do cliente depois do aceite), **pendente de revisão jurídica**; página e `DOCUMENTOS_APP.versao` sem mudança.
-- Testes: `test/chamados.test.js` da API (15). Os testes antigos de loja `PLATAFORMA` ganharam um entregador online (`entregadorOnline` em `test/helpers/banco.js`), senão dão `SEM_ENTREGADORES`.
+- Testes (2026-12-02): API 781/781 (novo `test/chamados.test.js`, 15), PDV 213/213, retaguarda 84/84, site 62/62, shared 204/204, app 151/151, garcom 36/36, nenhum pulado; builds do PDV, do site e da retaguarda; export Android do app; `expo-doctor` 19/20 (versões novas do SDK 58 publicadas pela Expo, nenhuma dos pacotes novos). Os testes antigos de loja `PLATAFORMA` ganharam um entregador online (`entregadorOnline` em `test/helpers/banco.js`), senão dão `SEM_ENTREGADORES`.
 - **Pendências**: teste em aparelho (alarme, volume de alarme, apagar a notificação, iPhone), credenciais do push, som definitivo do alarme, revisão jurídica do trecho da política, termos do entregador; o "retirei" e o resto da entrega (Etapa 3); entregador com dinheiro pendente fora da contagem (Etapa 3).
 
 ## Pagamento online (etapas 2 a 8 feitas, 2026-11-28)

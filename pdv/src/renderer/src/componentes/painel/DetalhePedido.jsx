@@ -10,16 +10,19 @@ import {
 import {
   STATUS,
   STATUS_ANDAMENTO,
+  contatosDoPedido,
   estaAberto,
   faixaPagoOnline,
   formatarChaveNfce,
   lojaPodeCancelar,
   pagoOnline,
+  podeChamarEntregador,
   precisaAceite,
   problemaNaChaveNfce,
   recebeDinheiro,
   rotuloFinalizar,
   seloEstorno,
+  textoDoChamado,
   tituloDoPedido,
 } from '../../lib/painel.js';
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
@@ -35,6 +38,8 @@ import { ListaAdicionais } from '../ListaAdicionais.jsx';
  * Pago online (Etapa 5): faixa "não cobrar na entrega", Aceitar/Recusar antes do aceite
  * (recusar estorna o cliente), sem cancelar depois do aceite e finalizar sem forma nem caixa.
  * Dinheiro com os entregadores do Taaki: o Finalizar vira "Recebi o dinheiro".
+ * Entregadores do Taaki (Etapa 2): "Pronto (chamar entregador)", a situação do chamado e, depois
+ * do aceite, o nome e o telefone do entregador; "Ligar" e "WhatsApp" do cliente e do entregador.
  */
 export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dialogo = useRef(null);
@@ -58,6 +63,8 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dinheiro = recebeDinheiro(pedido);
   const faixa = faixaPagoOnline(pedido);
   const estorno = seloEstorno(pedido);
+  const chamado = textoDoChamado(pedido);
+  const contatos = contatosDoPedido(pedido);
   const podeCancelar = lojaPodeCancelar(pedido);
 
   async function executar(promessa, { fechar = false, mensagem = '' } = {}) {
@@ -185,6 +192,37 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
             </span>
           )}
         </div>
+
+        {(pedido.entregaPlataforma && !pedido.retirarNoBalcao) || contatos.length ? (
+          <div className="detalhe-pedido__entregador">
+            {chamado && <p className={`chamado-entregador chamado-entregador--${chamado.classe}`}>{chamado.texto}</p>}
+            {aberto && podeChamarEntregador(pedido) && (
+              <button
+                type="button"
+                className="botao"
+                disabled={enviando}
+                onClick={() => executar(pdv.pedidos.pronto(pedido.id), { mensagem: 'Chamando os entregadores do Taaki.' })}
+              >
+                Pronto (chamar entregador)
+              </button>
+            )}
+            {contatos.length > 0 && (
+              <div className="detalhe-pedido__contatos">
+                {contatos.map((c) => (
+                  <button
+                    key={c.chave}
+                    type="button"
+                    className="botao botao--contorno botao--pequeno"
+                    disabled={enviando}
+                    onClick={() => chamar(pdv.contato.abrir(c.link)).catch((err) => setErro(err.message))}
+                  >
+                    {c.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
 
         <ul className="pedido__itens">
           {pedido.itens.map((i) => (

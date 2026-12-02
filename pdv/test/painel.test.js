@@ -2,6 +2,9 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aplicarPedido,
+  contatosDoPedido,
+  podeChamarEntregador,
+  textoDoChamado,
   casaComBusca,
   destacarTrecho,
   filtrarPedidos,
@@ -199,5 +202,38 @@ describe('pagamento online no painel (Etapa 5)', async () => {
     assert.equal(taxaDaPlataforma({ modoEntrega: 'PLATAFORMA' }), true);
     assert.equal(taxaDaPlataforma({ modoEntrega: 'PROPRIO' }), false);
     assert.equal(taxaDaPlataforma(null), false);
+  });
+});
+
+describe('chamado do entregador do Taaki', () => {
+  const agora = new Date('2026-12-02T20:10:00Z');
+  const base = { id: 1, numeroDia: 5, status: 'EM_PREPARO', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', telefone: '43999990000' };
+
+  test('"Pronto" só com entrega pelo Taaki, aberto e sem chamado', () => {
+    assert.equal(podeChamarEntregador(base), true);
+    assert.equal(podeChamarEntregador({ ...base, entregaPlataforma: false }), false);
+    assert.equal(podeChamarEntregador({ ...base, retirarNoBalcao: true }), false);
+    assert.equal(podeChamarEntregador({ ...base, status: 'FINALIZADO' }), false);
+    assert.equal(podeChamarEntregador({ ...base, chamado: { status: 'DISPONIVEL' } }), false);
+  });
+
+  test('situação: chamando há N min; aceito com nome e telefone; encerrado não aparece', () => {
+    const chamando = { ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: '2026-12-02T20:06:00Z' } };
+    assert.deepEqual(textoDoChamado(chamando, agora), { classe: 'chamando', texto: 'Chamando entregador há 4 min' });
+    assert.equal(textoDoChamado({ ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: agora } }, agora).texto, 'Chamando entregador agora');
+    const aceito = { ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos', telefone: '43988887777' } } };
+    assert.deepEqual(textoDoChamado(aceito, agora), { classe: 'aceito', texto: 'Entregador: Marcos · (43) 98888-7777' });
+    assert.equal(textoDoChamado({ ...base, chamado: { status: 'ENCERRADO' } }, agora), null);
+    assert.equal(textoDoChamado(base, agora), null);
+  });
+
+  test('contatos: cliente sempre; entregador só depois do aceite', () => {
+    assert.deepEqual(contatosDoPedido(base).map((c) => c.chave), ['cliente-ligar', 'cliente-whats']);
+    const aceito = { ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos', telefone: '43988887777' } } };
+    const c = contatosDoPedido(aceito);
+    assert.deepEqual(c.map((x) => x.chave), ['cliente-ligar', 'cliente-whats', 'entregador-ligar', 'entregador-whats']);
+    assert.equal(c[2].link, 'tel:43988887777');
+    assert.match(c[3].link, /^https:\/\/wa\.me\/5543988887777\?text=/);
+    assert.deepEqual(contatosDoPedido({ ...base, telefone: null }), []);
   });
 });

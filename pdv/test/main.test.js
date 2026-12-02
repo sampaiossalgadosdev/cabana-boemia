@@ -6,7 +6,7 @@ import path from 'node:path';
 import { criarConfig, validarApiUrl } from '../src/main/config.js';
 import { criarTempoReal } from '../src/main/tempoReal.js';
 import { criarArmazemRefresh } from '../src/main/armazemRefresh.js';
-import { chaveNfceParaApi, criarHandlers, executar, impressoraParaApi, informesParaApi, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
+import { chaveNfceParaApi, criarHandlers, executar, impressoraParaApi, informesParaApi, linkContatoValido, linkMapaValido, validarMinutos } from '../src/main/ipc.js';
 import { criarEstadoLoja } from '../src/main/loja.js';
 
 const pastaTemp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pdv-teste-'));
@@ -739,4 +739,16 @@ test('impressora para a API: tabela "Sem acentos" (ascii) passa; desconhecida vo
   const base = { tipo: 'REDE', ip: '192.168.0.50', porta: 9100, largura: 32 };
   assert.equal(impressoraParaApi({ ...base, tabela: 'ascii' }).tabela, 'ascii');
   assert.equal(impressoraParaApi({ ...base, tabela: 'utf8' }).tabela, 'cp860');
+});
+
+describe('Contato do pedido (IPC)', () => {
+  test('só tel: com o número e wa.me com o número e o texto; o resto é recusado', () => {
+    assert.equal(linkContatoValido('tel:43999990000'), 'tel:43999990000');
+    const whats = 'https://wa.me/5543999990000?text=Ol%C3%A1!%20Sobre%20o%20seu%20pedido%20n%C2%BA%205.';
+    assert.equal(linkContatoValido(whats), whats);
+    assert.equal(linkContatoValido('https://wa.me/5543999990000'), 'https://wa.me/5543999990000');
+    for (const ruim of ['tel:12', 'tel:4399999abc', 'https://evil.com/5543999990000', 'https://wa.me/5543999990000?text=a&b=1', 'file:///C:/x.exe', null, 7]) {
+      assert.throws(() => linkContatoValido(ruim), /Link de contato inválido/, String(ruim));
+    }
+  });
 });

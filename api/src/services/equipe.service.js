@@ -1,5 +1,6 @@
 /** Operações da equipe logada (PDV): fila do dia, finalizar pedido, tempo estimado. */
 import * as chamadoRepo from '../repositories/chamado.repository.js';
+import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import { avisarEncerrado as avisarChamadoEncerrado } from './chamado.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { ErroHttp } from '../lib/erros.js';
@@ -286,6 +287,8 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
     freteGratis: freteGratisDaConfig(config, { canal: 'WHATSAPP' }),
     // Entregadores do Taaki: a taxa é da plataforma e o PDV não deixa digitar outra (a API recusa).
     modoEntrega: config.modoEntrega ?? 'PROPRIO',
+    // Entregadores do Taaki: false = o PDV avisa "Sem entregadores disponíveis" (e lança mesmo assim).
+    entregadoresDisponiveis: config.modoEntrega !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
   };
   if (!turno) return { ...base, categorias: [], porKg: [] };
 

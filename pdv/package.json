@@ -1,7 +1,7 @@
 {
   "name": "@restaurante/pdv",
   "productName": "Taaki PDV",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "private": true,
   "type": "module",
   "description": "PDV do balcão das lojas do Taaki Delivery",

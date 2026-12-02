@@ -5,6 +5,8 @@
 
 import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
 import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
+import { linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
+import { formatarTelefone } from '@restaurante/shared/telefone';
 
 /**
  * O painel mostra TODOS os canais menos a comanda do salão (que tem a aba própria) e menos os
@@ -271,3 +273,42 @@ export const lojaPodeCancelar = (p) =>
  */
 export const pedidosParaRealertar = (pedidos, jaAlertados, agora = new Date()) =>
   pedidos.filter((p) => aceiteAtrasado(p, agora) && !jaAlertados.has(p.id)).map((p) => p.id);
+
+// ───────── Chamado do entregador do Taaki (Etapa 2) ─────────
+
+/** "Pronto (chamar entregador)": pedido aberto, com entrega pelos entregadores do Taaki, sem chamado. */
+export const podeChamarEntregador = (p) =>
+  estaAberto(p) && Boolean(p?.entregaPlataforma) && !p.retirarNoBalcao && Boolean(p.enderecoTexto) && !p.chamado;
+
+const minutosDesde = (d, agora) => Math.max(0, Math.floor((new Date(agora).getTime() - new Date(d).getTime()) / 60_000));
+
+/**
+ * Situação do chamado no painel: "Chamando entregador há 4 min" ou "Entregador: Marcos ·
+ * (43) 99999-1234". null sem chamado (ou já encerrado).
+ */
+export function textoDoChamado(p, agora = new Date()) {
+  const c = p?.chamado;
+  if (!c || c.status === 'ENCERRADO') return null;
+  if (c.status === 'DISPONIVEL') {
+    const min = minutosDesde(c.disponivelDesde, agora);
+    return { classe: 'chamando', texto: min < 1 ? 'Chamando entregador agora' : `Chamando entregador há ${min} min` };
+  }
+  const e = c.entregador;
+  return { classe: 'aceito', texto: `Entregador: ${e?.nome ?? '—'}${e?.telefone ? ` · ${formatarTelefone(e.telefone)}` : ''}` };
+}
+
+/** Botões de contato do detalhe: cliente e, depois do aceite, o entregador (só os que têm número). */
+export function contatosDoPedido(p) {
+  const lista = [];
+  const n = p?.numeroDia ? ` nº ${p.numeroDia}` : '';
+  if (p?.telefone) {
+    lista.push({ chave: 'cliente-ligar', rotulo: 'Ligar para o cliente', link: linkLigar(p.telefone) });
+    lista.push({ chave: 'cliente-whats', rotulo: 'WhatsApp do cliente', link: linkWhatsapp(p.telefone, `Olá! Sobre o seu pedido${n}.`) });
+  }
+  const e = p?.chamado?.status === 'ACEITO' ? p.chamado.entregador : null;
+  if (e?.telefone) {
+    lista.push({ chave: 'entregador-ligar', rotulo: 'Ligar para o entregador', link: linkLigar(e.telefone) });
+    lista.push({ chave: 'entregador-whats', rotulo: 'WhatsApp do entregador', link: linkWhatsapp(e.telefone, `Olá! Sobre o pedido${n}.`) });
+  }
+  return lista.filter((c) => c.link);
+}

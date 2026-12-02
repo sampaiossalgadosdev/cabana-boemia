@@ -824,6 +824,11 @@
 div.faixa--taxa {
   cursor: default;
 }
+.faixa--sem-entregadores {
+  background: var(--cor-aviso-fundo);
+  color: var(--cor-erro-escuro);
+  font-weight: 700;
+}
 .faixa--desconto {
   background: var(--cor-aviso-fundo);
   color: var(--cor-vermelho-escuro);

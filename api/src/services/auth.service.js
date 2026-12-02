@@ -49,7 +49,8 @@ export async function login({ email, senha }) {
 
   if (!usuario || !senhaOk) throw credenciaisInvalidas();
   if (!usuario.ativo) {
-    throw new ErroHttp(403, 'Usuário desativado. Fale com o dono.', { codigo: 'USUARIO_INATIVO' });
+    const quem = usuario.papel === 'ENTREGADOR' ? 'Entregador desativado. Fale com o Taaki.' : 'Usuário desativado. Fale com o dono.';
+    throw new ErroHttp(403, quem, { codigo: 'USUARIO_INATIVO' });
   }
 
   const tokens = semId(await emitirSessao(usuario));

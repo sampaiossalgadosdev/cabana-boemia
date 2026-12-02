@@ -9,6 +9,7 @@ import { criarGarcomRoutes } from './garcom.routes.js';
 import { criarRetaguardaRoutes } from './retaguarda.routes.js';
 import { criarPlataformaRoutes } from './plataforma.routes.js';
 import { criarMercadoPagoRoutes } from './mercadoPago.routes.js';
+import { criarEntregadorRoutes } from './entregador.routes.js';
 
 /**
  * Rotas montadas por app: cada criarApp() tem seu próprio rate limiter
@@ -28,5 +29,6 @@ export function criarRotas(opcoes = {}) {
   routes.use('/retaguarda', criarRetaguardaRoutes(opcoes));
   routes.use('/plataforma', criarPlataformaRoutes(opcoes));
   routes.use('/mercadopago', criarMercadoPagoRoutes(opcoes));
+  routes.use('/entregador', criarEntregadorRoutes(opcoes));
   return routes;
 }

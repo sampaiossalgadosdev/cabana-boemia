@@ -1,0 +1,30 @@
+/**
+ * Configurações globais da plataforma (ADMIN), uma linha só (id = 1, criada pela migration):
+ * tempos e limites dos entregadores e o percentual do entregador na taxa de entrega do Taaki.
+ */
+import { prisma } from '../lib/prisma.js';
+
+export const PADRAO = Object.freeze({
+  esperaChamadoMin: 15,
+  offlineSemAceiteMin: 15,
+  recusasSeguidasMax: 5,
+  esperaClienteNaoAtendeuMin: 5,
+  percentualEntregador: 100,
+});
+
+const CAMPOS = Object.keys(PADRAO);
+
+const publica = (c) => Object.fromEntries(CAMPOS.map((k) => [k, c[k]]));
+
+/** A configuração de agora (sem a linha, por segurança, cria com os padrões). */
+export async function obter(db = prisma) {
+  const c = await db.configuracaoPlataforma.findUnique({ where: { id: 1 } });
+  if (c) return publica(c);
+  return publica(await db.configuracaoPlataforma.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} }));
+}
+
+/** Parcial: campo ausente não muda. As faixas são conferidas no controller (e por CHECK). */
+export async function atualizar(dados) {
+  const data = Object.fromEntries(CAMPOS.filter((k) => dados[k] !== undefined).map((k) => [k, dados[k]]));
+  return publica(await prisma.configuracaoPlataforma.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data }));
+}

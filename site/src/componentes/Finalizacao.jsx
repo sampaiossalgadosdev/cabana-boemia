@@ -68,6 +68,9 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
   // Retirada no balcão: só com "Aceita retirada no balcão" ligado na loja (config pública).
   const [aceitaRetirada, setAceitaRetirada] = useState(false);
   const [retirar, setRetirar] = useState(false);
+  // Loja com os entregadores do Taaki sem ninguém disponível: só retirada (ou nada). A config é
+  // consultada de novo a cada 30 s: o aviso some sozinho quando alguém fica online.
+  const [semEntregadores, setSemEntregadores] = useState(false);
   const [avisoEndereco, setAvisoEndereco] = useState('');
   const [etapa, setEtapa] = useState('confirmar'); // 'confirmar' | 'pagamento'
   const [forma, setForma] = useState('');
@@ -80,7 +83,17 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
   useEffect(() => {
     let vivo = true;
     // A config só diz se há retirada: sem ela (falhou), segue só com a entrega.
-    api.buscarConfig().then((c) => vivo && setAceitaRetirada(Boolean(c?.aceitaRetirada))).catch(() => {});
+    const lerConfig = () =>
+      api
+        .buscarConfig()
+        .then((c) => {
+          if (!vivo) return;
+          setAceitaRetirada(Boolean(c?.aceitaRetirada));
+          setSemEntregadores(c?.entregadoresDisponiveis === false);
+        })
+        .catch(() => {});
+    lerConfig();
+    const intervalo = setInterval(lerConfig, 30_000);
     Promise.all([api.listarEnderecos(token), api.buscarBairros()])
       .then(([{ enderecos: lista }, { bairros: b }]) => {
         if (!vivo) return;
@@ -97,8 +110,14 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
       });
     return () => {
       vivo = false;
+      clearInterval(intervalo);
     };
   }, [token, sair]);
+
+  // Sem entregadores: com retirada, passa para "Retirar no balcão".
+  useEffect(() => {
+    if (semEntregadores && aceitaRetirada) setRetirar(true);
+  }, [semEntregadores, aceitaRetirada]);
 
   const endereco = enderecos?.find((e) => e.id === enderecoId) ?? null;
   const resumo = useMemo(
@@ -201,11 +220,16 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           Alterar
         </button>
       </div>
+      {semEntregadores && (
+        <p className="erro" role="alert">
+          Sem entregadores disponíveis no momento.{aceitaRetirada ? ' Você pode retirar no balcão.' : ' Tente de novo em alguns minutos.'}
+        </p>
+      )}
       {aceitaRetirada && (
         <fieldset className="opcoes">
           <legend className="dados-entrega__rotulo">Como receber</legend>
           <label className="opcao">
-            <input type="radio" name="receber" checked={!retirar} onChange={() => setRetirar(false)} />
+            <input type="radio" name="receber" checked={!retirar} disabled={semEntregadores} onChange={() => setRetirar(false)} />
             <span>Entregar no endereço</span>
           </label>
           <label className="opcao">
@@ -256,7 +280,7 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
           <button
             type="button"
             className="botao botao--primario botao--bloco checkout-passo__acao"
-            disabled={!retirar && !endereco}
+            disabled={!retirar && (!endereco || semEntregadores)}
             onClick={() => setEtapa('pagamento')}
           >
             Confirmar dados
@@ -289,6 +313,11 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
       onPedidoEnviado(pedido);
     } catch (err) {
       if (sessaoExpirou(err)) return sair();
+      if (err.codigo === 'SEM_ENTREGADORES') {
+        setSemEntregadores(true);
+        setEtapa('confirmar');
+        return setErro(err.message);
+      }
       if (err.codigo === 'ENDERECO_INCOMPLETO') {
         setAvisoEndereco(err.message);
         setEtapa('confirmar');

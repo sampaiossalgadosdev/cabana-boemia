@@ -10,14 +10,16 @@ import {
   paraCampoDataHora,
 } from '../lib/formatar.js';
 import { problemaDoArquivo } from '../lib/imagem.js';
+import { DESTINOS_ANUNCIO, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 const VAZIO = {
   anuncianteNome: '',
   anuncianteDocumento: '',
-  destino: 'LOJA',
+  destino: 'WHATSAPP',
   destinoLojaId: '',
   destinoUrl: '',
+  destinoWhatsapp: '',
   inicio: '',
   fim: '',
   valorPagoCentavos: null,
@@ -95,7 +97,7 @@ export function TelaAnuncios() {
                             </div>
                           </td>
                           <td style={{ maxWidth: 220, whiteSpace: 'normal', wordBreak: 'break-all' }}>
-                            {a.destino === 'LOJA' ? `Loja: ${a.destinoLoja?.nome}` : a.destinoUrl}
+                            {textoDoDestino(a)}
                           </td>
                           <td>
                             {formatarDataHora(a.inicio)}
@@ -163,6 +165,7 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
             destino: anuncio.destino,
             destinoLojaId: anuncio.destinoLoja ? String(anuncio.destinoLoja.id) : '',
             destinoUrl: anuncio.destinoUrl ?? '',
+            destinoWhatsapp: whatsappParaCampo(anuncio.destinoWhatsapp),
             inicio: paraCampoDataHora(anuncio.inicio),
             fim: paraCampoDataHora(anuncio.fim),
             valorPagoCentavos: anuncio.valorPagoCentavos,
@@ -200,6 +203,7 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
     if (!deCampoDataHora(f.fim)) locais.fim = 'Informe o fim';
     if (f.valorPagoCentavos == null) locais.valorPagoCentavos = 'Informe o valor pago (0 se for cortesia)';
     if (f.destino === 'LOJA' && !f.destinoLojaId) locais.destinoLojaId = 'Escolha a loja';
+    if (f.destino === 'WHATSAPP' && problemaDoWhatsapp(f.destinoWhatsapp)) locais.destinoWhatsapp = problemaDoWhatsapp(f.destinoWhatsapp);
     if (novo && !f.naoDirigidoACriancas) locais.naoDirigidoACriancas = 'Confirme para continuar';
     if (Object.keys(locais).length) {
       setErros(locais);
@@ -211,6 +215,7 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
       destino: f.destino,
       destinoLojaId: f.destino === 'LOJA' ? Number(f.destinoLojaId) : null,
       destinoUrl: f.destino === 'LINK' ? f.destinoUrl.trim() : null,
+      destinoWhatsapp: f.destino === 'WHATSAPP' ? f.destinoWhatsapp.trim() : null,
       inicio: deCampoDataHora(f.inicio),
       fim: deCampoDataHora(f.fim),
       valorPagoCentavos: f.valorPagoCentavos,
@@ -303,17 +308,22 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
         <div className="campo inteiro">
           <span className="campo__rotulo">Ao tocar no anúncio</span>
           <div className="opcoes" role="radiogroup" aria-label="Destino">
-            {[
-              ['LOJA', 'Abre uma loja do app'],
-              ['LINK', 'Abre um link (https)'],
-            ].map(([valor, rotulo]) => (
+            {DESTINOS_ANUNCIO.map(([valor, rotulo]) => (
               <label key={valor} className="opcao">
                 <input type="radio" name="destino" value={valor} checked={f.destino === valor} onChange={mudar('destino')} /> {rotulo}
               </label>
             ))}
           </div>
         </div>
-        {f.destino === 'LOJA' ? (
+        {f.destino === 'WHATSAPP' &&
+          texto('destinoWhatsapp', 'WhatsApp do anunciante', {
+            max: 500,
+            inteiro: true,
+            placeholder: '(43) 99999-0000 ou https://wa.me/55…',
+            inputMode: 'tel',
+            ajuda: `Número com DDD ou link do WhatsApp. O cliente abre a conversa com a mensagem pronta: "${MENSAGEM_WHATSAPP_ANUNCIO}".`,
+          })}
+        {f.destino === 'LOJA' && (
           <Campo rotulo="Loja" erro={erros.destinoLojaId} className="inteiro">
             {(id, d) => (
               <select id={id} className="entrada" value={f.destinoLojaId} aria-describedby={d} onChange={mudar('destinoLojaId')}>
@@ -327,9 +337,8 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
               </select>
             )}
           </Campo>
-        ) : (
-          texto('destinoUrl', 'Link', { max: 500, inteiro: true, placeholder: 'https://', inputMode: 'url' })
         )}
+        {f.destino === 'LINK' && texto('destinoUrl', 'Link', { max: 500, inteiro: true, placeholder: 'https://', inputMode: 'url' })}
 
         {texto('inicio', 'Início (horário de Brasília)', { type: 'datetime-local' })}
         {texto('fim', 'Fim', { type: 'datetime-local', ajuda: 'Sai do app neste horário.' })}

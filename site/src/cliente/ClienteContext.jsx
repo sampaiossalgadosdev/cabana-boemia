@@ -66,9 +66,44 @@ export function ClienteProvider({ children }) {
     [token, sair],
   );
 
+  /** Confirmar o celular, passo 1: o código chega por SMS. */
+  const enviarCodigoTelefone = useCallback(
+    async (telefone) => {
+      try {
+        return await api.enviarCodigoTelefone(token, telefone);
+      } catch (err) {
+        if (sessaoExpirou(err)) sair();
+        throw err;
+      }
+    },
+    [token, sair],
+  );
+
+  /**
+   * Passo 2: confere o código. Uma pessoa, uma conta: se o número já era de outra conta, a API
+   * une esta nela e devolve o token novo (esta conta deixa de existir).
+   */
+  const verificarTelefone = useCallback(
+    async (telefone, codigo) => {
+      try {
+        const r = await api.verificarTelefone(token, { telefone, codigo });
+        if (r.unificada && r.token) {
+          salvarToken(r.token);
+          setToken(r.token);
+        }
+        setCliente(r.cliente);
+        return r;
+      } catch (err) {
+        if (sessaoExpirou(err)) sair();
+        throw err;
+      }
+    },
+    [token, sair],
+  );
+
   const valor = useMemo(
-    () => ({ token, cliente, status, entrar, atualizarPerfil, sair }),
-    [token, cliente, status, entrar, atualizarPerfil, sair],
+    () => ({ token, cliente, status, entrar, atualizarPerfil, sair, enviarCodigoTelefone, verificarTelefone }),
+    [token, cliente, status, entrar, atualizarPerfil, sair, enviarCodigoTelefone, verificarTelefone],
   );
 
   return <ClienteContext.Provider value={valor}>{children}</ClienteContext.Provider>;

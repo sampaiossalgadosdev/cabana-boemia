@@ -57,7 +57,7 @@ function EscolherEndereco({ enderecos, selecionado, onEscolher, onNovo }) {
  * Depois do login e do telefone: confirmar dados (um toque), pagamento,
  * resumo com taxa e envio. O total aqui é prévia; vale o que a API devolver.
  */
-export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesatualizado, freteGratis = null, onFreteGratis }) {
+export function Finalizacao({ onEditarTelefone, onTelefoneNaoVerificado, onPedidoEnviado, onCardapioDesatualizado, freteGratis = null, onFreteGratis }) {
   const { token, cliente, sair } = useCliente();
   const { itens, substituir } = useCarrinho();
 
@@ -318,6 +318,8 @@ export function Finalizacao({ onEditarTelefone, onPedidoEnviado, onCardapioDesat
         setEtapa('confirmar');
         return setErro(err.message);
       }
+      // "Exigir telefone verificado para pedir" ligado: o checkout volta para confirmar o celular.
+      if (err.codigo === 'TELEFONE_NAO_VERIFICADO') return onTelefoneNaoVerificado?.();
       if (err.codigo === 'ENDERECO_INCOMPLETO') {
         setAvisoEndereco(err.message);
         setEtapa('confirmar');

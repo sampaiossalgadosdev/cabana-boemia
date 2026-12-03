@@ -4,7 +4,7 @@ import { useCliente } from '../cliente/ClienteContext.jsx';
 import { sessaoExpirou } from '../cliente/sessao.js';
 import * as api from '../lib/api.js';
 import { EntrarComGoogle } from './EntrarComGoogle.jsx';
-import { PassoTelefone } from './Checkout.jsx';
+import { PassoTelefone, PassoVerificarTelefone } from './Checkout.jsx';
 import { FormEndereco, textoEndereco } from './FormEndereco.jsx';
 
 const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua conexão e tente de novo.';
@@ -60,7 +60,7 @@ export function TelaPerfil() {
   const { token, cliente, status, sair } = useCliente();
   const [enderecos, setEnderecos] = useState(null);
   const [bairros, setBairros] = useState([]);
-  const [editando, setEditando] = useState(null); // null | 'telefone' | 'novo' | endereço
+  const [editando, setEditando] = useState(null); // null | 'telefone' | 'verificar' | 'novo' | endereço
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -132,6 +132,19 @@ export function TelaPerfil() {
     );
   }
 
+  if (editando === 'verificar') {
+    return (
+      <div className="pagina-cliente">
+        <h1 className="pagina-cliente__titulo">Perfil</h1>
+        <PassoVerificarTelefone
+          texto="Mandamos um código por SMS para confirmar que o número é seu."
+          onVerificado={() => setEditando(null)}
+          onCancelar={() => setEditando(null)}
+        />
+      </div>
+    );
+  }
+
   if (editando) {
     const novo = editando === 'novo';
     return (
@@ -170,9 +183,17 @@ export function TelaPerfil() {
           </div>
           <div>
             <dt>Telefone</dt>
-            <dd>{formatarTelefone(cliente.telefone)}</dd>
+            <dd>
+              {formatarTelefone(cliente.telefone)}{' '}
+              <span className="nota">{cliente.telefoneVerificado ? '· confirmado' : '· não confirmado'}</span>
+            </dd>
           </div>
         </dl>
+        {!cliente.telefoneVerificado && (
+          <button type="button" className="botao botao--secundario" onClick={() => setEditando('verificar')}>
+            Confirmar celular
+          </button>
+        )}
         <button type="button" className="botao botao--texto" onClick={() => setEditando('telefone')}>
           Alterar nome ou telefone
         </button>

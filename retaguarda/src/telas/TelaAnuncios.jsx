@@ -10,6 +10,7 @@ import {
   paraCampoDataHora,
 } from '../lib/formatar.js';
 import { problemaDoArquivo } from '../lib/imagem.js';
+import { ResultadosAnuncios } from './ResultadosAnuncios.jsx';
 import { DESTINOS_ANUNCIO, LIMITE_ANUNCIOS, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
@@ -123,6 +124,7 @@ export function TelaAnuncios() {
                 </table>
               )}
             </section>
+            <ResultadosAnuncios />
             <FormAnuncio
               anuncio={editando}
               lojas={lojas}

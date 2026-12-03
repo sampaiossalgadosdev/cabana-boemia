@@ -22,3 +22,17 @@ test('anúncios: campo do WhatsApp aceita número ou link wa.me', () => {
   assert.equal(whatsappParaCampo('5543999990000'), '(43) 99999-0000');
   assert.equal(whatsappParaCampo(null), '');
 });
+
+test('resultados: período padrão (30 dias), validação, taxa de cliques e total', async () => {
+  const { periodoPadrao, problemaDoPeriodo, taxaDeCliques, formatarNumero, totalDosAnuncios } = await import('../src/lib/anuncios.js');
+  assert.deepEqual(periodoPadrao('2026-12-10'), { de: '2026-11-11', ate: '2026-12-10' });
+  assert.equal(problemaDoPeriodo({ de: '2026-12-01', ate: '2026-12-10' }), '');
+  assert.match(problemaDoPeriodo({ de: '2026-12-10', ate: '2026-12-01' }), /antes do fim/);
+  assert.match(problemaDoPeriodo({ de: '2025-01-01', ate: '2026-12-10' }), /366/);
+  assert.match(problemaDoPeriodo({ de: '', ate: '2026-12-10' }), /início e o fim/);
+  assert.equal(taxaDeCliques({ exibicoes: 200, cliques: 5 }), '2,5%');
+  assert.equal(taxaDeCliques({ exibicoes: 0, cliques: 0 }), '—');
+  assert.equal(formatarNumero(12345), '12.345');
+  const a = { carrossel: { exibicoes: 10, cliques: 1 }, telaCheia: { exibicoes: 5, cliques: 2 }, total: { exibicoes: 15, cliques: 3 } };
+  assert.deepEqual(totalDosAnuncios([a, a]).total, { exibicoes: 30, cliques: 6 });
+});

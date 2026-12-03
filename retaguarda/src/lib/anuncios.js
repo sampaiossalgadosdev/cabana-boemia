@@ -32,3 +32,42 @@ export function problemaDoWhatsapp(texto) {
 
 /** Valor do campo ao abrir um anúncio para editar: o número formatado. */
 export const whatsappParaCampo = (numero) => (numero ? formatarWhatsappDoAnuncio(numero) : '');
+
+// ───────── Resultados (exibições e cliques) ─────────
+
+/** Período máximo do relatório (o mesmo da API). */
+export const MAX_DIAS_RESULTADOS = 366;
+
+/** "2026-11-30" + n dias (UTC, sem fuso). */
+const somarDias = (dia, n) => {
+  const [a, m, d] = dia.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+/** Padrão da tela: os últimos 30 dias até hoje (Brasília). */
+export const periodoPadrao = (hoje) => ({ de: somarDias(hoje, -29), ate: hoje });
+
+/** Erro do período antes de pedir (a API confere de novo). Vazio = ok. */
+export function problemaDoPeriodo({ de, ate }) {
+  if (!de || !ate) return 'Escolha o início e o fim';
+  if (de > ate) return 'O início precisa ser antes do fim';
+  const dias = (Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000 + 1;
+  if (dias > MAX_DIAS_RESULTADOS) return `Escolha um período de até ${MAX_DIAS_RESULTADOS} dias`;
+  return '';
+}
+
+/** Cliques ÷ exibições: "2,5%"; sem exibição = "—". */
+export function taxaDeCliques({ exibicoes, cliques }) {
+  if (!exibicoes) return '—';
+  return `${((cliques / exibicoes) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+/** 12345 → "12.345". */
+export const formatarNumero = (n) => Number(n ?? 0).toLocaleString('pt-BR');
+
+/** Soma dos anúncios (linha "Total" da tabela). */
+export function totalDosAnuncios(anuncios) {
+  const soma = (campo) =>
+    anuncios.reduce((t, a) => ({ exibicoes: t.exibicoes + a[campo].exibicoes, cliques: t.cliques + a[campo].cliques }), { exibicoes: 0, cliques: 0 });
+  return { carrossel: soma('carrossel'), telaCheia: soma('telaCheia'), total: soma('total') };
+}

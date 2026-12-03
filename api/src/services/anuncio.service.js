@@ -10,8 +10,8 @@
  * - O ADMIN declara que a peça não é dirigida a crianças (obrigatório; CHECK).
  * - O app recebe só o que está no ar agora (ativo, dentro do período e, no
  *   destino LOJA, com a loja ativa), sem o documento nem o valor pago.
- * - Nada é medido no aparelho (sem impressões, cliques ou perfil): o mesmo
- *   carrossel para todos.
+ * - O mesmo para todos (nada de perfil). O app conta exibições e cliques só
+ *   como contagens somadas por anúncio, dia e local (metricaAnuncio.service).
  */
 import { ErroHttp } from '../lib/erros.js';
 import { prisma } from '../lib/prisma.js';

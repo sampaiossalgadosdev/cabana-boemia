@@ -51,6 +51,12 @@ test('documentos do app: versão atual, precisaAceite, Sobre e textos novos da p
   assert.match(p, /Patrocinado/);
   assert.match(p, /Perfil › Comunicações/);
   assert.match(p, /não usamos seus dados para escolher anúncios/);
+  // Métricas dos anúncios (2026-12-03): só contagens somadas, nada que identifique a pessoa.
+  assert.match(p, /só contagens somadas por anúncio e por dia/);
+  assert.match(p, /não guardamos quem viu ou tocou/);
+  assert.match(p, /tela cheia logo depois que você envia um pedido/);
+  assert.doesNotMatch(p, /nem registramos em quais anúncios você toca/);
+  assert.match(paginaTermos(null), /tela cheia depois do envio do pedido/);
   assert.match(paginaTermos(null), /Anúncios e comunicações/);
 });
 

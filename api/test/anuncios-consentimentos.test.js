@@ -260,6 +260,38 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
     for (const a of [zap, soImagem]) await api('PATCH', `/plataforma/anuncios/${a.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: false } });
   });
 
+  test('limite: no máximo 10 ativos no mesmo período (criar, reativar, mudar período; dois ao mesmo tempo)', async () => {
+    const jan = { inicio: '2027-01-01T00:00:00-03:00', fim: '2027-02-01T00:00:00-03:00' };
+    const criar = async (campos) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ ...jan, ...campos }) });
+    const ids = [];
+    for (let i = 0; i < 8; i++) {
+      const r = await criar();
+      assert.equal(r.status, 201, JSON.stringify(r.corpo));
+      ids.push(r.corpo.anuncio.id);
+    }
+    // 9º e 10º ao mesmo tempo, mais um 11º junto: exatamente 2 passam.
+    const corpos = await Promise.all([anuncio(jan), anuncio(jan), anuncio(jan)]);
+    const juntos = await Promise.all(corpos.map((corpo) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo })));
+    assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 201, 409]);
+    const recusado = juntos.find((r) => r.status === 409);
+    assert.equal(recusado.corpo.erro.codigo, 'LIMITE_ANUNCIOS');
+    assert.match(recusado.corpo.erro.mensagem, /10 anúncios ativos/);
+
+    // Inativo entra; reativar com 10 no período = 409; em outro período, passa.
+    const inativo = await criar({ ativo: false });
+    assert.equal(inativo.status, 201);
+    const reativar = await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: true } });
+    assert.equal(reativar.corpo.erro.codigo, 'LIMITE_ANUNCIOS');
+    const marco = { inicio: '2027-03-01T00:00:00-03:00', fim: '2027-04-01T00:00:00-03:00' };
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: true, ...marco } })).status, 200);
+    // Levar de volta para janeiro (mudar o período de um ativo) = 409; editar outra coisa num dos 10 passa.
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: jan })).status, 409);
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${ids[0]}`, { token: tkAdmin, corpo: { anuncianteNome: 'Outro nome' } })).status, 200);
+    // Desativar um libera o lugar.
+    await api('PATCH', `/plataforma/anuncios/${ids[0]}`, { token: tkAdmin, corpo: { ativo: false } });
+    assert.equal((await criar()).status, 201);
+  });
+
   test('registro: o banco não deixa apagar antes de 1 ano depois do fim (nem burlar os CHECKs)', async () => {
     const a = await prisma.anuncio.findFirst();
     await assert.rejects(prisma.anuncio.delete({ where: { id: a.id } }), /1 ano depois do fim/);

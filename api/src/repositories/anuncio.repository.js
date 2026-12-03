@@ -21,6 +21,18 @@ export function noAr(agora, limite, db = prisma) {
   });
 }
 
+/** Ativos, não encerrados, com o período cruzando [inicio, fim) (sem o `semId`). */
+export function contarAtivosNoPeriodo({ semId, inicio, fim, agora }, db = prisma) {
+  return db.anuncio.count({
+    where: {
+      ativo: true,
+      inicio: { lt: fim },
+      fim: { gt: inicio > agora ? inicio : agora },
+      ...(semId != null ? { id: { not: semId } } : {}),
+    },
+  });
+}
+
 export function criar(dados, db = prisma) {
   return db.anuncio.create({ data: dados, include: comLoja });
 }

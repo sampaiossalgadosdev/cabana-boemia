@@ -22,7 +22,7 @@ import { linkWhatsappDoAnuncio } from '@restaurante/shared/anuncios';
 
 export const MAX_IMAGEM_BYTES = 500 * 1024;
 export const PREFIXO_IMAGEM_ANUNCIO = '/api/publico/anuncios/imagens/';
-/** Quantos anúncios o carrossel mostra no máximo. */
+/** Quantos anúncios podem estar ativos no mesmo período (e o máximo que o app recebe). */
 export const LIMITE_NO_AR = 10;
 /** Imagem enviada e não usada em nenhum anúncio depois disto é apagada. */
 export const IMAGEM_SOLTA_MS = 24 * 60 * 60 * 1000;
@@ -149,11 +149,31 @@ function colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp 
   return { ...vazio, destino, destinoUrl };
 }
 
+/**
+ * No máximo 10 anúncios ativos no mesmo período (decisão do dono): conta os
+ * ativos, não encerrados, cujo período cruza o deste. Trava única para dois
+ * cadastros ao mesmo tempo não passarem do limite.
+ */
+async function conferirLimite(tx, { id, inicio, fim }, agora) {
+  if (fim <= agora) return; // já encerrado: não ocupa lugar
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('anuncios-limite', 0))`;
+  const outros = await repo.contarAtivosNoPeriodo({ semId: id, inicio, fim, agora }, tx);
+  if (outros >= LIMITE_NO_AR) {
+    throw new ErroHttp(409, `Já há ${LIMITE_NO_AR} anúncios ativos nesse período (o máximo). Desative um deles ou escolha outro período.`, {
+      codigo: 'LIMITE_ANUNCIOS',
+      detalhes: { limite: LIMITE_NO_AR },
+    });
+  }
+}
+
 export async function criar(dados, usuarioId, agora = new Date()) {
   const { destino, destinoLojaId, destinoUrl, destinoWhatsapp, ...resto } = dados;
   const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp });
   await conferir({ ...dados, destinoLojaId: colunas.destinoLojaId });
-  const a = await repo.criar({ ...resto, ...colunas, criadoPorId: usuarioId });
+  const a = await prisma.$transaction(async (tx) => {
+    if (resto.ativo !== false) await conferirLimite(tx, { inicio: resto.inicio, fim: resto.fim }, agora);
+    return repo.criar({ ...resto, ...colunas, criadoPorId: usuarioId }, tx);
+  });
   return anuncioDaPlataforma(a, agora);
 }
 
@@ -170,6 +190,12 @@ export async function alterar(id, dados, agora = new Date()) {
       inicio: resto.inicio ?? atual.inicio,
       fim: resto.fim ?? atual.fim,
     }, tx);
+    // Ativou, ou mudou o período de um ativo: confere o limite de 10.
+    const ficaAtivo = resto.ativo ?? atual.ativo;
+    const mudouPeriodo = (resto.inicio && +resto.inicio !== +atual.inicio) || (resto.fim && +resto.fim !== +atual.fim);
+    if (ficaAtivo && (!atual.ativo || mudouPeriodo)) {
+      await conferirLimite(tx, { id, inicio: resto.inicio ?? atual.inicio, fim: resto.fim ?? atual.fim }, agora);
+    }
     const salvo = await repo.atualizar(id, { ...resto, ...colunas }, tx);
     if (resto.imagemId != null && resto.imagemId !== atual.imagemId) await repo.apagarSoltas({ id: atual.imagemId }, tx);
     return salvo;

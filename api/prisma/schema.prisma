@@ -233,6 +233,7 @@ model Usuario {
   pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
   ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
   fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
+  desvinculosTelefone        DesvinculoTelefone[]
 
   @@index([lojaId])
 }
@@ -287,6 +288,9 @@ model Cliente {
   somenteOnlineEm       DateTime?
   /// Pedido que marcou (sem chave estrangeira: só para mostrar ao ADMIN).
   somenteOnlinePedidoId Int?
+  /// "Sair de todos os aparelhos" e "Desvincular telefone": token de acesso emitido antes disto
+  /// é recusado (o refresh do app é revogado junto). Nulo = nunca saiu de todos.
+  sessoesValidasDesde   DateTime?
   criadoEm              DateTime  @default(now())
   atualizadoEm          DateTime  @updatedAt
 
@@ -1002,6 +1006,7 @@ enum EventoAcesso {
   REFRESH
   PEDIDO
   EXCLUSAO_CONTA
+  SAIR_TODOS // o próprio cliente saiu de todos os aparelhos (Perfil do app)
 }
 
 /// Registro de acesso do cliente (Marco Civil da Internet, art. 15): guardado por
@@ -1103,6 +1108,53 @@ model UsoMapa {
   @@id([dia, servico])
 }
 
+/// Código de verificação do telefone gerado pela API (PHONE_VERIFIER=comtele). Um por número:
+/// novo envio substitui o anterior. Só os HMACs (SMS_CODIGO_SECRET), nunca o número nem o código.
+/// Vale 10 minutos e no máximo 5 tentativas; apagado ao acertar; os vencidos saem na rotina diária.
+model CodigoTelefone {
+  telefoneHash String   @id @db.VarChar(64)
+  codigoHash   String   @db.VarChar(64)
+  expiraEm     DateTime
+  tentativas   Int      @default(0)
+  criadoEm     DateTime @default(now())
+
+  @@index([expiraEm])
+}
+
+/// Contador global de SMS enviados (proteção de custo): `periodo` = "AAAA-MM-DDTHH" (hora) ou
+/// "AAAA-MM-DD" (dia), no horário de Brasília. Reserva atômica (INSERT … ON CONFLICT … WHERE).
+model UsoSms {
+  periodo String @id @db.VarChar(13)
+  envios  Int    @default(0)
+}
+
+/// Telefone marcado "só pagamento online" (cliente não atendeu). Só o HMAC do número
+/// (CAMPANHA_TELEFONE_SECRET), como o cupom: qualquer conta que verificar o número herda a marca,
+/// e desvincular o telefone não apaga. O ADMIN desmarca. Sem chave estrangeira (só para mostrar).
+model TelefoneSomenteOnline {
+  telefoneHash String   @id @db.VarChar(64)
+  marcadoEm    DateTime @default(now())
+  pedidoId     Int?
+  clienteId    Int?
+}
+
+/// "Desvincular telefone" pelo ADMIN (número reciclado pela operadora): a conta perde o telefone
+/// e a verificação e as sessões caem. Registro de quem fez. `clienteId` sem chave estrangeira
+/// (sobrevive à exclusão da conta).
+model DesvinculoTelefone {
+  id        Int      @id @default(autoincrement())
+  clienteId Int
+  telefone  String   @db.VarChar(11)
+  usuarioId Int
+  motivo    String   @db.VarChar(300)
+  criadoEm  DateTime @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([clienteId])
+  @@index([telefone])
+}
+
 /// Distância pelas ruas já calculada: origem e destino arredondados em 4 casas
 /// (~11 m), guardados ×10⁴ como inteiros. Validade conferida no service (30 dias).
 model CacheRota {
@@ -1198,6 +1250,7 @@ enum TipoAlerta {
   FECHAMENTO_ATRASADO // fechamento semanal aguardando pagamento há mais de FECHAMENTO_ATRASO_DIAS
   PAGAMENTO_CONTA_DESCONECTADA // notificação de pagamento na conta de uma loja já desconectada (sem token)
   CHAMADO_SEM_ACEITE // chamado de entregador do Taaki sem aceite no tempo máximo (ou recusado por todos os online)
+  SMS_LIMITE // limite global de SMS de verificação (por hora ou por dia) atingido; no máximo um por hora
 }
 
 enum StatusFechamento {
@@ -1481,17 +1534,17 @@ model HistoricoEstadoEntregador {
 
 /// Configurações globais da plataforma (uma linha só, id = 1; CHECKs de faixa).
 model ConfiguracaoPlataforma {
-  id                         Int      @id @default(1)
+  id                         Int       @id @default(1)
   /// Tempo máximo de espera do chamado (Etapa 2).
-  esperaChamadoMin           Int      @default(15)
+  esperaChamadoMin           Int       @default(15)
   /// Minutos com chamado disponível sem aceitar nenhum até ficar offline sozinho.
-  offlineSemAceiteMin        Int      @default(15)
+  offlineSemAceiteMin        Int       @default(15)
   /// Recusas seguidas no mesmo dia até ficar offline sozinho.
-  recusasSeguidasMax         Int      @default(5)
+  recusasSeguidasMax         Int       @default(5)
   /// Espera mínima para "cliente não atendeu" (Etapa 3).
-  esperaClienteNaoAtendeuMin Int      @default(5)
+  esperaClienteNaoAtendeuMin Int       @default(5)
   /// Parte da taxa de entrega do Taaki que é do entregador (%); vale para pedidos novos.
-  percentualEntregador       Int      @default(100)
+  percentualEntregador       Int       @default(100)
   /// Cupom de lançamento (Etapa 5): ligado, período [início, fim), percentual (1 a 50) sobre os
   /// produtos, teto por pedido (1 a 5000 centavos), exigir telefone verificado e o teto total
   /// opcional de gasto (nulo = sem teto). CHECKs na migration.
@@ -1502,7 +1555,11 @@ model ConfiguracaoPlataforma {
   cupomTetoCentavos          Int       @default(300)
   cupomExigirVerificado      Boolean   @default(true)
   cupomOrcamentoCentavos     Int?
-  atualizadoEm               DateTime @updatedAt
+  /// Pedido do app e do site só com telefone verificado por código (o PDV não muda). Nasce
+  /// DESLIGADO (decisão do dono: liga depois de configurar o SMS); desligar = interruptor de
+  /// emergência se o SMS cair.
+  exigirTelefoneVerificado   Boolean   @default(false)
+  atualizadoEm               DateTime  @updatedAt
 }
 
 /// Tabela de bairros do Taaki: a taxa de TODAS as lojas com entregador do Taaki (modoEntrega

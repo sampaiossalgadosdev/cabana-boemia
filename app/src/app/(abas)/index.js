@@ -77,6 +77,14 @@ export default function Vitrine() {
   const [busca, setBusca] = useState('');
   const [puxou, setPuxou] = useState(false);
   const anuncios = useRef(null);
+  // Carrossel na área visível (pelo menos metade dele): só aí gira e conta "apareceu".
+  const [carrosselNaTela, setCarrosselNaTela] = useState(true);
+  const posCarrossel = useRef({ y: 0, altura: 0 });
+  const aoRolar = (e) => {
+    const { y, altura } = posCarrossel.current;
+    const naTela = e.nativeEvent.contentOffset.y < 16 + y + altura / 2; // 16 = recuo da lista
+    if (naTela !== carrosselNaTela) setCarrosselNaTela(naTela);
+  };
   const visiveis = useMemo(() => filtrarLojas(lojas, busca), [lojas, busca]);
 
   const topo = (
@@ -128,6 +136,8 @@ export default function Vitrine() {
         keyExtractor={(l) => l.slug}
         contentContainerStyle={s.lista}
         keyboardShouldPersistTaps="handled"
+        onScroll={aoRolar}
+        scrollEventThrottle={100}
         refreshControl={
           <RefreshControl
             refreshing={puxou && buscando}
@@ -142,8 +152,13 @@ export default function Vitrine() {
           <>
             {semConexao ? <FaixaSemConexao salvoEm={salvoEm} podePedir textoSalvo={textoListaSalva} /> : null}
             {/* Some durante a busca (a lista filtrada fica no topo); continua montado para não buscar de novo. */}
-            <View style={busca ? { display: 'none' } : null}>
-              <CarrosselAnuncios ref={anuncios} />
+            <View
+              style={busca ? { display: 'none' } : null}
+              onLayout={(e) => {
+                posCarrossel.current = { y: e.nativeEvent.layout.y, altura: e.nativeEvent.layout.height };
+              }}
+            >
+              <CarrosselAnuncios ref={anuncios} emVista={!busca && carrosselNaTela} />
             </View>
           </>
         }

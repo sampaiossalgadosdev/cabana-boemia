@@ -1,41 +1,93 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { BASE, buscarAnuncios } from '../lib/api.js';
-import { ETIQUETA_ANUNCIO, anuncioTocavel, anunciosParaMostrar, rotuloDoAnuncio } from '../logica/anuncios.js';
+import {
+  ETIQUETA_ANUNCIO,
+  anuncioTocavel,
+  anunciosParaMostrar,
+  esperaDoCarrossel,
+  rotuloDoAnuncio,
+  sequenciaDaRodada,
+} from '../logica/anuncios.js';
+import { ajustarRodada, consumir, gravarRodada, lerRodada } from '../logica/rodada.js';
 import { useEstilos } from '../tema/tema.js';
+import { useAppAtivo, useLeitorDeTela, useMovimentoReduzido } from './visibilidade.js';
 
 const MARGEM = 16;
+const VAO = 10;
 const PROPORCAO = 2; // largura : altura (a retaguarda pede 2:1)
+/** Visível por pelo menos 1 s = o anúncio apareceu (conta na rodada e, depois, nas métricas). */
+export const EXIBICAO_MINIMA_MS = 1000;
 
-function abrir(anuncio) {
+/** Abre o destino do anúncio (loja no app ou link/WhatsApp fora do app). */
+export function abrirAnuncio(anuncio) {
   if (anuncio.acao.tipo === 'loja') router.push(anuncio.acao.caminho);
   else if (anuncio.acao.tipo === 'link') Linking.openURL(anuncio.acao.url).catch(() => {});
 }
 
 /**
- * Carrossel "Patrocinado" no Início (GET /publico/anuncios). A etiqueta
- * "Patrocinado" fica sempre visível em cada peça (e no rótulo do leitor de
- * tela). Sem anúncio no ar ou sem rede: não aparece nada. Nada é medido no
- * aparelho. `recarregar()` (puxar para atualizar da vitrine) busca de novo.
+ * Carrossel "Patrocinado" no Início (GET /publico/anuncios).
+ * - Ordem embaralhada por rodada (todos uma vez antes de repetir, nunca o mesmo
+ *   seguido), guardada no aparelho: continua de onde parou na próxima abertura.
+ * - Passa para o próximo a cada 3 s; parado enquanto o dedo está em cima;
+ *   depois de arrastar, fica 15 s no anúncio e volta a girar.
+ * - Só gira e só conta "apareceu" (1 s visível) com o carrossel em vista: a
+ *   tela do Início em foco, o app em primeiro plano, sem busca e o carrossel
+ *   na área visível (`emVista`, da vitrine). Leitor de tela ligado: não gira.
+ * - A etiqueta "Patrocinado" fica sempre visível. Sem anúncio ou sem rede: nada.
+ * `recarregar()` (puxar para atualizar da vitrine) busca de novo.
  */
-export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios(_, ref) {
+export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista = true, aoExibir, aoTocar }, ref) {
   const s = useEstilos(criarEstilos);
   const { width } = useWindowDimensions();
-  const [anuncios, setAnuncios] = useState([]);
-  const [atual, setAtual] = useState(0);
-  const controle = useRef(null);
   const largura = width - MARGEM * 2;
+  const passo = largura + VAO;
+
+  const [anuncios, setAnuncios] = useState({}); // id → anúncio
+  const [seq, setSeq] = useState([]); // [{ id, pos, chave }]
+  const [idx, setIdx] = useState(0);
+  const [segurando, setSegurando] = useState(false);
+  const [arrastando, setArrastando] = useState(false);
+  const [arrastadoEm, setArrastadoEm] = useState(null);
+  const lista = useRef(null);
+  const rodada = useRef(null);
+  const idsNoAr = useRef([]);
+  const contador = useRef({ n: 0 });
+  const controle = useRef(null);
+  // Callbacks e tamanho da sequência em refs: re-render da vitrine (ao rolar) não reinicia os tempos.
+  const avisos = useRef({ aoExibir, aoTocar });
+  avisos.current = { aoExibir, aoTocar };
+  const tamanho = useRef(0);
+  tamanho.current = seq.length;
+  const posicao = useRef(0);
+  posicao.current = idx;
+
+  const emFoco = useIsFocused();
+  const appAtivo = useAppAtivo();
+  const leitor = useLeitorDeTela();
+  const semAnimacao = useMovimentoReduzido();
+  const visto = emVista && emFoco && appAtivo;
+  const quantidade = idsNoAr.current.length;
 
   const buscar = useCallback(async ({ forcar = false } = {}) => {
     controle.current?.abort();
     const c = new AbortController();
     controle.current = c;
     try {
-      const { anuncios: lista } = await buscarAnuncios(c.signal, { forcar });
-      setAnuncios(anunciosParaMostrar(lista, BASE));
-      setAtual(0);
+      const { anuncios: recebidos } = await buscarAnuncios(c.signal, { forcar });
+      const validos = anunciosParaMostrar(recebidos, BASE);
+      const ids = validos.map((a) => a.id);
+      const estado = ajustarRodada(rodada.current ?? (await lerRodada('CARROSSEL')), ids);
+      rodada.current = estado;
+      idsNoAr.current = ids;
+      gravarRodada('CARROSSEL', estado);
+      setAnuncios(Object.fromEntries(validos.map((a) => [a.id, a])));
+      setSeq(sequenciaDaRodada(estado, contador.current));
+      setIdx(0);
+      setArrastadoEm(null);
+      lista.current?.scrollToOffset({ offset: 0, animated: false });
     } catch {
       // sem rede ou API fora: mantém o que já estava (ou nada)
     }
@@ -48,39 +100,103 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios(_, ref) {
 
   useImperativeHandle(ref, () => ({ recarregar: () => buscar({ forcar: true }) }), [buscar]);
 
-  if (!anuncios.length) return null;
+  const atual = seq[idx];
+
+  // Apareceu: 1 s parado e em vista. Conta na rodada (e avisa quem mede).
+  useEffect(() => {
+    if (!atual || !visto || arrastando) return undefined;
+    const t = setTimeout(() => {
+      const novo = consumir(rodada.current, atual.id, idsNoAr.current);
+      if (novo !== rodada.current) {
+        rodada.current = novo;
+        gravarRodada('CARROSSEL', novo);
+        // Acabou a rodada no último da sequência: a próxima entra no fim.
+        if (novo.vistos.length === 0) setSeq((sq) => (sq[sq.length - 1]?.chave === atual.chave ? [...sq, ...sequenciaDaRodada(novo, contador.current)] : sq));
+      }
+      if (anuncios[atual.id]) avisos.current.aoExibir?.(anuncios[atual.id]);
+    }, EXIBICAO_MINIMA_MS);
+    return () => clearTimeout(t);
+  }, [atual, visto, arrastando, anuncios]);
+
+  // Avanço automático.
+  useEffect(() => {
+    const espera = esperaDoCarrossel({ ativo: visto && !leitor && !arrastando, segurando, quantidade, arrastadoEm, agora: Date.now() });
+    if (espera == null) return undefined;
+    const t = setTimeout(() => {
+      setArrastadoEm(null);
+      const i = posicao.current + 1;
+      if (i >= tamanho.current) return;
+      lista.current?.scrollToOffset({ offset: i * passo, animated: !semAnimacao });
+      setIdx(i);
+    }, espera);
+    return () => clearTimeout(t);
+  }, [idx, visto, leitor, arrastando, segurando, quantidade, arrastadoEm, passo, semAnimacao]);
+
+  const arrastou = useRef(false);
+  const fimDoArrasto = (e) => {
+    if (!arrastou.current) return; // fim de uma animação do avanço automático (iOS)
+    arrastou.current = false;
+    setArrastando(false);
+    setArrastadoEm(Date.now());
+    const i = Math.round(e.nativeEvent.contentOffset.x / passo);
+    setIdx(Math.max(0, Math.min(i, seq.length - 1)));
+  };
+
+  if (!seq.length) return null;
 
   return (
     <View style={s.bloco} accessibilityLabel="Anúncios patrocinados">
       <FlatList
-        data={anuncios}
-        keyExtractor={(a) => String(a.id)}
+        ref={lista}
+        data={seq}
+        keyExtractor={(x) => x.chave}
         horizontal
-        pagingEnabled={false}
-        snapToInterval={largura + 10}
+        snapToInterval={passo}
         decelerationRate="fast"
+        disableIntervalMomentum
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: MARGEM, gap: 10 }}
-        onMomentumScrollEnd={(e) => setAtual(Math.round(e.nativeEvent.contentOffset.x / (largura + 10)))}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => abrir(item)}
-            disabled={!anuncioTocavel(item)}
-            accessibilityRole={item.acao.tipo === 'loja' ? 'button' : item.acao.tipo === 'link' ? 'link' : 'image'}
-            accessibilityLabel={rotuloDoAnuncio(item)}
-            style={({ pressed }) => [s.peca, { width: largura, height: largura / PROPORCAO }, pressed && { opacity: 0.9 }]}
-          >
-            <Image source={{ uri: item.imagem }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" accessible={false} />
-            <View style={s.etiqueta} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Text style={s.etiquetaTexto}>{ETIQUETA_ANUNCIO}</Text>
-            </View>
-          </Pressable>
-        )}
+        contentContainerStyle={{ paddingHorizontal: MARGEM, gap: VAO }}
+        getItemLayout={(_, i) => ({ length: passo, offset: passo * i, index: i })}
+        onScrollBeginDrag={() => {
+          arrastou.current = true;
+          setArrastando(true);
+        }}
+        onMomentumScrollEnd={fimDoArrasto}
+        onScrollEndDrag={(e) => {
+          // Sem impulso (soltou devagar) o Android pode não mandar o fim do impulso.
+          const v = e.nativeEvent.velocity?.x ?? 0;
+          if (Math.abs(v) < 0.05) fimDoArrasto(e);
+        }}
+        renderItem={({ item }) => {
+          const a = anuncios[item.id];
+          if (!a) return <View style={{ width: largura }} />;
+          return (
+            <Pressable
+              onPress={() => {
+                avisos.current.aoTocar?.(a);
+                abrirAnuncio(a);
+              }}
+              // Tocar e segurar pausa; soltar depois de segurar não abre o anúncio.
+              onLongPress={() => {}}
+              onPressIn={() => setSegurando(true)}
+              onPressOut={() => setSegurando(false)}
+              disabled={!anuncioTocavel(a)}
+              accessibilityRole={a.acao.tipo === 'loja' ? 'button' : a.acao.tipo === 'link' ? 'link' : 'image'}
+              accessibilityLabel={rotuloDoAnuncio(a)}
+              style={({ pressed }) => [s.peca, { width: largura, height: largura / PROPORCAO }, pressed && anuncioTocavel(a) && { opacity: 0.9 }]}
+            >
+              <Image source={{ uri: a.imagem }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" accessible={false} />
+              <View style={s.etiqueta} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Text style={s.etiquetaTexto}>{ETIQUETA_ANUNCIO}</Text>
+              </View>
+            </Pressable>
+          );
+        }}
       />
-      {anuncios.length > 1 ? (
+      {quantidade > 1 ? (
         <View style={s.pontos} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {anuncios.map((a, i) => (
-            <View key={a.id} style={[s.ponto, i === atual && s.pontoAtual]} />
+          {Array.from({ length: quantidade }, (_, i) => (
+            <View key={i} style={[s.ponto, i === (atual?.pos ?? 0) % quantidade && s.pontoAtual]} />
           ))}
         </View>
       ) : null}

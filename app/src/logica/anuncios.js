@@ -50,3 +50,33 @@ export function rotuloDoAnuncio(a) {
         : '';
   return `${ETIQUETA_ANUNCIO}: ${a.anunciante}.${destino}`;
 }
+
+/** Carrossel: passa para o próximo a cada 3 s (fixo, decisão do dono). */
+export const CARROSSEL_AVANCO_MS = 3000;
+/** Depois de o cliente arrastar, fica parado no anúncio por 15 s (fixo). */
+export const CARROSSEL_PAUSA_ARRASTO_MS = 15000;
+
+/**
+ * Quanto esperar até passar para o próximo, ou null (não passa): parado com
+ * o dedo em cima, com 0 ou 1 anúncio ou fora de vista (outra tela, app em
+ * segundo plano, carrossel fora da tela, busca, leitor de tela). Depois de
+ * arrastar, o que falta dos 15 s; senão 3 s.
+ */
+export function esperaDoCarrossel({ ativo, segurando, quantidade, arrastadoEm, agora }) {
+  if (!ativo || segurando || quantidade < 2) return null;
+  if (arrastadoEm != null) {
+    const passou = agora - arrastadoEm;
+    if (passou < CARROSSEL_PAUSA_ARRASTO_MS) return CARROSSEL_PAUSA_ARRASTO_MS - passou;
+  }
+  return CARROSSEL_AVANCO_MS;
+}
+
+/**
+ * Sequência do carrossel a partir da rodada: o que falta da rodada atual, com
+ * a posição de cada um nela (para as bolinhas) e uma chave única (o mesmo
+ * anúncio volta nas próximas rodadas).
+ */
+export function sequenciaDaRodada(estado, contador = { n: 0 }) {
+  const base = estado.vistos.length;
+  return estado.fila.map((id, i) => ({ id, pos: base + i, chave: `s${contador.n++}` }));
+}

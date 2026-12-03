@@ -64,12 +64,12 @@ test('avisos da lei no formulário só com as datas preenchidas; situação na l
 });
 
 test('configurações da plataforma: inteiros nas faixas da API', () => {
-  const f = formularioDaConfig({ esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100 });
+  const f = formularioDaConfig({ esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100, anuncioTelaCheiaSegundos: 3 });
   assert.deepEqual(configParaApi(f), {
-    corpo: { esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100 },
+    corpo: { esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100, anuncioTelaCheiaSegundos: 3 },
     erros: {},
   });
-  const ruim = configParaApi({ ...f, percentualEntregador: '101', recusasSeguidasMax: '0', esperaChamadoMin: '1,5' });
-  assert.deepEqual(Object.keys(ruim.erros).sort(), ['esperaChamadoMin', 'percentualEntregador', 'recusasSeguidasMax']);
+  const ruim = configParaApi({ ...f, percentualEntregador: '101', recusasSeguidasMax: '0', esperaChamadoMin: '1,5', anuncioTelaCheiaSegundos: '16' });
+  assert.deepEqual(Object.keys(ruim.erros).sort(), ['anuncioTelaCheiaSegundos', 'esperaChamadoMin', 'percentualEntregador', 'recusasSeguidasMax']);
   assert.equal(configParaApi({ ...f, percentualEntregador: '0' }).corpo.percentualEntregador, 0);
 });

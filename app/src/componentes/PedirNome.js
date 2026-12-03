@@ -8,6 +8,7 @@ import { useEstilos } from '../tema/tema.js';
 import { Botao } from './basicos.js';
 import { Campo, TextoErro } from './formulario.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
+import { useCobrirTela } from '../estado/Cobertura.js';
 
 /**
  * Entrou pelo celular numa conta nova (sem nome): por cima de tudo, depois do
@@ -22,6 +23,7 @@ export function PedirNome() {
   const [erros, setErros] = useState({});
   const [ocupado, setOcupado] = useState(false);
   const aberto = precisaPedirNome(status, cliente);
+  useCobrirTela(aberto); // o carrossel por baixo não gira nem conta exibição
 
   const salvar = async () => {
     if (!nome.trim()) return setErros({ nome: 'Informe seu nome' });

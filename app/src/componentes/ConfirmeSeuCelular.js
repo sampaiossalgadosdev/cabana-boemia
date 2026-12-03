@@ -5,6 +5,7 @@ import { precisaConfirmarCelular } from '../logica/loginCelular.js';
 import { useEstilos } from '../tema/tema.js';
 import { FormVerificarTelefone } from './VerificarTelefone.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
+import { useCobrirTela } from '../estado/Cobertura.js';
 
 /**
  * "Confirme seu celular": logo depois de entrar com Google ou Apple, com a conta sem telefone
@@ -17,6 +18,7 @@ export function ConfirmeSeuCelular() {
   const { top, bottom } = useSafeAreaInsets();
   const { status, cliente, acabouDeEntrar, pulouConfirmar, pularConfirmarCelular } = useCliente();
   const aberto = precisaConfirmarCelular(status, cliente, { acabouDeEntrar, pulou: pulouConfirmar });
+  useCobrirTela(aberto); // o carrossel por baixo não gira nem conta exibição
 
   return (
     <Modal visible={aberto} animationType="slide" onRequestClose={pularConfirmarCelular} statusBarTranslucent>

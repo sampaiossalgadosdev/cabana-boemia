@@ -15,6 +15,7 @@ import { ajustarRodada, consumir, gravarRodada, lerRodada } from '../logica/roda
 import { useEstilos } from '../tema/tema.js';
 import { useAppAtivo, useLeitorDeTela, useMovimentoReduzido } from './visibilidade.js';
 import { registrarClique, registrarExibicao } from '../lib/metricasAnuncios.js';
+import { useTelaCoberta } from '../estado/Cobertura.js';
 
 const MARGEM = 16;
 const VAO = 10;
@@ -35,8 +36,9 @@ export function abrirAnuncio(anuncio) {
  * - Passa para o próximo a cada 3 s; parado enquanto o dedo está em cima;
  *   depois de arrastar, fica 15 s no anúncio e volta a girar.
  * - Só gira e só conta "apareceu" (1 s visível) com o carrossel em vista: a
- *   tela do Início em foco, o app em primeiro plano, sem busca e o carrossel
- *   na área visível (`emVista`, da vitrine). Leitor de tela ligado: não gira.
+ *   tela do Início em foco, o app em primeiro plano, sem busca, o carrossel
+ *   na área visível (`emVista`, da vitrine) e nada cobrindo a tela (área do
+ *   entregador, aceite dos termos...). Leitor de tela ligado: não gira.
  * - A etiqueta "Patrocinado" fica sempre visível. Sem anúncio ou sem rede: nada.
  * `recarregar()` (puxar para atualizar da vitrine) busca de novo.
  */
@@ -75,7 +77,8 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
   const appAtivo = useAppAtivo();
   const leitor = useLeitorDeTela();
   const semAnimacao = useMovimentoReduzido();
-  const visto = emVista && emFoco && appAtivo;
+  const coberta = useTelaCoberta();
+  const visto = emVista && emFoco && appAtivo && !coberta;
   const quantidade = idsNoAr.current.length;
 
   const buscar = useCallback(async ({ forcar = false } = {}) => {

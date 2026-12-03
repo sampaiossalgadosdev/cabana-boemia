@@ -9,6 +9,7 @@ import { Botao } from './basicos.js';
 import { CaixaAceite } from './EntrarCom.js';
 import { TextoErro } from './formulario.js';
 import { MarcaTaaki } from './MarcaTaaki.js';
+import { useCobrirTela } from '../estado/Cobertura.js';
 
 /**
  * Logado sem o aceite da versão atual dos termos e da política (conta de
@@ -23,6 +24,7 @@ export function AceiteTermos() {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const aberto = precisaAceitar(status, cliente);
+  useCobrirTela(aberto); // o carrossel por baixo não gira nem conta exibição
   const jaAceitouAntes = Boolean(cliente?.termosVersao);
 
   const aceitar = async () => {

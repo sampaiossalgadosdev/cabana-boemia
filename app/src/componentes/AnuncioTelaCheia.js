@@ -7,6 +7,7 @@ import { ETIQUETA_ANUNCIO, anuncioTocavel, faltaParaOX, rotuloDoAnuncio, textoDa
 import { confirmarExibido, escolherAnuncioTelaCheia } from '../lib/anuncioTelaCheia.js';
 import { TemaProvider, temaPadrao, useEstilos } from '../tema/tema.js';
 import { EXIBICAO_MINIMA_MS } from './Anuncios.js';
+import { registrarClique, registrarExibicao } from '../lib/metricasAnuncios.js';
 
 /** Pedidos que já mostraram o anúncio nesta abertura do app (nunca duas vezes no mesmo). */
 const jaMostrado = new Set();
@@ -78,6 +79,7 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
     if (!aberto || inicio == null || !escolhido) return undefined;
     const t = setTimeout(() => {
       confirmarExibido(escolhido);
+      registrarExibicao(escolhido.anuncio.id, 'TELA_CHEIA');
       avisos.current.aoExibir?.(escolhido.anuncio);
     }, EXIBICAO_MINIMA_MS);
     return () => clearTimeout(t);
@@ -93,6 +95,7 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
   const fechar = () => setAberto(false);
   const tocar = () => {
     if (!anuncioTocavel(anuncio)) return;
+    registrarClique(anuncio.id, 'TELA_CHEIA');
     avisos.current.aoTocar?.(anuncio);
     setAberto(false);
     if (anuncio.acao.tipo === 'loja') aoAbrirLoja?.(anuncio.acao.caminho);

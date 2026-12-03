@@ -14,6 +14,7 @@ import {
 import { ajustarRodada, consumir, gravarRodada, lerRodada } from '../logica/rodada.js';
 import { useEstilos } from '../tema/tema.js';
 import { useAppAtivo, useLeitorDeTela, useMovimentoReduzido } from './visibilidade.js';
+import { registrarClique, registrarExibicao } from '../lib/metricasAnuncios.js';
 
 const MARGEM = 16;
 const VAO = 10;
@@ -113,7 +114,10 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
         // Acabou a rodada no último da sequência: a próxima entra no fim.
         if (novo.vistos.length === 0) setSeq((sq) => (sq[sq.length - 1]?.chave === atual.chave ? [...sq, ...sequenciaDaRodada(novo, contador.current)] : sq));
       }
-      if (anuncios[atual.id]) avisos.current.aoExibir?.(anuncios[atual.id]);
+      if (anuncios[atual.id]) {
+        registrarExibicao(atual.id, 'CARROSSEL');
+        avisos.current.aoExibir?.(anuncios[atual.id]);
+      }
     }, EXIBICAO_MINIMA_MS);
     return () => clearTimeout(t);
   }, [atual, visto, arrastando, anuncios]);
@@ -173,6 +177,7 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
           return (
             <Pressable
               onPress={() => {
+                registrarClique(a.id, 'CARROSSEL');
                 avisos.current.aoTocar?.(a);
                 abrirAnuncio(a);
               }}

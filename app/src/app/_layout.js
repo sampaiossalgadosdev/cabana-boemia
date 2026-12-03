@@ -18,6 +18,7 @@ import { ConfirmeSeuCelular } from '../componentes/ConfirmeSeuCelular.js';
 import { RetomarPix } from '../componentes/RetomarPix.js';
 import { EntregadorProvider, useEntregador } from '../estado/Entregador.js';
 import { AreaEntregador } from '../componentes/AreaEntregador.js';
+import { iniciarMetricasAnuncios } from '../lib/metricasAnuncios.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -88,6 +89,8 @@ function Navegacao() {
 }
 
 export default function LayoutRaiz() {
+  // Métricas dos anúncios (só contagens): manda o que ficou e liga o envio em lote.
+  useEffect(() => iniciarMetricasAnuncios(), []);
   return (
     <TemaProvider tema={temaPadrao}>
       <AvisosProvider>

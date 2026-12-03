@@ -45,6 +45,7 @@ import { TelaConfiguracoes } from './telas/TelaConfiguracoes.jsx';
 import { TelaPerfil } from './telas/TelaPerfil.jsx';
 import { TelaLojas } from './telas/TelaLojas.jsx';
 import { TelaExclusoes } from './telas/TelaExclusoes.jsx';
+import { TelaClientes } from './telas/TelaClientes.jsx';
 import { TelaAnuncios } from './telas/TelaAnuncios.jsx';
 import { TelaPagamentoOnline } from './telas/TelaPagamentoOnline.jsx';
 import { TelaAlertas } from './telas/TelaAlertas.jsx';
@@ -74,6 +75,7 @@ const ICONES = {
   lojas: IconeLoja,
   'bairros-cidade': IconeBairros,
   anuncios: IconeMegafone,
+  clientes: IconeEquipe,
   exclusoes: IconeLixo,
   'pagamento-online': IconeCartao,
   alertas: IconeSino,
@@ -104,6 +106,7 @@ const COMPONENTES = {
   lojas: TelaLojas,
   'bairros-cidade': TelaBairrosCidade,
   anuncios: TelaAnuncios,
+  clientes: TelaClientes,
   exclusoes: TelaExclusoes,
   'pagamento-online': TelaPagamentoOnline,
   alertas: TelaAlertas,

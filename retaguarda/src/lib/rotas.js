@@ -27,6 +27,7 @@ export const TELAS_PLATAFORMA = [
   { caminho: 'entregas', titulo: 'Entregas' },
   { caminho: 'pagamento-entregadores', titulo: 'Pagamento dos entregadores' },
   { caminho: 'anuncios', titulo: 'Anúncios' },
+  { caminho: 'clientes', titulo: 'Clientes' },
   { caminho: 'exclusoes', titulo: 'Exclusão de contas' },
   { caminho: 'alertas', titulo: 'Alertas' },
   { caminho: 'pagamentos', titulo: 'Pagamentos online' },

@@ -238,6 +238,13 @@ export const api = {
       obter: () => get('/plataforma/configuracoes'),
       salvar: (dados) => put('/plataforma/configuracoes', dados),
     },
+    // Tela "Clientes": busca, desvincular telefone, desmarcar o número e o histórico.
+    clientes: {
+      buscar: (busca) => get(`/plataforma/clientes${consulta({ busca })}`),
+      desvincularTelefone: (id, motivo) => post(`/plataforma/clientes/${id}/desvincular-telefone`, { motivo }),
+      desmarcarTelefone: (telefone) => post('/plataforma/telefones/desmarcar', { telefone }),
+      historico: () => get('/plataforma/clientes/desvinculos'),
+    },
   },
   estoque: {
     obter: () => get('/retaguarda/estoque'),

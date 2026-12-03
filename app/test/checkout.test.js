@@ -40,12 +40,12 @@ test('enderecoInicial: principal ativo; senão o primeiro ativo; nenhum ativo = 
 });
 
 test('validarEndereco e errosPorCampo (detalhes da API ou mensagem geral)', () => {
-  assert.deepEqual(validarEndereco({ rua: ' ', numero: '', bairroId: null }), {
+  assert.deepEqual(validarEndereco({ rua: ' ', numero: '', bairroId: null }, { completo: false }), {
     rua: 'Informe a rua',
     numero: 'Informe o número',
     bairroId: 'Escolha o bairro',
   });
-  assert.deepEqual(validarEndereco({ rua: 'A', numero: '1', bairroId: 3 }), {});
+  assert.deepEqual(validarEndereco({ rua: 'A', numero: '1', bairroId: 3, complemento: 'Casa', referencia: 'Igreja' }), {});
   assert.deepEqual(errosPorCampo(new ErroApiFalso(400, 'VALIDACAO', 'x', [{ campo: 'telefone', mensagem: 'Celular inválido' }])), {
     telefone: 'Celular inválido',
   });
@@ -111,6 +111,22 @@ test('erro do envio: PRECO_ALTERADO aplica preços, taxa e frete grátis novos e
   assert.match(s.mensagem, /^Os preços mudaram\./);
 });
 
+test('erro do envio: o cupom de lançamento acabou, mudou ou apareceu no meio do checkout', () => {
+  const itens = adicionar([], XBACON, 2);
+  const base = { taxaEntregaCentavos: 500, taxaBairroCentavos: 500, itens: [] };
+  const ctx = { itens, taxaBairroCentavos: 500, taxaEntregaCentavos: 500, cupomCentavos: 210 };
+  const acabou = interpretarErroDoEnvio(new ErroApiFalso(409, 'PRECO_ALTERADO', 'x', { ...base, cupom: null }), ctx);
+  assert.equal(acabou.acao, 'preco');
+  assert.match(acabou.mensagem, /O cupom de lançamento não vale mais para este pedido\./);
+  assert.match(acabou.mensagem, /toque em "Enviar pedido"/);
+  const mudou = interpretarErroDoEnvio(new ErroApiFalso(409, 'PRECO_ALTERADO', 'x', { ...base, cupom: { descontoCentavos: 90 } }), ctx);
+  assert.match(mudou.mensagem, /desconto do cupom de lançamento mudou para R\$\s0,90/);
+  const ganhou = interpretarErroDoEnvio(new ErroApiFalso(409, 'PRECO_ALTERADO', 'x', { ...base, cupom: { descontoCentavos: 210 } }), { ...ctx, cupomCentavos: 0 });
+  assert.match(ganhou.mensagem, /ganhou o cupom de lançamento/);
+  const igual = interpretarErroDoEnvio(new ErroApiFalso(409, 'PRECO_ALTERADO', 'x', { ...base, cupom: { descontoCentavos: 210 } }), ctx);
+  assert.doesNotMatch(igual.mensagem, /cupom/);
+});
+
 test('repetir com saldo: preço de agora, observação mantida, nunca passa do maxSacola', () => {
   const categorias = [{ id: 1, nome: 'Lanches', produtos: [XBACON, COCA] }];
   const pedido = {
@@ -136,4 +152,14 @@ test('repetir com saldo: preço de agora, observação mantida, nunca passa do m
   assert.equal(cheio.adicionados, 0);
   assert.deepEqual(cheio.indisponiveis, ['X-Bacon']);
   assert.equal(avisosDaRepeticaoComSaldo(cheio).abrirSacola, false);
+});
+
+test('envio: 422 TELEFONE_NAO_VERIFICADO abre a verificação do celular', async () => {
+  const { interpretarErroDoEnvio } = await import('../src/logica/checkout.js');
+  const { ErroApi } = await import('../src/lib/api.js');
+  const e = new ErroApi(422, { mensagem: 'Confirme seu celular com o código por SMS para fazer o pedido.', codigo: 'TELEFONE_NAO_VERIFICADO' });
+  assert.deepEqual(interpretarErroDoEnvio(e, { itens: [], taxaBairroCentavos: 0, taxaEntregaCentavos: 0 }), {
+    acao: 'verificar',
+    mensagem: 'Confirme seu celular com o código por SMS para fazer o pedido.',
+  });
 });

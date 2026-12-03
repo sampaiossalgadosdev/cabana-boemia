@@ -173,7 +173,7 @@ describe('API multi-loja: vitrine, pedido por loja, ADMIN, tempo real, impressã
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 }); // Cabana: R$ 5
     await prisma.areaEntrega.create({ data: { lojaId: loja.ze.id, bairroId: centro.id, taxaCentavos: 300 } }); // Zé: R$ 3
     cliente = await prisma.cliente.create({ data: { googleId: 'multi-1', nome: 'Maria', telefone: '43999990000' } });
-    endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
+    endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
   });
 
   // ───────── Vitrine e rotas por slug ─────────

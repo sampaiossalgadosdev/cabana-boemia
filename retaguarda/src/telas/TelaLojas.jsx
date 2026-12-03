@@ -29,6 +29,7 @@ const VAZIA = {
   corFundo: '',
   ordem: '0',
   ativa: true,
+  aceitaRetirada: false,
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
 };
@@ -187,6 +188,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             corFundo: loja.corFundo ?? '',
             ordem: String(loja.ordem ?? 0),
             ativa: loja.ativa,
+            aceitaRetirada: Boolean(loja.aceitaRetirada),
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
           },
@@ -214,6 +216,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       corFundo: normalizarCor(f.corFundo),
       ordem: Number(f.ordem || 0),
       ativa: f.ativa,
+      aceitaRetirada: f.aceitaRetirada,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
     };
@@ -390,10 +393,10 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
           <Campo
             rotulo="Entrega"
             className="inteiro"
-            erro={erros.modoEntrega ?? (f.modoEntrega === 'PLATAFORMA' && !pino ? 'Marque antes a localização da loja no mapa (acima): a taxa por km é calculada a partir dela.' : undefined)}
+            erro={erros.modoEntrega}
             ajuda={
               f.modoEntrega === 'PLATAFORMA'
-                ? 'Entregadores do Taaki: a taxa de entrega é da plataforma (R$ 1,00 + R$ 0,90 por km), e na entrega o cliente paga só em dinheiro.'
+                ? 'Entregadores do Taaki: a taxa de entrega é a da tabela de bairros do Taaki, e na entrega o cliente paga só em dinheiro.'
                 : 'Motoboy próprio: a taxa da área de entrega é da loja, que aceita as formas de sempre na entrega.'
             }
           >
@@ -412,6 +415,13 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
         {nova && texto('turnos', 'Turnos iniciais', { max: 200, inteiro: true, ajuda: 'Separados por vírgula. Os horários o dono define em Turnos e horários.' })}
         <div className="campo inteiro">
           <Interruptor ligado={f.ativa} aoMudar={(v) => setF((x) => ({ ...x, ativa: v }))} rotulo="Loja ativa (aparece no app)" />
+        </div>
+        <div className="campo inteiro">
+          <Interruptor
+            ligado={f.aceitaRetirada}
+            aoMudar={(v) => setF((x) => ({ ...x, aceitaRetirada: v }))}
+            rotulo="Aceita retirada no balcão (app e site)"
+          />
         </div>
       </div>
     </Dialogo>

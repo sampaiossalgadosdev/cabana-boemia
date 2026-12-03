@@ -71,3 +71,11 @@ test('sessaoExpirou só para 401', () => {
   assert.equal(sessaoExpirou({ status: 422 }), false);
   assert.equal(sessaoExpirou(new TypeError('rede')), false);
 });
+
+test('etapaCheckout: com o celular exigido, conta sem verificação passa por "verificar"', () => {
+  const c = { precisaTelefone: false, telefone: '43999990000', telefoneVerificado: false };
+  assert.equal(etapaCheckout({ status: 'logado', cliente: c }), 'pronto', 'sem a exigência, como antes');
+  assert.equal(etapaCheckout({ status: 'logado', cliente: c }, { exigeVerificado: true }), 'verificar');
+  assert.equal(etapaCheckout({ status: 'logado', cliente: { ...c, telefoneVerificado: true } }, { exigeVerificado: true }), 'pronto');
+  assert.equal(etapaCheckout({ status: 'logado', cliente: { ...c, telefone: null } }, { exigeVerificado: true }), 'telefone', 'telefone antes');
+});

@@ -33,6 +33,11 @@ const CHAVE_MAPA_IOS = process.env.GOOGLE_MAPS_IOS_KEY || '';
 const TEXTO_LOCALIZACAO =
   'O Taaki Delivery usa a sua localização só quando você toca em "Usar minha localização", para marcar no mapa o endereço de entrega.';
 
+// Push do chamado do entregador (Android = Firebase Cloud Messaging). O google-services.json
+// do projeto do Firebase vai como variável de ARQUIVO do EAS (GOOGLE_SERVICES_JSON); sem ela
+// o build Android sai sem push (o app funciona, o entregador só não recebe o chamado fechado).
+const ARQUIVO_FIREBASE_ANDROID = process.env.GOOGLE_SERVICES_JSON || '';
+
 // Projeto no EAS (expo.dev, conta sampaio040826), criado pelo `eas init`. Público.
 const EAS_PROJECT_ID = '77cc3648-5ee3-4448-a147-6c213d3a69ea';
 
@@ -60,6 +65,7 @@ export default {
   },
   android: {
     package: ID_APP,
+    ...(ARQUIVO_FIREBASE_ANDROID && { googleServicesFile: ARQUIVO_FIREBASE_ANDROID }),
     // Aumentar a cada envio ao Google Play (appVersionSource: local no eas.json).
     versionCode: 5,
     adaptiveIcon: {
@@ -113,6 +119,19 @@ export default {
         isAndroidBackgroundLocationEnabled: false,
         isAndroidForegroundServiceEnabled: false,
         isAndroidMotionActivityEnabled: false,
+      },
+    ],
+    // Push do chamado do entregador: som de alarme próprio (o canal "chamados" do Android é
+    // criado pelo app com esse som, no volume de alarme). iOS: só notificações visíveis
+    // (sem segundo plano: o "já aceito" aparece ao tocar).
+    [
+      'expo-notifications',
+      {
+        sounds: ['./assets/sons/alarme_chamado.wav'],
+        color: '#F26B1D',
+        defaultChannel: 'chamados',
+        mode: 'production',
+        enableBackgroundRemoteNotifications: false,
       },
     ],
     ...(ESQUEMA_GOOGLE_IOS ? [['@react-native-google-signin/google-signin', { iosUrlScheme: ESQUEMA_GOOGLE_IOS }]] : []),

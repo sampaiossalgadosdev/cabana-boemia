@@ -1,0 +1,524 @@
+import { test, describe, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki, entregadorOnline } from './helpers/banco.js';
+
+/**
+ * Entregadores do Taaki, Etapa 1 (base): cadastro pelo ADMIN, login e perfil no app, online/offline
+ * com as regras automáticas, configurações da plataforma, tabela de bairros do Taaki (taxa e split),
+ * retirada no balcão no app/site e complemento/referência obrigatórios no endereço do cliente.
+ */
+describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () => {
+  let prisma;
+  let servidor;
+  let base;
+  let agora = new Date('2026-11-14T20:00-03:00'); // sábado, turno Lanches aberto
+  let produto;
+  let centro;
+  let vila;
+  let entregadorService;
+  const tk = {};
+
+  async function api(metodo, rota, { corpo, token } = {}) {
+    const res = await fetch(`${base}${rota}`, {
+      method: metodo,
+      headers: { ...(token && { authorization: `Bearer ${token}` }), ...(corpo !== undefined && { 'content-type': 'application/json' }) },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+    const texto = await res.text();
+    return { status: res.status, corpo: texto ? JSON.parse(texto) : null };
+  }
+
+  const login = (email, senha) => api('POST', '/auth/login', { corpo: { email, senha } });
+
+  let seq = 0;
+  const dadosEntregador = (extra = {}) => ({
+    nome: 'Marcos Entregador',
+    email: `entregador${++seq}@teste.test`,
+    senha: 'senha-do-marcos',
+    telefone: '(43) 99999-1234',
+    chavePix: 'marcos@pix.test',
+    dataNascimento: '1995-03-10',
+    cnhCategoria: 'AB',
+    cnhPrimeiraHabilitacao: '2015-06-01',
+    cursoMotofrete: true,
+    colete: true,
+    ...extra,
+  });
+
+  /** Cria pelo ADMIN e entra no app: `{ id, token, refreshToken, email, senha }`. */
+  async function novoEntregador(extra = {}) {
+    const dados = dadosEntregador(extra);
+    const r = await api('POST', '/plataforma/entregadores', { token: tk.admin, corpo: dados });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const l = await login(dados.email, dados.senha);
+    assert.equal(l.status, 200, JSON.stringify(l.corpo));
+    return { id: r.corpo.entregador.id, token: l.corpo.accessToken, refreshToken: l.corpo.refreshToken, ...dados };
+  }
+
+  async function novoCliente({ completo = true } = {}) {
+    const { gerarTokenCliente } = await import('../src/lib/tokens.js');
+    const cliente = await prisma.cliente.create({ data: { nome: `Cliente ${++seq}`, email: `c${seq}@teste.test`, telefone: '43999990001' } });
+    const endereco = await prisma.endereco.create({
+      data: {
+        clienteId: cliente.id,
+        rua: 'Rua A',
+        numero: '10',
+        bairroId: centro.id,
+        principal: true,
+        ...(completo ? { complemento: 'Casa verde', referencia: 'Perto da igreja' } : {}),
+      },
+    });
+    return { cliente, endereco, token: gerarTokenCliente(cliente) };
+  }
+
+  const itens = () => [{ produtoId: produto.id, quantidade: 1 }];
+
+  /** Pedido do cliente com o total da prévia (o que o app faz). */
+  async function pedir(c, extra = {}) {
+    const entrega = extra.retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId: extra.enderecoId ?? c.endereco.id };
+    const p = await api('POST', '/cliente/pedidos/previa', { token: c.token, corpo: { itens: itens(), origem: 'APP', ...entrega } });
+    if (p.status !== 200) return p;
+    const corpo = { itens: itens(), totalEsperadoCentavos: p.corpo.previa.totalCentavos, origem: 'APP', formaPagamento: 'DINHEIRO', ...entrega };
+    return api('POST', '/cliente/pedidos', { token: c.token, corpo });
+  }
+
+  before(async () => {
+    resetarBancoDeTeste();
+    ({ prisma } = await import('../src/lib/prisma.js'));
+    const { seed } = await import('../prisma/seed.js');
+    await seed(prisma, { log: () => {} });
+    await entregadorOnline(prisma);
+    const { criarApp } = await import('../src/app.js');
+    entregadorService = await import('../src/services/entregador.service.js');
+    const usuarios = await import('../src/services/usuario.service.js');
+    await usuarios.criarDono({ nome: 'Dono', email: 'dono@teste.test', senha: 'senha-do-dono' });
+    await usuarios.criarDono({ nome: 'Plataforma', email: 'admin@teste.test', senha: 'senha-do-admin' });
+    await usuarios.promoverAAdmin('admin@teste.test');
+    await usuarios.criarAtendente({ nome: 'Ana', email: 'ana@teste.test', senha: 'senha-da-ana' });
+    produto = await prisma.produto.findFirstOrThrow({ where: { nome: 'X-Burguer' } });
+    await prisma.produto.updateMany({ data: { disponivelHoje: true, ativo: true } });
+    await prisma.insumo.updateMany({ data: { estoque: 500 } });
+    centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
+    vila = await criarBairro(prisma, { nome: 'Vila Nova', taxaCentavos: 700 });
+    servidor = http.createServer(criarApp({ log: false, relogio: () => agora }));
+    await new Promise((resolve) => servidor.listen(0, resolve));
+    base = `http://127.0.0.1:${servidor.address().port}/api`;
+    tk.dono = (await login('dono@teste.test', 'senha-do-dono')).corpo.accessToken;
+    tk.admin = (await login('admin@teste.test', 'senha-do-admin')).corpo.accessToken;
+    tk.ana = (await login('ana@teste.test', 'senha-da-ana')).corpo.accessToken;
+  });
+
+  beforeEach(async () => {
+    agora = new Date('2026-11-14T20:00-03:00');
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO', aceitaRetirada: false } });
+    await prisma.configuracaoPlataforma.update({
+      where: { id: 1 },
+      data: { percentualEntregador: 100, recusasSeguidasMax: 5, offlineSemAceiteMin: 15 },
+    });
+  });
+
+  after(async () => {
+    await new Promise((resolve) => (servidor ? servidor.close(resolve) : resolve()));
+    await prisma?.$disconnect();
+  });
+
+  // ───────── Cadastro (ADMIN) ─────────
+
+  test('ADMIN cria o entregador (sem loja), com os avisos da lei sem bloquear; DONO = 403; e-mail repetido = 409', async () => {
+    const r = await api('POST', '/plataforma/entregadores', {
+      token: tk.admin,
+      corpo: dadosEntregador({ dataNascimento: '2006-01-01', cnhCategoria: 'B', cursoMotofrete: false, colete: false }),
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const e = r.corpo.entregador;
+    assert.equal(e.telefone, '43999991234');
+    assert.equal(e.ativo, true);
+    assert.equal(e.online, false);
+    assert.deepEqual(e.avisos, ['Menos de 21 anos', 'CNH sem a categoria A', 'Sem o curso de motofrete', 'Sem o colete']);
+    const u = await prisma.usuario.findUnique({ where: { id: e.id } });
+    assert.equal(u.papel, 'ENTREGADOR');
+    assert.equal(u.lojaId, null);
+
+    const ok = await api('POST', '/plataforma/entregadores', { token: tk.admin, corpo: dadosEntregador() });
+    assert.deepEqual(ok.corpo.entregador.avisos, []);
+    assert.equal((await api('POST', '/plataforma/entregadores', { token: tk.admin, corpo: dadosEntregador({ email: e.email }) })).status, 409);
+    assert.equal((await api('POST', '/plataforma/entregadores', { token: tk.dono, corpo: dadosEntregador() })).status, 403);
+    assert.equal((await api('GET', '/plataforma/entregadores', { token: tk.dono })).status, 403);
+    const invalido = await api('POST', '/plataforma/entregadores', { token: tk.admin, corpo: dadosEntregador({ cnhCategoria: 'Z', dataNascimento: '1995-02-30' }) });
+    assert.equal(invalido.status, 400);
+    assert.deepEqual(invalido.corpo.erro.detalhes.map((d) => d.campo).sort(), ['cnhCategoria', 'dataNascimento']);
+
+    const lista = (await api('GET', '/plataforma/entregadores', { token: tk.admin })).corpo.entregadores;
+    assert.ok(lista.some((x) => x.id === e.id));
+    const editado = await api('PATCH', `/plataforma/entregadores/${e.id}`, { token: tk.admin, corpo: { cnhCategoria: 'AB', chavePix: 'outra@pix' } });
+    assert.equal(editado.status, 200);
+    assert.equal(editado.corpo.entregador.chavePix, 'outra@pix');
+    assert.deepEqual(editado.corpo.entregador.avisos, ['Menos de 21 anos', 'Sem o curso de motofrete', 'Sem o colete']);
+  });
+
+  // ───────── Login e perfil ─────────
+
+  test('login: entregador entra com papel ENTREGADOR e só na área dele; cliente e equipe não entram nela', async () => {
+    const e = await novoEntregador();
+    const eu = await api('GET', '/entregador/eu', { token: e.token });
+    assert.equal(eu.status, 200);
+    assert.equal(eu.corpo.entregador.nome, 'Marcos Entregador');
+    assert.equal(eu.corpo.entregador.online, false);
+    const me = await api('GET', '/auth/me', { token: e.token });
+    assert.equal(me.corpo.usuario.papel, 'ENTREGADOR');
+    assert.equal(me.corpo.usuario.loja, null);
+    // O entregador não entra na equipe, na retaguarda nem na plataforma.
+    assert.equal((await api('GET', '/equipe/pedidos', { token: e.token })).status, 403);
+    assert.equal((await api('GET', '/retaguarda/config', { token: e.token })).status, 403);
+    assert.equal((await api('GET', '/plataforma/lojas', { token: e.token })).status, 403);
+    // Cliente (outro segredo e audience) e atendente não entram na área do entregador.
+    const c = await novoCliente();
+    assert.equal((await api('GET', '/entregador/eu', { token: c.token })).status, 401);
+    assert.equal((await api('GET', '/entregador/eu', { token: tk.ana })).status, 403);
+    assert.equal((await api('GET', '/cliente/me', { token: e.token })).status, 401);
+  });
+
+  test('entregador desativado: login recusado, token aberto cai, refresh não renova; reativado entra de novo', async () => {
+    const e = await novoEntregador();
+    const d = await api('POST', `/plataforma/entregadores/${e.id}/desativar`, { token: tk.admin });
+    assert.equal(d.status, 200);
+    assert.equal(d.corpo.entregador.ativo, false);
+    const l = await login(e.email, e.senha);
+    assert.equal(l.status, 403);
+    assert.equal(l.corpo.erro.codigo, 'USUARIO_INATIVO');
+    assert.match(l.corpo.erro.mensagem, /Fale com o Taaki/);
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).status, 401);
+    assert.equal((await api('POST', '/auth/refresh', { corpo: { refreshToken: e.refreshToken } })).status, 401);
+    assert.equal((await api('POST', `/plataforma/entregadores/${e.id}/reativar`, { token: tk.admin })).status, 200);
+    assert.equal((await login(e.email, e.senha)).status, 200);
+  });
+
+  test('desativar quem está online deixa offline (sem motivo) e grava no histórico', async () => {
+    const e = await novoEntregador();
+    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    await api('POST', `/plataforma/entregadores/${e.id}/desativar`, { token: tk.admin });
+    const banco = await prisma.entregador.findUnique({ where: { usuarioId: e.id } });
+    assert.equal(banco.online, false);
+    assert.equal(banco.motivoOffline, null);
+    const hist = await prisma.historicoEstadoEntregador.findMany({ where: { entregadorId: e.id }, orderBy: { id: 'asc' } });
+    assert.deepEqual(hist.map((h) => h.online), [true, false]);
+  });
+
+  test('redefinir acesso: senha nova pelo ADMIN, a antiga não entra e as sessões caem', async () => {
+    const e = await novoEntregador();
+    assert.equal((await api('PUT', `/plataforma/entregadores/${e.id}/senha`, { token: tk.admin, corpo: { senha: 'curta' } })).status, 400);
+    assert.equal((await api('PUT', `/plataforma/entregadores/${e.id}/senha`, { token: tk.admin, corpo: { senha: 'senha-nova-123' } })).status, 204);
+    assert.equal((await login(e.email, e.senha)).status, 401);
+    assert.equal((await login(e.email, 'senha-nova-123')).status, 200);
+    assert.equal((await api('POST', '/auth/refresh', { corpo: { refreshToken: e.refreshToken } })).status, 401);
+    assert.equal((await api('PUT', '/plataforma/entregadores/999999/senha', { token: tk.admin, corpo: { senha: 'senha-nova-123' } })).status, 404);
+  });
+
+  // ───────── Online / offline ─────────
+
+  test('online/offline pelo botão: estado e horário no servidor, offline manual com motivo MANUAL, histórico', async () => {
+    const e = await novoEntregador();
+    const on = await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    assert.equal(on.status, 200);
+    assert.equal(on.corpo.entregador.online, true);
+    assert.equal(new Date(on.corpo.entregador.estadoEm).getTime(), agora.getTime());
+    agora = new Date(agora.getTime() + 60_000);
+    // Repetir o mesmo estado não grava de novo.
+    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    const off = await api('PUT', '/entregador/online', { token: e.token, corpo: { online: false } });
+    assert.equal(off.corpo.entregador.online, false);
+    assert.equal(off.corpo.entregador.motivoOffline, 'MANUAL');
+    assert.equal(off.corpo.entregador.textoMotivo, null, 'offline manual não mostra motivo');
+    const hist = await prisma.historicoEstadoEntregador.findMany({ where: { entregadorId: e.id }, orderBy: { id: 'asc' } });
+    assert.deepEqual(hist.map((h) => [h.online, h.motivo]), [[true, null], [false, 'MANUAL']]);
+    assert.equal((await api('PUT', '/entregador/online', { token: e.token, corpo: { online: 'sim' } })).status, 400);
+  });
+
+  test('recusas seguidas no mesmo dia: offline no limite com o motivo; aceitar zera; o dia vira às 03:00', async () => {
+    const e = await novoEntregador();
+    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    // Sábado 20:00: 4 recusas (limite 5), aceita uma (zera), mais 4: continua online.
+    for (let i = 0; i < 4; i += 1) assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
+    await entregadorService.registrarAceite(e.id, agora);
+    for (let i = 0; i < 4; i += 1) await entregadorService.registrarRecusa(e.id, agora);
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasSeguidas, 4);
+    // Domingo 02:59 ainda é o dia de sábado (vira às 03:00): a 5ª recusa derruba.
+    agora = new Date('2026-11-15T02:59-03:00');
+    const r = await entregadorService.registrarRecusa(e.id, agora);
+    assert.equal(r.ficouOffline, true);
+    const eu = (await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador;
+    assert.equal(eu.online, false);
+    assert.equal(eu.motivoOffline, 'RECUSAS');
+    assert.match(eu.textoMotivo, /recusou 5 pedidos seguidos/);
+    assert.equal(eu.recusasSeguidas, 0, 'a contagem zera ao ficar offline');
+
+    // Online de novo: 4 recusas no domingo 02:00 (ainda sábado) e a 5ª no domingo 03:00 (dia novo) = 1.
+    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    agora = new Date('2026-11-15T02:00-03:00');
+    for (let i = 0; i < 4; i += 1) await entregadorService.registrarRecusa(e.id, agora);
+    agora = new Date('2026-11-15T03:00-03:00');
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasSeguidas, 0, 'dia novo começa do zero');
+    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
+    const banco = await prisma.entregador.findUnique({ where: { usuarioId: e.id } });
+    assert.equal(banco.recusasSeguidas, 1);
+    assert.equal(banco.online, true);
+  });
+
+  test('recusas seguidas: o limite vem da configuração da plataforma', async () => {
+    await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { recusasSeguidasMax: 2 } });
+    const e = await novoEntregador();
+    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
+    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, true);
+    assert.match((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.textoMotivo, /recusou 2 pedidos/);
+  });
+
+  test('sem aceite: passou o tempo com chamado disponível = offline SEM_ACEITE; aceitar antes não derruba', async () => {
+    const a = await novoEntregador();
+    const b = await novoEntregador();
+    for (const e of [a, b]) await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+    const desde = agora;
+    await entregadorService.marcarChamadoDisponivel(a.id, desde);
+    await entregadorService.marcarChamadoDisponivel(b.id, desde);
+    // Marcar de novo não reinicia a contagem.
+    await entregadorService.marcarChamadoDisponivel(a.id, new Date(desde.getTime() + 5 * 60_000));
+    assert.deepEqual(await entregadorService.verificarSemAceite(new Date(desde.getTime() + 14 * 60_000 + 59_000)), []);
+    await entregadorService.registrarAceite(b.id, new Date(desde.getTime() + 10 * 60_000));
+    assert.deepEqual(await entregadorService.verificarSemAceite(new Date(desde.getTime() + 15 * 60_000)), [a.id]);
+    const ea = (await api('GET', '/entregador/eu', { token: a.token })).corpo.entregador;
+    assert.equal(ea.online, false);
+    assert.equal(ea.motivoOffline, 'SEM_ACEITE');
+    assert.match(ea.textoMotivo, /15 minutos sem aceitar/);
+    assert.equal((await api('GET', '/entregador/eu', { token: b.token })).corpo.entregador.online, true);
+    // Offline não recebe "chamado disponível".
+    await entregadorService.marcarChamadoDisponivel(a.id, agora);
+    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: a.id } })).chamadoDisponivelDesde, null);
+  });
+
+  // ───────── Configurações da plataforma ─────────
+
+  test('configurações globais: padrões, alterar parcial, faixas conferidas; só o ADMIN', async () => {
+    await prisma.configuracaoPlataforma.update({
+      where: { id: 1 },
+      data: { esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100 },
+    });
+    const g = await api('GET', '/plataforma/configuracoes', { token: tk.admin });
+    assert.deepEqual(g.corpo.configuracao, {
+      esperaChamadoMin: 15,
+      offlineSemAceiteMin: 15,
+      recusasSeguidasMax: 5,
+      esperaClienteNaoAtendeuMin: 5,
+      percentualEntregador: 100,
+      // Verificação por SMS: nasce desligado (decisão do dono).
+      exigirTelefoneVerificado: false,
+    });
+    const p = await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { esperaChamadoMin: 20, percentualEntregador: 90 } });
+    assert.equal(p.corpo.configuracao.esperaChamadoMin, 20);
+    assert.equal(p.corpo.configuracao.percentualEntregador, 90);
+    assert.equal(p.corpo.configuracao.recusasSeguidasMax, 5);
+    for (const corpo of [{ percentualEntregador: 101 }, { recusasSeguidasMax: 0 }, { offlineSemAceiteMin: 1.5 }, { exigirTelefoneVerificado: 'sim' }, {}]) {
+      assert.equal((await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo })).status, 400, JSON.stringify(corpo));
+    }
+    assert.equal((await api('GET', '/plataforma/configuracoes', { token: tk.dono })).status, 403);
+    // O banco também recusa fora da faixa.
+    await assert.rejects(prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { percentualEntregador: 150 } }));
+  });
+
+  // ───────── Tabela de bairros do Taaki ─────────
+
+  test('taxa: loja com entregador do Taaki usa a tabela do Taaki; a loja com motoboy próprio usa a dela', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300 });
+    const c = await novoCliente();
+    // Motoboy próprio: a área da loja (R$ 5,00, origem nula no pedido).
+    const proprio = await pedir(c);
+    assert.equal(proprio.status, 201, JSON.stringify(proprio.corpo));
+    const p1 = await prisma.pedido.findUnique({ where: { id: proprio.corpo.pedido.id } });
+    assert.equal(p1.taxaEntregaCentavos, 500);
+    assert.equal(p1.origemTaxaEntrega, null);
+
+    // Entregador do Taaki: a tabela do Taaki (R$ 3,00) no app, no site e no PDV.
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
+    const app = await pedir(c);
+    assert.equal(app.status, 201, JSON.stringify(app.corpo));
+    const p2 = await prisma.pedido.findUnique({ where: { id: app.corpo.pedido.id } });
+    assert.equal(p2.taxaEntregaCentavos, 300);
+    assert.equal(p2.origemTaxaEntrega, 'TABELA_TAAKI');
+    const cli = await api('POST', '/equipe/clientes', {
+      token: tk.ana,
+      corpo: { nome: 'Lilian', telefone: '43999997777', endereco: { rua: 'Rua B', numero: '5', bairroId: centro.id } },
+    });
+    const pdv = await api('POST', '/equipe/pedidos', {
+      token: tk.ana,
+      corpo: { clienteId: cli.corpo.cliente.id, enderecoId: cli.corpo.cliente.enderecos[0].id, itens: itens(), formaPagamento: 'DINHEIRO' },
+    });
+    assert.equal(pdv.status, 201, JSON.stringify(pdv.corpo));
+    assert.equal(pdv.corpo.pedido.taxaEntregaCentavos, 300);
+
+    // Bairro na área da loja mas fora da tabela do Taaki: não entrega.
+    const naVila = await prisma.endereco.create({
+      data: { clienteId: c.cliente.id, rua: 'Rua C', numero: '1', complemento: 'Casa 1', referencia: 'Perto da praça', bairroId: vila.id },
+    });
+    const fora = await pedir(c, { enderecoId: naVila.id });
+    assert.equal(fora.status, 422);
+    assert.equal(fora.corpo.erro.codigo, 'BAIRRO_FORA_DA_AREA');
+    // Linha desativada na tabela = também fora.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300, ativo: false });
+    assert.equal((await pedir(c)).corpo.erro.codigo, 'BAIRRO_FORA_DA_AREA');
+  });
+
+  test('pino do cliente opcional na loja PLATAFORMA: app e site sem pino passam; com os dois pinos grava a distância', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300 });
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA', latitude: null, longitude: null } });
+    const c = await novoCliente();
+    // App sem pino (nem da loja nem do cliente).
+    const app = await pedir(c);
+    assert.equal(app.status, 201, JSON.stringify(app.corpo));
+    let banco = await prisma.pedido.findUnique({ where: { id: app.corpo.pedido.id } });
+    assert.equal(banco.latitudeEntrega, null);
+    assert.equal(banco.distanciaMetros, null);
+    // Site (sem origem) sem pino.
+    const site = await api('POST', '/cliente/pedidos', {
+      token: c.token,
+      corpo: { itens: itens(), enderecoId: c.endereco.id, totalEsperadoCentavos: app.corpo.pedido.totalCentavos, formaPagamento: 'DINHEIRO' },
+    });
+    assert.equal(site.status, 201, JSON.stringify(site.corpo));
+    assert.equal(site.corpo.pedido.taxaEntregaCentavos, 300);
+    // Com o pino da loja e o do cliente: a distância fica gravada (estimada, sem Google no teste).
+    await prisma.loja.update({ where: { id: 1 }, data: { latitude: -23.3049, longitude: -50.3133 } });
+    await prisma.endereco.update({ where: { id: c.endereco.id }, data: { latitude: -23.31, longitude: -50.32 } });
+    const comPino = await pedir(c);
+    assert.equal(comPino.status, 201, JSON.stringify(comPino.corpo));
+    banco = await prisma.pedido.findUnique({ where: { id: comPino.corpo.pedido.id } });
+    assert.equal(banco.latitudeEntrega, -23.31);
+    assert.ok(banco.distanciaMetros > 0);
+    await prisma.loja.update({ where: { id: 1 }, data: { latitude: null, longitude: null } });
+  });
+
+  test('tabela do Taaki nas listas: vitrine/app, endereços, PDV e a retaguarda do dono (só leitura)', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 300 });
+    await prisma.taxaBairroTaaki.deleteMany({ where: { bairroId: vila.id } });
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
+    const slug = (await prisma.loja.findUnique({ where: { id: 1 } })).slug;
+    assert.deepEqual((await api('GET', `/publico/lojas/${slug}/bairros`)).corpo.bairros, [{ id: centro.id, nome: 'Centro', taxaCentavos: 300 }]);
+    assert.deepEqual((await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros, [{ id: centro.id, nome: 'Centro', taxaCentavos: 300 }]);
+    const c = await novoCliente();
+    const [end] = (await api('GET', `/cliente/enderecos?lojaSlug=${slug}`, { token: c.token })).corpo.enderecos;
+    assert.deepEqual(end.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 300, ativo: true });
+    const dono = await api('GET', '/retaguarda/bairros', { token: tk.dono });
+    assert.equal(dono.corpo.tabelaDoTaaki, true);
+    assert.deepEqual(dono.corpo.bairros.map((b) => [b.nome, b.taxaCentavos]), [['Centro', 300]]);
+    const muda = await api('PATCH', `/retaguarda/bairros/${centro.id}`, { token: tk.dono, corpo: { taxaCentavos: 100 } });
+    assert.equal(muda.status, 409);
+    assert.equal(muda.corpo.erro.codigo, 'TABELA_DO_TAAKI');
+    // Loja com motoboy próprio: a área dela, editável.
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
+    const proprio = await api('GET', '/retaguarda/bairros', { token: tk.dono });
+    assert.equal(proprio.corpo.tabelaDoTaaki, false);
+    assert.equal(proprio.corpo.bairros.length, 2);
+  });
+
+  test('ADMIN mantém a tabela do Taaki: listar com todos os bairros, pôr, mudar a taxa e desativar; DONO = 403', async () => {
+    await prisma.taxaBairroTaaki.deleteMany({});
+    const lista = (await api('GET', '/plataforma/bairros-taaki', { token: tk.admin })).corpo.bairros;
+    assert.ok(lista.every((b) => b.naTabela === false && b.taxaCentavos === null));
+    assert.equal((await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { ativo: true } })).status, 400, 'primeira vez exige a taxa');
+    const pos = await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { taxaCentavos: 500 } });
+    assert.equal(pos.status, 200);
+    assert.deepEqual(pos.corpo.bairro, { id: vila.id, nome: 'Vila Nova', ativoNaCidade: true, naTabela: true, taxaCentavos: 500, ativo: true });
+    const off = await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { ativo: false } });
+    assert.equal(off.corpo.bairro.taxaCentavos, 500);
+    assert.equal(off.corpo.bairro.ativo, false);
+    assert.equal((await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { taxaCentavos: -1 } })).status, 400);
+    assert.equal((await api('PUT', '/plataforma/bairros-taaki/999999', { token: tk.admin, corpo: { taxaCentavos: 100 } })).status, 404);
+    assert.equal((await api('GET', '/plataforma/bairros-taaki', { token: tk.dono })).status, 403);
+  });
+
+  test('split: percentual do entregador da configuração; a taxa inteira continua sendo da plataforma', async () => {
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 400, percentualEntregador: 100 });
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
+    const c = await novoCliente();
+    const r100 = await pedir(c);
+    const p100 = await prisma.pedido.findUnique({ where: { id: r100.corpo.pedido.id } });
+    assert.equal(p100.valorEntregadorCentavos, 400);
+    assert.equal(p100.valorPlataformaEntregaCentavos, 0);
+    // Pedido antigo mantém o valor gravado quando o percentual muda.
+    await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { percentualEntregador: 80 } });
+    const r80 = await pedir(c);
+    const p80 = await prisma.pedido.findUnique({ where: { id: r80.corpo.pedido.id } });
+    assert.equal(p80.valorEntregadorCentavos, 320);
+    assert.equal(p80.valorPlataformaEntregaCentavos, 80);
+    assert.equal((await prisma.pedido.findUnique({ where: { id: p100.id } })).valorEntregadorCentavos, 400);
+  });
+
+  // ───────── Retirada no balcão (app e site) ─────────
+
+  test('retirada no balcão: só com a loja aceitando; sem endereço, sem taxa; endereço junto = 400', async () => {
+    const c = await novoCliente();
+    const recusada = await pedir(c, { retirarNoBalcao: true });
+    assert.equal(recusada.status, 422);
+    assert.equal(recusada.corpo.erro.codigo, 'RETIRADA_INDISPONIVEL');
+
+    assert.equal((await api('PUT', '/retaguarda/retirada', { token: tk.dono, corpo: { ativo: true } })).corpo.ativo, true);
+    assert.equal((await api('GET', '/publico/config')).corpo.aceitaRetirada, true);
+    assert.equal((await api('GET', '/retaguarda/retirada', { token: tk.dono })).corpo.ativo, true);
+    const r = await pedir(c, { retirarNoBalcao: true });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.pedido.retirarNoBalcao, true);
+    assert.equal(r.corpo.pedido.taxaEntregaCentavos, 0);
+    assert.equal(r.corpo.pedido.enderecoTexto, null);
+    assert.equal(r.corpo.pedido.encomenda, false);
+
+    const ambos = await api('POST', '/cliente/pedidos', {
+      token: c.token,
+      corpo: { itens: itens(), enderecoId: c.endereco.id, retirarNoBalcao: true, totalEsperadoCentavos: 1, formaPagamento: 'PIX' },
+    });
+    assert.equal(ambos.status, 400);
+    const nenhum = await api('POST', '/cliente/pedidos', { token: c.token, corpo: { itens: itens(), totalEsperadoCentavos: 1, formaPagamento: 'PIX' } });
+    assert.equal(nenhum.status, 400);
+
+    // Loja com entregador do Taaki: na retirada vale qualquer forma (pago no balcão).
+    await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
+    const p = await api('POST', '/cliente/pedidos/previa', { token: c.token, corpo: { itens: itens(), origem: 'APP', retirarNoBalcao: true } });
+    assert.equal(p.status, 200);
+    const debito = await api('POST', '/cliente/pedidos', {
+      token: c.token,
+      corpo: { itens: itens(), retirarNoBalcao: true, origem: 'APP', totalEsperadoCentavos: p.corpo.previa.totalCentavos, formaPagamento: 'DEBITO' },
+    });
+    assert.equal(debito.status, 201, JSON.stringify(debito.corpo));
+    assert.equal((await prisma.pedido.findUnique({ where: { id: debito.corpo.pedido.id } })).origemTaxaEntrega, null);
+    // Atendente não muda a opção.
+    assert.equal((await api('PUT', '/retaguarda/retirada', { token: tk.ana, corpo: { ativo: false } })).status, 403);
+  });
+
+  // ───────── Complemento e referência ─────────
+
+  test('endereço do cliente: complemento e referência obrigatórios (2+ letras); salvo sem eles = pedido 422; PDV opcional', async () => {
+    const c = await novoCliente({ completo: false });
+    const corpo = { rua: 'Rua D', numero: '9', bairroId: centro.id };
+    const sem = await api('POST', '/cliente/enderecos', { token: c.token, corpo });
+    assert.equal(sem.status, 400);
+    assert.deepEqual(sem.corpo.erro.detalhes.map((d) => d.campo).sort(), ['complemento', 'referencia']);
+    const curto = await api('POST', '/cliente/enderecos', { token: c.token, corpo: { ...corpo, complemento: ' a ', referencia: 'perto da igreja' } });
+    assert.equal(curto.status, 400);
+    const ok = await api('POST', '/cliente/enderecos', { token: c.token, corpo: { ...corpo, complemento: 'Casa verde', referencia: 'Perto da igreja' } });
+    assert.equal(ok.status, 201);
+    assert.equal((await api('PUT', `/cliente/enderecos/${ok.corpo.endereco.id}`, { token: c.token, corpo })).status, 400);
+
+    // Endereço antigo sem os campos: o pedido pede para completar.
+    const incompleto = await pedir(c);
+    assert.equal(incompleto.status, 422);
+    assert.equal(incompleto.corpo.erro.codigo, 'ENDERECO_INCOMPLETO');
+    assert.equal(incompleto.corpo.erro.detalhes.enderecoId, c.endereco.id);
+    const completo = await pedir(c, { enderecoId: ok.corpo.endereco.id });
+    assert.equal(completo.status, 201, JSON.stringify(completo.corpo));
+    assert.match(completo.corpo.pedido.enderecoTexto, /Casa verde \(Ref\.: Perto da igreja\)/);
+
+    // PDV: continua opcional.
+    const cli = await api('POST', '/equipe/clientes', {
+      token: tk.ana,
+      corpo: { nome: 'Sem complemento', telefone: '43999996666', endereco: { rua: 'Rua E', numero: '2', bairroId: centro.id } },
+    });
+    assert.equal(cli.status, 201);
+  });
+});

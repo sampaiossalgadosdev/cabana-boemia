@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { limparSms } from './verificacaoSms.service.js';
 
 /**
  * Registros de acesso do cliente (Marco Civil da Internet, art. 15): IP e
@@ -6,7 +7,7 @@ import { prisma } from '../lib/prisma.js';
  * por 6 meses; a rotina diária (`iniciarLimpezaDiaria`, ligada no server.js)
  * apaga os mais antigos. Sobrevivem à exclusão da conta (obrigação legal).
  */
-export const EVENTOS = ['LOGIN', 'REFRESH', 'PEDIDO', 'EXCLUSAO_CONTA'];
+export const EVENTOS = ['LOGIN', 'REFRESH', 'PEDIDO', 'EXCLUSAO_CONTA', 'SAIR_TODOS'];
 export const RETENCAO_MESES = 6;
 export const INTERVALO_LIMPEZA_MS = 24 * 60 * 60 * 1000;
 
@@ -59,10 +60,15 @@ export async function apagarAntigos(agora = new Date(), db = prisma) {
  * que para a rotina.
  */
 export function iniciarLimpezaDiaria({ intervaloMs = INTERVALO_LIMPEZA_MS, agora = () => new Date(), db = prisma } = {}) {
-  const rodar = () =>
+  const rodar = () => {
     apagarAntigos(agora(), db)
       .then((n) => n > 0 && console.log(`Registros de acesso: ${n} com mais de ${RETENCAO_MESES} meses apagados.`))
       .catch((erro) => console.warn(`Limpeza dos registros de acesso falhou: ${erro.message}`));
+    // Códigos de verificação por SMS vencidos e os contadores antigos do limite global.
+    limparSms(agora(), db)
+      .then((r) => r.codigos + r.usos > 0 && console.log(`[sms] limpeza: ${r.codigos} códigos vencidos, ${r.usos} contadores antigos.`))
+      .catch((erro) => console.warn(`[sms] limpeza falhou: ${erro.message}`));
+  };
   rodar();
   const timer = setInterval(rodar, intervaloMs);
   timer.unref?.();

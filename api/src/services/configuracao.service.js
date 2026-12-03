@@ -45,6 +45,17 @@ export async function obter(lojaId) {
   return publica(await lojaService.buscar(lojaId));
 }
 
+/** "Aceita retirada no balcão" (app e site; o PDV tem a retirada da encomenda sempre). */
+export async function aceitaRetirada(lojaId) {
+  return Boolean((await lojaService.buscar(lojaId)).aceitaRetirada);
+}
+
+export async function definirRetirada(lojaId, ativo) {
+  await lojaRepo.atualizar(lojaId, { aceitaRetirada: ativo });
+  avisarCardapioAtualizado(lojaId, 'config');
+  return ativo;
+}
+
 /**
  * Loja com entregador da plataforma: a taxa de entrega é da plataforma e, no frete grátis
  * da loja, sai da parte da loja. Pedido mínimo pequeno faria a taxa engolir o pedido

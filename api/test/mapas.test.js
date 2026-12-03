@@ -305,7 +305,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
   // ───────── Endereço do cliente ─────────
 
   test('endereço: cria com pino; só um dos dois = 400; longe da cidade = 422 PINO_INVALIDO; sem pino continua valendo', async () => {
-    const criar = (corpo) => api('POST', '/cliente/enderecos', { token: tk.cliente, corpo: { rua: 'Rua A', numero: '10', bairroId: centro.id, ...corpo } });
+    const criar = (corpo) => api('POST', '/cliente/enderecos', { token: tk.cliente, corpo: { rua: 'Rua A', numero: '10', complemento: 'Casa 1', referencia: 'Perto da praça', bairroId: centro.id, ...corpo } });
     const com = await criar({ latitude: CASA.latitude, longitude: CASA.longitude });
     assert.equal(com.status, 201, JSON.stringify(com.corpo));
     assert.equal(com.corpo.endereco.latitude, CASA.latitude);
@@ -323,7 +323,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
 
   test('endereço (PUT): sem pino mantém; rua, número ou bairro mudando sem pino apaga; null apaga; pino novo troca', async () => {
     const outro = await criarBairro(prisma, { nome: 'Vila Nova', taxaCentavos: 700 });
-    const dados = { rua: 'Rua B', numero: '20', complemento: 'casa', bairroId: centro.id };
+    const dados = { rua: 'Rua B', numero: '20', complemento: 'casa', referencia: 'perto da praça', bairroId: centro.id };
     const e = (await api('POST', '/cliente/enderecos', { token: tk.cliente, corpo: { ...dados, ...CASA } })).corpo.endereco;
     const put = (corpo) => api('PUT', `/cliente/enderecos/${e.id}`, { token: tk.cliente, corpo });
     const pino = async () => (await prisma.endereco.findUnique({ where: { id: e.id } }));
@@ -411,7 +411,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
 
   test('pedido do app: copia o pino, calcula a distância (rota) e a equipe vê link e distância; o cliente não', async () => {
     await prisma.loja.update({ where: { id: lojaCabana.id }, data: LOJA });
-    const e = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true, ...CASA } });
+    const e = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true, ...CASA } });
     google.distanciaPelasRuas = async () => 2345;
     const r = await api('POST', '/cliente/pedidos', {
       token: tk.cliente,
@@ -440,7 +440,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
 
   test('pedido com o Google fora: criado na hora com distância estimada (o tempo limite de 1,5 s é testado no cliente do Google)', async () => {
     const e = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua F', numero: '2', bairroId: centro.id, latitude: CASA.latitude + 0.002, longitude: CASA.longitude },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua F', numero: '2', bairroId: centro.id, latitude: CASA.latitude + 0.002, longitude: CASA.longitude },
     });
     google.distanciaPelasRuas = async () => {
       throw new Error('fora do ar');
@@ -456,7 +456,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
   });
 
   test('pedido do PDV com endereço sem pino: sem distância; sem pino da loja também; comanda não calcula', async () => {
-    const semPino = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua G', numero: '3', bairroId: centro.id } });
+    const semPino = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua G', numero: '3', bairroId: centro.id } });
     const pedir = () =>
       api('POST', '/equipe/pedidos', {
         token: tk.ana,
@@ -481,7 +481,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
 
   test('excluir a conta apaga o pino e a distância dos pedidos (a posição da loja fica)', async () => {
     const outro = await prisma.cliente.create({ data: { googleId: 'mapa-excluir', nome: 'Zé', telefone: '43999990001' } });
-    const e = await prisma.endereco.create({ data: { clienteId: outro.id, rua: 'Rua H', numero: '4', bairroId: centro.id, principal: true, ...CASA } });
+    const e = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: outro.id, rua: 'Rua H', numero: '4', bairroId: centro.id, principal: true, ...CASA } });
     await prisma.loja.update({ where: { id: lojaCabana.id }, data: LOJA });
     const r = await api('POST', '/cliente/pedidos', {
       token: gerarTokenCliente(outro),
@@ -499,7 +499,7 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
   });
 
   test('banco: CHECKs do pino (os dois ou nenhum, faixas) e da distância (exige as posições e a origem)', async () => {
-    await assert.rejects(prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'R', numero: '1', bairroId: centro.id, latitude: -23 } }));
+    await assert.rejects(prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'R', numero: '1', bairroId: centro.id, latitude: -23 } }));
     await assert.rejects(prisma.loja.update({ where: { id: lojaCabana.id }, data: { latitude: 91, longitude: 0 } }));
     const p = await prisma.pedido.findFirst({ where: { distanciaMetros: null, canal: 'WHATSAPP' } });
     await assert.rejects(prisma.pedido.update({ where: { id: p.id }, data: { distanciaMetros: 10, distanciaOrigem: 'ROTA' } }), 'sem posições');

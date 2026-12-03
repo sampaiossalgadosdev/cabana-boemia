@@ -70,10 +70,23 @@ export default function TelaPedidoEnviado() {
             <Text style={s.texto}>{formatarPreco(i.totalCentavos)}</Text>
           </View>
         ))}
-        <View style={s.linha}>
-          <Text style={[s.texto, { flex: 1 }]}>{`Taxa de entrega (${pedido.bairroNome})`}</Text>
-          <Text style={[s.texto, pedido.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(pedido.taxaEntregaCentavos)}</Text>
-        </View>
+        {pedido.retirarNoBalcao ? (
+          <View style={s.linha}>
+            <Text style={[s.texto, { flex: 1 }]}>Retirada no balcão</Text>
+            <Text style={s.texto}>Sem taxa</Text>
+          </View>
+        ) : (
+          <View style={s.linha}>
+            <Text style={[s.texto, { flex: 1 }]}>{`Taxa de entrega (${pedido.bairroNome})`}</Text>
+            <Text style={[s.texto, pedido.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(pedido.taxaEntregaCentavos)}</Text>
+          </View>
+        )}
+        {pedido.cupomLancamento && (
+          <View style={s.linha}>
+            <Text style={[s.texto, s.gratis, { flex: 1 }]}>{pedido.cupomLancamento.nome}</Text>
+            <Text style={[s.texto, s.gratis, { flexShrink: 0 }]}>{`− ${formatarPreco(pedido.cupomLancamento.descontoCentavos)}`}</Text>
+          </View>
+        )}
         <View style={[s.linha, s.total]}>
           <Text style={s.forte}>Total</Text>
           <Text style={s.forte}>{formatarPreco(pedido.totalCentavos)}</Text>
@@ -81,10 +94,10 @@ export default function TelaPedidoEnviado() {
       </View>
 
       <Text style={s.nota}>
-        {`${rotuloPagamento(pedido.formaPagamento)} na entrega`}
+        {`${rotuloPagamento(pedido.formaPagamento)} ${pedido.retirarNoBalcao ? 'no balcão' : 'na entrega'}`}
         {pedido.trocoParaCentavos ? ` · troco para ${formatarPreco(pedido.trocoParaCentavos)}` : ''}
         {'\n'}
-        {pedido.enderecoTexto}
+        {pedido.retirarNoBalcao ? 'Retire o pedido no balcão da loja.' : pedido.enderecoTexto}
       </Text>
 
       <Botao titulo="Voltar ao cardápio" onPress={voltarAoCardapio} bloco estilo={{ marginTop: 20 }} />

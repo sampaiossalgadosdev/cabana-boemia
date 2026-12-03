@@ -78,7 +78,7 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
 
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
     cliente = await prisma.cliente.create({ data: { nome: 'Maria', telefone: '43999990002' } });
-    endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
+    endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     await criarDono({ nome: 'Bia', email: 'dono-layout@teste.com', senha: 'senha-do-dono' });
 
     servidor = http.createServer(criarApp({ log: false }));

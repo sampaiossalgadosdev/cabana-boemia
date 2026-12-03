@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { pinValido } from '@restaurante/shared/mapa';
+import { PLACEHOLDER_COMPLEMENTO, PLACEHOLDER_REFERENCIA } from '@restaurante/shared/endereco';
 import { useCliente } from '../estado/Cliente.js';
 import * as api from '../lib/api.js';
 import { formatarPreco } from '../logica/dinheiro.js';
@@ -53,7 +54,7 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
 
   /** Busca do texto digitado no mapa (o bairro vai pelo id; a cidade, pelo servidor). */
   const buscarNoMapa = async () => {
-    const faltando = validarEndereco(dados);
+    const faltando = validarEndereco(dados, { completo: false });
     if (Object.keys(faltando).length) {
       setErros(faltando);
       throw new Error('Preencha a rua, o número e o bairro para buscar no mapa.');
@@ -102,8 +103,22 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
       ))}
       {endereco && !bairroAtivo && <TextoErro>{`O bairro ${endereco.bairro.nome} não está disponível. Escolha outro bairro.`}</TextoErro>}
       <TextoErro>{erros.bairroId}</TextoErro>
-      <Campo rotulo="Complemento (opcional)" value={dados.complemento} onChangeText={mudar('complemento')} maxLength={120} />
-      <Campo rotulo="Ponto de referência (opcional)" value={dados.referencia} onChangeText={mudar('referencia')} maxLength={200} />
+      <Campo
+        rotulo="Complemento"
+        value={dados.complemento}
+        onChangeText={mudar('complemento')}
+        maxLength={120}
+        placeholder={PLACEHOLDER_COMPLEMENTO}
+        erro={erros.complemento}
+      />
+      <Campo
+        rotulo="Ponto de referência"
+        value={dados.referencia}
+        onChangeText={mudar('referencia')}
+        maxLength={200}
+        placeholder={PLACEHOLDER_REFERENCIA}
+        erro={erros.referencia}
+      />
 
       {comMapa && (
         <>

@@ -1,0 +1,216 @@
+/**
+ * Chamado do entregador do Taaki (Etapa 2), lógica pura da tela (sem React Native): espera ao
+ * vivo, textos do card, contatos do pedido aceito, mensagens de erro do aceite e a leitura da
+ * notificação. A regra (10 minutos, mesmo bairro) é da API; a tela só mostra.
+ */
+import { linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
+
+/** De quanto em quanto tempo a lista é consultada sem socket (rede ruim) e a espera é redesenhada. */
+export const INTERVALO_CHAMADOS_MS = 30_000;
+export const INTERVALO_RELOGIO_MS = 15_000;
+
+/** "agora", "há 1 min", "há 12 min", "há 1 h 05". */
+export function textoEspera(ms) {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  return `há ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Espera de agora: a que o servidor mandou + o tempo desde que a lista chegou (relógio do
+ * aparelho só para a diferença: um relógio errado no celular não muda nada).
+ */
+export const esperaAgora = (card, recebidoEm, agora = Date.now()) => (card.esperaMs ?? 0) + Math.max(0, agora - recebidoEm);
+
+const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'Dinheiro', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito' };
+
+/** Forma de pagamento do card: "Pago online" ou a forma na entrega. */
+export function textoPagamento(c) {
+  if (c.pagoOnline) return 'Pago online · não cobrar';
+  if (c.pagoAgora) return 'Já pago na loja · não cobrar';
+  const forma = NOME_FORMA[c.formaPagamento] ?? 'A combinar';
+  return `${forma} na entrega`;
+}
+
+/** Selo do card: "Mesmo bairro" (agrupamento) ou "Esperando há mais de 10 min" (prioridade). */
+export function seloDoCard(c) {
+  if (c.mesmoBairro) return { tipo: 'bairro', texto: 'Mesmo bairro' };
+  if (c.prioritario) return { tipo: 'prioridade', texto: 'Esperando há mais de 10 min' };
+  return null;
+}
+
+/** Tira o pedido da lista na hora (aceito por outro, encerrado, recusado), antes de recarregar. */
+export function semOPedido(lista, pedidoId) {
+  if (!lista) return lista;
+  return { ...lista, chamados: (lista.chamados ?? []).filter((c) => c.pedidoId !== Number(pedidoId)) };
+}
+
+/** O pedido ainda está para ele (disponível ou aceito por ele)? Senão: "já aceito por outro". */
+export function pedidoAindaMeu(lista, pedidoId) {
+  const id = Number(pedidoId);
+  return Boolean(lista?.chamados?.some((c) => c.pedidoId === id) || lista?.aceitos?.some((a) => a.pedidoId === id));
+}
+
+/** Mensagem do erro do aceite/recusa para a tela. */
+export function mensagemDoChamado(err) {
+  if (!err?.status) return 'Sem conexão. Confira a internet e tente de novo.';
+  if (err.codigo === 'CHAMADO_JA_ACEITO') return 'Pedido já aceito por outro entregador.';
+  return err.message || 'Não foi possível. Tente de novo.';
+}
+
+/** Botões de contato do pedido aceito: cliente e loja (Ligar e WhatsApp, só com número). */
+export function contatosDoAceito(a) {
+  const n = a.numeroDia ? ` nº ${a.numeroDia}` : '';
+  const lista = [
+    { chave: 'cliente-ligar', rotulo: 'Ligar', quem: 'Cliente', icone: 'call', link: linkLigar(a.cliente?.telefone) },
+    {
+      chave: 'cliente-whats',
+      rotulo: 'WhatsApp',
+      quem: 'Cliente',
+      icone: 'logo-whatsapp',
+      link: linkWhatsapp(a.cliente?.telefone, `Olá! Sou o entregador do Taaki com o seu pedido${n} de ${a.loja?.nome ?? 'a loja'}.`),
+    },
+    { chave: 'loja-ligar', rotulo: 'Ligar', quem: 'Loja', icone: 'call', link: linkLigar(a.loja?.whatsapp) },
+    {
+      chave: 'loja-whats',
+      rotulo: 'WhatsApp',
+      quem: 'Loja',
+      icone: 'logo-whatsapp',
+      link: linkWhatsapp(a.loja?.whatsapp, `Olá! Sou o entregador do Taaki e vou buscar o pedido${n}.`),
+    },
+  ];
+  return lista.filter((c) => c.link);
+}
+
+/**
+ * Dados de uma notificação do chamado (no toque ou na tarefa em segundo plano). Aceita o
+ * `content.data` da notificação e o payload cru da tarefa (`data.dataString` em JSON, ou os
+ * campos soltos). → `{ tipo, pedidoId } | null`. Etapa 3: 'refacao-pronta' (alarme do pedido refeito)
+ * e 'pedido-cancelado' (o cliente ou a loja cancelou com ele a caminho).
+ */
+export const TIPOS_NOTIFICACAO = ['chamado', 'chamado-removido', 'refacao-pronta', 'pedido-cancelado'];
+
+export function dadosDaNotificacao(origem) {
+  let d = origem ?? null;
+  if (d && typeof d.dataString === 'string') {
+    try {
+      d = JSON.parse(d.dataString);
+    } catch {
+      return null;
+    }
+  } else if (d && typeof d.body === 'string' && !d.tipo) {
+    try {
+      d = JSON.parse(d.body);
+    } catch {
+      return null;
+    }
+  }
+  const pedidoId = Number(d?.pedidoId);
+  if (!TIPOS_NOTIFICACAO.includes(d?.tipo) || !Number.isInteger(pedidoId) || pedidoId <= 0) return null;
+  return { tipo: d.tipo, pedidoId };
+}
+
+// ───────── Entrega e exceções (Etapa 3) ─────────
+
+const reais = (c) => `R$ ${(Number(c ?? 0) / 100).toFixed(2).replace('.', ',')}`;
+
+/** Troco a levar (dinheiro com "troco para"): null quando não há. */
+export function trocoDoAceito(a) {
+  if (!a?.cobrarCentavos || !a.trocoParaCentavos || a.trocoParaCentavos <= a.cobrarCentavos) return null;
+  return a.trocoParaCentavos - a.cobrarCentavos;
+}
+
+/** O que cobrar do cliente: "Não cobrar (pago online)" ou "Cobrar R$ 42,50 em dinheiro". */
+export function textoCobrar(a) {
+  if (!a?.cobrarCentavos) return a?.pagoOnline ? 'Não cobrar: pago online' : 'Não cobrar: já pago na loja';
+  const troco = trocoDoAceito(a);
+  return `Cobrar ${reais(a.cobrarCentavos)} em dinheiro${troco ? ` · levar troco de ${reais(troco)} (para ${reais(a.trocoParaCentavos)})` : ''}`;
+}
+
+/** Título do card do pedido aceito pela situação da entrega. */
+export const TITULO_SITUACAO = {
+  IR_PARA_LOJA: 'Buscar na loja',
+  REFAZENDO: 'A loja está refazendo o pedido',
+  REFACAO_PRONTA: 'Pedido refeito pronto: buscar na loja',
+  A_CAMINHO: 'A caminho do cliente',
+  NO_CLIENTE: 'No endereço do cliente',
+  VOLTANDO: 'Cliente não atendeu: leve o pedido de volta à loja',
+  DINHEIRO_PENDENTE: 'Leve o dinheiro à loja',
+  CONCLUIDO: 'Entregue',
+};
+
+/**
+ * Botões de um pedido aceito (cada pedido do agrupamento tem os seus), pela situação. O "Cliente
+ * não atendeu" só aparece depois do tempo da configuração a partir do "Cheguei" (antes: a contagem).
+ * → `{ botoes: [{ acao, rotulo, principal?, perigo? }], faltaNaoAtendeuMs, ligarEmDestaque }`
+ */
+export function acoesDaEntrega(a, agora = Date.now()) {
+  const botoes = [];
+  let faltaNaoAtendeuMs = null;
+  switch (a?.situacao) {
+    case 'IR_PARA_LOJA':
+    case 'REFAZENDO':
+    case 'REFACAO_PRONTA':
+      botoes.push({ acao: 'retirei', rotulo: 'Retirei', principal: true });
+      break;
+    case 'A_CAMINHO':
+      botoes.push({ acao: 'cheguei', rotulo: 'Cheguei' });
+      botoes.push({ acao: 'entregue', rotulo: 'Entregue', principal: true });
+      botoes.push({ acao: 'perdi', rotulo: 'Perdi/derrubei o pedido', perigo: true });
+      break;
+    case 'NO_CLIENTE': {
+      botoes.push({ acao: 'entregue', rotulo: 'Entregue', principal: true });
+      const apos = a.naoAtendeuApos ? new Date(a.naoAtendeuApos).getTime() : null;
+      faltaNaoAtendeuMs = apos == null ? null : Math.max(0, apos - agora);
+      if (faltaNaoAtendeuMs === 0) botoes.push({ acao: 'nao-atendeu', rotulo: 'Cliente não atendeu', perigo: true });
+      botoes.push({ acao: 'perdi', rotulo: 'Perdi/derrubei o pedido', perigo: true });
+      break;
+    }
+    default:
+      break;
+  }
+  return { botoes, faltaNaoAtendeuMs, ligarEmDestaque: a?.situacao === 'NO_CLIENTE' };
+}
+
+/** "3:05" (contagem do "Cliente não atendeu"). */
+export function textoContagem(ms) {
+  const s = Math.ceil(Math.max(0, ms) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Confirmação antes dos passos que não têm volta (null = não pergunta). */
+export function confirmacaoDoPasso(a, acao) {
+  const n = a?.numeroDia ? ` nº ${a.numeroDia}` : '';
+  if (acao === 'entregue') {
+    return a?.cobrarCentavos
+      ? { titulo: 'Entregou o pedido?', mensagem: `Confirme que recebeu ${reais(a.cobrarCentavos)} em dinheiro do cliente (pedido${n}).`, botao: 'Entregue' }
+      : { titulo: 'Entregou o pedido?', mensagem: `Pedido${n} entregue ao cliente.`, botao: 'Entregue' };
+  }
+  if (acao === 'nao-atendeu') {
+    return { titulo: 'O cliente não atendeu?', mensagem: 'Ligue antes. Confirmando, você leva o pedido de volta à loja e recebe a sua taxa.', botao: 'Cliente não atendeu' };
+  }
+  if (acao === 'perdi') {
+    return {
+      titulo: 'Perdeu ou derrubou o pedido?',
+      mensagem: `O valor dos produtos do pedido${n} (${reais(a?.valorPerdaCentavos ?? 0)}) é descontado da sua diária. A loja refaz o pedido e avisa você quando estiver pronto.`,
+      botao: 'Confirmar',
+    };
+  }
+  return null;
+}
+
+/** Aviso grande do dinheiro pendente (null sem pendência). */
+export function avisoDinheiroPendente(lista) {
+  const pendentes = (lista?.aceitos ?? []).filter((a) => a.dinheiroPendente);
+  if (!pendentes.length) return null;
+  const total = pendentes.reduce((s, a) => s + (a.dinheiroCentavos ?? 0), 0);
+  const nums = pendentes.map((a) => (a.numeroDia ? `nº ${a.numeroDia}` : null)).filter(Boolean);
+  return `Leve ${reais(total)} à loja${nums.length ? ` (pedido ${nums.join(', ')})` : ''} antes de pegar outro pedido.`;
+}
+
+/** Mensagem dos erros dos passos (Retirei, Entregue…). */
+export function mensagemDoPasso(err) {
+  if (!err?.status) return 'Sem conexão. Confira a internet e tente de novo.';
+  return err.message || 'Não foi possível. Tente de novo.';
+}

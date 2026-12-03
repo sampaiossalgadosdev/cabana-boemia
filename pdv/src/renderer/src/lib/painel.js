@@ -5,6 +5,8 @@
 
 import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
 import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
+import { dinheiroPendente, linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
+import { formatarTelefone } from '@restaurante/shared/telefone';
 
 /**
  * O painel mostra TODOS os canais menos a comanda do salão (que tem a aba própria) e menos os
@@ -50,8 +52,12 @@ export const FILTROS_TIPO = [
 export const estaAberto = (p) => STATUS_ABERTOS.includes(p.status);
 export const entraNoPainel = (p) => Boolean(p?.canal) && !CANAIS_FORA_DO_PAINEL.includes(p.canal) && !STATUS_OCULTOS.includes(p.status);
 
-/** "Delivery #20 - LILIAN" / "Encomenda #18 (Balcão) - DAIANE" */
+/**
+ * "Delivery #20 - LILIAN" / "Encomenda #18 (Balcão) - DAIANE" / "Retirada #21 - ANA" (retirada no
+ * balcão pedida pelo app ou pelo site, sem horário marcado).
+ */
 export function tituloDoPedido(p) {
+  if (!p.encomenda && p.retirarNoBalcao) return `Retirada #${p.numeroDia} - ${p.nomeCliente}`;
   const tipo = p.encomenda ? 'Encomenda' : 'Delivery';
   return `${tipo} #${p.numeroDia}${p.retirarNoBalcao ? ' (Balcão)' : ''} - ${p.nomeCliente}`;
 }
@@ -255,7 +261,8 @@ export const seloEstorno = (p) => (pagoOnline(p) ? (SELOS_ESTORNO[p.pagamentoOnl
  * entrega, com os entregadores do Taaki (`entregaPlataforma`). Os outros: "Finalizar".
  */
 export const recebeDinheiro = (p) => !pagoOnline(p) && Boolean(p?.entregaPlataforma) && p.formaPagamento === 'DINHEIRO' && !p.pagoEm;
-export const rotuloFinalizar = (p) => (recebeDinheiro(p) ? 'Recebi o dinheiro' : 'Finalizar');
+export const rotuloFinalizar = (p) =>
+  dinheiroPendente(p?.chamado) ? 'Recebi o dinheiro do entregador' : recebeDinheiro(p) ? 'Recebi o dinheiro' : 'Finalizar';
 
 /** A loja pode cancelar no PDV? Pago online e já aceito: não (só o Taaki, Decisão 1). */
 export const lojaPodeCancelar = (p) =>
@@ -267,3 +274,106 @@ export const lojaPodeCancelar = (p) =>
  */
 export const pedidosParaRealertar = (pedidos, jaAlertados, agora = new Date()) =>
   pedidos.filter((p) => aceiteAtrasado(p, agora) && !jaAlertados.has(p.id)).map((p) => p.id);
+
+// ───────── Chamado do entregador do Taaki (Etapa 2) ─────────
+
+/** "Pronto (chamar entregador)": pedido aberto, com entrega pelos entregadores do Taaki, sem chamado. */
+export const podeChamarEntregador = (p) =>
+  estaAberto(p) && Boolean(p?.entregaPlataforma) && !p.retirarNoBalcao && Boolean(p.enderecoTexto) && !p.chamado;
+
+// ───────── Entrega e exceções (Etapa 3) ─────────
+
+const aceito = (p) => (p?.chamado?.status === 'ACEITO' ? p.chamado : null);
+
+/** Entregador do Taaki com o pedido e ainda sem "Entregue": quem finaliza é ele (a API recusa). */
+export const entregaEmAndamento = (p) => Boolean(aceito(p) && !aceito(p).entregueEm);
+
+/** A loja pode finalizar (ou dar a baixa do dinheiro)? */
+export const podeFinalizar = (p) => estaAberto(p) && !entregaEmAndamento(p);
+
+/** Refação (pedido perdido pelo entregador): o "Pronto" avisa só o entregador dele. */
+export const podeMarcarRefacaoPronta = (p) => estaAberto(p) && Boolean(aceito(p)?.refacaoDesde && !aceito(p).refacaoProntaEm);
+
+/**
+ * "Pedido devolvido: cliente não atendeu": pedido de entrega aberto. Com entregador do Taaki, só
+ * depois de ele marcar "Cliente não atendeu"; com motoboy próprio, a loja decide.
+ */
+export const podeDevolver = (p) =>
+  estaAberto(p) && p.canal !== 'SALAO' && Boolean(p.enderecoTexto) && !p.retirarNoBalcao && (p.entregaPlataforma ? Boolean(aceito(p)?.naoAtendidoEm) : true);
+
+/**
+ * Status do menu: com entregador do Taaki, "Saiu para entrega" é o "Retirei" dele; depois que ele
+ * retirou (ou entregou, ou o cliente não atendeu), a loja não muda mais o status (lista vazia).
+ */
+export function statusDoMenu(p) {
+  const c = aceito(p);
+  if (c && (c.retiradoEm || c.entregueEm || c.naoAtendidoEm)) return [];
+  return STATUS_ANDAMENTO.filter((s) => s !== 'SAIU_ENTREGA' || !(p?.entregaPlataforma && !p.retirarNoBalcao && p.enderecoTexto));
+}
+
+/** Aviso do pedido encerrado: não entregue (cliente não atendeu) ou cancelado pelo cliente. */
+export function avisoDoPedido(p) {
+  if (p?.naoEntregueEm) return { classe: 'alerta', texto: 'Não entregue: cliente não atendeu. Entre em contato com o cliente.' };
+  if (p?.status === 'CANCELADO' && p.canceladoPeloCliente) return { classe: 'alerta', texto: 'Cancelado pelo cliente' };
+  return null;
+}
+
+/** O pedido acabou de ser cancelado pelo cliente (para tocar o alerta uma vez). */
+export const canceladoPeloClienteAgora = (antes, depois) =>
+  Boolean(depois?.status === 'CANCELADO' && depois.canceladoPeloCliente && antes && antes.status !== 'CANCELADO');
+
+const minutosDesde = (d, agora) => Math.max(0, Math.floor((new Date(agora).getTime() - new Date(d).getTime()) / 60_000));
+
+/**
+ * Situação do chamado no painel: "Chamando entregador há 4 min" ou "Entregador: Marcos ·
+ * (43) 99999-1234". null sem chamado (ou já encerrado).
+ */
+export function textoDoChamado(p, agora = new Date()) {
+  const c = p?.chamado;
+  if (!c || c.status === 'ENCERRADO') return null;
+  if (c.status === 'DISPONIVEL') {
+    const min = minutosDesde(c.disponivelDesde, agora);
+    return { classe: 'chamando', texto: min < 1 ? 'Chamando entregador agora' : `Chamando entregador há ${min} min` };
+  }
+  const e = c.entregador;
+  const nome = e?.nome ?? '—';
+  // Etapa 3: a situação da entrega.
+  if (c.entregueEm && dinheiroPendente(c)) {
+    return { classe: 'alerta', texto: `Dinheiro pendente com ${nome}: ${formatarCentavos(c.dinheiroCentavos)} (dar baixa ao receber)` };
+  }
+  if (c.entregueEm) return { classe: 'aceito', texto: `Entregue por ${nome}` };
+  if (c.naoAtendidoEm) return { classe: 'alerta', texto: `Cliente não atendeu: ${nome} voltando para a loja` };
+  if (c.refacaoDesde && c.refacaoProntaEm) return { classe: 'aceito', texto: `Refação pronta: ${nome} vem buscar` };
+  if (c.refacaoDesde) return { classe: 'alerta', texto: `REFAÇÃO: pedido perdido por ${nome}. Refaça e marque "Refação pronta".` };
+  if (c.chegouEm) return { classe: 'aceito', texto: `${nome} chegou no endereço do cliente` };
+  if (c.retiradoEm) return { classe: 'aceito', texto: `${nome} saiu para entrega` };
+  return { classe: 'aceito', texto: `Entregador: ${nome}${e?.telefone ? ` · ${formatarTelefone(e.telefone)}` : ''}` };
+}
+
+const formatarCentavos = (c) => `R$ ${(Number(c ?? 0) / 100).toFixed(2).replace('.', ',')}`;
+
+/** Botões de contato do detalhe: cliente e, depois do aceite, o entregador (só os que têm número). */
+export function contatosDoPedido(p) {
+  const lista = [];
+  const n = p?.numeroDia ? ` nº ${p.numeroDia}` : '';
+  if (p?.telefone) {
+    lista.push({ chave: 'cliente-ligar', rotulo: 'Ligar para o cliente', link: linkLigar(p.telefone) });
+    lista.push({ chave: 'cliente-whats', rotulo: 'WhatsApp do cliente', link: linkWhatsapp(p.telefone, `Olá! Sobre o seu pedido${n}.`) });
+  }
+  const e = p?.chamado?.status === 'ACEITO' ? p.chamado.entregador : null;
+  if (e?.telefone) {
+    lista.push({ chave: 'entregador-ligar', rotulo: 'Ligar para o entregador', link: linkLigar(e.telefone) });
+    lista.push({ chave: 'entregador-whats', rotulo: 'WhatsApp do entregador', link: linkWhatsapp(e.telefone, `Olá! Sobre o pedido${n}.`) });
+  }
+  return lista.filter((c) => c.link);
+}
+
+/**
+ * Descontos do pedido separados: o da loja (digitado no PDV) e o cupom de lançamento do app (Etapa 5
+ * dos entregadores; pago pelo Taaki, a parte dele já está dentro de `descontoCentavos`). API antiga
+ * sem `cupomLancamento` = tudo como desconto da loja.
+ */
+export function descontosDoPedido(p) {
+  const cupom = p?.cupomLancamento?.descontoCentavos ?? 0;
+  return { lojaCentavos: Math.max(0, (p?.descontoCentavos ?? 0) - cupom), cupomCentavos: cupom };
+}

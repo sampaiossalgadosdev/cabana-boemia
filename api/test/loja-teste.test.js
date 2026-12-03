@@ -130,7 +130,7 @@ describe('loja de teste (script) × Cabana: isolamento e identidade', { skip: se
   test('pedido da loja de teste não aparece no PDV nem na retaguarda da Cabana, e vice-versa', async () => {
     const cliente = await prisma.cliente.create({ data: { googleId: 'g-iso', nome: 'Cliente Iso', telefone: '43999990011' } });
     const centro = await prisma.bairro.findUnique({ where: { nome: 'Centro' } });
-    const endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
+    const endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     const tokenCliente = gerarTokenCliente(cliente);
     const xTeste = await prisma.produto.findUnique({ where: { lojaId_nome: { lojaId: teste.id, nome: 'X-Teste' } } });
     const xBacon = await prisma.produto.findUnique({ where: { lojaId_nome: { lojaId: cabana.id, nome: 'X-Bacon' } } });

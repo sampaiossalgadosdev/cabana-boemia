@@ -402,3 +402,7 @@ export const canceladoLongo = {
   id: 9304,
   pedido: { ...cancelamentoItem.pedido, nomeCliente: 'Mesa da família Albuquerque Wilson Joaquim', mesaRotulo: '12A' },
 };
+
+/** Refação (Etapa 3 dos entregadores): ticket e OP do pedido perdido pelo entregador. */
+export const ticketRefacao = { ...pedidoSite, id: 9901, refacao: { entregador: 'Marcos da Silva' } };
+export const opRefacao = { ...opDeliveryPdv, id: 9902, refacao: { entregador: 'Marcos da Silva' } };

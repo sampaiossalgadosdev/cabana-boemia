@@ -38,6 +38,7 @@ export const DESCRICAO_LANCAMENTO = {
   TAXA_ENTREGA_DINHEIRO: 'Taxa de entrega do Taaki (pagamento recebido pela loja)',
   TAXA_ENTREGA_COMPLEMENTO: 'Taxa de entrega do Taaki (parte que não coube no Pix)',
   CREDITO_CAMPANHA: 'Frete grátis da primeira compra (pago pelo Taaki)',
+  CREDITO_PERDA_ENTREGA: 'Pedido perdido pelo entregador do Taaki (produtos)',
   AJUSTE_MANUAL: 'Ajuste do Taaki',
   ESTORNO: 'Pedido cancelado: desfaz um lançamento',
 };

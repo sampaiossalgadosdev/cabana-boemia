@@ -26,6 +26,8 @@ import {
   IconeCartao,
   IconeSino,
   IconeCofre,
+  IconeCupom,
+  IconeMoto,
 } from './componentes/Icones.jsx';
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
@@ -43,12 +45,18 @@ import { TelaConfiguracoes } from './telas/TelaConfiguracoes.jsx';
 import { TelaPerfil } from './telas/TelaPerfil.jsx';
 import { TelaLojas } from './telas/TelaLojas.jsx';
 import { TelaExclusoes } from './telas/TelaExclusoes.jsx';
+import { TelaClientes } from './telas/TelaClientes.jsx';
 import { TelaAnuncios } from './telas/TelaAnuncios.jsx';
 import { TelaPagamentoOnline } from './telas/TelaPagamentoOnline.jsx';
 import { TelaAlertas } from './telas/TelaAlertas.jsx';
 import { TelaPagamentosAdmin } from './telas/TelaPagamentosAdmin.jsx';
 import { TelaFechamento } from './telas/TelaFechamento.jsx';
 import { TelaFinanceiro } from './telas/TelaFinanceiro.jsx';
+import { TelaEntregadores } from './telas/TelaEntregadores.jsx';
+import { TelaEntregas } from './telas/TelaEntregas.jsx';
+import { TelaPagamentoEntregadores } from './telas/TelaPagamentoEntregadores.jsx';
+import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
+import { TelaCupomLancamento } from './telas/TelaCupomLancamento.jsx';
 
 const ICONES = {
   'cardapio-do-dia': IconeCardapioDia,
@@ -67,12 +75,18 @@ const ICONES = {
   lojas: IconeLoja,
   'bairros-cidade': IconeBairros,
   anuncios: IconeMegafone,
+  clientes: IconeEquipe,
   exclusoes: IconeLixo,
   'pagamento-online': IconeCartao,
   alertas: IconeSino,
   pagamentos: IconeCartao,
   fechamento: IconeCofre,
   financeiro: IconeCofre,
+  entregadores: IconeMoto,
+  entregas: IconeMoto,
+  'pagamento-entregadores': IconeCofre,
+  'cupom-lancamento': IconeCupom,
+  'config-plataforma': IconeConfig,
 };
 
 const COMPONENTES = {
@@ -92,12 +106,18 @@ const COMPONENTES = {
   lojas: TelaLojas,
   'bairros-cidade': TelaBairrosCidade,
   anuncios: TelaAnuncios,
+  clientes: TelaClientes,
   exclusoes: TelaExclusoes,
   'pagamento-online': TelaPagamentoOnline,
   alertas: TelaAlertas,
   pagamentos: TelaPagamentosAdmin,
   fechamento: TelaFechamento,
   financeiro: TelaFinanceiro,
+  entregadores: TelaEntregadores,
+  entregas: TelaEntregas,
+  'pagamento-entregadores': TelaPagamentoEntregadores,
+  'cupom-lancamento': TelaCupomLancamento,
+  'config-plataforma': TelaConfigPlataforma,
 };
 
 export function App() {

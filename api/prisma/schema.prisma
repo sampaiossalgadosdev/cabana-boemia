@@ -18,6 +18,7 @@ enum Papel {
   DONO
   ATENDENTE
   GARCOM // só o app do garçom (Taaki Garçom); não entra no PDV nem na retaguarda
+  ENTREGADOR // entregador do Taaki: só a área do entregador no app; sem loja (como o ADMIN)
 }
 
 enum TipoPreco {
@@ -140,6 +141,9 @@ model Loja {
   ticketContaSalao          TicketContaSalao @default(PERGUNTAR)
   /// "Salão pelo celular" (app Taaki Garçom): desligado = as rotas /garcom recusam (403).
   salaoCelularAtivo         Boolean          @default(false)
+  /// "Aceita retirada no balcão": o app e o site oferecem a retirada (sem endereço nem taxa).
+  /// O PDV continua com a retirada da encomenda, sem depender disto.
+  aceitaRetirada            Boolean          @default(false)
   /// Última reserva de um agente de impressão da loja (PDV logado e imprimindo). O app do garçom
   /// avisa "PDV da loja desconectado" sem reserva há mais de 75 s.
   agenteVistoEm             DateTime?
@@ -168,6 +172,8 @@ model Loja {
   recebimentos       Recebimento[]
   imagens            ImagemLoja[]
   anuncios           Anuncio[]
+  chamados           ChamadoEntrega[]
+  ocorrenciasEntrega OcorrenciaEntrega[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja), servida em /api/publico/imagens/:id.
@@ -200,24 +206,34 @@ model Usuario {
 
   loja Loja? @relation(fields: [lojaId], references: [id], onDelete: Restrict)
 
-  refreshTokens         RefreshToken[]
-  pedidosCriados        Pedido[]
-  movimentacoes         MovimentacaoEstoque[]
-  caixasAbertos         Caixa[]               @relation("CaixaAbertoPor")
-  caixasFechados        Caixa[]               @relation("CaixaFechadoPor")
-  movimentosCaixa       MovimentoCaixa[]
-  anuncios              Anuncio[]
-  lancamentos           LancamentoLoja[]
-  fechamentosQuitados   FechamentoSemanal[]
-  alertasResolvidos     AlertaPlataforma[]
-  estornos              Estorno[]             @relation("EstornoUsuario")
-  estornosResolvidos    Estorno[]             @relation("EstornoResolvidoPor")
-  impressoes            TrabalhoImpressao[]
-  recebimentos          Recebimento[]         @relation("RecebimentoPor")
-  recebimentosDesfeitos Recebimento[]         @relation("RecebimentoDesfeitoPor")
-  itensLancados         ItemPedido[]          @relation("ItemLancadoPor")
-  enviosGarcom          EnvioGarcom[]
-  informesInsumo        InformeInsumo[]
+  refreshTokens              RefreshToken[]
+  pedidosCriados             Pedido[]
+  movimentacoes              MovimentacaoEstoque[]
+  caixasAbertos              Caixa[]                @relation("CaixaAbertoPor")
+  caixasFechados             Caixa[]                @relation("CaixaFechadoPor")
+  movimentosCaixa            MovimentoCaixa[]
+  anuncios                   Anuncio[]
+  lancamentos                LancamentoLoja[]
+  fechamentosQuitados        FechamentoSemanal[]
+  alertasResolvidos          AlertaPlataforma[]
+  estornos                   Estorno[]              @relation("EstornoUsuario")
+  estornosResolvidos         Estorno[]              @relation("EstornoResolvidoPor")
+  impressoes                 TrabalhoImpressao[]
+  recebimentos               Recebimento[]          @relation("RecebimentoPor")
+  recebimentosDesfeitos      Recebimento[]          @relation("RecebimentoDesfeitoPor")
+  itensLancados              ItemPedido[]           @relation("ItemLancadoPor")
+  enviosGarcom               EnvioGarcom[]
+  informesInsumo             InformeInsumo[]
+  entregador                 Entregador?
+  chamadosPronto             ChamadoEntrega[]       @relation("ChamadoPor")
+  dispositivosPush           DispositivoPush[]
+  chamadosEntregues          ChamadoEntrega[]       @relation("ChamadoEntreguePor")
+  dinheirosRecebidos         ChamadoEntrega[]       @relation("ChamadoDinheiroRecebidoPor")
+  dinheirosLiberados         ChamadoEntrega[]       @relation("ChamadoDinheiroLiberadoPor")
+  pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
+  ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
+  fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
+  desvinculosTelefone        DesvinculoTelefone[]
 
   @@index([lojaId])
 }
@@ -245,35 +261,45 @@ model RefreshToken {
 // ───────────── Clientes ─────────────
 
 model Cliente {
-  id                   Int       @id @default(autoincrement())
-  googleId             String?   @unique
-  appleId              String?   @unique // "sub" do Entrar com Apple (app iOS)
-  nome                 String
+  id                    Int       @id @default(autoincrement())
+  googleId              String?   @unique
+  appleId               String?   @unique // "sub" do Entrar com Apple (app iOS)
+  nome                  String
   /// Nome sem acento e minúsculo (busca do PDV: "joao" acha "João"). Calculado
   /// pela extensão em src/lib/prisma.js a cada gravação de `nome`; sem default.
-  nomeBusca            String
-  email                String?
-  telefone             String?
+  nomeBusca             String
+  email                 String?
+  telefone              String?
   /// Telefone confirmado por código (login com celular). Mudar o telefone desfaz.
   /// Único entre os verificados: índice parcial "Cliente_telefone_verificado_key"
   /// (só na migration telefone_verificado; o Prisma não declara índice parcial).
-  telefoneVerificado   Boolean   @default(false)
-  telefoneVerificadoEm DateTime?
-  observacao           String?   @db.VarChar(300) // anotação da equipe (PDV)
+  telefoneVerificado    Boolean   @default(false)
+  telefoneVerificadoEm  DateTime?
+  observacao            String?   @db.VarChar(300) // anotação da equipe (PDV)
   /// Versão dos termos/política do app aceita por último (null = nunca aceitou; o site não usa).
-  termosVersao         String?   @db.VarChar(20)
-  termosAceitosEm      DateTime?
+  termosVersao          String?   @db.VarChar(20)
+  termosAceitosEm       DateTime?
   /// Consentimento de marketing (opcional, revogável no Perfil do app; nasce desligado).
-  marketing            Boolean   @default(false)
-  marketingEm          DateTime?
-  criadoEm             DateTime  @default(now())
-  atualizadoEm         DateTime  @updatedAt
+  marketing             Boolean   @default(false)
+  marketingEm           DateTime?
+  /// Entregadores, Etapa 3: o cliente não atendeu o entregador. Enquanto marcado, no app e no
+  /// site só paga online (entrega e retirada); o PDV só avisa. Só o ADMIN desmarca.
+  somenteOnline         Boolean   @default(false)
+  somenteOnlineEm       DateTime?
+  /// Pedido que marcou (sem chave estrangeira: só para mostrar ao ADMIN).
+  somenteOnlinePedidoId Int?
+  /// "Sair de todos os aparelhos" e "Desvincular telefone": token de acesso emitido antes disto
+  /// é recusado (o refresh do app é revogado junto). Nulo = nunca saiu de todos.
+  sessoesValidasDesde   DateTime?
+  criadoEm              DateTime  @default(now())
+  atualizadoEm          DateTime  @updatedAt
 
   enderecos      Endereco[]
   pedidos        Pedido[]
   refreshTokens  RefreshTokenCliente[]
   consentimentos Consentimento[]
   usosCampanha   UsoCampanhaFreteGratis[]
+  usoCupom       UsoCupomLancamento?
 
   @@index([telefone])
 }
@@ -311,6 +337,7 @@ model Bairro {
 
   enderecos Endereco[]
   areas     AreaEntrega[]
+  taxaTaaki TaxaBairroTaaki?
 }
 
 /// Área de entrega da loja: bairros onde ela entrega, com a taxa dela.
@@ -570,7 +597,7 @@ model Pedido {
   encomenda                      Boolean                @default(false)
   agendadoPara                   DateTime?
   retirarNoBalcao                Boolean                @default(false) // só encomenda, sem endereço nem taxa (CHECK)
-  descontoCentavos               Int                    @default(0) // só pedidos da equipe; total = subtotal + taxa − desconto
+  descontoCentavos               Int                    @default(0) // desconto total (da equipe + o cupom de lançamento); total = subtotal + taxa − desconto
   observacao                     String?                @db.VarChar(200) // observação do pedido inteiro
   pagoEm                         DateTime? // "pago agora" no PDV: forma e caixaId gravados na criação
   /// Chave de acesso da NFC-e emitida para a venda (prova de emissão), preenchida pela
@@ -592,6 +619,9 @@ model Pedido {
   origemTaxaEntrega              OrigemTaxaEntrega?
   valorEntregadorCentavos        Int?
   valorPlataformaEntregaCentavos Int?
+  /// Percentual do entregador na taxa que valia na criação (Etapa 4 dos entregadores; só com
+  /// entregador da plataforma, 0 a 100, CHECK). Os valores acima já saíram dele.
+  percentualEntregador           Int?
   /// Pago online (gravado na criação; nulo = pago na entrega). Nunca muda.
   meioOnline                     MetodoPagamentoOnline?
   /// Cartão pelo app: o tipo real que o Mercado Pago informou na aprovação (CHECK: só no CARTAO_ONLINE).
@@ -601,19 +631,36 @@ model Pedido {
   /// Taxa de entrega antes do frete grátis (só com entrega; gravada na criação). Base do
   /// crédito da campanha no livro-razão (loja com motoboy próprio).
   taxaEntregaCheiaCentavos       Int?
+  /// Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu" (pago online = FINALIZADO;
+  /// pago na entrega = CANCELADO). Vale também para loja com motoboy próprio. CHECK: devolvido
+  /// por alguém só com a data.
+  naoEntregueEm                  DateTime?
+  devolvidoPorId                 Int?
+  /// Cancelado pelo cliente no app (o PDV mostra com destaque).
+  canceladoPeloCliente           Boolean                @default(false)
+  /// Cupom de lançamento (Etapa 5): a parte do cupom dentro de `descontoCentavos` e a regra que
+  /// valia na criação (percentual e teto por pedido). CHECK: os três juntos, cupom > 0 e <= desconto.
+  cupomLancamentoCentavos        Int?
+  cupomPercentual                Int?
+  cupomTetoCentavos              Int?
 
-  loja         Loja                    @relation(fields: [lojaId], references: [id])
-  cliente      Cliente?                @relation(fields: [clienteId], references: [id])
-  caixa        Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
-  criadoPor    Usuario?                @relation(fields: [criadoPorId], references: [id])
-  itens        ItemPedido[]
-  enviosGarcom EnvioGarcom[]
-  impressoes   TrabalhoImpressao[]
-  pagamentos   Pagamento[]
-  recebimentos Recebimento[]
-  lancamentos  LancamentoLoja[]
-  usoCampanha  UsoCampanhaFreteGratis?
-  alertas      AlertaPlataforma[]
+  loja                  Loja                    @relation(fields: [lojaId], references: [id])
+  devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
+  ocorrenciasEntrega    OcorrenciaEntrega[]
+  cliente               Cliente?                @relation(fields: [clienteId], references: [id])
+  caixa                 Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
+  criadoPor             Usuario?                @relation(fields: [criadoPorId], references: [id])
+  itens                 ItemPedido[]
+  enviosGarcom          EnvioGarcom[]
+  impressoes            TrabalhoImpressao[]
+  pagamentos            Pagamento[]
+  recebimentos          Recebimento[]
+  lancamentos           LancamentoLoja[]
+  usoCampanha           UsoCampanhaFreteGratis?
+  usoCupom              UsoCupomLancamento?
+  alertas               AlertaPlataforma[]
+  chamado               ChamadoEntrega?
+  lancamentosEntregador LancamentoEntregador[]
 
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
@@ -800,6 +847,9 @@ model TrabalhoImpressao {
   adicional     Boolean                 @default(false)
   /// Quem enviou à cozinha ou removeu o item (OP do salão e CANCELAMENTO_ITEM).
   usuarioId     Int?
+  /// Comanda de refação (pedido perdido pelo entregador do Taaki): aviso grande no topo. Só o
+  /// PDV 0.3.17+ recebe (reserva com documentos >= 4).
+  refacao       Boolean                 @default(false)
 
   loja    Loja                    @relation(fields: [lojaId], references: [id])
   usuario Usuario?                @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
@@ -956,6 +1006,7 @@ enum EventoAcesso {
   REFRESH
   PEDIDO
   EXCLUSAO_CONTA
+  SAIR_TODOS // o próprio cliente saiu de todos os aparelhos (Perfil do app)
 }
 
 /// Registro de acesso do cliente (Marco Civil da Internet, art. 15): guardado por
@@ -1057,6 +1108,53 @@ model UsoMapa {
   @@id([dia, servico])
 }
 
+/// Código de verificação do telefone gerado pela API (PHONE_VERIFIER=comtele). Um por número:
+/// novo envio substitui o anterior. Só os HMACs (SMS_CODIGO_SECRET), nunca o número nem o código.
+/// Vale 10 minutos e no máximo 5 tentativas; apagado ao acertar; os vencidos saem na rotina diária.
+model CodigoTelefone {
+  telefoneHash String   @id @db.VarChar(64)
+  codigoHash   String   @db.VarChar(64)
+  expiraEm     DateTime
+  tentativas   Int      @default(0)
+  criadoEm     DateTime @default(now())
+
+  @@index([expiraEm])
+}
+
+/// Contador global de SMS enviados (proteção de custo): `periodo` = "AAAA-MM-DDTHH" (hora) ou
+/// "AAAA-MM-DD" (dia), no horário de Brasília. Reserva atômica (INSERT … ON CONFLICT … WHERE).
+model UsoSms {
+  periodo String @id @db.VarChar(13)
+  envios  Int    @default(0)
+}
+
+/// Telefone marcado "só pagamento online" (cliente não atendeu). Só o HMAC do número
+/// (CAMPANHA_TELEFONE_SECRET), como o cupom: qualquer conta que verificar o número herda a marca,
+/// e desvincular o telefone não apaga. O ADMIN desmarca. Sem chave estrangeira (só para mostrar).
+model TelefoneSomenteOnline {
+  telefoneHash String   @id @db.VarChar(64)
+  marcadoEm    DateTime @default(now())
+  pedidoId     Int?
+  clienteId    Int?
+}
+
+/// "Desvincular telefone" pelo ADMIN (número reciclado pela operadora): a conta perde o telefone
+/// e a verificação e as sessões caem. Registro de quem fez. `clienteId` sem chave estrangeira
+/// (sobrevive à exclusão da conta).
+model DesvinculoTelefone {
+  id        Int      @id @default(autoincrement())
+  clienteId Int
+  telefone  String   @db.VarChar(11)
+  usuarioId Int
+  motivo    String   @db.VarChar(300)
+  criadoEm  DateTime @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([clienteId])
+  @@index([telefone])
+}
+
 /// Distância pelas ruas já calculada: origem e destino arredondados em 4 casas
 /// (~11 m), guardados ×10⁴ como inteiros. Validade conferida no service (30 dias).
 model CacheRota {
@@ -1087,6 +1185,7 @@ enum OrigemFreteGratis {
 enum OrigemTaxaEntrega {
   KM // R$ 1,00 + R$ 0,90/km (shared/taxaKm)
   AREA // taxa da área de entrega (reserva do PDV sem pino)
+  TABELA_TAAKI // tabela de bairros do Taaki (lojas com entregador do Taaki, dezembro/2026)
 }
 
 enum StatusConexaoMp {
@@ -1131,6 +1230,7 @@ enum TipoLancamentoLoja {
   TAXA_ENTREGA_DINHEIRO // a loja recebeu o dinheiro e deve a taxa (entregador da plataforma)
   TAXA_ENTREGA_COMPLEMENTO // parte da taxa que não coube no split (trava de 50%)
   CREDITO_CAMPANHA // crédito da loja: taxa da área na campanha em loja PROPRIO
+  CREDITO_PERDA_ENTREGA // crédito da loja: produtos perdidos/derrubados pelo entregador do Taaki (negativo)
   AJUSTE_MANUAL
   ESTORNO // desfaz um lançamento (lançamento nunca se apaga nem se altera)
 }
@@ -1149,6 +1249,8 @@ enum TipoAlerta {
   PEDIDO_SEM_ACEITE // pedido pago online há 10 minutos sem o aceite da loja
   FECHAMENTO_ATRASADO // fechamento semanal aguardando pagamento há mais de FECHAMENTO_ATRASO_DIAS
   PAGAMENTO_CONTA_DESCONECTADA // notificação de pagamento na conta de uma loja já desconectada (sem token)
+  CHAMADO_SEM_ACEITE // chamado de entregador do Taaki sem aceite no tempo máximo (ou recusado por todos os online)
+  SMS_LIMITE // limite global de SMS de verificação (por hora ou por dia) atingido; no máximo um por hora
 }
 
 enum StatusFechamento {
@@ -1288,6 +1390,20 @@ model UsoCampanhaFreteGratis {
   pedido  Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
 }
 
+/// Cupom de lançamento (Etapa 5 dos entregadores): uma linha por pedido que usou o cupom. Uma vez
+/// por telefone (só o HMAC, como a campanha: sobrevive à exclusão da conta) e uma vez por conta.
+/// Criada na criação do pedido; apagada no cancelamento e na expiração (o cupom volta).
+model UsoCupomLancamento {
+  id           Int      @id @default(autoincrement())
+  telefoneHash String   @unique @db.VarChar(64)
+  clienteId    Int?     @unique
+  pedidoId     Int      @unique
+  criadoEm     DateTime @default(now())
+
+  cliente Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  pedido  Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+}
+
 /// Livro-razão entre a loja e a plataforma. Positivo = a loja deve à plataforma;
 /// negativo = a plataforma deve à loja. Só inserção (trigger recusa DELETE e UPDATE,
 /// menos o vínculo ao fechamento); correção = lançamento ESTORNO. CHECK: valor != 0.
@@ -1361,4 +1477,294 @@ model AlertaPlataforma {
   @@index([resolvidoEm, criadoEm])
   @@index([lojaId])
   @@index([fechamentoId])
+}
+
+// ───────── Entregadores do Taaki (Etapa 1: base) ─────────
+
+/// Por que o entregador ficou offline (null = online, ou nunca ficou online).
+enum MotivoOfflineEntregador {
+  MANUAL // tocou em "Ficar offline"
+  SEM_ACEITE // passou o tempo com chamado disponível sem aceitar nenhum
+  RECUSAS // recusou o limite de chamados seguidos no mesmo dia (dia dos entregadores: vira às 03:00)
+}
+
+/// Perfil do entregador (1:1 com o Usuario de papel ENTREGADOR). Ativo/inativo = Usuario.ativo.
+model Entregador {
+  usuarioId              Int                      @id
+  telefone               String                   @db.VarChar(11) // celular, só dígitos
+  chavePix               String                   @db.VarChar(140)
+  dataNascimento         DateTime                 @db.Date
+  cnhCategoria           String                   @db.VarChar(2) // A, B, C, D, E, AB, AC, AD, AE (CHECK)
+  cnhPrimeiraHabilitacao DateTime                 @db.Date
+  cursoMotofrete         Boolean                  @default(false)
+  colete                 Boolean                  @default(false)
+  online                 Boolean                  @default(false)
+  /// Quando o estado (online/offline) mudou por último.
+  estadoEm               DateTime                 @default(now())
+  motivoOffline          MotivoOfflineEntregador?
+  /// Recusas seguidas no dia dos entregadores `recusasDia` (aceitar ou virar o dia zera).
+  recusasSeguidas        Int                      @default(0)
+  recusasDia             DateTime?                @db.Date
+  /// Desde quando há chamado disponível para ele sem aceite (preenchido pela Etapa 2).
+  chamadoDisponivelDesde DateTime?
+  criadoEm               DateTime                 @default(now())
+  atualizadoEm           DateTime                 @updatedAt
+
+  usuario     Usuario                     @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  historico   HistoricoEstadoEntregador[]
+  chamados    ChamadoEntrega[]
+  recusas     RecusaChamado[]
+  ocorrencias OcorrenciaEntrega[]
+  lancamentos LancamentoEntregador[]
+  fechamentos FechamentoEntregador[]
+}
+
+/// Histórico das mudanças de online/offline (só inserção).
+model HistoricoEstadoEntregador {
+  id           Int                      @id @default(autoincrement())
+  entregadorId Int
+  online       Boolean
+  motivo       MotivoOfflineEntregador?
+  criadoEm     DateTime                 @default(now())
+
+  entregador Entregador @relation(fields: [entregadorId], references: [usuarioId], onDelete: Cascade)
+
+  @@index([entregadorId, criadoEm])
+}
+
+/// Configurações globais da plataforma (uma linha só, id = 1; CHECKs de faixa).
+model ConfiguracaoPlataforma {
+  id                         Int       @id @default(1)
+  /// Tempo máximo de espera do chamado (Etapa 2).
+  esperaChamadoMin           Int       @default(15)
+  /// Minutos com chamado disponível sem aceitar nenhum até ficar offline sozinho.
+  offlineSemAceiteMin        Int       @default(15)
+  /// Recusas seguidas no mesmo dia até ficar offline sozinho.
+  recusasSeguidasMax         Int       @default(5)
+  /// Espera mínima para "cliente não atendeu" (Etapa 3).
+  esperaClienteNaoAtendeuMin Int       @default(5)
+  /// Parte da taxa de entrega do Taaki que é do entregador (%); vale para pedidos novos.
+  percentualEntregador       Int       @default(100)
+  /// Cupom de lançamento (Etapa 5): ligado, período [início, fim), percentual (1 a 50) sobre os
+  /// produtos, teto por pedido (1 a 5000 centavos), exigir telefone verificado e o teto total
+  /// opcional de gasto (nulo = sem teto). CHECKs na migration.
+  cupomAtivo                 Boolean   @default(false)
+  cupomInicio                DateTime?
+  cupomFim                   DateTime?
+  cupomPercentual            Int       @default(7)
+  cupomTetoCentavos          Int       @default(300)
+  cupomExigirVerificado      Boolean   @default(true)
+  cupomOrcamentoCentavos     Int?
+  /// Pedido do app e do site só com telefone verificado por código (o PDV não muda). Nasce
+  /// DESLIGADO (decisão do dono: liga depois de configurar o SMS); desligar = interruptor de
+  /// emergência se o SMS cair.
+  exigirTelefoneVerificado   Boolean   @default(false)
+  atualizadoEm               DateTime  @updatedAt
+}
+
+/// Tabela de bairros do Taaki: a taxa de TODAS as lojas com entregador do Taaki (modoEntrega
+/// PLATAFORMA), no lugar da área de entrega delas. Um valor por bairro da lista da cidade.
+model TaxaBairroTaaki {
+  bairroId     Int      @id
+  taxaCentavos Int
+  ativo        Boolean  @default(true)
+  atualizadoEm DateTime @updatedAt
+
+  bairro Bairro @relation(fields: [bairroId], references: [id], onDelete: Restrict)
+}
+
+// ───────── Entregadores do Taaki (Etapa 2: chamado) ─────────
+
+enum StatusChamado {
+  DISPONIVEL // a loja marcou "pronto": todos os entregadores online veem
+  ACEITO // um entregador levou (o primeiro que aceitou)
+  ENCERRADO // pedido finalizado ou cancelado (some de todos)
+}
+
+/// Chamado do entregador do Taaki (1:1 com o pedido): nasce no "Pronto" do PDV, em pedido com
+/// entrega de loja PLATAFORMA. O aceite é um UPDATE condicionado ao status DISPONIVEL (só um
+/// vence). CHECKs na migration: aceito sempre com entregador e data; disponível sem entregador;
+/// encerrado = encerradoEm preenchido.
+model ChamadoEntrega {
+  pedidoId                  Int           @id
+  lojaId                    Int
+  /// Bairro de entrega (cópia do pedido; nomes únicos na cidade): base do agrupamento.
+  bairroNome                String        @db.VarChar(80)
+  status                    StatusChamado @default(DISPONIVEL)
+  disponivelDesde           DateTime      @default(now())
+  chamadoPorId              Int?
+  entregadorId              Int?
+  aceitoEm                  DateTime?
+  /// "Retirei" (Etapa 3). Enquanto houver aceito sem retirada, ele só aceita o mesmo bairro.
+  retiradoEm                DateTime?
+  encerradoEm               DateTime?
+  /// Alerta CHAMADO_SEM_ACEITE já criado (um por chamado).
+  alertadoEm                DateTime?
+  // ───── Etapa 3: entrega e exceções (CHECKs de ordem na migration) ─────
+  /// "Cheguei" no endereço do cliente (base do "Cliente não atendeu").
+  chegouEm                  DateTime?
+  /// "Cliente não atendeu": voltando para a loja (a loja marca "Pedido devolvido").
+  naoAtendidoEm             DateTime?
+  /// "Entregue" (pelo entregador ou, sem o celular dele, pelo ADMIN: `entreguePorId`).
+  entregueEm                DateTime?
+  entreguePorId             Int?
+  /// Refação (pedido perdido/derrubado): quantas vezes, desde quando a loja refaz (até o novo
+  /// "Retirei") e quando a loja marcou a refação pronta (alarme só para este entregador).
+  refacoes                  Int           @default(0)
+  refacaoDesde              DateTime?
+  refacaoProntaEm           DateTime?
+  /// Dinheiro que o entregador leva à loja (total do pedido em dinheiro, no "Entregue"). Pendente
+  /// = entregue, sem baixa da loja e sem liberação do ADMIN: ele não aceita outro pedido.
+  dinheiroCentavos          Int?
+  dinheiroRecebidoEm        DateTime?
+  dinheiroRecebidoPorId     Int?
+  dinheiroLiberadoEm        DateTime?
+  dinheiroLiberadoPorId     Int?
+  /// Valores para o fechamento diário dos entregadores (Etapa 4): o que ele ganha neste pedido
+  /// (a taxa dele; 0 se cancelado; null = ainda não decidido), o que o Taaki banca (cliente não
+  /// atendeu em dinheiro) e o desconto pelas perdas (produtos sem a taxa).
+  ganhoEntregadorCentavos   Int?
+  taxaPagaPeloTaakiCentavos Int           @default(0)
+  descontoPerdaCentavos     Int           @default(0)
+
+  pedido              Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja                Loja            @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  chamadoPor          Usuario?        @relation("ChamadoPor", fields: [chamadoPorId], references: [id], onDelete: Restrict)
+  entregador          Entregador?     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  entreguePor         Usuario?        @relation("ChamadoEntreguePor", fields: [entreguePorId], references: [id], onDelete: Restrict)
+  dinheiroRecebidoPor Usuario?        @relation("ChamadoDinheiroRecebidoPor", fields: [dinheiroRecebidoPorId], references: [id], onDelete: Restrict)
+  dinheiroLiberadoPor Usuario?        @relation("ChamadoDinheiroLiberadoPor", fields: [dinheiroLiberadoPorId], references: [id], onDelete: Restrict)
+  recusas             RecusaChamado[]
+
+  @@index([status, disponivelDesde])
+  @@index([entregadorId, status])
+  @@index([lojaId])
+}
+
+/// Recusa de um chamado: o pedido some só para quem recusou.
+model RecusaChamado {
+  pedidoId     Int
+  entregadorId Int
+  criadoEm     DateTime @default(now())
+
+  chamado    ChamadoEntrega @relation(fields: [pedidoId], references: [pedidoId], onDelete: Restrict)
+  entregador Entregador     @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+
+  @@id([pedidoId, entregadorId])
+  @@index([entregadorId])
+}
+
+/// Aparelho que recebe push (Expo push token). Um token é de um usuário só: entrar com outro
+/// usuário no mesmo aparelho passa o token para ele. Sair apaga.
+model DispositivoPush {
+  token        String   @id @db.VarChar(200)
+  usuarioId    Int
+  plataforma   String   @db.VarChar(10) // android | ios (CHECK)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+}
+
+/// Ocorrências da entrega (Etapa 3 dos entregadores), para o ADMIN: cliente não atendeu,
+/// cancelado depois do aceite do entregador e pedido perdido/refeito. Só inserção.
+enum TipoOcorrenciaEntrega {
+  CLIENTE_NAO_ATENDEU
+  CANCELADO_APOS_ACEITE
+  PEDIDO_PERDIDO
+  /// Cancelado pelo ADMIN com o dinheiro do pedido com o entregador (sem a baixa da loja): o ADMIN resolve.
+  CANCELADO_COM_DINHEIRO
+}
+
+model OcorrenciaEntrega {
+  id              Int                   @id @default(autoincrement())
+  tipo            TipoOcorrenciaEntrega
+  pedidoId        Int
+  lojaId          Int
+  /// null = loja com motoboy próprio (cliente não atendeu sem entregador do Taaki).
+  entregadorId    Int?
+  /// Perda: valor dos produtos (subtotal − desconto). Os outros: null.
+  valorCentavos   Int?
+  detalhe         String?               @db.VarChar(200)
+  registradoPorId Int?
+  criadoEm        DateTime              @default(now())
+
+  pedido               Pedido                @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  loja                 Loja                  @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  entregador           Entregador?           @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  registradoPor        Usuario?              @relation("OcorrenciaRegistradaPor", fields: [registradoPorId], references: [id], onDelete: Restrict)
+  lancamentoEntregador LancamentoEntregador?
+
+  @@index([criadoEm])
+  @@index([pedidoId])
+  @@index([lojaId])
+  @@index([entregadorId])
+}
+
+// ───────── Entregadores, Etapa 4: fechamento diário (Pix manual) ─────────
+
+/// GANHO = a taxa do entregador num pedido (Entregue, Cliente não atendeu ou cancelado depois do
+/// "Retirei"); PERDA = desconto de um pedido perdido/derrubado (valor negativo).
+enum TipoLancamentoEntregador {
+  GANHO
+  PERDA
+}
+
+/// AGUARDANDO_PAGAMENTO = saldo a pagar (Pix manual); PAGO = o ADMIN marcou; SEM_PAGAMENTO = saldo
+/// zero ou negativo (o negativo passa para o próximo fechamento).
+enum StatusFechamentoEntregador {
+  AGUARDANDO_PAGAMENTO
+  PAGO
+  SEM_PAGAMENTO
+}
+
+/// Livro do entregador: gravado no momento do evento (só inserção; trigger: só ganha o fechamento).
+/// Um GANHO por pedido; uma PERDA por ocorrência.
+model LancamentoEntregador {
+  id            Int                      @id @default(autoincrement())
+  entregadorId  Int
+  pedidoId      Int
+  lojaId        Int
+  tipo          TipoLancamentoEntregador
+  valorCentavos Int
+  ocorrenciaId  Int?                     @unique
+  criadoEm      DateTime                 @default(now())
+  fechamentoId  Int?
+
+  entregador Entregador            @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  pedido     Pedido                @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+  ocorrencia OcorrenciaEntrega?    @relation(fields: [ocorrenciaId], references: [id], onDelete: Restrict)
+  fechamento FechamentoEntregador? @relation(fields: [fechamentoId], references: [id], onDelete: Restrict)
+
+  @@index([entregadorId, fechamentoId])
+  @@index([criadoEm])
+  @@index([fechamentoId])
+}
+
+/// Fechamento do dia dos entregadores (03:00 a 03:00, Brasília) de um entregador. saldo = bruto −
+/// descontos + saldo anterior (o negativo do último fechamento). Não se apaga; só o pagamento muda.
+model FechamentoEntregador {
+  id                    Int                        @id @default(autoincrement())
+  entregadorId          Int
+  dia                   DateTime                   @db.Date
+  quantidadeEntregas    Int
+  brutoCentavos         Int
+  descontosCentavos     Int
+  saldoAnteriorCentavos Int
+  saldoCentavos         Int
+  status                StatusFechamentoEntregador
+  pagoEm                DateTime?
+  pagoPorId             Int?
+  observacao            String?                    @db.VarChar(300)
+  criadoEm              DateTime                   @default(now())
+
+  entregador  Entregador             @relation(fields: [entregadorId], references: [usuarioId], onDelete: Restrict)
+  pagoPor     Usuario?               @relation("FechamentoEntregadorPagoPor", fields: [pagoPorId], references: [id], onDelete: Restrict)
+  lancamentos LancamentoEntregador[]
+
+  @@unique([entregadorId, dia])
+  @@index([dia])
+  @@index([status])
 }

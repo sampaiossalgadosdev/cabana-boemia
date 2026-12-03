@@ -173,6 +173,20 @@ export const api = {
       criar: (dados) => post('/plataforma/anuncios', dados),
       alterar: (id, dados) => patch(`/plataforma/anuncios/${id}`, dados),
     },
+    // Entregadores do Taaki, Etapa 3: entregas em andamento, dinheiro pendente, ocorrências e clientes marcados.
+    entregas: {
+      emAndamento: () => get('/plataforma/entregas/em-andamento'),
+      liberarDinheiro: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/liberar-dinheiro`),
+      finalizar: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/finalizar`),
+      ocorrencias: (tipo) => get(`/plataforma/entregas/ocorrencias${consulta({ tipo })}`),
+      clientesMarcados: () => get('/plataforma/clientes-marcados'),
+      desmarcarCliente: (id) => post(`/plataforma/clientes/${id}/desmarcar`),
+    },
+    pagamentosEntregadores: {
+      listar: ({ dia, status } = {}) => get(`/plataforma/pagamentos-entregadores${consulta({ dia, status })}`),
+      detalhe: (id) => get(`/plataforma/pagamentos-entregadores/${id}`),
+      pagar: (id, dados) => post(`/plataforma/pagamentos-entregadores/${id}/pago`, dados),
+    },
     alertas: {
       listar: () => get('/plataforma/alertas'),
       contagem: () => get('/plataforma/alertas/contagem'),
@@ -202,6 +216,35 @@ export const api = {
       criar: (dados) => post('/plataforma/bairros', dados),
       alterar: (id, dados) => patch(`/plataforma/bairros/${id}`, dados),
     },
+    /** Tabela de bairros do Taaki (lojas com entregador do Taaki). */
+    bairrosTaaki: {
+      listar: () => get('/plataforma/bairros-taaki'),
+      definir: (bairroId, dados) => put(`/plataforma/bairros-taaki/${bairroId}`, dados),
+    },
+    entregadores: {
+      listar: () => get('/plataforma/entregadores'),
+      criar: (dados) => post('/plataforma/entregadores', dados),
+      alterar: (id, dados) => patch(`/plataforma/entregadores/${id}`, dados),
+      desativar: (id) => post(`/plataforma/entregadores/${id}/desativar`),
+      reativar: (id) => post(`/plataforma/entregadores/${id}/reativar`),
+      redefinirAcesso: (id, senha) => put(`/plataforma/entregadores/${id}/senha`, { senha }),
+    },
+    cupomLancamento: {
+      obter: () => get('/plataforma/cupom-lancamento'),
+      salvar: (dados) => put('/plataforma/cupom-lancamento', dados),
+      relatorio: ({ de, ate } = {}) => get(`/plataforma/cupom-lancamento/relatorio${consulta({ de, ate })}`),
+    },
+    configuracoes: {
+      obter: () => get('/plataforma/configuracoes'),
+      salvar: (dados) => put('/plataforma/configuracoes', dados),
+    },
+    // Tela "Clientes": busca, desvincular telefone, desmarcar o número e o histórico.
+    clientes: {
+      buscar: (busca) => get(`/plataforma/clientes${consulta({ busca })}`),
+      desvincularTelefone: (id, motivo) => post(`/plataforma/clientes/${id}/desvincular-telefone`, { motivo }),
+      desmarcarTelefone: (telefone) => post('/plataforma/telefones/desmarcar', { telefone }),
+      historico: () => get('/plataforma/clientes/desvinculos'),
+    },
   },
   estoque: {
     obter: () => get('/retaguarda/estoque'),
@@ -210,6 +253,11 @@ export const api = {
     movimentacoes: (filtro) => get(`/retaguarda/estoque/movimentacoes${consulta(filtro)}`),
     criarInsumo: (dados) => post('/retaguarda/insumos', dados),
     alterarInsumo: (id, dados) => put(`/retaguarda/insumos/${id}`, dados),
+  },
+  /** "Aceita retirada no balcão" (app e site) da loja. */
+  retirada: {
+    obter: () => get('/retaguarda/retirada'),
+    definir: (ativo) => put('/retaguarda/retirada', { ativo }),
   },
   /** "Salão pelo celular" (app Taaki Garçom) da loja. */
   salaoCelular: {

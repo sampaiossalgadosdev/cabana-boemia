@@ -486,6 +486,9 @@ function ResumoPedido({
             {taxaManual != null ? ' (digitada)' : t.taxaEntregaCentavos === 0 ? ' (grátis)' : ''}
           </button>
         )}
+        {!retirarNoBalcao && taxaTravada && cardapio?.entregadoresDisponiveis === false && (
+          <div className="faixa faixa--sem-entregadores" role="alert">Sem entregadores disponíveis no momento</div>
+        )}
         {t.descontoCentavos > 0 && <div className="faixa faixa--desconto">Desconto: − {formatarPreco(t.descontoCentavos)}</div>}
         <p className="resumo-pedido__total">
           <span>TOTAL</span> <strong>{formatarPreco(t.totalCentavos)}</strong>

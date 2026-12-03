@@ -8,7 +8,7 @@ import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHmac } from 'node:crypto';
-import { semBancoDeTeste, resetarBancoDeTeste, criarBairro } from './helpers/banco.js';
+import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, usarTabelaTaaki, entregadorOnline } from './helpers/banco.js';
 import { criarClienteMercadoPago, manifestoDoWebhook, urlDeRetornoCartao, TIPOS_EXCLUIDOS_CARTAO } from '../src/lib/mercadoPago.js';
 import { mensagemDaRecusa, tipoDoPagamento, MENSAGEM_RECUSA_PADRAO } from '../src/lib/cartaoOnline.js';
 import { pagoOnlinePorMeio } from '../src/services/relatorio.service.js';
@@ -283,7 +283,7 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
       data: { nome: `Cliente ${seq}`, email, telefone: `4398${String(100000 + ++seq * 7).slice(-6)}0`.slice(0, 11) },
     });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: centro.id, principal: true, ...PINO_CLIENTE },
     });
     return { cliente, endereco, token: gerarTokenCliente(cliente) };
   }
@@ -325,6 +325,7 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
     ({ prisma } = await import('../src/lib/prisma.js'));
     const { seed } = await import('../prisma/seed.js');
     await seed(prisma, { log: () => {} });
+    await entregadorOnline(prisma);
     const { criarApp } = await import('../src/app.js');
     const { criarAtendente } = await import('../src/services/usuario.service.js');
     const { criarServicoPagamentos } = await import('../src/services/pagamento.service.js');
@@ -360,6 +361,8 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
       where: { id: 1 },
       data: { modoEntrega: 'PLATAFORMA', ...PINO_LOJA, pagamentoOnlineAtivo: true, freteGratisAtivo: false, freteGratisMinimoCentavos: null },
     });
+    // Entregador do Taaki: a taxa é a da tabela do Taaki (aqui igual à da área, R$ 5,00), 95% do entregador.
+    await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 95 });
   });
 
   after(async () => {
@@ -386,7 +389,7 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
 
     const [criada] = chamadasDe('criarPreferencia');
     assert.equal(criada.token, TOKEN_LOJA, 'token DA LOJA');
-    assert.equal(criada.dados.comissaoCentavos, 676, 'comissão = taxa de entrega por km');
+    assert.equal(criada.dados.comissaoCentavos, 500, 'comissão = taxa de entrega inteira (tabela do Taaki)');
     assert.equal(criada.dados.valorCentavos, r.corpo.pedido.totalCentavos);
     assert.equal(criada.dados.expiraEm.getTime(), agora.getTime() + QUINZE_MIN);
     assert.equal(criada.dados.email, c.cliente.email);

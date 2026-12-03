@@ -164,10 +164,27 @@ export const IconeMegafone = (p) => (
   </Svg>
 );
 
+export const IconeCupom = (p) => (
+  <Svg {...p}>
+    <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z" />
+    <path d="M9 15l6-6M9.5 9.5h.01M14.5 14.5h.01" />
+  </Svg>
+);
+
 export const IconeCofre = (p) => (
   <Svg {...p}>
     <rect x="3" y="5" width="18" height="14" rx="2" />
     <circle cx="12" cy="12" r="3" />
     <path d="M12 9v-1M7 19v2M17 19v2" />
+  </Svg>
+);
+
+/** Moto (entregadores). */
+export const IconeMoto = (p) => (
+  <Svg {...p}>
+    <circle cx="6" cy="17" r="3" />
+    <circle cx="18" cy="17" r="3" />
+    <path d="M9 17h6l2-6h-4l-2-3H8" />
+    <path d="M14 8h3l1 3" />
   </Svg>
 );

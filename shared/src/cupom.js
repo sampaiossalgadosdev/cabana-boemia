@@ -175,15 +175,21 @@ function obsDoPedido(l, pedido) {
   if (pedido.observacao) l.rotulo('OBS DO PEDIDO:', pedido.observacao, { negrito: true });
 }
 
-/** "Total de produtos" (com entrega ou desconto), taxa ("Grátis" com entrega sem taxa), desconto e "Total geral". */
+/**
+ * "Total de produtos" (com entrega ou desconto), taxa ("Grátis" com entrega sem taxa), desconto da
+ * loja, cupom de lançamento (a parte dele dentro do desconto total, linha própria) e "Total geral".
+ */
 function blocoTotais(l, pedido) {
   const entrega = pedido.taxaEntregaCentavos > 0 || pedido.enderecoTexto;
+  const cupom = pedido.cupomLancamento?.descontoCentavos ?? 0;
+  const daLoja = (pedido.descontoCentavos ?? 0) - cupom;
   if (entrega || pedido.descontoCentavos > 0) l.esqDir('Total de produtos', formatarDinheiro(pedido.subtotalCentavos));
   if (entrega) {
     const gratis = pedido.enderecoTexto && pedido.taxaEntregaCentavos === 0;
     l.esqDir('Taxa de entrega', gratis ? 'Grátis' : formatarDinheiro(pedido.taxaEntregaCentavos));
   }
-  if (pedido.descontoCentavos > 0) l.esqDir('Desconto', `-${formatarDinheiro(pedido.descontoCentavos)}`);
+  if (daLoja > 0) l.esqDir('Desconto', `-${formatarDinheiro(daLoja)}`);
+  if (cupom > 0) l.esqDir('Cupom de lançamento', `-${formatarDinheiro(cupom)}`);
   l.esqDir('Total geral', formatarDinheiro(pedido.totalCentavos), { negrito: true });
 }
 
@@ -226,12 +232,27 @@ function rodape(l, pedido, { usuario = null, quando, prefixoData = '', rotulo = 
 
 const marca = (l) => l.pequeno(MARCA, { alinhar: 'centro' });
 
+/**
+ * Comanda de refação (Etapa 3 dos entregadores): o pedido foi perdido ou derrubado pelo
+ * entregador do Taaki e a loja refaz. Aviso grande no topo, com o número do pedido original e o
+ * nome do entregador (o pedido refeito volta para ele).
+ */
+function avisoDeRefacao(l, trabalho) {
+  if (!trabalho.refacao) return;
+  l.grande('REFAÇÃO', { alinhar: 'centro' });
+  l.centro('Pedido perdido pelo entregador', { negrito: true, alto: true });
+  l.rotulo('Pedido original:', `#${trabalho.pedido.numeroDia}`, { negrito: true });
+  if (trabalho.refacao.entregador) l.rotulo('Entregador:', maiusculas(trabalho.refacao.entregador), { negrito: true });
+  l.separador('*');
+}
+
 // ---------------------------------------------------------------- papéis
 
 /** Ticket de entrega (ou de retirada): o papel que vai com o pedido. */
 function ticket(l, trabalho, restaurante, { qrMapa }) {
   const { pedido } = trabalho;
   const salao = pedido.canal === 'SALAO';
+  avisoDeRefacao(l, trabalho);
   cabecalho(l, restaurante, salao ? 'Pedido' : pedido.retirarNoBalcao ? 'Ticket de retirada' : 'Ticket de entrega');
   l.grande(identificacao(pedido));
   linhaDaComanda(l, pedido);
@@ -306,6 +327,7 @@ function quemNaIlha(l, pedido) {
 function ordemDeProducao(l, trabalho) {
   const { pedido } = trabalho;
   const salao = pedido.canal === 'SALAO';
+  avisoDeRefacao(l, trabalho);
   cabecalhoDaIlha(l, `Ordem de produção - ${limparTexto(trabalho.ilha?.nome ?? '')}`);
   if (trabalho.adicional) l.grande('ADICIONAL');
   l.grande(identificacao(pedido));

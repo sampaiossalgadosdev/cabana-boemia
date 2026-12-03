@@ -20,6 +20,14 @@ import * as comandaRepo from '../repositories/comanda.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
+import { enderecoCompleto } from '@restaurante/shared/endereco';
+import { etapaDoCliente } from '@restaurante/shared/chamado';
+import * as chamadoRepo from '../repositories/chamado.repository.js';
+import { lancarGanho } from './fechamentoEntregador.service.js';
+import { formatarDinheiro } from '@restaurante/shared/cupom';
+import { avisarEncerrado as avisarChamadoEncerrado, notificarEntregador } from './chamado.service.js';
+import { emitirParaEntregadores } from '../lib/eventos.js';
+import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -27,20 +35,19 @@ import { calcularTurnoAtivo } from './turno.service.js';
 import { calcularTempoEstimado } from './publico.service.js';
 import { garantirTelefone } from './cliente.service.js';
 import { taxaDaLoja } from './bairro.service.js';
+import * as configuracaoPlataforma from './configuracaoPlataforma.service.js';
 import { mapasPadrao } from './mapa.service.js';
 import * as mapaRepo from '../repositories/mapa.repository.js';
 import { limparChave, problemaNaChave } from '../lib/nfce.js';
 import { campanhaElegivel, liberarCampanha, reservarCampanha } from './campanha.service.js';
 import { estornarDoPedido } from './livroRazao.service.js';
+import { cupomDoPedido, cupomPublico, direitoAoCupom, liberarCupom, reservarCupom } from './cupomLancamento.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
-import { taxaPorKm } from '@restaurante/shared/taxaKm';
-import { lerConfigMapas } from '../lib/mapas.js';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
-import { alertarUmaVez } from './alerta.service.js';
 import * as ilhaService from './ilha.service.js';
 import { conferirSemPendencia } from './insumoDiario.service.js';
 
@@ -90,9 +97,20 @@ export function pagamentoOnlineDoPedido(p) {
   };
 }
 
-/** O cliente ainda pode cancelar pelo app: pago online, pago, aberto e sem o aceite da loja. */
-export const clientePodeCancelar = (p) =>
-  pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && STATUS_ABERTOS.includes(p.status) && !p.aceitoEm;
+/** Entrega pelos entregadores do Taaki (decidido na criação do pedido). */
+export const entregaPeloTaaki = (p) => p.valorEntregadorCentavos != null && Boolean(p.enderecoTexto) && !p.retirarNoBalcao;
+
+/**
+ * O cliente ainda pode cancelar pelo app?
+ * - Entrega pelo Taaki (Etapa 3 dos entregadores), em dinheiro ou online: até a loja marcar
+ *   "Pronto (chamar entregador)" (o chamado existe); online, com o pagamento aprovado.
+ * - Os outros: pago online, aberto e sem o aceite da loja (Etapa 5 do pagamento).
+ */
+export const clientePodeCancelar = (p) => {
+  if (!STATUS_ABERTOS.includes(p.status)) return false;
+  if (entregaPeloTaaki(p)) return !p.chamado && (!p.meioOnline || pagamentoOnlineDoPedido(p)?.situacao === 'PAGO');
+  return pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && !p.aceitoEm;
+};
 
 /** Pedido feito pelo próprio cliente (site ou app): mesmas regras de cardápio, horário e total. */
 export const ehCanalDoCliente = (canal) => canal === 'SITE' || canal === 'APP';
@@ -151,7 +169,7 @@ export function motivoIndisponivel(produto, { canal, turnoId }) {
 export function conferirTotalEsperado(
   totalEsperadoCentavos,
   valores,
-  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM' } = {},
+  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM', cupom = null } = {},
 ) {
   if (totalEsperadoCentavos === valores.totalCentavos) return;
   throw new ErroHttp(409, 'Os preços mudaram. Confira o novo total e confirme de novo.', {
@@ -165,6 +183,9 @@ export function conferirTotalEsperado(
       taxaBairroCentavos,
       freteGratis,
       origemFreteGratis,
+      // Cupom de lançamento de agora (null = acabou o período, já usado ou sem direito).
+      descontoCentavos: valores.descontoCentavos ?? 0,
+      cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null,
       itens: [...new Map(valores.linhas.map((l) => [l.produto.id, l])).values()].map((l) => ({
         produtoId: l.produto.id,
         nome: l.produto.nome,
@@ -406,7 +427,9 @@ export function pedidoPublico(p) {
     bairroNome: p.bairroNome,
     subtotalCentavos: p.subtotalCentavos,
     taxaEntregaCentavos: p.taxaEntregaCentavos,
+    // Desconto total (da equipe + o cupom de lançamento); a parte do cupom vem à parte.
     descontoCentavos: p.descontoCentavos ?? 0,
+    cupomLancamento: cupomPublico(p),
     totalCentavos: p.totalCentavos,
     formaPagamento: p.formaPagamento,
     trocoParaCentavos: p.trocoParaCentavos,
@@ -424,6 +447,8 @@ export function pedidoPublico(p) {
     pagamentoOnline: pagamentoOnlineDoPedido(p),
     aceitoEm: p.aceitoEm ?? null,
     podeCancelar: clientePodeCancelar(p),
+    // Etapa do pedido para o cliente (Aguardando a loja → … → Entregue; Etapa 2 dos entregadores).
+    ...(p.canal !== 'SALAO' && { etapa: etapaDoCliente(p) }),
     // Loja do pedido (histórico do app multi-loja; o site atual ignora).
     ...(p.loja && { loja: { nome: p.loja.nome, slug: p.loja.slug, logoUrl: p.loja.logoUrl ?? null } }),
     itens: p.itens.map((i) => ({
@@ -501,6 +526,29 @@ export function pedidoDaEquipe(p) {
     chaveNfce: p.chaveNfce ?? null,
     // Entrega pelos entregadores do Taaki (o PDV troca "Finalizar" por "Recebi o dinheiro").
     entregaPlataforma: p.valorEntregadorCentavos != null,
+    // Etapa 3: "Não entregue: cliente não atendeu" e "Cancelado pelo cliente" (o PDV destaca).
+    naoEntregueEm: p.naoEntregueEm ?? null,
+    canceladoPeloCliente: Boolean(p.canceladoPeloCliente),
+    // Chamado do entregador do Taaki: situação e, depois do aceite, o nome e o telefone dele.
+    chamado: p.chamado
+      ? {
+          status: p.chamado.status,
+          disponivelDesde: p.chamado.disponivelDesde,
+          aceitoEm: p.chamado.aceitoEm ?? null,
+          retiradoEm: p.chamado.retiradoEm ?? null,
+          // Etapa 3: a situação da entrega (PDV: saiu, chegou, cliente não atendeu, refação, dinheiro pendente).
+          chegouEm: p.chamado.chegouEm ?? null,
+          naoAtendidoEm: p.chamado.naoAtendidoEm ?? null,
+          entregueEm: p.chamado.entregueEm ?? null,
+          refacoes: p.chamado.refacoes ?? 0,
+          refacaoDesde: p.chamado.refacaoDesde ?? null,
+          refacaoProntaEm: p.chamado.refacaoProntaEm ?? null,
+          dinheiroCentavos: p.chamado.dinheiroCentavos ?? null,
+          dinheiroRecebidoEm: p.chamado.dinheiroRecebidoEm ?? null,
+          dinheiroLiberadoEm: p.chamado.dinheiroLiberadoEm ?? null,
+          entregador: p.chamado.entregador ? { nome: p.chamado.entregador.usuario.nome, telefone: p.chamado.entregador.telefone } : null,
+        }
+      : null,
   };
 }
 
@@ -682,7 +730,6 @@ export async function criarPedido({
     throw err;
   }
 
-  await alertasDaCriacao(lojaId, resultado);
   // Só depois do commit: a equipe nunca recebe pedido que não existe. Pagamento online:
   // nada vai à equipe até a aprovação (pagamento.service).
   if (!resultado.pagamentoId) {
@@ -708,14 +755,18 @@ function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, p
     retirarNoBalcao: entrega.retirarNoBalcao === true,
   };
   const aj = { descontoCentavos: ajustes.descontoCentavos ?? 0, taxaManualCentavos: ajustes.taxaManualCentavos ?? null };
-  // Encomenda, retirada, desconto, taxa digitada e "pago agora" são da equipe no
-  // delivery: o cliente nunca manda (preço e taxa do site/app saem só do banco).
-  const temExtras = ent.encomenda || ent.retirarNoBalcao || aj.descontoCentavos !== 0 || aj.taxaManualCentavos != null || pagoAgora;
-  if (canal !== 'WHATSAPP' && temExtras) {
+  // Encomenda, desconto, taxa digitada e "pago agora" são da equipe no delivery: o cliente
+  // nunca manda (preço e taxa do site/app saem só do banco). Retirada no balcão: a encomenda
+  // do PDV e o cliente (app e site) na loja que aceita retirada (conferido em calcularCobranca).
+  const temExtras = ent.encomenda || aj.descontoCentavos !== 0 || aj.taxaManualCentavos != null || pagoAgora;
+  if ((canal !== 'WHATSAPP' && temExtras) || (ent.retirarNoBalcao && canal === 'SALAO')) {
     throw new ErroHttp(400, 'Opção não permitida neste canal', { codigo: 'VALIDACAO' });
   }
-  if (ent.retirarNoBalcao && (!ent.encomenda || endereco)) {
+  if (ent.retirarNoBalcao && canal === 'WHATSAPP' && (!ent.encomenda || endereco)) {
     throw new ErroHttp(400, 'Retirada no balcão é só para encomenda, sem endereço', { codigo: 'VALIDACAO' });
+  }
+  if (ent.retirarNoBalcao && endereco) {
+    throw new ErroHttp(400, 'Retirada no balcão é sem endereço', { codigo: 'VALIDACAO' });
   }
   if (!Number.isInteger(aj.descontoCentavos) || aj.descontoCentavos < 0) {
     throw new ErroHttp(400, 'Desconto inválido', { codigo: 'DESCONTO_INVALIDO' });
@@ -728,24 +779,6 @@ function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, p
   return { ent, aj };
 }
 
-/** Alertas do ADMIN gerados pela criação (depois do commit; falha aqui nunca derruba o pedido). */
-async function alertasDaCriacao(lojaId, { lojaSemPino }) {
-  // A trava dos 50% (TAXA_ENTREGA_COMPLEMENTO) alerta na aprovação do pagamento (pagamento.service),
-  // não aqui: um Pix que expira não deixa débito nenhum.
-  try {
-    if (lojaSemPino) {
-      await alertarUmaVez({
-        tipo: 'LOJA_SEM_LOCALIZACAO',
-        lojaId,
-        mensagem:
-          'A loja usa os entregadores do Taaki mas está sem a localização no mapa: os pedidos do app estão usando a taxa ' +
-          'da área de entrega no lugar da taxa por km. Marque a localização em Lojas ou no Perfil da loja.',
-      });
-    }
-  } catch (err) {
-    console.warn(`[pedido] alerta da criação não gravado: ${err.message}`);
-  }
-}
 
 function reaproveitar(existente, cliente, lojaId) {
   if ((cliente?.id && existente.clienteId !== cliente.id) || existente.lojaId !== lojaId) {
@@ -758,8 +791,8 @@ const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'dinheiro', DEBITO: 'cartão de débi
 
 /**
  * Regras do entregador da plataforma (docs/pagamento-online.md, Decisão 11 e as das Etapas 2 a 4):
- * - pedido do APP com entrega precisa do pino no mapa (a taxa é por km): 422 PINO_OBRIGATORIO;
- *   o site e o PDV não marcam pino e usam a taxa da área (origem AREA);
+ * - a taxa é a da tabela de bairros do Taaki em todos os canais (entregadores, Etapa 1): o pino
+ *   deixou de ser obrigatório no app; marcado, a distância continua gravada;
  * - pago na entrega, só dinheiro (o entregador não leva maquininha nem recebe Pix da loja):
  *   422 FORMA_INDISPONIVEL. Retirada no balcão, "pago agora" no balcão e o pagamento online
  *   (que não é na entrega) aceitam;
@@ -767,24 +800,11 @@ const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'dinheiro', DEBITO: 'cartão de débi
  *   Etapa 3). Retirada no balcão não tem taxa.
  * Loja com motoboy próprio: nada muda.
  */
-/**
- * PINO_ENTREGA_OPCIONAL=sim desliga o PINO_OBRIGATORIO (fase de testes, enquanto o Google Maps
- * não está configurado): o pedido do app sem pino usa a taxa da área. Vazio = exige o pino.
- */
-export function pinoEntregaOpcional(env = process.env) {
-  return String(env?.PINO_ENTREGA_OPCIONAL ?? '').trim().toLowerCase() === 'sim';
-}
-
-export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagamentoOnline = null, pagoAgora = false, ajustes = {}, entrega = {}, env = process.env }) {
+export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagamentoOnline = null, pagoAgora = false, ajustes = {}, entrega = {} }) {
   if (loja?.modoEntrega !== 'PLATAFORMA' || canal === 'SALAO') return;
   if (ajustes.taxaManualCentavos != null && !entrega.retirarNoBalcao) {
-    throw new ErroHttp(422, 'Nesta loja a entrega é dos entregadores do Taaki e a taxa é a da área de entrega: não dá para digitar outra.', {
+    throw new ErroHttp(422, 'Nesta loja a entrega é dos entregadores do Taaki e a taxa é a da tabela do Taaki: não dá para digitar outra.', {
       codigo: 'TAXA_MANUAL_PROIBIDA',
-    });
-  }
-  if (canal === 'APP' && endereco && !endereco.pin && !pinoEntregaOpcional(env)) {
-    throw new ErroHttp(422, 'Marque no mapa onde fica o endereço de entrega para pedir nesta loja.', {
-      codigo: 'PINO_OBRIGATORIO',
     });
   }
   const forma = pagamento?.forma;
@@ -798,20 +818,33 @@ export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagament
 }
 
 /**
- * Taxa de entrega cheia (antes de qualquer frete grátis) e de onde veio (Decisão 1 e as da Etapa 4):
- * - taxa digitada no PDV (só loja com motoboy próprio): ela mesma;
- * - APP em loja PLATAFORMA com distância: por km (`taxaPorKm`, origem KM);
- * - o resto: a da área de entrega da loja (origem AREA). APP em loja PLATAFORMA sem distância
- *   (loja sem pino) cai aqui e marca `lojaSemPino` (alerta para o ADMIN).
+ * Loja com os entregadores do Taaki, pedido do app ou do site com entrega e nenhum entregador
+ * disponível = 422 SEM_ENTREGADORES (retirada passa). O PDV lança mesmo assim (a tela avisa).
+ * A contagem é a única da plataforma (`entregador.service.contarDisponiveis`).
  */
-export function resolverTaxa({ canal, modoEntrega, comEntrega, taxaManualCentavos, taxaAreaCentavos, distanciaMetros, regraKm }) {
-  if (!comEntrega) return { taxaCheiaCentavos: 0, origemTaxa: null, lojaSemPino: false };
-  if (taxaManualCentavos != null) return { taxaCheiaCentavos: taxaManualCentavos, origemTaxa: 'AREA', lojaSemPino: false };
-  const appNaPlataforma = canal === 'APP' && modoEntrega === 'PLATAFORMA';
-  if (appNaPlataforma && distanciaMetros != null) {
-    return { taxaCheiaCentavos: taxaPorKm(distanciaMetros, regraKm), origemTaxa: 'KM', lojaSemPino: false };
-  }
-  return { taxaCheiaCentavos: taxaAreaCentavos, origemTaxa: 'AREA', lojaSemPino: appNaPlataforma };
+async function conferirEntregadores(loja, d, tx) {
+  if (loja?.modoEntrega !== 'PLATAFORMA' || !ehCanalDoCliente(d.canal) || !d.endereco) return;
+  if ((await contarEntregadoresDisponiveis(tx)) > 0) return;
+  throw new ErroHttp(
+    422,
+    loja.aceitaRetirada
+      ? 'Sem entregadores disponíveis no momento. Você pode pedir para retirar no balcão.'
+      : 'Sem entregadores disponíveis no momento. Tente de novo em alguns minutos.',
+    { codigo: 'SEM_ENTREGADORES', detalhes: { aceitaRetirada: Boolean(loja.aceitaRetirada) } },
+  );
+}
+
+/**
+ * Taxa de entrega cheia (antes de qualquer frete grátis) e de onde veio:
+ * - taxa digitada no PDV (só loja com motoboy próprio): ela mesma (origem AREA);
+ * - o resto: a do bairro, que já vem de `taxaDaLoja`: a área de entrega da loja (origem AREA)
+ *   ou, na loja com entregador do Taaki, a tabela de bairros do Taaki (origem TABELA_TAAKI), em
+ *   todos os canais. A taxa por km (`shared/taxaKm.js`, origem KM) fica sem uso até janeiro/2027.
+ */
+export function resolverTaxa({ comEntrega, taxaManualCentavos, taxaBairroCentavos, origemBairro = 'AREA' }) {
+  if (!comEntrega) return { taxaCheiaCentavos: 0, origemTaxa: null };
+  if (taxaManualCentavos != null) return { taxaCheiaCentavos: taxaManualCentavos, origemTaxa: 'AREA' };
+  return { taxaCheiaCentavos: taxaBairroCentavos, origemTaxa: origemBairro };
 }
 
 /**
@@ -846,8 +879,16 @@ async function calcularCobranca(tx, d) {
   //    entrega lá = 422 BAIRRO_FORA_DA_AREA. Regras do entregador da plataforma.
   const config = await lojaRepo.buscarPorId(d.lojaId, tx);
   let bairro = null;
-  if (d.endereco) bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome }, tx);
+  if (d.endereco) {
+    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: config?.modoEntrega }, tx);
+  }
   conferirModoEntrega(config, d);
+  await conferirEntregadores(config, d, tx);
+  if (d.entrega.retirarNoBalcao && ehCanalDoCliente(d.canal) && !config?.aceitaRetirada) {
+    throw new ErroHttp(422, `${config?.nome ?? 'A loja'} não aceita retirada no balcão. Escolha um endereço de entrega.`, {
+      codigo: 'RETIRADA_INDISPONIVEL',
+    });
+  }
 
   // 4. Preços, taxa e frete grátis recalculados. Frete grátis da loja: site e app sempre;
   //    WhatsApp só com `freteGratisWhatsapp`. Taxa digitada no PDV substitui a do bairro e o
@@ -856,35 +897,48 @@ async function calcularCobranca(tx, d) {
   if (d.ajustes.descontoCentavos > doItens.subtotalCentavos) aplicarAjustes(doItens, { descontoCentavos: d.ajustes.descontoCentavos });
   const modoEntrega = config?.modoEntrega ?? 'PROPRIO';
   const comEntrega = Boolean(d.endereco);
-  const { taxaCheiaCentavos, origemTaxa, lojaSemPino } = resolverTaxa({
-    canal: d.canal,
-    modoEntrega,
+  const { taxaCheiaCentavos, origemTaxa } = resolverTaxa({
     comEntrega,
     taxaManualCentavos: d.ajustes.taxaManualCentavos,
-    taxaAreaCentavos: bairro?.taxaCentavos ?? 0,
-    distanciaMetros: d.geo?.distanciaMetros ?? null,
-    regraKm: lerConfigMapas(d.env).taxaKm,
+    taxaBairroCentavos: bairro?.taxaCentavos ?? 0,
+    origemBairro: bairro?.origem,
   });
+  // Parte do entregador do Taaki na taxa (configuração da plataforma; só divide a taxa por dentro).
+  const { percentualEntregador } = await configuracaoPlataforma.obter(tx);
   const freteGratis = freteGratisDaConfig(config, { canal: ehCanalDoCliente(d.canal) ? 'SITE' : d.canal });
+  // Cupom de lançamento (Etapa 5): só no app, sobre os produtos (nunca a taxa). Na criação a
+  // leitura do direito e do teto total fica travada até o commit (`travarCupom`). Ligadas as
+  // duas, vale o cupom e a campanha de frete grátis não é aplicada.
+  const cupom =
+    d.canal === 'APP' && d.cliente
+      ? await cupomDoPedido(tx, d.cliente, doItens.subtotalCentavos, {
+          canal: d.canal,
+          agora: d.agora,
+          env: d.env,
+          travar: Boolean(d.travarCupom),
+        })
+      : null;
+  const descontoCentavos = d.ajustes.descontoCentavos + (cupom?.descontoCentavos ?? 0);
   const elegivel =
-    d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
+    !cupom && d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
   const split = calcularSplit({
     subtotalCentavos: doItens.subtotalCentavos,
-    descontoCentavos: d.ajustes.descontoCentavos,
+    descontoCentavos,
     modoEntrega,
     comEntrega,
     taxaEntregaCentavos: taxaCheiaCentavos,
     origemTaxa: origemTaxa ?? 'AREA',
+    percentualEntregador,
     freteGratisLoja: d.ajustes.taxaManualCentavos != null ? null : freteGratis,
     campanhaElegivel: elegivel,
   });
   const valores = {
     ...doItens,
     taxaEntregaCentavos: split.taxaCobradaCentavos,
-    descontoCentavos: d.ajustes.descontoCentavos,
+    descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, lojaSemPino, taxaCheiaCentavos };
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom };
 }
 
 async function criarNaTransacao(tx, d) {
@@ -899,13 +953,17 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, lojaSemPino, taxaCheiaCentavos } = await calcularCobranca(tx, d);
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom } = await calcularCobranca(tx, {
+    ...d,
+    travarCupom: true,
+  });
   if (d.entrega.encomenda) validarAgendamento(d.entrega.agendadoPara, d.agora, horaViradaDe(config));
   if (ehCanalDoCliente(d.canal)) {
     conferirTotalEsperado(d.totalEsperadoCentavos, valores, {
       taxaBairroCentavos: d.endereco ? taxaCheiaCentavos : null,
       freteGratis,
       origemFreteGratis: split.origemFreteGratis,
+      cupom,
     });
   }
   validarPagamento(d.pagamento, valores.totalCentavos, { obrigatorio: d.canal !== 'SALAO' });
@@ -968,8 +1026,14 @@ async function criarNaTransacao(tx, d) {
       origemTaxaEntrega: split.origemTaxaEntrega,
       valorEntregadorCentavos: split.valorEntregadorCentavos,
       valorPlataformaEntregaCentavos: split.valorPlataformaEntregaCentavos,
+      // Entregadores, Etapa 4: o percentual que valia agora (os valores acima já saíram dele).
+      percentualEntregador: split.valorEntregadorCentavos != null ? percentualEntregador : null,
       // Taxa antes do frete grátis: base do crédito da campanha no livro-razão (Etapa 6).
       taxaEntregaCheiaCentavos: d.endereco ? split.taxaCheiaCentavos : null,
+      // Cupom de lançamento: a parte do cupom no desconto e a regra que valia (o relatório não muda depois).
+      cupomLancamentoCentavos: cupom?.descontoCentavos ?? null,
+      cupomPercentual: cupom?.percentual ?? null,
+      cupomTetoCentavos: cupom?.tetoCentavos ?? null,
       ...(d.geo ?? {}),
     },
     tx,
@@ -994,6 +1058,18 @@ async function criarNaTransacao(tx, d) {
     }
   }
 
+  // 9b. Cupom de lançamento: uma vez por telefone e por conta. A leitura já estava travada; o
+  //     único do banco é a segunda defesa (409, nada fica gravado).
+  if (cupom) {
+    const reservou = await reservarCupom(tx, { telefoneHash: cupom.telefoneHash, clienteId: d.cliente.id ?? null, pedidoId, agora: d.agora });
+    if (!reservou) {
+      throw new ErroHttp(409, 'O cupom de lançamento já foi usado neste telefone ou nesta conta. Confira o novo total.', {
+        codigo: 'PRECO_ALTERADO',
+        detalhes: { cupom: null },
+      });
+    }
+  }
+
   // 10. Pagamento online: o registro do pagamento (o Pix é criado depois do commit). Senão,
   //     a fila de impressão.
   if (d.pagamentoOnline) {
@@ -1009,12 +1085,12 @@ async function criarNaTransacao(tx, d) {
       },
       tx,
     );
-    return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split, lojaSemPino };
+    return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split };
   }
   // Cupom completo na principal e um documento por ilha com impressora própria.
   const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', agora: d.agora });
 
-  return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split, lojaSemPino };
+  return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split };
 }
 
 // ───────── Site e app ─────────
@@ -1027,20 +1103,23 @@ async function criarNaTransacao(tx, d) {
 export async function criarPedidoDoSite(
   lojaId,
   cliente,
-  { itens, enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline },
+  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline },
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
+  await garantirTelefoneVerificado(cliente);
+  if (cliente.somenteOnline && !pagamentoOnline) throw somenteOnline();
   if (pagamentoOnline && !cliente.email) {
     throw new ErroHttp(422, 'Informe seu e-mail para pagar pelo app', { codigo: 'EMAIL_OBRIGATORIO' });
   }
-  const endereco = await enderecoDoCliente(cliente, enderecoId);
+  const endereco = retirarNoBalcao ? null : await enderecoDoCliente(cliente, enderecoId, { exigirCompleto: true });
   return criarPedido({
     lojaId,
     canal: origem === 'APP' ? 'APP' : 'SITE',
     itens,
     cliente: clienteDoPedido(cliente),
     endereco,
+    entrega: { retirarNoBalcao },
     pagamento: { forma: pagamentoOnline ? FORMA_DO_ONLINE[pagamentoOnline] : formaPagamento, trocoParaCentavos: pagamentoOnline ? null : (trocoParaCentavos ?? null) },
     pagamentoOnline: pagamentoOnline ?? null,
     chaveIdempotencia,
@@ -1051,12 +1130,43 @@ export async function criarPedidoDoSite(
   });
 }
 
+/**
+ * Pedido do app e do site só com o telefone verificado por código, quando o ADMIN liga
+ * "Exigir telefone verificado para pedir" (configuração da plataforma; nasce desligado).
+ * O PDV não passa por aqui.
+ */
+export async function garantirTelefoneVerificado(cliente) {
+  if (cliente.telefoneVerificado) return;
+  const { exigirTelefoneVerificado } = await configuracaoPlataforma.obter();
+  if (!exigirTelefoneVerificado) return;
+  throw new ErroHttp(422, 'Confirme seu celular com o código por SMS para fazer o pedido.', {
+    codigo: 'TELEFONE_NAO_VERIFICADO',
+    detalhes: { telefone: cliente.telefone ?? null },
+  });
+}
+
+/** Cliente marcado ("cliente não atendeu"): só paga online, até o ADMIN desmarcar. */
+const somenteOnline = () =>
+  new ErroHttp(422, 'Nesta conta os pedidos são só com pagamento online pelo app, por causa de uma entrega em que o cliente não atendeu.', {
+    codigo: 'SOMENTE_PAGAMENTO_ONLINE',
+  });
+
 const clienteDoPedido = (c) => ({ id: c.id, nome: c.nome, telefone: c.telefone, telefoneVerificado: Boolean(c.telefoneVerificado) });
 
-async function enderecoDoCliente(cliente, enderecoId) {
+/**
+ * Endereço do cliente para o pedido. `exigirCompleto`: sem complemento ou referência (endereço
+ * salvo antes da regra) = 422 ENDERECO_INCOMPLETO; o app e o site pedem para completar.
+ */
+async function enderecoDoCliente(cliente, enderecoId, { exigirCompleto = false } = {}) {
   const endereco = await enderecoRepo.buscarDoCliente(cliente.id, enderecoId);
   if (!endereco) {
     throw new ErroHttp(422, 'Escolha um endereço de entrega', { codigo: 'ENDERECO_INVALIDO' });
+  }
+  if (exigirCompleto && !enderecoCompleto(endereco)) {
+    throw new ErroHttp(422, 'Complete o endereço: informe o complemento e o ponto de referência.', {
+      codigo: 'ENDERECO_INCOMPLETO',
+      detalhes: { enderecoId },
+    });
   }
   return { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
 }
@@ -1067,10 +1177,15 @@ async function enderecoDoCliente(cliente, enderecoId) {
  * manda o total no pedido (`totalEsperadoCentavos`). Mesmas recusas da criação (loja fechada,
  * produto indisponível, fora da área, sem pino em loja PLATAFORMA).
  */
-export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, origem }, { agora = new Date(), mapas, env = process.env } = {}) {
+export async function previaDoPedido(
+  lojaId,
+  cliente,
+  { itens, enderecoId, retirarNoBalcao = false, origem },
+  { agora = new Date(), mapas, env = process.env } = {},
+) {
   const canal = origem === 'APP' ? 'APP' : 'SITE';
-  const endereco = await enderecoDoCliente(cliente, enderecoId);
-  const geo = await distanciaDaEntrega(lojaId, endereco.pin ?? null, agora, mapas);
+  const endereco = retirarNoBalcao ? null : await enderecoDoCliente(cliente, enderecoId);
+  const geo = endereco ? await distanciaDaEntrega(lojaId, endereco.pin ?? null, agora, mapas) : null;
   const d = {
     lojaId,
     canal,
@@ -1079,14 +1194,21 @@ export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, orige
     endereco,
     pagamento: {},
     ajustes: { descontoCentavos: 0, taxaManualCentavos: null },
-    entrega: {},
+    entrega: { retirarNoBalcao },
     agora,
     geo,
     env,
   };
   const r = await calcularCobranca(prisma, d);
   const conexao = await conexaoRepo.buscarDaLoja(lojaId);
+  // Cupom de lançamento: sem direito só porque o telefone não está verificado = a faixa.
+  const verificarTelefoneCupom =
+    canal === 'APP' && !r.cupom && (await direitoAoCupom(prisma, d.cliente, { canal, agora, env })).motivo === 'VERIFICAR_TELEFONE'
+      ? !(await direitoAoCupom(prisma, { ...d.cliente, telefoneVerificado: true }, { canal, agora, env })).motivo
+      : false;
   const campanhaPossivel =
+    !r.cupom &&
+    !verificarTelefoneCupom &&
     canal === 'APP' &&
     campanhaLigada(env) &&
     !cliente.telefoneVerificado &&
@@ -1097,7 +1219,13 @@ export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, orige
     subtotalCentavos: r.valores.subtotalCentavos,
     taxaEntregaCentavos: r.valores.taxaEntregaCentavos,
     taxaCheiaCentavos: r.taxaCheiaCentavos,
+    descontoCentavos: r.valores.descontoCentavos,
     totalCentavos: r.valores.totalCentavos,
+    // Cupom de lançamento já aplicado (null = sem cupom) e a faixa "Verifique seu telefone…".
+    cupom: r.cupom
+      ? { nome: r.cupom.nome, descontoCentavos: r.cupom.descontoCentavos, percentual: r.cupom.percentual, tetoCentavos: r.cupom.tetoCentavos }
+      : null,
+    verificarTelefoneCupom,
     origemTaxa: r.split.origemTaxaEntrega ?? (r.split.taxaCheiaCentavos > 0 ? 'AREA' : null),
     distanciaMetros: geo?.distanciaMetros ?? null,
     distanciaEstimada: geo?.distanciaOrigem === 'ESTIMADA',
@@ -1105,9 +1233,13 @@ export async function previaDoPedido(lojaId, cliente, { itens, enderecoId, orige
     freteGratis: r.freteGratis,
     // Sem telefone verificado o app oferece "Verifique seu telefone para ganhar frete grátis".
     campanha: { aplicada: r.split.origemFreteGratis === 'CAMPANHA', disponivelSeVerificar: campanhaPossivel },
-    formasPagamento: formasDePagamentoDaLoja(r.config, conexao, env, canal),
+    formasPagamento: semNaEntrega(formasDePagamentoDaLoja(r.config, conexao, env, canal), cliente),
+    somenteOnline: Boolean(cliente.somenteOnline),
   };
 }
+
+/** Cliente marcado: some o pagamento na entrega. */
+const semNaEntrega = (formas, cliente) => (cliente.somenteOnline ? { ...formas, naEntrega: [] } : formas);
 
 /** Formas que o cliente pode escolher (o online só no app e com a loja apta). */
 function formasDePagamentoDaLoja(loja, conexao, env, canal) {
@@ -1219,6 +1351,17 @@ export async function alterarStatus(lojaId, id, status, agora = new Date()) {
   const pedido = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId) || atual.canal === 'SALAO') throw pedidoNaoEncontrado();
+    // Entregadores, Etapa 3: depois do "Retirei" quem anda com o pedido é o entregador.
+    const ch = await tx.chamadoEntrega.findUnique({ where: { pedidoId: id }, select: { status: true, retiradoEm: true, entregueEm: true, naoAtendidoEm: true } });
+    if (ch?.status === 'ACEITO' && (ch.retiradoEm || ch.entregueEm || ch.naoAtendidoEm)) {
+      throw new ErroHttp(409, 'O pedido já está com o entregador do Taaki: a loja não muda mais o status.', { codigo: 'PEDIDO_COM_ENTREGADOR' });
+    }
+    if (status === 'SAIU_ENTREGA') {
+      const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true, enderecoTexto: true, retirarNoBalcao: true } });
+      if (entregaPeloTaaki(p)) {
+        throw new ErroHttp(409, 'Com entregador do Taaki, quem marca a saída é o entregador ("Retirei").', { codigo: 'SAIU_PELO_ENTREGADOR' });
+      }
+    }
     // Pago online: Em preparo ou Saiu para entrega também é o aceite da loja (Decisão 1 da Etapa 5).
     const aceite = atual.meioOnline && !atual.aceitoEm && status !== 'ABERTO' ? { aceitoEm: agora } : {};
     if ((await pedidoRepo.atualizarSeAberto(id, { status, ...aceite }, STATUS_ABERTOS, tx)) === 0) throw pedidoEncerrado(atual.status);
@@ -1296,7 +1439,7 @@ export function somarDevolucoes(vendas) {
  * movimentação e cria o TrabalhoImpressao CANCELAMENTO. Comanda do salão: só o
  * "CANCELADO" nas ilhas dos itens que já tinham ido para a cozinha. Eventos depois do commit.
  */
-export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
+export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new Date(), admin = false } = {}) {
   const { pedido, trabalho } = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     // Pago online cancela pelo serviço de pagamentos (estorno; pagamento.service.cancelarPelaLoja).
@@ -1312,7 +1455,7 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
         });
       }
     }
-    return cancelarNaTransacao(tx, lojaId, id, { usuarioId, agora });
+    return cancelarNaTransacao(tx, lojaId, id, { usuarioId, agora, permitirDinheiroComEntregador: admin });
   }, OPCOES_TRANSACAO);
   return avisarCancelamento(lojaId, pedido, trabalho);
 }
@@ -1322,17 +1465,65 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
  * que acrescenta o estorno): status (condicionado), estoque, campanha e cupom.
  * @returns {Promise<{ pedido: object, trabalho: object | null }>}
  */
-export async function cancelarNaTransacao(tx, lojaId, id, { usuarioId = null, agora = new Date() } = {}) {
+export async function cancelarNaTransacao(
+  tx,
+  lojaId,
+  id,
+  { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false, permitirDinheiroComEntregador = false } = {},
+) {
   const count = await pedidoRepo.cancelarSeAberto(lojaId, id, agora, STATUS_ABERTOS, tx);
   if (count === 0) {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId)) throw pedidoNaoEncontrado();
     throw pedidoEncerrado(atual.status);
   }
+  if (peloCliente) await tx.pedido.update({ where: { id }, data: { canceladoPeloCliente: true } });
+  const chamado = await tx.chamadoEntrega.findUnique({
+    where: { pedidoId: id },
+    select: { status: true, entregadorId: true, entregueEm: true, retiradoEm: true, naoAtendidoEm: true, dinheiroCentavos: true, dinheiroRecebidoEm: true, ganhoEntregadorCentavos: true },
+  });
+  const aceito = chamado?.status === 'ACEITO' ? chamado : null;
+  // Entregadores, Etapa 4: entregue em dinheiro e sem a baixa da loja = o dinheiro está com o
+  // entregador. Só o ADMIN cancela (e o caso vira ocorrência para ele resolver).
+  const comDinheiro = Boolean(aceito?.entregueEm && aceito.dinheiroCentavos != null && !aceito.dinheiroRecebidoEm);
+  if (comDinheiro && !permitirDinheiroComEntregador) {
+    throw new ErroHttp(409, 'O entregador já entregou e está com o dinheiro deste pedido. Dê a baixa ("Recebi o dinheiro do entregador") ou fale com o Taaki.', {
+      codigo: 'DINHEIRO_COM_ENTREGADOR',
+    });
+  }
+  // Cancelado com o entregador do Taaki já com o pedido (não é a devolução "cliente não atendeu"):
+  // - antes do "Retirei" (ou na refação, esperando o refeito): ele não recebe a taxa;
+  // - depois do "Retirei" (ou do "Cliente não atendeu"): recebe a taxa (já fez a viagem) e o Taaki banca;
+  // - já entregue em dinheiro (só o ADMIN chega aqui): a taxa dele fica, o Taaki banca e o ADMIN resolve.
+  if (aceito && !devolucao) {
+    const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true } });
+    const taxa = p?.valorEntregadorCentavos ?? 0;
+    let tipo = 'CANCELADO_APOS_ACEITE';
+    let detalhe = peloCliente ? 'Cancelado pelo cliente' : usuarioId ? 'Cancelado pela loja ou pelo Taaki' : 'Cancelado';
+    if (aceito.entregueEm) {
+      if (comDinheiro) {
+        tipo = 'CANCELADO_COM_DINHEIRO';
+        detalhe = `Cancelado pelo Taaki com ${formatarDinheiro(aceito.dinheiroCentavos)} com o entregador: resolver`;
+      }
+      await chamadoRepo.atualizar(id, { taxaPagaPeloTaakiCentavos: aceito.ganhoEntregadorCentavos ?? taxa }, tx);
+    } else if (aceito.retiradoEm || aceito.naoAtendidoEm) {
+      await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: taxa, taxaPagaPeloTaakiCentavos: taxa }, tx);
+      await lancarGanho(tx, { entregadorId: aceito.entregadorId, pedidoId: id, lojaId, valorCentavos: taxa, agora });
+      detalhe = `${detalhe} depois da retirada: o Taaki paga a taxa do entregador`;
+    } else {
+      await chamadoRepo.atualizar(id, { ganhoEntregadorCentavos: 0 }, tx);
+    }
+    await tx.ocorrenciaEntrega.create({
+      data: { tipo, pedidoId: id, lojaId, entregadorId: aceito.entregadorId, detalhe: detalhe.slice(0, 200), registradoPorId: usuarioId, criadoEm: agora },
+    });
+  }
 
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
-  // Frete grátis da primeira compra volta para o telefone (reservado ou já usado).
+  // Chamado do entregador do Taaki (se havia): sai de todas as listas.
+  await chamadoRepo.encerrar(id, agora, tx);
+  // Frete grátis da primeira compra e cupom de lançamento voltam para o telefone.
   await liberarCampanha(tx, id);
+  await liberarCupom(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
   await estornarDoPedido(tx, id, { usuarioId, agora });
 
@@ -1349,7 +1540,27 @@ export function avisarCancelamento(lojaId, pedido, trabalho) {
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
   if (trabalho) emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
+  if (pedido.chamado) void avisarChamadoEncerrado(pedido.id);
+  // Etapa 3: o entregador que aceitou recebe o aviso na hora (socket + push), menos na devolução.
+  const c = pedido.chamado;
+  if (c?.entregadorId && c.aceitoEm && !c.entregueEm && !pedido.naoEntregueEm) void avisarEntregadorDoCancelamento(pedido);
   return equipe;
+}
+
+/** Pedido cancelado com o entregador a caminho: aviso imediato no app e push. Nunca lança. */
+async function avisarEntregadorDoCancelamento(pedido) {
+  const c = pedido.chamado;
+  // Pelo cliente (antes do Pronto) ou pela loja/Taaki (o cancelamento comum não diz quem).
+  const quem = pedido.canceladoPeloCliente ? ' pelo cliente' : '';
+  const mensagem = c.retiradoEm
+    ? `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado${quem}. Devolva o pedido à loja.`
+    : `Pedido nº ${pedido.numeroDia ?? pedido.id} cancelado${quem}, não precisa ir à loja.`;
+  try {
+    emitirParaEntregadores('entrega:cancelada', { pedidoId: pedido.id, numeroDia: pedido.numeroDia, mensagem }, c.entregadorId);
+    await notificarEntregador(c.entregadorId, { title: 'Pedido cancelado', body: mensagem, data: { tipo: 'pedido-cancelado', pedidoId: pedido.id } });
+  } catch (err) {
+    console.warn(`[entrega] aviso de cancelamento falhou: ${err.message}`);
+  }
 }
 
 // ───────── NFC-e (prova de emissão da nota) ─────────

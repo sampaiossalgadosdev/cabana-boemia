@@ -66,3 +66,25 @@ export function aoEventoInterno(evento, ouvinte) {
   barramento.on(`interno:${evento}`, seguro);
   return () => barramento.off(`interno:${evento}`, seguro);
 }
+
+/**
+ * Entregadores do Taaki (Etapa 2): eventos para o app do entregador. `usuarioId` null = todos os
+ * entregadores conectados (sala `entregadores`); senão só aquele usuário. Chamar SÓ depois do commit.
+ * @param {'chamados:mudou' | 'entregador:estado' | 'entrega:refacao-pronta' | 'entrega:cancelada'} evento
+ */
+export function emitirParaEntregadores(evento, dados, usuarioId = null) {
+  barramento.emit('entregadores', evento, dados, usuarioId);
+}
+
+/** @returns {() => void} função para parar de escutar */
+export function aoEmitirParaEntregadores(ouvinte) {
+  const seguro = (evento, dados, usuarioId) => {
+    try {
+      ouvinte(evento, dados, usuarioId);
+    } catch (err) {
+      console.error(`Falha ao repassar o evento "${evento}" aos entregadores:`, err);
+    }
+  };
+  barramento.on('entregadores', seguro);
+  return () => barramento.off('entregadores', seguro);
+}

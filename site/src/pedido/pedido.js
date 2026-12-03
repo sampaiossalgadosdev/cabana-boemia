@@ -58,14 +58,18 @@ export function dataDoPedido(iso) {
  * quantidade e observação. `totalEsperadoCentavos` é o total que o cliente
  * viu: a API recalcula e, se for diferente, responde 409 PRECO_ALTERADO.
  */
-export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos }) {
+export function corpoDoPedido(
+  itens,
+  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos },
+) {
   return {
     itens: itens.map((i) => ({
       produtoId: i.produtoId,
       quantidade: i.quantidade,
       ...(i.observacao ? { observacao: i.observacao } : {}),
     })),
-    enderecoId,
+    // Retirada no balcão (loja que aceita): sem endereço.
+    ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
     formaPagamento,
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),
     ...(formaPagamento === 'DINHEIRO' && trocoParaCentavos ? { trocoParaCentavos } : {}),

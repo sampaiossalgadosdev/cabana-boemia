@@ -182,6 +182,12 @@ export const aceitarTermos = (token, versao) => requisitar('POST', '/cliente/ace
 /** PUT /cliente/marketing { aceito } → { cliente } (consentimento opcional e revogável) */
 export const definirMarketing = (token, aceito) => requisitar('PUT', '/cliente/marketing', { token, corpo: { aceito } });
 
+/**
+ * GET /cliente/cupom-lancamento → { cupom: { nome, percentual, tetoCentavos, restanteCentavos } | null,
+ * verificarTelefone } (cupom de lançamento: a sacola mostra a prévia; o checkout usa a prévia da API).
+ */
+export const buscarCupomLancamento = (token) => requisitar('GET', '/cliente/cupom-lancamento', { token });
+
 /** POST /cliente/auth/renovar → { token, refreshToken, cliente } (o refresh usado deixa de valer). */
 export const renovarSessao = (refreshToken) => requisitar('POST', '/cliente/auth/renovar', { corpo: { refreshToken } });
 
@@ -225,14 +231,15 @@ export const removerEndereco = (token, id) => requisitar('DELETE', `/cliente/end
  */
 export const enviarPedido = (token, corpo) => requisitar('POST', '/cliente/pedidos', { token, corpo });
 
-/** POST /cliente/pedidos/previa → { previa } (taxa por km ou da área, frete grátis, campanha, formas). */
-export const buscarPrevia = (token, { itens, enderecoId, lojaSlug }) =>
+/** POST /cliente/pedidos/previa → { previa } (taxa da área ou da tabela do Taaki, frete grátis, campanha, formas). */
+export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false, lojaSlug }) =>
   requisitar('POST', '/cliente/pedidos/previa', {
     token,
     corpo: {
       origem: 'APP',
       ...(lojaSlug ? { lojaSlug } : {}),
-      enderecoId,
+      // Retirada no balcão: sem endereço (a loja precisa aceitar retirada).
+      ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
       // Os mesmos itens do pedido (com os adicionais): a prévia tem de bater com o total do envio.
       itens: itensDoCorpo(itens),
     },
@@ -258,7 +265,10 @@ export const enviarCodigoDaConta = (token, telefone) => requisitar('POST', '/cli
 
 /** Confere o código e marca o telefone da conta como verificado → { cliente }. */
 export const verificarTelefoneDaConta = (token, { telefone, codigo }) =>
-  requisitar('POST', '/cliente/telefone/verificar', { token, corpo: { telefone, codigo } });
+  requisitar('POST', '/cliente/telefone/verificar', { token, corpo: { telefone, codigo, refresh: true } });
+
+/** POST /cliente/sair-de-todos → 204: derruba a conta em todos os aparelhos (e no site), inclusive este. */
+export const sairDeTodos = (token) => requisitar('POST', '/cliente/sair-de-todos', { token });
 
 /** GET /cliente/pedidos/ultimo?lojaSlug → { pedido | null } (o último daquela loja) */
 export const buscarUltimoPedido = (token, lojaSlug) =>
@@ -267,3 +277,52 @@ export const buscarUltimoPedido = (token, lojaSlug) =>
 /** GET /cliente/pedidos → { pedidos, proximo } (mais novo primeiro; `proximo` pagina) */
 export const listarPedidos = (token, antesDeId) =>
   requisitar('GET', `/cliente/pedidos${antesDeId ? `?antesDeId=${antesDeId}` : ''}`, { token });
+
+// ───────── Área do entregador do Taaki (login da equipe: e-mail e senha) ─────────
+
+/** POST /auth/login → { accessToken, refreshToken, usuario: { papel, ... } }. */
+export const entrarComoEntregador = ({ email, senha }) =>
+  requisitar('POST', '/auth/login', { corpo: { email: String(email).trim(), senha } });
+
+/** POST /auth/refresh → { accessToken, refreshToken } (o refresh gira a cada uso). */
+export const renovarEntregador = (refreshToken) => requisitar('POST', '/auth/refresh', { corpo: { refreshToken } });
+
+/** POST /auth/logout (204): encerra o refresh no servidor. */
+export const sairEntregador = (refreshToken) => requisitar('POST', '/auth/logout', { corpo: { refreshToken } });
+
+/** GET /entregador/eu → { entregador: { id, nome, online, estadoEm, motivoOffline, textoMotivo, recusasSeguidas } }. */
+export const buscarEntregador = (token) => requisitar('GET', '/entregador/eu', { token });
+
+/** PUT /entregador/online { online } → { entregador }. */
+export const definirOnlineEntregador = (token, online) => requisitar('PUT', '/entregador/online', { token, corpo: { online } });
+
+// ───────── Chamado do entregador (Etapa 2) ─────────
+
+/** GET /entregador/chamados → { online, chamados, aceitos, bairrosEmAndamento }. */
+export const buscarChamados = (token) => requisitar('GET', '/entregador/chamados', { token });
+
+/** POST /entregador/chamados/:id/aceitar → { pedido } (409 CHAMADO_JA_ACEITO: outro levou). */
+export const aceitarChamado = (token, pedidoId) => requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/aceitar`, { token });
+
+/** POST /entregador/chamados/:id/recusar → { entregador, ficouOffline }. */
+export const recusarChamado = (token, pedidoId) => requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/recusar`, { token });
+
+/**
+ * Entrega e exceções (Etapa 3): POST /entregador/chamados/:id/(retirei | cheguei | nao-atendeu |
+ * entregue | perdi) → { pedido } (o pedido aceito com a situação nova).
+ */
+export const PASSOS_DA_ENTREGA = ['retirei', 'cheguei', 'nao-atendeu', 'entregue', 'perdi'];
+export const passoDaEntrega = (token, pedidoId, passo) => {
+  if (!PASSOS_DA_ENTREGA.includes(passo)) throw new Error(`Passo inválido: ${passo}`);
+  return requisitar('POST', `/entregador/chamados/${Number(pedidoId)}/${passo}`, { token });
+};
+
+/** GET /entregador/extrato (Etapa 4) → { hoje, emAndamento, ultimoFechamento, descontos }. */
+export const buscarExtrato = (token) => requisitar('GET', '/entregador/extrato', { token });
+
+/** PUT /entregador/aparelho { token, plataforma } (204): este aparelho recebe o push do chamado. */
+export const registrarAparelho = (token, { tokenPush, plataforma }) =>
+  requisitar('PUT', '/entregador/aparelho', { token, corpo: { token: tokenPush, plataforma } });
+
+/** DELETE /entregador/aparelho { token } (204): sair para de receber. */
+export const removerAparelho = (token, tokenPush) => requisitar('DELETE', '/entregador/aparelho', { token, corpo: { token: tokenPush } });

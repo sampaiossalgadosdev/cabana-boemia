@@ -41,6 +41,7 @@ import { emitirParaEquipe } from '../lib/eventos.js';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { horaViradaDe } from './diaOperacional.service.js';
 import { usarCampanha, liberarCampanha } from './campanha.service.js';
+import { liberarCupom } from './cupomLancamento.service.js';
 import { lancarComplemento } from './livroRazao.service.js';
 import { alertarUmaVez, criarAlerta } from './alerta.service.js';
 import {
@@ -55,6 +56,7 @@ import {
   PRAZO_PIX_MS,
   STATUS_ABERTOS,
   STATUS_FORA_DO_PDV,
+  entregaPeloTaaki,
 } from './pedido.service.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
@@ -220,6 +222,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       await tx.pedido.update({ where: { id: pedidoId }, data: { status: 'EXPIRADO' } });
       await estornarVendas(tx, await pedidoRepo.vendasDoPedido(pedidoId, tx));
       await liberarCampanha(tx, pedidoId);
+      await liberarCupom(tx, pedidoId);
       await tx.pagamento.updateMany({
         where: { pedidoId, status: 'PENDENTE' },
         data: { status: statusPagamento, ...(dadosMp && { dadosMp }), consultadoEm: agora, ...extra },
@@ -703,25 +706,31 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       if (!linha) throw naoEncontrado();
       if (quem === 'LOJA' && !ehDaLoja(linha, lojaId)) throw naoEncontrado();
       if (quem === 'CLIENTE' && linha.clienteId !== clienteId) throw naoEncontrado();
-      if (!linha.meioOnline) {
+      // Entregadores, Etapa 3: com entrega pelo Taaki o cliente cancela (em dinheiro ou online)
+      // até a loja marcar "Pronto (chamar entregador)"; a trava do pedido segura o "Pronto".
+      const taakiDoCliente = quem === 'CLIENTE' && entregaPeloTaaki(linha);
+      if (!linha.meioOnline && !taakiDoCliente) {
         throw new ErroHttp(409, 'Este pedido é pago na entrega: para cancelar, fale com a loja pelo WhatsApp.', { codigo: 'CANCELAR_PELO_WHATSAPP' });
       }
       if (!STATUS_ABERTOS.includes(linha.status)) {
         if (STATUS_FORA_DO_PDV.includes(linha.status) && quem !== 'ADMIN') throw naoEncontrado();
         throw encerrado(linha.status);
       }
+      if (taakiDoCliente && linha.temChamado) {
+        throw new ErroHttp(409, 'O pedido já está pronto. Fale com a loja.', { codigo: 'PEDIDO_PRONTO' });
+      }
       if (linha.aceitoEm && quem === 'LOJA') {
         throw new ErroHttp(409, 'Este pedido pago online já foi aceito. Para cancelar, fale com o Taaki.', { codigo: 'CANCELAR_COM_TAAKI' });
       }
-      if (linha.aceitoEm && quem === 'CLIENTE') {
+      if (linha.aceitoEm && quem === 'CLIENTE' && !taakiDoCliente) {
         throw new ErroHttp(409, 'A loja já aceitou o pedido. Para cancelar, fale com a loja pelo WhatsApp.', { codigo: 'PEDIDO_JA_ACEITO' });
       }
       const pagamento = await tx.pagamento.findFirst({ where: { pedidoId }, orderBy: { id: 'desc' } });
       if (pagamento?.status === 'REEMBOLSO_PENDENTE') {
         throw new ErroHttp(409, 'Já há um estorno pendente neste pedido. Resolva em "Pagamentos online".', { codigo: 'ESTORNO_INDISPONIVEL' });
       }
-      const { pedido, trabalho } = await cancelarNaTransacao(tx, linha.lojaId, pedidoId, { usuarioId, agora });
-      const estorno = ESTORNAVEIS.includes(pagamento?.status)
+      const { pedido, trabalho } = await cancelarNaTransacao(tx, linha.lojaId, pedidoId, { usuarioId, agora, peloCliente: quem === 'CLIENTE' });
+      const estorno = linha.meioOnline && ESTORNAVEIS.includes(pagamento?.status)
         ? await reservarEstorno(tx, pagamento, { valorCentavos, motivo, origem: quem === 'ADMIN' ? 'ADMIN' : 'AUTOMATICO', usuarioId })
         : null;
       return { pedido, trabalho, estorno };
@@ -735,9 +744,9 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
    * Cancelar pelo PDV. Pedido pago online: recusa com estorno total (antes do aceite) ou 409
    * (depois). Os outros: o cancelamento de sempre.
    */
-  async function cancelarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date() } = {}) {
+  async function cancelarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date(), admin = false } = {}) {
     const atual = await pedidoRepo.buscarStatus(pedidoId);
-    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline) return cancelarPedido(lojaId, pedidoId, { usuarioId, agora });
+    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline) return cancelarPedido(lojaId, pedidoId, { usuarioId, agora, admin });
     return pedidoDaEquipe(await cancelarComEstorno(pedidoId, { quem: 'LOJA', lojaId, motivo: MOTIVO.LOJA, usuarioId, agora }));
   }
 

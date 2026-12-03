@@ -17,6 +17,7 @@ export const TIPOS_ALERTA = {
   CHARGEBACK: 'Contestação (chargeback)',
   ESTORNO_EXTERNO: 'Estornado fora do Taaki',
   PEDIDO_SEM_ACEITE: 'Pedido sem aceite da loja',
+  CHAMADO_SEM_ACEITE: 'Chamado sem entregador',
   FECHAMENTO_ATRASADO: 'Fechamento atrasado',
   PAGAMENTO_CONTA_DESCONECTADA: 'Pagamento em conta desconectada',
 };

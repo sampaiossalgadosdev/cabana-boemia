@@ -24,12 +24,15 @@ export function apagarToken(storage) {
 /**
  * Qual passo do checkout mostrar.
  * @param {{ status: 'anonimo' | 'carregando' | 'logado', cliente: { precisaTelefone: boolean } | null }} sessao
- * @returns {'carregando' | 'login' | 'telefone' | 'pronto'}
+ * @param {{ exigeVerificado?: boolean }} [opcoes] a plataforma exige o celular confirmado (ou a API já recusou)
+ * @returns {'carregando' | 'login' | 'telefone' | 'verificar' | 'pronto'}
  */
-export function etapaCheckout({ status, cliente }) {
+export function etapaCheckout({ status, cliente }, { exigeVerificado = false } = {}) {
   if (status === 'carregando') return 'carregando';
   if (status !== 'logado' || !cliente) return 'login';
   if (cliente.precisaTelefone || !cliente.telefone) return 'telefone';
+  // "Exigir telefone verificado para pedir" (plataforma): confirma o celular por SMS antes do pedido.
+  if (exigeVerificado && !cliente.telefoneVerificado) return 'verificar';
   return 'pronto';
 }
 

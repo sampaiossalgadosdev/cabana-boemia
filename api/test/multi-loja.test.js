@@ -125,7 +125,7 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
   test('pedido é de uma loja só: número do dia, caixa e fila por loja; produto da outra loja é recusado', async () => {
     const cliente = await prisma.cliente.create({ data: { nome: 'Cliente Único', telefone: '43999990001' } });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: bairro.centro, principal: true },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: bairro.centro, principal: true },
     });
     const cat = await prisma.categoria.findFirst({ where: { lojaId: outra.id } });
     const lanche = await prisma.produto.create({ data: { lojaId: outra.id, nome: 'X-Bacon', categoriaId: cat.id, precoCentavos: 2000 } });
@@ -166,7 +166,7 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
   test('mesmo endereço em outra loja: taxa da loja; loja que não entrega no bairro = 422 BAIRRO_FORA_DA_AREA', async () => {
     const cliente = await prisma.cliente.create({ data: { nome: 'Cliente do Jardim', telefone: '43999990002' } });
     const noJardim = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua J', numero: '2', bairroId: bairro.jardim, principal: true },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua J', numero: '2', bairroId: bairro.jardim, principal: true },
     });
     const cat = await prisma.categoria.findFirst({ where: { lojaId: outra.id } });
     const suco = await prisma.produto.create({ data: { lojaId: outra.id, nome: 'Suco', categoriaId: cat.id, precoCentavos: 700 } });

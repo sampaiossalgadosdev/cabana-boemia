@@ -58,7 +58,9 @@ export async function travarPedido(pedidoId, db) {
 /** Trava a linha do pedido com o que o cancelamento confere (loja, dono, aceite, meio). */
 export async function travarPedidoParaCancelar(pedidoId, db) {
   const [linha] = await db.$queryRaw`
-    SELECT "status"::text AS "status", "lojaId", "clienteId", "aceitoEm", "meioOnline"::text AS "meioOnline"
+    SELECT "status"::text AS "status", "lojaId", "clienteId", "aceitoEm", "meioOnline"::text AS "meioOnline",
+      "valorEntregadorCentavos", "enderecoTexto", "retirarNoBalcao",
+      EXISTS (SELECT 1 FROM "ChamadoEntrega" c WHERE c."pedidoId" = "Pedido"."id") AS "temChamado"
     FROM "Pedido" WHERE "id" = ${pedidoId} FOR UPDATE`;
   return linha ?? null;
 }

@@ -139,7 +139,7 @@ export async function resolvedorDeIlhas(lojaId, db = prisma) {
 }
 
 /** Uma OP (ou aviso) por ilha, cada uma com os seus itens. Item sem ilha = a padrão. */
-async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usuarioId = null, adicional = false }) {
+async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usuarioId = null, adicional = false, refacao = false }) {
   const { padraoId } = await ilhaRepo.contexto(lojaId, tx);
   const porIlha = itensPorIlha(itens, padraoId);
   const trabalhos = [];
@@ -147,7 +147,7 @@ async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usu
     const itemIds = (porIlha.get(ilhaId) ?? []).map((i) => i.id);
     if (!itemIds.length) continue;
     trabalhos.push(
-      await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId, itemIds, usuarioId, adicional }, tx),
+      await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ilhaId, itemIds, usuarioId, adicional, ...(refacao && { refacao: true }) }, tx),
     );
   }
   return trabalhos;
@@ -161,8 +161,9 @@ async function documentosPorIlha(tx, { lojaId, pedidoId, tipo, itens, ilhas, usu
  * própria que receberam a OP (a que imprimiu na principal já tem o cancelamento completo ali).
  * @returns {Promise<object>} o trabalho da principal (o que os chamadores já emitiam)
  */
-export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new Date(), usuarioId = null }) {
-  const principal = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE' }, tx);
+export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new Date(), usuarioId = null, refacao = false }) {
+  // `refacao` (Etapa 3 dos entregadores): comanda nova do mesmo pedido, perdido pelo entregador.
+  const principal = await pedidoRepo.criarTrabalhoImpressao({ lojaId, pedidoId, tipo, status: 'PENDENTE', ...(refacao && { refacao: true }) }, tx);
   const ctx = await ilhaRepo.contexto(lojaId, tx);
   if (tipo === 'CANCELAMENTO') {
     const ilhas = (await ilhaRepo.ilhasQueReceberam(pedidoId, tx)).filter((id) => ctx.comImpressora.has(id));
@@ -173,7 +174,7 @@ export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new 
   const itens = await ilhaRepo.ilhasDosItens(pedidoId, tx);
   const todas = await ilhaRepo.imprimeOrdemProducao(lojaId, tx);
   const ilhas = ilhasDasOrdens(itens, { comImpressora: ctx.comImpressora, todas, padraoId: ctx.padraoId });
-  await documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'PEDIDO', itens, ilhas });
+  await documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'PEDIDO', itens, ilhas, refacao });
   await ilhaRepo.marcarEnviados(itens.map((i) => i.id), agora, tx);
   return principal;
 }

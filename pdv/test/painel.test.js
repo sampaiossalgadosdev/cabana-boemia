@@ -2,6 +2,9 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aplicarPedido,
+  contatosDoPedido,
+  podeChamarEntregador,
+  textoDoChamado,
   casaComBusca,
   destacarTrecho,
   filtrarPedidos,
@@ -13,6 +16,7 @@ import {
   entraNoPainel,
   seloOrigem,
   textoRegistro,
+  descontosDoPedido,
 } from '../src/renderer/src/lib/painel.js';
 
 const pedido = (extra = {}) => ({
@@ -36,6 +40,8 @@ describe('painel de delivery', () => {
     assert.equal(tituloDoPedido(pedido()), 'Delivery #20 - Lílian');
     assert.equal(tituloDoPedido(pedido({ encomenda: true, retirarNoBalcao: true, numeroDia: 18, nomeCliente: 'Daiane' })),
       'Encomenda #18 (Balcão) - Daiane');
+    // Retirada pedida pelo app ou pelo site (sem horário marcado).
+    assert.equal(tituloDoPedido(pedido({ canal: 'APP', retirarNoBalcao: true, numeroDia: 21, nomeCliente: 'Ana' })), 'Retirada #21 - Ana');
   });
 
   test('prazo e atraso: delivery pelo tempo informado, encomenda pelo horário; encerrado não atrasa', () => {
@@ -198,4 +204,95 @@ describe('pagamento online no painel (Etapa 5)', async () => {
     assert.equal(taxaDaPlataforma({ modoEntrega: 'PROPRIO' }), false);
     assert.equal(taxaDaPlataforma(null), false);
   });
+});
+
+describe('chamado do entregador do Taaki', () => {
+  const agora = new Date('2026-12-02T20:10:00Z');
+  const base = { id: 1, numeroDia: 5, status: 'EM_PREPARO', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', telefone: '43999990000' };
+
+  test('"Pronto" só com entrega pelo Taaki, aberto e sem chamado', () => {
+    assert.equal(podeChamarEntregador(base), true);
+    assert.equal(podeChamarEntregador({ ...base, entregaPlataforma: false }), false);
+    assert.equal(podeChamarEntregador({ ...base, retirarNoBalcao: true }), false);
+    assert.equal(podeChamarEntregador({ ...base, status: 'FINALIZADO' }), false);
+    assert.equal(podeChamarEntregador({ ...base, chamado: { status: 'DISPONIVEL' } }), false);
+  });
+
+  test('situação: chamando há N min; aceito com nome e telefone; encerrado não aparece', () => {
+    const chamando = { ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: '2026-12-02T20:06:00Z' } };
+    assert.deepEqual(textoDoChamado(chamando, agora), { classe: 'chamando', texto: 'Chamando entregador há 4 min' });
+    assert.equal(textoDoChamado({ ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: agora } }, agora).texto, 'Chamando entregador agora');
+    const aceito = { ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos', telefone: '43988887777' } } };
+    assert.deepEqual(textoDoChamado(aceito, agora), { classe: 'aceito', texto: 'Entregador: Marcos · (43) 98888-7777' });
+    assert.equal(textoDoChamado({ ...base, chamado: { status: 'ENCERRADO' } }, agora), null);
+    assert.equal(textoDoChamado(base, agora), null);
+  });
+
+  test('contatos: cliente sempre; entregador só depois do aceite', () => {
+    assert.deepEqual(contatosDoPedido(base).map((c) => c.chave), ['cliente-ligar', 'cliente-whats']);
+    const aceito = { ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos', telefone: '43988887777' } } };
+    const c = contatosDoPedido(aceito);
+    assert.deepEqual(c.map((x) => x.chave), ['cliente-ligar', 'cliente-whats', 'entregador-ligar', 'entregador-whats']);
+    assert.equal(c[2].link, 'tel:43988887777');
+    assert.match(c[3].link, /^https:\/\/wa\.me\/5543988887777\?text=/);
+    assert.deepEqual(contatosDoPedido({ ...base, telefone: null }), []);
+  });
+});
+
+describe('entrega e exceções (Etapa 3)', async () => {
+  const m = await import('../src/renderer/src/lib/painel.js');
+  const agora = new Date('2026-12-02T20:10:00Z');
+  const e = { nome: 'Marcos', telefone: '43988887777' };
+  const base = { id: 1, numeroDia: 5, canal: 'APP', status: 'SAIU_ENTREGA', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', formaPagamento: 'DINHEIRO' };
+  const comChamado = (c) => ({ ...base, chamado: { status: 'ACEITO', entregador: e, ...c } });
+
+  test('situação da entrega no painel', () => {
+    assert.equal(m.textoDoChamado(comChamado({ retiradoEm: agora }), agora).texto, 'Marcos saiu para entrega');
+    assert.equal(m.textoDoChamado(comChamado({ retiradoEm: agora, chegouEm: agora }), agora).texto, 'Marcos chegou no endereço do cliente');
+    const voltando = m.textoDoChamado(comChamado({ retiradoEm: agora, chegouEm: agora, naoAtendidoEm: agora }), agora);
+    assert.deepEqual(voltando, { classe: 'alerta', texto: 'Cliente não atendeu: Marcos voltando para a loja' });
+    assert.match(m.textoDoChamado(comChamado({ refacaoDesde: agora }), agora).texto, /REFAÇÃO: pedido perdido por Marcos/);
+    assert.equal(m.textoDoChamado(comChamado({ refacaoDesde: agora, refacaoProntaEm: agora }), agora).texto, 'Refação pronta: Marcos vem buscar');
+    const pendente = m.textoDoChamado(comChamado({ retiradoEm: agora, entregueEm: agora, dinheiroCentavos: 4250 }), agora);
+    assert.deepEqual(pendente, { classe: 'alerta', texto: 'Dinheiro pendente com Marcos: R$ 42,50 (dar baixa ao receber)' });
+  });
+
+  test('finalizar só depois do "Entregue"; a baixa vira "Recebi o dinheiro do entregador"', () => {
+    assert.equal(m.podeFinalizar(comChamado({ retiradoEm: agora })), false);
+    assert.equal(m.entregaEmAndamento(comChamado({ retiradoEm: agora })), true);
+    const entregue = comChamado({ retiradoEm: agora, entregueEm: agora, dinheiroCentavos: 4250 });
+    assert.equal(m.podeFinalizar(entregue), true);
+    assert.equal(m.rotuloFinalizar(entregue), 'Recebi o dinheiro do entregador');
+    assert.equal(m.podeFinalizar({ ...base, chamado: { status: 'DISPONIVEL' } }), true, 'sem entregador ainda');
+  });
+
+  test('refação pronta, devolvido e "Saiu para entrega" fora do menu com entregador do Taaki', () => {
+    assert.equal(m.podeMarcarRefacaoPronta(comChamado({ refacaoDesde: agora })), true);
+    assert.equal(m.podeMarcarRefacaoPronta(comChamado({ refacaoDesde: agora, refacaoProntaEm: agora })), false);
+    assert.equal(m.podeDevolver(comChamado({ retiradoEm: agora })), false, 'só depois do "Cliente não atendeu"');
+    assert.equal(m.podeDevolver(comChamado({ retiradoEm: agora, chegouEm: agora, naoAtendidoEm: agora })), true);
+    assert.equal(m.podeDevolver({ ...base, entregaPlataforma: false }), true, 'motoboy próprio: a loja decide');
+    assert.equal(m.podeDevolver({ ...base, entregaPlataforma: false, retirarNoBalcao: true, enderecoTexto: null }), false);
+    assert.deepEqual(m.statusDoMenu(base), ['ABERTO', 'EM_PREPARO']);
+    assert.deepEqual(m.statusDoMenu({ ...base, entregaPlataforma: false }), ['ABERTO', 'EM_PREPARO', 'SAIU_ENTREGA']);
+    assert.deepEqual(m.statusDoMenu(comChamado({ retiradoEm: agora })), [], 'depois do Retirei a loja não muda o status');
+    assert.deepEqual(m.statusDoMenu(comChamado({})), ['ABERTO', 'EM_PREPARO'], 'antes do Retirei ainda muda');
+  });
+
+  test('avisos: não entregue e cancelado pelo cliente (toca uma vez)', () => {
+    assert.match(m.avisoDoPedido({ ...base, status: 'CANCELADO', naoEntregueEm: agora }).texto, /Não entregue: cliente não atendeu/);
+    assert.equal(m.avisoDoPedido({ ...base, status: 'CANCELADO', canceladoPeloCliente: true }).texto, 'Cancelado pelo cliente');
+    assert.equal(m.avisoDoPedido(base), null);
+    const cancelado = { ...base, status: 'CANCELADO', canceladoPeloCliente: true };
+    assert.equal(m.canceladoPeloClienteAgora(base, cancelado), true);
+    assert.equal(m.canceladoPeloClienteAgora(cancelado, cancelado), false);
+    assert.equal(m.canceladoPeloClienteAgora(base, { ...cancelado, canceladoPeloCliente: false }), false);
+  });
+});
+
+test('descontos do pedido: o da loja e o cupom de lançamento separados', () => {
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 0 }), { lojaCentavos: 0, cupomCentavos: 0 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 700 }), { lojaCentavos: 700, cupomCentavos: 0 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 210, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 0, cupomCentavos: 210 });
+  assert.deepEqual(descontosDoPedido({ descontoCentavos: 710, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 500, cupomCentavos: 210 });
 });

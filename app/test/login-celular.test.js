@@ -53,7 +53,10 @@ test('erros claros: número inválido, código errado, muitas tentativas, indisp
     mensagem: 'Código errado. Confira os 6 números e tente de novo.',
     campo: 'codigo',
   });
-  assert.match(interpretarErroCelular(erro(503, 'SMS_INDISPONIVEL')).mensagem, /SMS ainda não disponível/);
+  // Indisponível: vale a mensagem da API (limite global, SMS fora do ar); sem ela, o texto padrão.
+  assert.equal(interpretarErroCelular(erro(503, 'SMS_INDISPONIVEL')).mensagem, 'da API');
+  assert.match(interpretarErroCelular(new ErroApi(503, { mensagem: '', codigo: 'SMS_INDISPONIVEL' })).mensagem, /SMS ainda não disponível/);
+  assert.deepEqual(interpretarErroCelular(erro(409, 'TELEFONE_EM_OUTRA_CONTA')), { mensagem: 'da API', campo: 'celular' });
 
   const aguarde = interpretarErroCelular(erro(429, 'AGUARDE_REENVIO', { segundos: 42 }));
   assert.equal(aguarde.esperarSegundos, 42, 'o contador passa a valer o que a API mandou');
@@ -109,4 +112,21 @@ test('rotas do login com celular', async () => {
   assert.deepEqual(chamadas[0].corpo, { telefone: '43999990001' });
   assert.deepEqual(chamadas[1].corpo, { telefone: '43999990001', codigo: '123456', refresh: true, aceite: '2026-11-20' });
   assert.equal('aceite' in chamadas[2].corpo, false);
+});
+
+test('confirmar celular: só logo depois de entrar com Google/Apple, sem verificação, depois do aceite e do nome', async () => {
+  const { precisaConfirmarCelular, precisaVerificarParaPedir } = await import('../src/logica/loginCelular.js');
+  const c = { telefoneVerificado: false, precisaAceite: false, precisaNome: false };
+  assert.equal(precisaConfirmarCelular('logado', c, { acabouDeEntrar: true }), true);
+  assert.equal(precisaConfirmarCelular('logado', c, { acabouDeEntrar: false }), false, 'abrir o app de novo não pergunta');
+  assert.equal(precisaConfirmarCelular('logado', c, { acabouDeEntrar: true, pulou: true }), false, 'pulou');
+  assert.equal(precisaConfirmarCelular('logado', { ...c, telefoneVerificado: true }, { acabouDeEntrar: true }), false);
+  assert.equal(precisaConfirmarCelular('logado', { ...c, precisaAceite: true }, { acabouDeEntrar: true }), false, 'o aceite vem antes');
+  assert.equal(precisaConfirmarCelular('anonimo', c, { acabouDeEntrar: true }), false);
+
+  assert.equal(precisaVerificarParaPedir({ exigeTelefoneVerificado: true }, c), true);
+  assert.equal(precisaVerificarParaPedir({ exigeTelefoneVerificado: false }, c), false);
+  assert.equal(precisaVerificarParaPedir({ exigeTelefoneVerificado: false }, c, true), true, 'a API recusou (422)');
+  assert.equal(precisaVerificarParaPedir({ exigeTelefoneVerificado: true }, { ...c, telefoneVerificado: true }), false);
+  assert.equal(precisaVerificarParaPedir(null, c), false, 'loja antiga sem o campo');
 });

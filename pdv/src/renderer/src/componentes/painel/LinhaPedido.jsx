@@ -2,12 +2,14 @@ import { IconeMais, IconeStatus } from '../Icones.jsx';
 import { formatarDataHora, formatarPreco, formatarTelefone, NOME_PAGAMENTO } from '../../lib/formatar.js';
 import {
   aceiteAtrasado,
+  avisoDoPedido,
   estaAberto,
   faixaPagoOnline,
   minutosDeAtraso,
   minutosSemAceite,
   precisaAceite,
   seloEstorno,
+  textoDoChamado,
   seloPagoOnline,
   seloOrigem,
   STATUS,
@@ -26,6 +28,8 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
   const estorno = seloEstorno(pedido);
   const semAceite = precisaAceite(pedido);
   const atrasadoNoAceite = aceiteAtrasado(pedido, agora);
+  const chamado = textoDoChamado(pedido, agora);
+  const avisoFinal = avisoDoPedido(pedido);
 
   return (
     <li className={`linha-pedido ${novo ? 'linha-pedido--novo' : ''} ${atrasadoNoAceite ? 'linha-pedido--sem-aceite' : ''}`}
@@ -43,6 +47,8 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
           {estorno && <span className="selo selo--estorno">{estorno}</span>}
         </p>
         {faixa && <p className="faixa-online">{faixa}</p>}
+        {chamado && <p className={`chamado-entregador chamado-entregador--${chamado.classe}`}>{chamado.texto}</p>}
+        {avisoFinal && <p className={`chamado-entregador chamado-entregador--${avisoFinal.classe}`}>{avisoFinal.texto}</p>}
         {semAceite && (
           <p className={`aviso-aceite ${atrasadoNoAceite ? 'aviso-aceite--atrasado' : ''}`}>
             Aguardando o aceite da loja{minutosSemAceite(pedido, agora) > 0 && ` · há ${minutosSemAceite(pedido, agora)} min`}

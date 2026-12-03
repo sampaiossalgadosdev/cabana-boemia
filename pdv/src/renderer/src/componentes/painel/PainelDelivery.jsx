@@ -9,6 +9,7 @@ import {
   filtrarPedidos,
   ordenarPedidos,
   pedidosParaRealertar,
+  canceladoPeloClienteAgora,
   tocaAlerta,
 } from '../../lib/painel.js';
 import { tocarAlerta } from '../../lib/som.js';
@@ -44,6 +45,9 @@ export function PainelDelivery({ statusConexao, aoNovoPedido, recarga = 0 }) {
   const diaRef = useRef(null);
   // Pagos online que já tocaram de novo por estarem 5 minutos sem aceite (um toque extra cada).
   const realertados = useRef(new Set());
+  // Lista atual (o evento compara com o que havia: "cancelado pelo cliente" toca uma vez).
+  const pedidosRef = useRef([]);
+  pedidosRef.current = pedidos;
 
   const diaPedido = dia ?? 'hoje';
 
@@ -88,6 +92,11 @@ export function PainelDelivery({ statusConexao, aoNovoPedido, recarga = 0 }) {
       }
     });
     const pararAtualizado = pdv.aoEvento('pedido:atualizado', (pedido) => {
+      // Etapa 3: cancelado pelo cliente = destaque e som (uma vez).
+      if (canceladoPeloClienteAgora(pedidosRef.current.find((p) => p.id === pedido.id), pedido)) {
+        setNovos((n) => new Set(n).add(pedido.id));
+        tocarAlerta();
+      }
       setPedidos((lista) => aplicarPedido(lista, pedido, diaRef.current));
     });
     return () => {

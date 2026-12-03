@@ -10,6 +10,7 @@ import { Botao } from '../../componentes/basicos.js';
 import { EntrarCom } from '../../componentes/EntrarCom.js';
 import { URL_PRIVACIDADE, URL_TERMOS } from '../../lib/links.js';
 import { PassoTelefone } from '../../componentes/PassoTelefone.js';
+import { FormVerificarTelefone } from '../../componentes/VerificarTelefone.js';
 import { FormEndereco } from '../../componentes/FormEndereco.js';
 import { TextoErro } from '../../componentes/formulario.js';
 import { TopoAba } from '../../componentes/TopoAba.js';
@@ -62,11 +63,11 @@ function Endereco({ endereco, ocupado, onEditar, onPrincipal, onRemover }) {
 export default function Perfil() {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
-  const { status, cliente, provedor, chamar, sair, excluirConta, definirMarketing, tentarDeNovo } = useCliente();
+  const { status, cliente, provedor, chamar, sair, sairDeTodos, excluirConta, definirMarketing, tentarDeNovo } = useCliente();
   const { avisar } = useAvisos();
   const [enderecos, setEnderecos] = useState(null);
   const [bairros, setBairros] = useState([]);
-  const [editando, setEditando] = useState(null); // null | 'telefone' | 'novo' | endereço
+  const [editando, setEditando] = useState(null); // null | 'telefone' | 'verificar' | 'novo' | endereço
   const [ocupado, setOcupado] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const [erro, setErro] = useState('');
@@ -143,6 +144,28 @@ export default function Perfil() {
       },
     ]);
 
+  const confirmarSairDeTodos = () =>
+    Alert.alert(
+      'Sair de todos os aparelhos',
+      'Sua conta sai do app em todos os celulares (inclusive este) e do site. Para usar de novo, é só entrar.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Sair de todos',
+          style: 'destructive',
+          onPress: async () => {
+            setErro('');
+            try {
+              await sairDeTodos();
+              avisar('Pronto: sua conta saiu de todos os aparelhos.');
+            } catch (e) {
+              tratarErro(e);
+            }
+          },
+        },
+      ],
+    );
+
   const links = (
     <View style={s.links}>
       <Botao titulo="Política de privacidade" variante="texto" onPress={() => Linking.openURL(URL_PRIVACIDADE)} />
@@ -178,6 +201,23 @@ export default function Perfil() {
         onCancelar={cliente.telefone ? () => setEditando(null) : null}
       />
     );
+  } else if (editando === 'verificar') {
+    corpo = (
+      <View style={s.cartao}>
+        <Text style={s.tituloCartao}>Confirmar celular</Text>
+        <Text style={s.nota}>Mandamos um código por SMS para confirmar que o número é seu.</Text>
+        <FormVerificarTelefone
+          autoFoco
+          aoVerificar={(_, r) => {
+            setEditando(null);
+            avisar(r?.unificada ? 'Celular confirmado. Esta conta foi unida à que já usava este número.' : 'Celular confirmado.');
+            carregar();
+          }}
+          aoCancelar={() => setEditando(null)}
+          textoCancelar="Cancelar"
+        />
+      </View>
+    );
   } else if (editando) {
     const novo = editando === 'novo';
     corpo = (
@@ -202,7 +242,13 @@ export default function Perfil() {
           <Text style={s.rotulo}>{provedor === 'apple' ? 'E-mail (Apple)' : provedor === 'google' ? 'E-mail (Google)' : 'E-mail'}</Text>
           <Text style={s.valor}>{cliente.email ?? '—'}</Text>
           <Text style={s.rotulo}>Telefone</Text>
-          <Text style={s.valor}>{formatarTelefone(cliente.telefone)}</Text>
+          <Text style={s.valor}>
+            {formatarTelefone(cliente.telefone)}
+            <Text style={s.nota}>{cliente.telefoneVerificado ? '  · confirmado' : '  · não confirmado'}</Text>
+          </Text>
+          {!cliente.telefoneVerificado && (
+            <Botao titulo="Verificar" variante="secundario" onPress={() => setEditando('verificar')} estilo={s.alinharEsquerda} />
+          )}
           <Botao titulo="Alterar nome ou telefone" variante="texto" onPress={() => setEditando('telefone')} estilo={s.alinharEsquerda} />
         </View>
 
@@ -265,6 +311,7 @@ export default function Perfil() {
         </View>
 
         <Botao titulo="Sair" variante="secundario" onPress={sair} bloco estilo={{ marginTop: 16 }} />
+        <Botao titulo="Sair de todos os aparelhos" variante="texto" onPress={confirmarSairDeTodos} bloco estilo={{ marginTop: 4 }} />
         {links}
         <Botao
           titulo={excluindo ? 'Excluindo…' : 'Excluir minha conta'}

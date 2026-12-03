@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { usarArmazenamento, usarCofre } from './logica/armazenamento.js';
 import { usarGeradorUuid } from './logica/uuid.js';
+import { registrarTarefaDeRemocao } from './lib/notificacoes.js';
 
 usarArmazenamento(AsyncStorage);
 
@@ -19,3 +20,7 @@ usarCofre({
 });
 
 usarGeradorUuid(() => Crypto.randomUUID());
+
+// Push do chamado do entregador: a tarefa que apaga a notificação do pedido aceito por outro
+// precisa ser definida aqui, no escopo do módulo carregado primeiro (mesmo com o app fechado).
+registrarTarefaDeRemocao();

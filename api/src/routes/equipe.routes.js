@@ -5,6 +5,7 @@ import { exigirPapel } from '../middlewares/exigirPapel.js';
 import { lojaDaEquipe } from '../middlewares/loja.js';
 import { criarEquipeController } from '../controllers/equipe.controller.js';
 import { pagamentosPadrao } from '../services/pagamento.service.js';
+import { criarEntregaEquipeController } from '../controllers/entrega.controller.js';
 
 /**
  * Rotas do PDV (DONO e ATENDENTE; ADMIN passa como DONO), sempre na loja do
@@ -14,6 +15,7 @@ import { pagamentosPadrao } from '../services/pagamento.service.js';
  */
 export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadrao() } = {}) {
   const c = criarEquipeController(relogio, mapas, pagamentos);
+  const entrega = criarEntregaEquipeController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -31,6 +33,9 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/cancelar', assincrono(c.cancelarPedido));
   r.patch('/pedidos/:id/status', assincrono(c.alterarStatus));
   r.patch('/pedidos/:id/aceitar', assincrono(c.aceitarPedido));
+  r.patch('/pedidos/:id/pronto', assincrono(c.marcarPronto));
+  // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu" (também com motoboy próprio).
+  r.patch('/pedidos/:id/devolvido', assincrono(entrega.devolvido));
   r.patch('/pedidos/:id/agendamento', assincrono(c.alterarAgendamento));
   r.post('/pedidos/:id/reimprimir', assincrono(c.reimprimirPedido));
   r.get('/pedidos/:id/destinos-impressao', assincrono(c.destinosDeReimpressao));

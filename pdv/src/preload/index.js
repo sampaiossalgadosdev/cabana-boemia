@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('pdv', {
     finalizar: (id, formaPagamento) => chamar('pedidos:finalizar', Number(id), String(formaPagamento ?? '')),
     finalizarOnline: (id) => chamar('pedidos:finalizarOnline', Number(id)),
     aceitar: (id) => chamar('pedidos:aceitar', Number(id)),
+    pronto: (id) => chamar('pedidos:pronto', Number(id)),
+    devolvido: (id) => chamar('pedidos:devolvido', Number(id)),
     cancelar: (id) => chamar('pedidos:cancelar', Number(id)),
     criar: (dados) => chamar('pedidos:criar', dados),
     // Sem ilha = impressora principal; com ilha = o documento dela.
@@ -156,6 +158,9 @@ contextBridge.exposeInMainWorld('pdv', {
   },
   mapa: {
     abrir: (link) => chamar('mapa:abrir', String(link ?? '')),
+  },
+  contato: {
+    abrir: (link) => chamar('contato:abrir', String(link ?? '')),
   },
   tempo: {
     obter: () => chamar('tempo:obter'),

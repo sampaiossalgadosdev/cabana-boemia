@@ -333,6 +333,14 @@ export function linkMapaValido(valor) {
   return valor;
 }
 
+/** Contato do pedido: só `tel:` com o número ou o WhatsApp (wa.me) com o número e um texto. */
+const LINK_TEL = /^tel:\d{10,13}$/;
+const LINK_WHATS = /^https:\/\/wa\.me\/\d{12,13}(\?text=[A-Za-z0-9%._~!*'()-]{0,600})?$/;
+export function linkContatoValido(valor) {
+  if (typeof valor !== 'string' || !(LINK_TEL.test(valor) || LINK_WHATS.test(valor))) throw new ErroEntrada('Link de contato inválido');
+  return valor;
+}
+
 export function validarMinutos(valor) {
   if (valor === null || valor === undefined || valor === '') return null;
   if (!Number.isInteger(valor) || valor < TEMPO_MIN || valor > TEMPO_MAX) {
@@ -496,6 +504,10 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     /** Aceite da loja de um pedido pago online (Etapa 5). */
     'pedidos:aceitar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/aceitar`),
+    // "Pronto (chamar entregador)": o chamado dos entregadores do Taaki.
+    'pedidos:pronto': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/pronto`),
+    // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu".
+    'pedidos:devolvido': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/devolvido`),
 
     'pedidos:cancelar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/cancelar`),
 
@@ -604,6 +616,12 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     // "Abrir no mapa" do pedido: só o link do Google Maps com o pino, no navegador do Windows.
     'mapa:abrir': async (link) => {
       await abrirExterno(linkMapaValido(link));
+      return true;
+    },
+
+    // "Ligar" e "WhatsApp" do cliente e do entregador: só tel: e wa.me, no app do Windows.
+    'contato:abrir': async (link) => {
+      await abrirExterno(linkContatoValido(link));
       return true;
     },
 

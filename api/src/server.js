@@ -6,12 +6,14 @@ import { problemasNosSegredos } from './lib/tokens.js';
 import { credenciaisApple } from './lib/apple.js';
 import { emailDoTitular } from './lib/controlador.js';
 import { lerHostsTaaki, origensPermitidas } from './lib/dominios.js';
-import { ehProducao, problemasNoVerificador } from './lib/verificadorTelefone.js';
-import { campanhaAtivada, campanhaLigada, problemasNaCampanha, problemasNoPagamentoOnline } from './lib/pagamentoOnline.js';
+import { ehProducao, lerRevisor, limitesSms, problemasNoVerificador } from './lib/verificadorTelefone.js';
+import { campanhaAtivada, campanhaLigada, problemaNoSegredo, problemasNaCampanha, problemasNoPagamentoOnline } from './lib/pagamentoOnline.js';
 import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
 import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
 import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
+import { iniciarRotinaChamados } from './services/chamado.service.js';
+import { iniciarFechamentoEntregadores } from './services/fechamentoEntregador.service.js';
 import { conexaoMpPadrao } from './services/conexaoMp.service.js';
 import { pagamentosPadrao } from './services/pagamento.service.js';
 
@@ -54,6 +56,12 @@ if ((process.env.PHONE_VERIFIER ?? '').trim() === 'test') {
   } else {
     console.warn('Aviso: login com celular no modo TESTE (PHONE_VERIFIER=test): só os números de PHONE_TEST_NUMBERS, sem SMS.');
   }
+} else if ((process.env.PHONE_VERIFIER ?? '').trim() === 'comtele') {
+  const { hora, dia } = limitesSms();
+  console.log(`Login com celular: SMS pela Comtele (limite global de ${hora} por hora e ${dia} por dia).`);
+}
+if (lerRevisor(process.env.PHONE_REVISOR).revisor) {
+  console.log('Login com celular: número do revisor das lojas (PHONE_REVISOR) ativo, sem SMS.');
 }
 
 if (!process.env.GOOGLE_CLIENT_ID) {
@@ -78,6 +86,10 @@ if (!campanhaAtivada()) {
 } else if (campanhaLigada()) {
   console.warn('Aviso: campanha de frete grátis da primeira compra LIGADA (CAMPANHA_FRETE_GRATIS_ATIVA=sim).');
 }
+// Cupom de lançamento (ligado pelo ADMIN na retaguarda): sem o segredo do hash do telefone, não é oferecido.
+if (problemaNoSegredo('CAMPANHA_TELEFONE_SECRET') !== null) {
+  console.warn('Aviso: CAMPANHA_TELEFONE_SECRET ausente ou inválido. O cupom de lançamento não é oferecido nem pode ser ligado.');
+}
 
 // Registros de acesso do cliente: apaga os de mais de 6 meses ao iniciar e a cada 24 h.
 const pararLimpeza = iniciarLimpezaDiaria();
@@ -92,6 +104,12 @@ const pararFechamento = iniciarFechamentoSemanal();
 // Insumos do dia: avisa a loja quando uma pendência começa (início de turno, a cada minuto;
 // mudança na retaguarda, na hora).
 const monitorInsumos = iniciarMonitorDePendencias();
+// Entregadores (chamado): a cada minuto, alerta do chamado sem aceite no tempo máximo, o
+// "chamado disponível" de cada online e o offline de quem passou do tempo sem aceitar.
+const pararRotinaEntregadores = iniciarRotinaChamados();
+// Entregadores (Etapa 4): ao iniciar e a cada 5 min, fecha o dia (03:00 a 03:00) de cada um que já
+// terminou; servidor fora às 3h = fecha quando voltar. Idempotente.
+const pararFechamentoEntregadores = iniciarFechamentoEntregadores();
 
 const porta = Number(process.env.PORT) || 3000;
 const app = criarApp();
@@ -112,6 +130,8 @@ function encerrar(sinal) {
   pararRotinaPagamentos();
   pararFechamento();
   monitorInsumos.parar();
+  pararRotinaEntregadores();
+  pararFechamentoEntregadores();
   // io.close desconecta os sockets e fecha também o servidor HTTP.
   io.close(async () => {
     await prisma.$disconnect();

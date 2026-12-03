@@ -13,8 +13,12 @@
 /** O garçom (papel GARCOM) entra só no app do celular, nunca no PDV. */
 export const AVISO_GARCOM_NO_PDV = 'Este usuário é garçom: use o app Taaki Garçom no celular.';
 
+/** O entregador do Taaki (papel ENTREGADOR) entra só no app Taaki, na área do entregador. */
+export const AVISO_ENTREGADOR_NO_PDV = 'Este usuário é entregador: use o app Taaki.';
+
 /** Papel que não entra no PDV: a mensagem para a tela de login, ou null. */
-export const recusaDoPapel = (papel) => (papel === 'GARCOM' ? AVISO_GARCOM_NO_PDV : null);
+export const recusaDoPapel = (papel) =>
+  papel === 'GARCOM' ? AVISO_GARCOM_NO_PDV : papel === 'ENTREGADOR' ? AVISO_ENTREGADOR_NO_PDV : null;
 
 const MAX_LOGO_BYTES = 600 * 1024;
 const TIPOS_LOGO = ['image/png', 'image/jpeg', 'image/webp'];

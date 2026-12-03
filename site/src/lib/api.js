@@ -72,6 +72,16 @@ export const enviarPedido = (token, corpo) => requisitar('POST', '/cliente/pedid
 /** GET /cliente/pedidos/ultimo → { pedido | null } */
 export const buscarUltimoPedido = (token) => requisitar('GET', '/cliente/pedidos/ultimo', { token });
 
+/** Confirmar o celular da conta: POST /cliente/telefone/enviar → { enviado, telefone, reenviarEmSegundos } (código por SMS). */
+export const enviarCodigoTelefone = (token, telefone) => requisitar('POST', '/cliente/telefone/enviar', { token, corpo: { telefone } });
+
+/**
+ * POST /cliente/telefone/verificar → { cliente, unificada, token? }. Com `unificada`, o número já
+ * era de outra conta, que absorveu esta: o site troca o token pelo novo.
+ */
+export const verificarTelefone = (token, { telefone, codigo }) =>
+  requisitar('POST', '/cliente/telefone/verificar', { token, corpo: { telefone, codigo } });
+
 /** PUT /cliente/me → { cliente } */
 export const salvarPerfil = (token, { nome, telefone }) =>
   requisitar('PUT', '/cliente/me', { token, corpo: { nome, telefone } });

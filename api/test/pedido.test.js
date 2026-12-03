@@ -44,7 +44,7 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
       data: { googleId: `pedido-${seq}`, nome: `Cliente ${seq}`, telefone },
     });
     const endereco = await prisma.endereco.create({
-      data: { clienteId: cliente.id, rua: 'Rua das Flores', numero: '120', bairroId: centro.id, principal: true },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua das Flores', numero: '120', bairroId: centro.id, principal: true },
     });
     return { cliente, endereco, token: gerarTokenCliente(cliente) };
   }
@@ -117,7 +117,7 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
     assert.equal(ped.totalCentavos, 2 * 1600 + 900 + 500);
     assert.equal(ped.nomeCliente, c.cliente.nome);
     assert.equal(ped.telefone, '43999990000');
-    assert.equal(ped.enderecoTexto, 'Rua das Flores, 120');
+    assert.equal(ped.enderecoTexto, 'Rua das Flores, 120 - Casa verde (Ref.: Perto da igreja)');
     assert.equal(ped.bairroNome, 'Centro');
     assert.equal(ped.tempoEstimadoMin, 40);
     assert.deepEqual(
@@ -397,6 +397,9 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
         taxaBairroCentavos: 500,
         freteGratis: null,
         origemFreteGratis: 'NENHUM',
+        // Cupom de lançamento (Etapa 5; o site nunca tem).
+        descontoCentavos: 0,
+        cupom: null,
         itens: [
           // `adicionais`: preço de agora dos adicionais do produto (nenhum ligado aqui).
           { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [] },

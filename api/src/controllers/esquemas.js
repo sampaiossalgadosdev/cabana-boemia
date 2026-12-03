@@ -1,6 +1,7 @@
 /** Schemas zod compartilhados entre o site (cliente) e a equipe (PDV). */
 import { z } from 'zod';
 import { normalizarTelefone, MENSAGEM_TELEFONE_INVALIDO } from '@restaurante/shared/telefone';
+import { MINIMO_COMPLEMENTO } from '@restaurante/shared/endereco';
 
 /** Celular brasileiro (DDD + 9 dígitos); sai só com números. */
 export const telefone = z.string({ error: MENSAGEM_TELEFONE_INVALIDO }).transform((v, ctx) => {
@@ -32,6 +33,17 @@ export const enderecoSchema = z.object({
   // a não ser que rua, número ou bairro mudem (aí o pino antigo é apagado); null = apaga.
   latitude: z.number({ error: 'Posição inválida' }).min(-90).max(90).nullish(),
   longitude: z.number({ error: 'Posição inválida' }).min(-180).max(180).nullish(),
+});
+
+/**
+ * Endereço do cliente (app e site): complemento e referência obrigatórios, 2 a 120/200 caracteres
+ * (o PDV continua com o `enderecoSchema`, opcionais).
+ */
+const textoObrigatorio = (max, mensagem) =>
+  z.string({ error: mensagem }).trim().min(MINIMO_COMPLEMENTO, mensagem).max(max);
+export const enderecoClienteSchema = enderecoSchema.extend({
+  complemento: textoObrigatorio(120, 'Informe o complemento (pelo menos 2 letras)'),
+  referencia: textoObrigatorio(200, 'Informe um ponto de referência (pelo menos 2 letras)'),
 });
 
 export const idSchema = z.object({ id: z.coerce.number().int().positive() });

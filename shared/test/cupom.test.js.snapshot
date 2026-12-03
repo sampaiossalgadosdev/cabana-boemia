@@ -401,6 +401,47 @@ Atendente: Ana · Enviado em 15/11/2026 12:20
 
 `;
 
+exports[`cupom.js > snapshot OP de refação em 32 colunas 1`] = `
+            REFAÇÃO
+ Pedido perdido pelo entregador
+Pedido original: #12
+Entregador: MARCOS DA SILVA
+********************************
+   Ordem de produção - Pastel
+--------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+OBS DO PEDIDO: Tocar a campainha
+--------------------------------
+Também tem itens em: Lanche
+Atendente: Ana · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP de refação em 48 colunas 1`] = `
+                    REFAÇÃO
+         Pedido perdido pelo entregador
+Pedido original: #12
+Entregador: MARCOS DA SILVA
+************************************************
+           Ordem de produção - Pastel
+------------------------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+2 x X-BACON
+  OBS: sem cebola, "bem passado"
+OBS DO PEDIDO: Tocar a campainha
+------------------------------------------------
+Também tem itens em: Lanche
+Atendente: Ana · 14/11/2026 20:15
+
+`;
+
 exports[`cupom.js > snapshot OP do delivery do PDV com outras ilhas em 32 colunas 1`] = `
    Ordem de produção - Pastel
 --------------------------------
@@ -819,6 +860,90 @@ Pedidos cancelados (1)                  R$ 55,00
 Itens removidos (1)                      R$ 5,00
 ------------------------------------------------
 Emitido em 14/11/2026 10:05
+
+`;
+
+exports[`cupom.js > snapshot Ticket de refação (pedido perdido) em 32 colunas 1`] = `
+            REFAÇÃO
+ Pedido perdido pelo entregador
+Pedido original: #12
+Entregador: MARCOS DA SILVA
+********************************
+         Cabana Boemia
+       Ticket de entrega
+--------------------------------
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
+--------------------------------
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ) - Centro
+Produto                    Valor
+--------------------------------
+2 x X-BACON                50,00
+  OBS: sem cebola, "bem passado"
+1 x PORÇÃO DE BATATA        5,00
+  FRITA COM CHEDDAR E BACON
+  (GRANDE)
+1 x COCA-COLA 1L           12,00
+--------------------------------
+Formas de pagamento
+DINHEIRO                R$ 72,00
+Troco para: R$ 100,00
+Troco: R$ 28,00
+--------------------------------
+Total de produtos       R$ 67,00
+Taxa de entrega          R$ 5,00
+Total geral             R$ 72,00
+--------------------------------
+        COBRAR: R$ 72,00
+--------------------------------
+Origem: Site · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket de refação (pedido perdido) em 48 colunas 1`] = `
+                    REFAÇÃO
+         Pedido perdido pelo entregador
+Pedido original: #12
+Entregador: MARCOS DA SILVA
+************************************************
+                 Cabana Boemia
+               Ticket de entrega
+------------------------------------------------
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
+------------------------------------------------
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ) - Centro
+Produto                      Vlr. unit     Valor
+------------------------------------------------
+2 x X-BACON                      25,00     50,00
+  OBS: sem cebola, "bem passado"
+1 x PORÇÃO DE BATATA FRITA        5,00      5,00
+  COM CHEDDAR E BACON (GRANDE)
+1 x COCA-COLA 1L                 12,00     12,00
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                                R$ 72,00
+Troco para: R$ 100,00 | Troco: R$ 28,00
+------------------------------------------------
+Total de produtos                       R$ 67,00
+Taxa de entrega                          R$ 5,00
+Total geral                             R$ 72,00
+------------------------------------------------
+                COBRAR: R$ 72,00
+------------------------------------------------
+Origem: Site · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 

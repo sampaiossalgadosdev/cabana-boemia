@@ -415,3 +415,31 @@ input.detalhe-pedido__nfce {
   background: var(--cor-erro-escuro);
   color: var(--cor-branco);
 }
+
+/* Chamado do entregador do Taaki (Etapa 2): situação na linha e no detalhe, "Pronto" e contatos. */
+.chamado-entregador {
+  font-weight: 700;
+  margin: 2px 0;
+}
+.chamado-entregador--chamando {
+  color: var(--cor-laranja);
+}
+.chamado-entregador--aceito {
+  color: var(--cor-ok);
+}
+/* Etapa 3: cliente não atendeu, refação, dinheiro pendente, não entregue, cancelado pelo cliente. */
+.chamado-entregador--alerta {
+  color: var(--cor-erro);
+}
+.detalhe-pedido__entregador {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+}
+.detalhe-pedido__contatos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

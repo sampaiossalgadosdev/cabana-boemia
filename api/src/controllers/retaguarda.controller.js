@@ -365,6 +365,15 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.json({ ativo: await garcomService.salaoCelularAtivo(req.lojaId) });
     },
 
+    /** "Aceita retirada no balcão" (app e site). Salvo na hora, à parte das Configurações. */
+    async obterRetirada(req, res) {
+      res.json({ ativo: await configuracaoService.aceitaRetirada(req.lojaId) });
+    },
+    async definirRetirada(req, res) {
+      const { ativo } = validar(salaoCelularSchema, req.body ?? {});
+      res.json({ ativo: await configuracaoService.definirRetirada(req.lojaId, ativo) });
+    },
+
     async definirSalaoCelular(req, res) {
       const { ativo } = validar(salaoCelularSchema, req.body ?? {});
       res.json(await garcomService.definirAtivo(req.lojaId, ativo));
@@ -450,8 +459,12 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     },
 
     // Bairros
+    /**
+     * Área de entrega da loja. Loja com entregador do Taaki: `tabelaDoTaaki: true` e os bairros
+     * ativos da tabela do Taaki (só leitura; criar e alterar dão 409 TABELA_DO_TAAKI).
+     */
     async listarBairros(req, res) {
-      res.json({ bairros: await bairroService.listar(req.lojaId) });
+      res.json(await bairroService.listarParaDono(req.lojaId));
     },
     /** Bairros da cidade que a loja ainda pode acrescentar à área de entrega. */
     async bairrosDaCidade(req, res) {

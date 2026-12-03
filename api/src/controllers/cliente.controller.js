@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { telefone, enderecoSchema, idSchema, itemPedidoSchema, trocoSoEmDinheiro } from './esquemas.js';
+import { telefone, enderecoClienteSchema, idSchema, itemPedidoSchema, trocoSoEmDinheiro } from './esquemas.js';
 import { validar } from '../lib/validar.js';
 import * as clienteService from '../services/cliente.service.js';
 import * as enderecoService from '../services/endereco.service.js';
@@ -68,11 +68,23 @@ const itensSchema = z.array(itemPedidoSchema, { error: 'A sacola está vazia' })
 // O app manda 'APP'; o site não manda nada (= SITE), como os builds antigos do app.
 const origemSchema = z.enum(['APP', 'SITE'], { error: 'Origem inválida' }).optional();
 
+/** Entrega com o endereço, ou retirada no balcão sem endereço (nunca os dois). */
+function enderecoOuRetirada(dados, ctx) {
+  if (dados.retirarNoBalcao && dados.enderecoId != null) {
+    ctx.addIssue({ code: 'custom', path: ['enderecoId'], message: 'Retirada no balcão é sem endereço' });
+  }
+  if (!dados.retirarNoBalcao && dados.enderecoId == null) {
+    ctx.addIssue({ code: 'custom', path: ['enderecoId'], message: 'Escolha o endereço de entrega' });
+  }
+}
+
 /** Pedido do site e do app (itens: ver itemPedidoSchema; o preço sempre sai do banco). */
 const pedidoSchema = z
   .object({
     itens: itensSchema,
-    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive(),
+    // Sem endereço só com a retirada no balcão (loja que aceita retirada).
+    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive().optional(),
+    retirarNoBalcao: z.boolean({ error: 'Retirada inválida' }).optional(),
     // Pagamento online (só app): sem forma na entrega.
     pagamentoOnline: z.enum(pedidoService.PAGAMENTOS_ONLINE, { error: 'Pagamento online inválido' }).optional(),
     formaPagamento: z.enum(pedidoService.FORMAS_PAGAMENTO, { error: 'Escolha a forma de pagamento' }).optional(),
@@ -85,6 +97,7 @@ const pedidoSchema = z
     origem: origemSchema,
   })
   .superRefine((dados, ctx) => {
+    enderecoOuRetirada(dados, ctx);
     if (!dados.pagamentoOnline && !dados.formaPagamento) {
       ctx.addIssue({ code: 'custom', path: ['formaPagamento'], message: 'Escolha a forma de pagamento' });
     }
@@ -95,12 +108,15 @@ const pedidoSchema = z
   });
 
 /** Prévia do checkout do app (taxa por km, frete grátis, campanha, formas). */
-const previaSchema = z.object({
-  itens: itensSchema,
-  enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive(),
-  lojaSlug: slugLoja.optional(),
-  origem: origemSchema,
-});
+const previaSchema = z
+  .object({
+    itens: itensSchema,
+    enderecoId: z.number({ error: 'Escolha o endereço de entrega' }).int().positive().optional(),
+    retirarNoBalcao: z.boolean({ error: 'Retirada inválida' }).optional(),
+    lojaSlug: slugLoja.optional(),
+    origem: origemSchema,
+  })
+  .superRefine(enderecoOuRetirada);
 
 const emailSchema = z.object({ email: z.email({ error: 'E-mail inválido' }).max(200) });
 
@@ -215,13 +231,13 @@ export function criarClienteController(
     },
 
     async criarEndereco(req, res) {
-      const dados = validar(enderecoSchema, req.body);
+      const dados = validar(enderecoClienteSchema, req.body);
       res.status(201).json({ endereco: await enderecoService.criar(req.cliente.id, dados, { lojaId: req.lojaId }) });
     },
 
     async atualizarEndereco(req, res) {
       const { id } = validar(idSchema, req.params);
-      const dados = validar(enderecoSchema, req.body);
+      const dados = validar(enderecoClienteSchema, req.body);
       res.json({ endereco: await enderecoService.atualizar(req.cliente.id, id, dados, { lojaId: req.lojaId }) });
     },
 
@@ -284,11 +300,27 @@ export function criarClienteController(
     /** Passo 2: confere o código e marca o telefone da conta como verificado (campanha). */
     async verificarTelefoneDaConta(req, res) {
       const telefone = celularDoCorpo(req.body);
-      const { codigo } = validar(entrarTelefoneSchema, req.body);
+      const { codigo, refresh } = validar(entrarTelefoneSchema, req.body);
+      // 422 (não 401) com a conta logada: o app e o site tratam 401 como sessão expirada e
+      // sairiam da conta (o app ainda repetiria o pedido, gastando outra tentativa).
       if (!(await verificadorTelefone.conferirCodigo(telefone, codigo))) {
-        throw new ErroHttp(401, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
+        throw new ErroHttp(422, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
       }
-      res.json({ cliente: await clienteService.verificarTelefoneDaConta(req.cliente.id, telefone.slice(3), relogio()) });
+      const r = await clienteService.verificarTelefoneDaConta(req.cliente.id, telefone.slice(3), relogio(), { comRefresh: refresh === true });
+      // Uma pessoa, uma conta: o número já era de outra conta, que absorveu esta. A sessão
+      // desta conta deixa de valer: o app e o site trocam pela nova (token, e no app o refresh).
+      if (r.unificada) {
+        await registrarAcesso({ clienteId: r.cliente.id, ip: req.ip, evento: 'LOGIN' });
+        return res.json({ cliente: r.cliente, unificada: true, token: r.sessao.token, ...(r.sessao.refreshToken && { refreshToken: r.sessao.refreshToken }) });
+      }
+      res.json({ cliente: r.cliente, unificada: false });
+    },
+
+    /** "Sair de todos os aparelhos" (Perfil): derruba o app em todos os aparelhos e o site. */
+    async sairDeTodos(req, res) {
+      await clienteService.sairDeTodos(req.cliente.id);
+      await registrarAcesso({ clienteId: req.cliente.id, ip: req.ip, evento: 'SAIR_TODOS' });
+      res.status(204).end();
     },
 
     /** Histórico de todas as lojas (cada pedido traz `loja`); `lojaSlug` filtra uma. */

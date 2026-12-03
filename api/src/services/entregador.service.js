@@ -1,0 +1,272 @@
+/**
+ * Entregadores do Taaki (Etapa 1: base).
+ *
+ * - Conta = `Usuario` de papel ENTREGADOR (sem loja), criada pelo ADMIN na retaguarda; perfil =
+ *   `Entregador` (1:1). Ativo/inativo = `Usuario.ativo` (desativar revoga as sessões).
+ * - Login no app com e-mail e senha (`/auth/login`); a área do entregador usa `/entregador/*`.
+ * - Online/offline guardado no servidor, com o horário e o histórico. Offline sozinho:
+ *   recusas seguidas no mesmo dia (dia dos entregadores, vira às 03:00) e tempo com chamado
+ *   disponível sem aceitar. Os gatilhos (`registrarRecusa`, `registrarAceite`,
+ *   `marcarChamadoDisponivel`) ficam prontos para a Etapa 2, que cria os chamados.
+ */
+import { prisma } from '../lib/prisma.js';
+import { ErroHttp, ehDuplicado } from '../lib/erros.js';
+import { gerarHashSenha } from '../lib/senha.js';
+import { emitirInterno } from '../lib/eventos.js';
+import { diaLocal, diaOperacional, paraCampoData } from '../lib/fuso.js';
+import { HORA_VIRADA_ENTREGADORES, aposRecusa, avisosDaLei, recusasDoDia, semAceiteVenceu, textoDoMotivoOffline } from '@restaurante/shared/entregador';
+import { normalizarEmail } from './auth.service.js';
+import * as usuarioRepo from '../repositories/usuario.repository.js';
+import * as refreshRepo from '../repositories/refreshToken.repository.js';
+import * as repo from '../repositories/entregador.repository.js';
+import * as configuracao from './configuracaoPlataforma.service.js';
+import { comDinheiroPendente } from '../repositories/chamado.repository.js';
+
+/** Dia dos entregadores ("AAAA-MM-DD") de um instante: vira às 03:00 de Brasília. */
+export const diaDosEntregadores = (instante) => diaOperacional(instante, HORA_VIRADA_ENTREGADORES);
+
+const dataTexto = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+
+const naoEncontrado = () => new ErroHttp(404, 'Entregador não encontrado', { codigo: 'NAO_ENCONTRADO' });
+
+/**
+ * Quantos entregadores do Taaki estão disponíveis agora: o ÚNICO lugar dessa conta (a
+ * `entregadoresDisponiveis` da config pública e o 422 SEM_ENTREGADORES do pedido usam esta).
+ * Online, ativos e sem dinheiro pendente (Etapa 3: quem entregou em dinheiro e ainda não levou o
+ * valor à loja não aceita pedido novo).
+ */
+export async function contarDisponiveis(db = prisma) {
+  const [online, pendentes] = await Promise.all([
+    db.entregador.findMany({ where: { online: true, usuario: { ativo: true } }, select: { usuarioId: true } }),
+    comDinheiroPendente(db),
+  ]);
+  return online.filter((e) => !pendentes.has(e.usuarioId)).length;
+}
+
+/** Como o ADMIN vê: cadastro, situação e os avisos da lei (não bloqueiam). */
+export function paraAdmin(e, agora = new Date()) {
+  const dados = {
+    dataNascimento: dataTexto(e.dataNascimento),
+    cnhCategoria: e.cnhCategoria,
+    cnhPrimeiraHabilitacao: dataTexto(e.cnhPrimeiraHabilitacao),
+    cursoMotofrete: e.cursoMotofrete,
+    colete: e.colete,
+  };
+  return {
+    id: e.usuarioId,
+    nome: e.usuario.nome,
+    email: e.usuario.email,
+    ativo: e.usuario.ativo,
+    telefone: e.telefone,
+    chavePix: e.chavePix,
+    ...dados,
+    online: e.online,
+    estadoEm: e.estadoEm,
+    motivoOffline: e.motivoOffline,
+    avisos: avisosDaLei(dados, diaLocal(agora)),
+    criadoEm: e.usuario.criadoEm,
+  };
+}
+
+/** Como o próprio entregador vê no app. */
+export function paraApp(e, config, agora = new Date()) {
+  return {
+    id: e.usuarioId,
+    nome: e.usuario.nome,
+    online: e.online,
+    estadoEm: e.estadoEm,
+    motivoOffline: e.online ? null : e.motivoOffline,
+    textoMotivo: e.online ? null : textoDoMotivoOffline(e.motivoOffline, config),
+    recusasSeguidas: recusasDoDia({ recusasSeguidas: e.recusasSeguidas, recusasDia: dataTexto(e.recusasDia) }, diaDosEntregadores(agora)),
+  };
+}
+
+const camposDoPerfil = (d) => {
+  const out = {};
+  if (d.telefone !== undefined) out.telefone = d.telefone;
+  if (d.chavePix !== undefined) out.chavePix = d.chavePix;
+  if (d.dataNascimento !== undefined) out.dataNascimento = paraCampoData(d.dataNascimento);
+  if (d.cnhCategoria !== undefined) out.cnhCategoria = d.cnhCategoria;
+  if (d.cnhPrimeiraHabilitacao !== undefined) out.cnhPrimeiraHabilitacao = paraCampoData(d.cnhPrimeiraHabilitacao);
+  if (d.cursoMotofrete !== undefined) out.cursoMotofrete = d.cursoMotofrete;
+  if (d.colete !== undefined) out.colete = d.colete;
+  return out;
+};
+
+const emailEmUso = () => new ErroHttp(409, 'Já existe um usuário com este email', { codigo: 'EMAIL_EM_USO' });
+
+// ───────── ADMIN ─────────
+
+export async function listar(agora = new Date()) {
+  return (await repo.listar()).map((e) => paraAdmin(e, agora));
+}
+
+/** @param {{ nome, email, senha, telefone, chavePix, dataNascimento, cnhCategoria, cnhPrimeiraHabilitacao, cursoMotofrete, colete }} d */
+export async function criar(d, agora = new Date()) {
+  const email = normalizarEmail(d.email);
+  if (await usuarioRepo.buscarPorEmail(email)) throw emailEmUso();
+  const senhaHash = await gerarHashSenha(d.senha);
+  try {
+    const e = await prisma.$transaction(async (tx) => {
+      const u = await tx.usuario.create({ data: { nome: d.nome.trim(), email, senhaHash, papel: 'ENTREGADOR', lojaId: null } });
+      return repo.criar({ usuarioId: u.id, ...camposDoPerfil(d) }, tx);
+    });
+    return paraAdmin(e, agora);
+  } catch (err) {
+    if (ehDuplicado(err)) throw emailEmUso();
+    throw err;
+  }
+}
+
+/** Parcial (nome, e-mail e os campos do perfil). A senha muda só em `redefinirAcesso`. */
+export async function editar(id, d, agora = new Date()) {
+  if (!(await repo.buscar(id))) throw naoEncontrado();
+  const dadosUsuario = {};
+  if (d.nome !== undefined) dadosUsuario.nome = d.nome.trim();
+  if (d.email !== undefined) dadosUsuario.email = normalizarEmail(d.email);
+  try {
+    const e = await prisma.$transaction(async (tx) => {
+      if (Object.keys(dadosUsuario).length) await tx.usuario.update({ where: { id }, data: dadosUsuario });
+      return repo.atualizar(id, camposDoPerfil(d), tx);
+    });
+    return paraAdmin(e, agora);
+  } catch (err) {
+    if (ehDuplicado(err)) throw emailEmUso();
+    throw err;
+  }
+}
+
+/** Desativa: sessões revogadas, fica offline (sem motivo) e os sockets dele caem. */
+export async function desativar(id, agora = new Date()) {
+  if (!(await repo.buscar(id))) throw naoEncontrado();
+  const e = await prisma.$transaction(async (tx) => {
+    await repo.travar(id, tx);
+    await refreshRepo.revogarTodosDoUsuario(id, tx);
+    await tx.usuario.update({ where: { id }, data: { ativo: false } });
+    const atual = await repo.buscar(id, tx);
+    if (atual.online) {
+      await repo.registrarHistorico(id, false, null, tx);
+      return repo.atualizar(id, { online: false, motivoOffline: null, estadoEm: agora, chamadoDisponivelDesde: null }, tx);
+    }
+    return atual;
+  });
+  emitirInterno('usuario:desativado', { usuarioId: id });
+  return paraAdmin(e, agora);
+}
+
+export async function reativar(id, agora = new Date()) {
+  if (!(await repo.buscar(id))) throw naoEncontrado();
+  await usuarioRepo.atualizar(id, { ativo: true });
+  return paraAdmin(await repo.buscar(id), agora);
+}
+
+/** "Redefinir acesso": senha nova definida pelo ADMIN; todas as sessões caem. */
+export async function redefinirAcesso(id, senha) {
+  if (!(await repo.buscar(id))) throw naoEncontrado();
+  const senhaHash = await gerarHashSenha(senha);
+  await prisma.$transaction(async (tx) => {
+    await refreshRepo.revogarTodosDoUsuario(id, tx);
+    await tx.usuario.update({ where: { id }, data: { senhaHash } });
+  });
+  emitirInterno('usuario:desativado', { usuarioId: id });
+}
+
+// ───────── Online/offline ─────────
+
+/** Muda o estado (com a linha já travada) e grava o histórico. Mesmo estado = nada muda. */
+async function mudarEstado(tx, atual, online, motivo, agora) {
+  if (atual.online === online && (online || atual.motivoOffline === motivo)) return atual;
+  await repo.registrarHistorico(atual.usuarioId, online, motivo, tx);
+  return repo.atualizar(
+    atual.usuarioId,
+    { online, motivoOffline: online ? null : motivo, estadoEm: agora, chamadoDisponivelDesde: null },
+    tx,
+  );
+}
+
+/** Roda `fn` com a linha do entregador travada (404 se não existe). */
+async function comTrava(usuarioId, fn) {
+  return prisma.$transaction(async (tx) => {
+    if (!(await repo.travar(usuarioId, tx))) throw naoEncontrado();
+    return fn(tx, await repo.buscar(usuarioId, tx));
+  });
+}
+
+/** O entregador logado (app). */
+export async function meuEstado(usuarioId, agora = new Date()) {
+  const e = await repo.buscar(usuarioId);
+  if (!e) throw naoEncontrado();
+  return paraApp(e, await configuracao.obter(), agora);
+}
+
+/** Botão do app: online ou offline (offline pelo botão = motivo MANUAL). */
+export async function definirOnline(usuarioId, online, agora = new Date()) {
+  const e = await comTrava(usuarioId, (tx, atual) => mudarEstado(tx, atual, online, online ? null : 'MANUAL', agora));
+  return paraApp(e, await configuracao.obter(), agora);
+}
+
+/**
+ * Recusa de um chamado (gatilho da Etapa 2): soma às recusas seguidas do dia dos entregadores;
+ * no limite da configuração, fica offline com o motivo RECUSAS (e a contagem zera).
+ * @returns {Promise<{ entregador: object, ficouOffline: boolean }>}
+ */
+export async function registrarRecusa(usuarioId, agora = new Date()) {
+  const config = await configuracao.obter();
+  const dia = diaDosEntregadores(agora);
+  let ficouOffline = false;
+  const e = await comTrava(usuarioId, async (tx, atual) => {
+    const r = aposRecusa({ recusasSeguidas: atual.recusasSeguidas, recusasDia: dataTexto(atual.recusasDia) }, dia, config.recusasSeguidasMax);
+    const salvo = await repo.atualizar(usuarioId, { recusasSeguidas: r.recusasSeguidas, recusasDia: paraCampoData(r.recusasDia) }, tx);
+    if (!r.ficaOffline || !salvo.online) return salvo;
+    ficouOffline = true;
+    return mudarEstado(tx, salvo, false, 'RECUSAS', agora);
+  });
+  return { entregador: paraApp(e, config, agora), ficouOffline };
+}
+
+/** Aceite de um chamado (gatilho da Etapa 2): zera as recusas seguidas e o "chamado disponível". */
+export async function registrarAceite(usuarioId, agora = new Date()) {
+  const e = await comTrava(usuarioId, (tx) =>
+    repo.atualizar(usuarioId, { recusasSeguidas: 0, recusasDia: paraCampoData(diaDosEntregadores(agora)), chamadoDisponivelDesde: null }, tx),
+  );
+  return paraApp(e, await configuracao.obter(), agora);
+}
+
+/**
+ * Há chamado disponível para ele (gatilho da Etapa 2): começa a contar o tempo sem aceite, se
+ * ainda não estava contando. `null` = não há mais chamado (para de contar).
+ */
+export async function marcarChamadoDisponivel(usuarioId, desde) {
+  await comTrava(usuarioId, (tx, atual) => {
+    if (desde && (!atual.online || atual.chamadoDisponivelDesde)) return atual;
+    return repo.atualizar(usuarioId, { chamadoDisponivelDesde: desde ?? null }, tx);
+  });
+}
+
+/**
+ * Rotina: quem está online com chamado disponível há mais que `offlineSemAceiteMin` fica
+ * offline com o motivo SEM_ACEITE. Devolve os ids que ficaram offline.
+ */
+export async function verificarSemAceite(agora = new Date()) {
+  const { offlineSemAceiteMin } = await configuracao.obter();
+  const derrubados = [];
+  for (const c of await repo.listarComChamado()) {
+    if (!semAceiteVenceu(c.chamadoDisponivelDesde, agora, offlineSemAceiteMin)) continue;
+    await comTrava(c.usuarioId, async (tx, atual) => {
+      // Reconfere com a linha travada (pode ter aceitado ou saído no meio).
+      if (!atual.online || !semAceiteVenceu(atual.chamadoDisponivelDesde, agora, offlineSemAceiteMin)) return atual;
+      derrubados.push(c.usuarioId);
+      return mudarEstado(tx, atual, false, 'SEM_ACEITE', agora);
+    });
+  }
+  return derrubados;
+}
+
+/** Rotina de 1 minuto do offline por falta de aceite (no `server.js`). Devolve a função de parar. */
+export function iniciarRotinaEntregadores({ intervaloMs = 60_000 } = {}) {
+  const rodar = () =>
+    verificarSemAceite().catch((err) => console.warn(`[entregadores] rotina falhou: ${err.message}`));
+  const timer = setInterval(rodar, intervaloMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}

@@ -38,3 +38,38 @@ export async function criarBairro(prisma, { nome, taxaCentavos, ativo = true, lo
   await prisma.areaEntrega.create({ data: { lojaId, bairroId: bairro.id, taxaCentavos, ativo } });
   return { id: bairro.id, nome, taxaCentavos, ativo };
 }
+
+/**
+ * Loja com entregador do Taaki: a taxa vem da tabela de bairros do Taaki (não da área da loja).
+ * Põe o bairro na tabela e o percentual do entregador da configuração da plataforma.
+ */
+export async function usarTabelaTaaki(prisma, { bairroId, taxaCentavos, ativo = true, percentualEntregador = 100 }) {
+  await prisma.taxaBairroTaaki.upsert({ where: { bairroId }, create: { bairroId, taxaCentavos, ativo }, update: { taxaCentavos, ativo } });
+  await prisma.configuracaoPlataforma.upsert({ where: { id: 1 }, create: { id: 1, percentualEntregador }, update: { percentualEntregador } });
+}
+
+/**
+ * Um entregador do Taaki online (Etapa 2): sem ele, o pedido com entrega do app/site em loja
+ * PLATAFORMA dá 422 SEM_ENTREGADORES. Para os testes que não são do chamado.
+ */
+export async function entregadorOnline(prisma, { email = 'entregador-online@teste.test' } = {}) {
+  const usuario = await prisma.usuario.upsert({
+    where: { email },
+    create: { nome: 'Entregador Online', email, senhaHash: 'x', papel: 'ENTREGADOR' },
+    update: {},
+  });
+  await prisma.entregador.upsert({
+    where: { usuarioId: usuario.id },
+    create: {
+      usuarioId: usuario.id,
+      telefone: '43999990000',
+      chavePix: 'pix@teste.test',
+      dataNascimento: new Date('1990-01-01'),
+      cnhCategoria: 'A',
+      cnhPrimeiraHabilitacao: new Date('2010-01-01'),
+      online: true,
+    },
+    update: { online: true, motivoOffline: null },
+  });
+  return usuario;
+}

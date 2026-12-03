@@ -9,17 +9,26 @@ import {
 } from '../../lib/formatar.js';
 import {
   STATUS,
-  STATUS_ANDAMENTO,
+  avisoDoPedido,
+  contatosDoPedido,
+  descontosDoPedido,
+  entregaEmAndamento,
+  podeDevolver,
+  podeFinalizar,
+  podeMarcarRefacaoPronta,
+  statusDoMenu,
   estaAberto,
   faixaPagoOnline,
   formatarChaveNfce,
   lojaPodeCancelar,
   pagoOnline,
+  podeChamarEntregador,
   precisaAceite,
   problemaNaChaveNfce,
   recebeDinheiro,
   rotuloFinalizar,
   seloEstorno,
+  textoDoChamado,
   tituloDoPedido,
 } from '../../lib/painel.js';
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
@@ -35,10 +44,15 @@ import { ListaAdicionais } from '../ListaAdicionais.jsx';
  * Pago online (Etapa 5): faixa "não cobrar na entrega", Aceitar/Recusar antes do aceite
  * (recusar estorna o cliente), sem cancelar depois do aceite e finalizar sem forma nem caixa.
  * Dinheiro com os entregadores do Taaki: o Finalizar vira "Recebi o dinheiro".
+ * Entregadores do Taaki (Etapa 2): "Pronto (chamar entregador)", a situação do chamado e, depois
+ * do aceite, o nome e o telefone do entregador; "Ligar" e "WhatsApp" do cliente e do entregador.
+ * Etapa 3: situação da entrega (saiu, chegou, cliente não atendeu, refação, dinheiro pendente),
+ * "Refação pronta", "Recebi o dinheiro do entregador", "Pedido devolvido: cliente não atendeu" e
+ * os avisos "Não entregue" e "Cancelado pelo cliente". Sem Finalizar enquanto o entregador leva.
  */
 export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dialogo = useRef(null);
-  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce' | 'imprimir'
+  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce' | 'imprimir' | 'devolver'
   const [destinos, setDestinos] = useState([]); // reimprimir: principal e ilhas com impressora e itens
   const [chave, setChave] = useState(() => formatarChaveNfce(pedido.chaveNfce ?? ''));
   const [forma, setForma] = useState(pedido.formaPagamento ?? '');
@@ -58,7 +72,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dinheiro = recebeDinheiro(pedido);
   const faixa = faixaPagoOnline(pedido);
   const estorno = seloEstorno(pedido);
+  const chamado = textoDoChamado(pedido);
+  const contatos = contatosDoPedido(pedido);
   const podeCancelar = lojaPodeCancelar(pedido);
+  const avisoFinal = avisoDoPedido(pedido);
+  const comEntregador = entregaEmAndamento(pedido);
 
   async function executar(promessa, { fechar = false, mensagem = '' } = {}) {
     setEnviando(true);
@@ -154,6 +172,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           {estorno && <span className="selo selo--estorno">{estorno}</span>}
         </p>
         {faixa && <p className="faixa-online" role="note">{faixa}</p>}
+        {avisoFinal && <p className={`chamado-entregador chamado-entregador--${avisoFinal.classe}`} role="note">{avisoFinal.texto}</p>}
         {aceite && <p className="aviso-aceite">Aguardando o aceite da loja. Depois de aceito, só o Taaki cancela.</p>}
         <div className="detalhe-pedido__cliente">
           {pedido.telefone && <span>{formatarTelefone(pedido.telefone)}</span>}
@@ -186,6 +205,47 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           )}
         </div>
 
+        {(pedido.entregaPlataforma && !pedido.retirarNoBalcao) || contatos.length ? (
+          <div className="detalhe-pedido__entregador">
+            {chamado && <p className={`chamado-entregador chamado-entregador--${chamado.classe}`}>{chamado.texto}</p>}
+            {aberto && podeChamarEntregador(pedido) && (
+              <button
+                type="button"
+                className="botao"
+                disabled={enviando}
+                onClick={() => executar(pdv.pedidos.pronto(pedido.id), { mensagem: 'Chamando os entregadores do Taaki.' })}
+              >
+                Pronto (chamar entregador)
+              </button>
+            )}
+            {podeMarcarRefacaoPronta(pedido) && (
+              <button
+                type="button"
+                className="botao"
+                disabled={enviando}
+                onClick={() => executar(pdv.pedidos.pronto(pedido.id), { mensagem: 'O entregador foi avisado de que a refação está pronta.' })}
+              >
+                Refação pronta (avisar o entregador)
+              </button>
+            )}
+            {contatos.length > 0 && (
+              <div className="detalhe-pedido__contatos">
+                {contatos.map((c) => (
+                  <button
+                    key={c.chave}
+                    type="button"
+                    className="botao botao--contorno botao--pequeno"
+                    disabled={enviando}
+                    onClick={() => chamar(pdv.contato.abrir(c.link)).catch((err) => setErro(err.message))}
+                  >
+                    {c.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
+
         <ul className="pedido__itens">
           {pedido.itens.map((i) => (
             <li key={i.id}>
@@ -210,10 +270,16 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
               <dd>{pedido.taxaEntregaCentavos === 0 ? 'Grátis' : formatarPreco(pedido.taxaEntregaCentavos)}</dd>
             </>
           )}
-          {pedido.descontoCentavos > 0 && (
+          {descontosDoPedido(pedido).lojaCentavos > 0 && (
             <>
               <dt>Desconto</dt>
-              <dd>− {formatarPreco(pedido.descontoCentavos)}</dd>
+              <dd>− {formatarPreco(descontosDoPedido(pedido).lojaCentavos)}</dd>
+            </>
+          )}
+          {descontosDoPedido(pedido).cupomCentavos > 0 && (
+            <>
+              <dt>Cupom de lançamento</dt>
+              <dd title={pedido.cupomLancamento.nome}>− {formatarPreco(descontosDoPedido(pedido).cupomCentavos)} (pago pelo Taaki)</dd>
             </>
           )}
           <dt className="pedido__total">Total</dt>
@@ -233,11 +299,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           )}
         </dl>
 
-        {aberto && (
+        {aberto && statusDoMenu(pedido).length > 0 && (
           <fieldset className="painel__grupo">
             <legend>Alterar status</legend>
             <div className="segmentado" role="group" aria-label="Status do pedido">
-              {STATUS_ANDAMENTO.map((s) => {
+              {statusDoMenu(pedido).map((s) => {
                 const ativo = STATUS[pedido.status]?.classe === STATUS[s].classe;
                 return (
                   <button key={s} type="button" disabled={enviando || ativo} aria-pressed={ativo}
@@ -342,6 +408,23 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           </div>
         )}
 
+        {acao === 'devolver' && (
+          <div className="detalhe-pedido__acao cancelar">
+            <p className="cancelar__pergunta">
+              {online || pedido.pagoEm
+                ? `Confirmar que o pedido #${pedido.numeroDia} voltou porque o cliente não atendeu? Ele já foi pago: fica finalizado, sem estorno.`
+                : `Confirmar que o pedido #${pedido.numeroDia} voltou porque o cliente não atendeu? Ele é cancelado (o estoque volta) e o cliente passa a pagar só online.`}
+            </p>
+            <div className="finalizar__acoes">
+              <button type="button" className="botao botao--contorno" onClick={() => setAcao(null)} disabled={enviando} autoFocus>Não</button>
+              <button type="button" className="botao botao--perigo" disabled={enviando}
+                onClick={() => executar(pdv.pedidos.devolvido(pedido.id), { mensagem: 'Pedido devolvido. Entre em contato com o cliente.' })}>
+                {enviando ? 'Registrando…' : 'Sim, pedido devolvido'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {acao === 'cancelar' && (
           <div className="detalhe-pedido__acao cancelar">
             <p className="cancelar__pergunta">
@@ -361,6 +444,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
         )}
 
         {aberto && !podeCancelar && !acao && <p className="texto-suave">Para cancelar, fale com o Taaki.</p>}
+        {aberto && comEntregador && !acao && <p className="texto-suave">Quem finaliza a entrega é o entregador do Taaki.</p>}
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="pedido__reimpressao" role="status">{aviso}</p>}
 
@@ -392,7 +476,12 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
                 Aceitar
               </button>
             )}
-            {aberto && !aceite && (
+            {podeDevolver(pedido) && (
+              <button type="button" className="botao botao--contorno" onClick={() => { setErro(''); setAcao('devolver'); }}>
+                Pedido devolvido: cliente não atendeu
+              </button>
+            )}
+            {aberto && !aceite && podeFinalizar(pedido) && (
               <button type="button" className="botao" onClick={() => setAcao('finalizar')}>{rotuloFinalizar(pedido)}</button>
             )}
           </div>

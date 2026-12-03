@@ -5,8 +5,10 @@
  *
  * - Loja PROPRIO (motoboy da loja): a taxa é da loja; nada vai à plataforma.
  *   Campanha da primeira compra: o cliente não paga a taxa e ela vira CRÉDITO da loja.
- * - Loja PLATAFORMA (entregador do Taaki): a taxa é da plataforma, dividida 95% para o
- *   entregador (meio para cima) e o resto para a plataforma, mesmo com frete grátis.
+ * - Loja PLATAFORMA (entregador do Taaki): a taxa é da plataforma (o split do Mercado Pago leva a
+ *   taxa inteira para a conta do Taaki), dividida entre o entregador (o percentual da configuração
+ *   da plataforma, `ConfiguracaoPlataforma.percentualEntregador`, padrão 100; meio para cima) e o
+ *   resto para a plataforma, mesmo com frete grátis. O percentual só decide essa divisão interna.
  *   Frete grátis da loja: a loja paga a taxa cheia. Campanha: a plataforma paga (zero da loja).
  * - Os dois frete grátis no mesmo pedido: vale o da loja e a campanha não é consumida.
  * - Trava: o que a loja deve à plataforma passa de 50% do valor cobrado do cliente? O split
@@ -19,23 +21,27 @@
 import { ganhouFreteGratis } from './frete.js';
 
 export const MODOS_ENTREGA = Object.freeze(['PLATAFORMA', 'PROPRIO']);
-export const ORIGENS_TAXA = Object.freeze(['KM', 'AREA']);
-/** Parte da taxa que fica com o entregador da plataforma (%). */
-export const PERCENTUAL_ENTREGADOR = 95;
+export const ORIGENS_TAXA = Object.freeze(['KM', 'AREA', 'TABELA_TAAKI']);
+/** Parte da taxa que fica com o entregador da plataforma (%), quando a configuração não informa. */
+export const PERCENTUAL_ENTREGADOR_PADRAO = 100;
 /** Teto do valor da plataforma no split, em % do valor cobrado do cliente. */
 export const LIMITE_SPLIT_PERCENTUAL = 50;
 
 const inteiroNaoNegativo = (v) => Number.isInteger(v) && v >= 0;
 
 /**
- * Taxa cheia dividida entre o entregador (95%, meio para cima) e a plataforma (o resto):
+ * Taxa cheia dividida entre o entregador (o percentual, meio para cima) e a plataforma (o resto):
  * a soma bate sempre com a taxa.
  * @param {number} taxaCentavos
+ * @param {number} [percentualEntregador] inteiro de 0 a 100
  * @returns {{ entregadorCentavos: number, plataformaCentavos: number }}
  */
-export function dividirTaxaEntrega(taxaCentavos) {
+export function dividirTaxaEntrega(taxaCentavos, percentualEntregador = PERCENTUAL_ENTREGADOR_PADRAO) {
   if (!inteiroNaoNegativo(taxaCentavos)) throw new RangeError('taxa inválida');
-  const entregadorCentavos = Math.floor((taxaCentavos * PERCENTUAL_ENTREGADOR + 50) / 100);
+  if (!Number.isInteger(percentualEntregador) || percentualEntregador < 0 || percentualEntregador > 100) {
+    throw new RangeError('percentual do entregador inválido');
+  }
+  const entregadorCentavos = Math.floor((taxaCentavos * percentualEntregador + 50) / 100);
   return { entregadorCentavos, plataformaCentavos: taxaCentavos - entregadorCentavos };
 }
 
@@ -46,7 +52,8 @@ export function dividirTaxaEntrega(taxaCentavos) {
  *   modoEntrega: 'PLATAFORMA' | 'PROPRIO',
  *   comEntrega?: boolean,               // false = retirada no balcão (sem taxa nem entregador); padrão true
  *   taxaEntregaCentavos: number,        // taxa cheia já resolvida (km ou área)
- *   origemTaxa?: 'KM' | 'AREA',         // obrigatória em PLATAFORMA com entrega
+ *   origemTaxa?: 'KM' | 'AREA' | 'TABELA_TAAKI', // obrigatória em PLATAFORMA com entrega
+ *   percentualEntregador?: number,      // parte do entregador na taxa (%); padrão 100
  *   freteGratisLoja?: { minimoCentavos: number } | null,  // freteGratisDaConfig(loja, { canal })
  *   campanhaElegivel?: boolean,         // primeira compra: telefone verificado, app, sem uso nem reserva
  * }} entrada
@@ -56,7 +63,7 @@ export function dividirTaxaEntrega(taxaCentavos) {
  *   valorCobradoCentavos: number,
  *   origemFreteGratis: 'NENHUM' | 'LOJA' | 'CAMPANHA',
  *   consumirCampanha: boolean,
- *   origemTaxaEntrega: 'KM' | 'AREA' | null,
+ *   origemTaxaEntrega: 'KM' | 'AREA' | 'TABELA_TAAKI' | null,
  *   valorEntregadorCentavos: number | null,
  *   valorPlataformaEntregaCentavos: number | null,
  *   devidoPelaLojaCentavos: number,
@@ -77,6 +84,7 @@ export function calcularSplit({
   comEntrega = true,
   taxaEntregaCentavos,
   origemTaxa,
+  percentualEntregador = PERCENTUAL_ENTREGADOR_PADRAO,
   freteGratisLoja = null,
   campanhaElegivel = false,
 }) {
@@ -98,7 +106,7 @@ export function calcularSplit({
   const valorCobrado = subtotalCentavos + taxaCobrada - descontoCentavos;
   if (valorCobrado < 0) throw new RangeError('desconto maior que o valor do pedido');
 
-  const divisao = plataforma ? dividirTaxaEntrega(taxaCheia) : null;
+  const divisao = plataforma ? dividirTaxaEntrega(taxaCheia, percentualEntregador) : null;
   // Entregador da plataforma: a loja deve a taxa cheia, menos quando a campanha paga.
   const devido = plataforma && origemFreteGratis !== 'CAMPANHA' ? taxaCheia : 0;
   // Trava: o split nunca leva mais que 50% do valor cobrado (o resto, a loja deve no livro-razão).

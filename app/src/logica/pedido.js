@@ -4,6 +4,7 @@
  * O total mostrado aqui é só uma prévia: a API recalcula tudo com os preços
  * do banco e o pedido devolvido é a fonte da verdade.
  */
+import { TEXTO_ETAPA_CLIENTE } from '@restaurante/shared/chamado';
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
@@ -76,7 +77,10 @@ export function itensDoCorpo(itens) {
  * quantidade, observação e os adicionais (id e quantidade por unidade). `totalEsperadoCentavos` é o total que o cliente
  * viu: a API recalcula e, se for diferente, responde 409 PRECO_ALTERADO.
  */
-export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug }) {
+export function corpoDoPedido(
+  itens,
+  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug },
+) {
   // "Pix pelo app" (PIX_ONLINE) e "Cartão pelo app" (CARTAO_APP): pagamento online, sem forma
   // na entrega nem troco.
   const online = { PIX_ONLINE: 'PIX', CARTAO_APP: 'CARTAO' }[formaPagamento] ?? null;
@@ -86,7 +90,8 @@ export function corpoDoPedido(itens, { enderecoId, formaPagamento, trocoParaCent
     // Loja do pedido (multi-loja); sem ela a API usa a loja padrão.
     ...(lojaSlug ? { lojaSlug } : {}),
     itens: itensDoCorpo(itens),
-    enderecoId,
+    // Retirada no balcão (loja que aceita): sem endereço.
+    ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
     ...(online ? { pagamentoOnline: online } : { formaPagamento }),
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),
     ...(formaPagamento === 'DINHEIRO' && trocoParaCentavos ? { trocoParaCentavos } : {}),
@@ -195,4 +200,27 @@ export function aplicarPrecosNovos(itens, precosNovos) {
     return mudou ? { ...atualizado, adicionais } : item;
   });
   return { itens: novos, alterados: [...alterados.values()] };
+}
+
+// ───────── Etapa do pedido para o cliente (entregadores do Taaki, Etapa 2) ─────────
+
+
+/** Etapas em que o pedido ainda anda (a aba Pedidos consulta de novo a cada 30 s). */
+const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA', 'ATRASADO']);
+export const INTERVALO_PEDIDOS_MS = 30_000;
+
+export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);
+
+/** Texto da etapa ("Pronto, chamando entregador"…); null sem etapa (API antiga, aguardando pagamento) e no cancelado. */
+export function textoDaEtapa(p) {
+  if (!p?.etapa || p.etapa === 'CANCELADO') return null;
+  return TEXTO_ETAPA_CLIENTE[p.etapa] ?? null;
+}
+
+/** Atualiza a lista com a primeira página nova sem perder as páginas antigas já carregadas. */
+export function juntarPedidos(atual, novos) {
+  if (!atual) return novos;
+  const porId = new Map(novos.map((p) => [p.id, p]));
+  const restantes = atual.filter((p) => !porId.has(p.id));
+  return [...novos, ...restantes].sort((a, b) => b.id - a.id);
 }

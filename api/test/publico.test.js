@@ -247,6 +247,10 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
       whatsapp: '5543999990000',
       googleClientId: process.env.GOOGLE_CLIENT_ID,
       freteGratis: null,
+      aceitaRetirada: false,
+      entregadoresDisponiveis: true,
+      // "Exigir telefone verificado para pedir": nasce desligado.
+      exigeTelefoneVerificado: false,
       // Pagamento online desligado e motoboy próprio: as formas de hoje.
       formasPagamento: { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: [] },
     });

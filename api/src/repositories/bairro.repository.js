@@ -62,3 +62,40 @@ export function criarArea(lojaId, { bairroId, taxaCentavos, ativo = true }, db =
 export function atualizarArea(lojaId, bairroId, dados, db = prisma) {
   return db.areaEntrega.update({ where: { lojaId_bairroId: { lojaId, bairroId } }, data: dados, select: SELECT_AREA });
 }
+
+// ───────── Tabela de bairros do Taaki (ADMIN) ─────────
+
+const SELECT_TAAKI = { bairroId: true, taxaCentavos: true, ativo: true, bairro: { select: { nome: true, ativo: true } } };
+
+export function buscarTaaki(bairroId, db = prisma) {
+  return db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: SELECT_TAAKI });
+}
+
+/** Onde as lojas com entregador do Taaki entregam agora: linha ativa e bairro ativo na cidade. */
+export function listarTaakiAtiva(db = prisma) {
+  return db.taxaBairroTaaki.findMany({
+    where: { ativo: true, bairro: { ativo: true } },
+    select: SELECT_TAAKI,
+    orderBy: { bairro: { nome: 'asc' } },
+  });
+}
+
+/** Todos os bairros da cidade com a linha da tabela do Taaki (ou null), por nome. */
+export function listarCidadeComTaaki(db = prisma) {
+  return db.bairro.findMany({
+    select: { id: true, nome: true, ativo: true, taxaTaaki: { select: { taxaCentavos: true, ativo: true } } },
+    orderBy: { nome: 'asc' },
+  });
+}
+
+/** Cria ou atualiza a linha (campos ausentes não mudam; na criação, ativo padrão true). */
+export async function gravarTaaki(bairroId, { taxaCentavos, ativo }, db = prisma) {
+  const update = {};
+  if (taxaCentavos !== undefined) update.taxaCentavos = taxaCentavos;
+  if (ativo !== undefined) update.ativo = ativo;
+  // O Prisma confere o `create` do upsert mesmo quando atualiza: sem a taxa (só o "ativo"), atualiza direto.
+  if (await db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: { bairroId: true } })) {
+    return db.taxaBairroTaaki.update({ where: { bairroId }, data: update });
+  }
+  return db.taxaBairroTaaki.create({ data: { bairroId, taxaCentavos, ativo: ativo ?? true } });
+}

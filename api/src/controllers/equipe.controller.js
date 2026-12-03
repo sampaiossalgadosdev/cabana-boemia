@@ -10,6 +10,7 @@ import * as impressaoService from '../services/impressao.service.js';
 import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as ilhaService from '../services/ilha.service.js';
+import * as chamadoService from '../services/chamado.service.js';
 import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
 import * as insumoDiarioService from '../services/insumoDiario.service.js';
 
@@ -351,7 +352,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async finalizarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       const dados = validar(finalizarSchema, req.body ?? {});
-      res.json({ pedido: await equipeService.finalizarPedido(req.lojaId, id, dados, relogio()) });
+      res.json({ pedido: await equipeService.finalizarPedido(req.lojaId, id, dados, relogio(), { usuarioId: req.usuario.id }) });
     },
 
     async alterarStatus(req, res) {
@@ -366,6 +367,12 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       res.json({ pedido: await pedidoService.aceitarPedido(req.lojaId, id, relogio()) });
     },
 
+    /** "Pronto (chamar entregador)": cria o chamado dos entregadores do Taaki (Etapa 2). */
+    async marcarPronto(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ pedido: await chamadoService.marcarPronto(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
     async alterarAgendamento(req, res) {
       const { id } = validar(idSchema, req.params);
       const { agendadoPara } = validar(agendamentoSchema, req.body ?? {});
@@ -375,7 +382,9 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async cancelarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       // Pago online: recusa com estorno (antes do aceite) ou 409 (depois); os outros, como sempre.
-      res.json({ pedido: await pagamentos.cancelarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
+      // Com o dinheiro do pedido com o entregador do Taaki, só o ADMIN cancela (Etapa 4).
+      const admin = req.usuario.papel === 'ADMIN';
+      res.json({ pedido: await pagamentos.cancelarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio(), admin }) });
     },
 
     async criarPedido(req, res) {

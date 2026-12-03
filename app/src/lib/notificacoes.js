@@ -1,0 +1,161 @@
+/**
+ * Push do chamado do entregador do Taaki (Etapa 2), pelo serviço do Expo.
+ *
+ * - Android: canal "chamados" de importância máxima com o som próprio `alarme_chamado.wav` tocado
+ *   como ALARME (volume de alarme, mais alto que o de notificação). O som e a importância são do
+ *   canal e não mudam depois de criado: para trocar o som, criar outro canal (outro id) e trocar
+ *   no servidor (`CANAL_ANDROID_CHAMADOS` em api/src/services/chamado.service.js).
+ * - Pedido aceito por outro: a API manda uma mensagem só de dados e a tarefa em segundo plano
+ *   (`registrarTarefaDeRemocao`, no topo do app) apaga a notificação daquele pedido. iPhone: a
+ *   notificação fica; ao tocar, a tela avisa "Pedido já aceito por outro entregador".
+ * - Módulos nativos carregados sob demanda: no Expo Go (sem push remoto) e na web nada quebra.
+ */
+import { Platform } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { dadosDaNotificacao } from '../logica/chamados.js';
+
+export const CANAL_CHAMADOS = 'chamados';
+export const SOM_CHAMADO = 'alarme_chamado.wav';
+export const TAREFA_REMOCAO = 'taaki-chamado-removido';
+
+const emExpoGo = () => Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+/** O build tem push? (não na web nem no Expo Go) */
+export const pushDisponivel = () => Platform.OS !== 'web' && !emExpoGo();
+
+let modulo;
+function notificacoes() {
+  if (modulo !== undefined) return modulo;
+  try {
+    modulo = pushDisponivel() ? require('expo-notifications') : null;
+  } catch {
+    modulo = null;
+  }
+  return modulo;
+}
+
+/** Apaga da barra as notificações daquele pedido. Nunca lança. */
+export async function apagarNotificacoesDoPedido(pedidoId) {
+  const N = notificacoes();
+  if (!N) return;
+  try {
+    const presentes = await N.getPresentedNotificationsAsync();
+    for (const n of presentes) {
+      const d = dadosDaNotificacao(n?.request?.content?.data);
+      if (d?.pedidoId === Number(pedidoId)) await N.dismissNotificationAsync(n.request.identifier);
+    }
+  } catch {
+    // sem permissão ou sem notificação: nada a apagar
+  }
+}
+
+/**
+ * Tarefa que roda mesmo com o app fechado (Android) quando chega a mensagem "chamado-removido".
+ * Chamada no ESCOPO DO MÓDULO de algo carregado cedo (src/plataforma.js), como pede o Expo.
+ */
+export function registrarTarefaDeRemocao() {
+  const N = notificacoes();
+  if (!N || Platform.OS !== 'android') return;
+  try {
+    const TaskManager = require('expo-task-manager');
+    TaskManager.defineTask(TAREFA_REMOCAO, async ({ data }) => {
+      const d = dadosDaNotificacao(data?.data ?? data);
+      if (d?.tipo === 'chamado-removido') await apagarNotificacoesDoPedido(d.pedidoId);
+      return N.BackgroundNotificationTaskResult?.NoData;
+    });
+    N.registerTaskAsync(TAREFA_REMOCAO).catch(() => {});
+  } catch {
+    // sem o módulo (build antigo): segue sem apagar
+  }
+}
+
+/**
+ * Prepara o app: notificação aparece também com o app aberto (com o alarme), a mensagem de
+ * remoção nunca aparece, e o canal do alarme no Android. Nunca lança.
+ */
+export async function configurarNotificacoes() {
+  const N = notificacoes();
+  if (!N) return false;
+  try {
+    N.setNotificationHandler({
+      handleNotification: async (n) => {
+        const d = dadosDaNotificacao(n?.request?.content?.data);
+        // Etapa 3: o alarme do pedido refeito e o aviso de pedido cancelado também aparecem.
+        const visivel = ['chamado', 'refacao-pronta', 'pedido-cancelado'].includes(d?.tipo);
+        return { shouldShowBanner: visivel, shouldShowList: visivel, shouldPlaySound: visivel, shouldSetBadge: false };
+      },
+    });
+    if (Platform.OS === 'android') {
+      await N.setNotificationChannelAsync(CANAL_CHAMADOS, {
+        name: 'Chamados de entrega',
+        description: 'Pedido novo para entregar (toca como alarme)',
+        importance: N.AndroidImportance.MAX,
+        sound: SOM_CHAMADO,
+        audioAttributes: { usage: N.AndroidAudioUsage.ALARM, contentType: N.AndroidAudioContentType.SONIFICATION },
+        vibrationPattern: [0, 600, 300, 600, 300, 600],
+        enableVibrate: true,
+        lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
+        bypassDnd: true,
+      });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pede a permissão (uma vez) e devolve o token do Expo deste aparelho, ou null (sem permissão,
+ * sem push no build, sem rede). Nunca lança.
+ */
+export async function obterTokenPush() {
+  const N = notificacoes();
+  if (!N) return null;
+  try {
+    let { status } = await N.getPermissionsAsync();
+    if (status !== 'granted') ({ status } = await N.requestPermissionsAsync());
+    if (status !== 'granted') return null;
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    const { data } = await N.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Toque numa notificação do chamado (também a que abriu o app). Devolve a função de parar.
+ * @param {(d: { tipo: string, pedidoId: number }) => void} aoTocar
+ */
+export function aoTocarNotificacao(aoTocar) {
+  const N = notificacoes();
+  if (!N) return () => {};
+  const tratar = (resposta) => {
+    const d = dadosDaNotificacao(resposta?.notification?.request?.content?.data);
+    if (d && d.tipo !== 'chamado-removido') aoTocar(d);
+  };
+  try {
+    N.getLastNotificationResponseAsync?.().then((r) => r && tratar(r)).catch(() => {});
+    const sub = N.addNotificationResponseReceivedListener(tratar);
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/** Notificação que chegou com o app aberto (para recarregar a lista na hora). */
+export function aoReceberNotificacao(aoReceber) {
+  const N = notificacoes();
+  if (!N) return () => {};
+  try {
+    const sub = N.addNotificationReceivedListener((n) => {
+      const d = dadosDaNotificacao(n?.request?.content?.data);
+      if (d) aoReceber(d);
+    });
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+export const plataformaDoPush = () => (Platform.OS === 'ios' ? 'ios' : 'android');

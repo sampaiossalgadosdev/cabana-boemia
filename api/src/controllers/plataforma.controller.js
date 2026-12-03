@@ -34,6 +34,25 @@ export async function alterarBairro(req, res) {
   res.json({ bairro: await bairroService.atualizarCidade(id, validar(bairroAlterarSchema, req.body ?? {})) });
 }
 
+/** Tabela de bairros do Taaki: taxa de todas as lojas com entregador do Taaki. */
+const taxaTaaki = z
+  .number({ error: 'Informe a taxa' })
+  .int('Taxa em centavos')
+  .min(0, 'A taxa não pode ser negativa')
+  .max(100000, 'Taxa alta demais');
+const bairroTaakiSchema = z
+  .object({ taxaCentavos: taxaTaaki.optional(), ativo: ativo.optional() })
+  .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
+
+export async function listarBairrosTaaki(req, res) {
+  res.json({ bairros: await bairroService.listarTaaki() });
+}
+
+export async function definirBairroTaaki(req, res) {
+  const { id } = validar(idSchema, req.params);
+  res.json({ bairro: await bairroService.definirTaaki(id, validar(bairroTaakiSchema, req.body ?? {})) });
+}
+
 /** Pedidos de exclusão de conta da página pública /excluir-conta. */
 export async function listarSolicitacoesExclusao(req, res) {
   res.json(await solicitacaoRepo.listar());
@@ -140,6 +159,8 @@ const camposLoja = {
   corFundo: cor,
   descricao: vazioParaNull(500),
   ativa: z.boolean({ error: 'Ativa deve ser verdadeiro ou falso' }),
+  // "Aceita retirada no balcão" (app e site).
+  aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),
   // Pino da loja (os dois juntos; null = apaga): conferido no service (raio da cidade).
   latitude: z.number({ error: 'Posição inválida' }).min(-90).max(90).nullish(),
@@ -150,6 +171,7 @@ const lojaCriarSchema = z.object({
   ...camposLoja,
   ativa: camposLoja.ativa.default(true),
   ordem: camposLoja.ordem.default(0),
+  aceitaRetirada: camposLoja.aceitaRetirada.default(false),
   // Turnos iniciais (só os nomes; os horários o dono define em "Turnos e horários").
   turnos: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
 });

@@ -126,6 +126,7 @@ const CAMPOS_EDITAVEIS = [
   'latitude',
   'longitude',
   'modoEntrega',
+  'aceitaRetirada',
 ];
 
 /** Loja como o ADMIN vê (cadastro completo, sem a configuração do dia). */
@@ -134,6 +135,7 @@ function lojaDaPlataforma(l) {
   for (const c of CAMPOS_EDITAVEIS) saida[c] = l[c] ?? null;
   saida.whatsapp = l.whatsapp ?? '';
   saida.whatsappDono = l.whatsappDono ?? '';
+  saida.aceitaRetirada = Boolean(l.aceitaRetirada);
   if (l._count) Object.assign(saida, { usuarios: l._count.usuarios, pedidos: l._count.pedidos });
   // Frete grátis (para o aviso do piso ao mudar o modo de entrega) e o pagamento online.
   saida.freteGratisAtivo = Boolean(l.freteGratisAtivo);
@@ -211,25 +213,9 @@ function comPisoDoFreteGratis(atual, { freteGratisPiso, ...dados }) {
   );
 }
 
-/**
- * Loja com os entregadores do Taaki precisa do pino (a taxa é por km a partir dele; Decisão 3
- * da Etapa 4): virar PLATAFORMA sem pino salvo, ou apagar o pino de uma loja PLATAFORMA = 422
- * LOJA_SEM_LOCALIZACAO. O pino pode vir na mesma gravação.
- */
-function exigirPinoNaPlataforma(atual, dados) {
-  const modo = dados.modoEntrega ?? atual.modoEntrega;
-  if (modo !== 'PLATAFORMA') return;
-  const latitude = dados.latitude !== undefined ? dados.latitude : atual.latitude;
-  if (latitude != null) return;
-  throw new ErroHttp(
-    422,
-    'Para usar os entregadores do Taaki, marque antes a localização da loja no mapa: a taxa de entrega é calculada a partir dela.',
-    {
-      codigo: 'LOJA_SEM_LOCALIZACAO',
-      detalhes: [{ campo: 'modoEntrega', mensagem: 'Marque antes a localização da loja no mapa: a taxa por km é calculada a partir dela.' }],
-    },
-  );
-}
+// A exigência do pino da loja PLATAFORMA (422 LOJA_SEM_LOCALIZACAO) saiu nos entregadores
+// (Etapa 1): a taxa é a da tabela de bairros do Taaki, não mais por km. Volta junto com a taxa
+// por km (janeiro/2027); ver CLAUDE.md › Entregadores do Taaki.
 
 /** O slug da loja padrão é fixo: é por ele que o site atual acha a Cabana. */
 export async function editarLoja(id, dados) {
@@ -243,7 +229,6 @@ export async function editarLoja(id, dados) {
   const atual = await lojaRepo.buscarPorId(id);
   if (!atual) throw lojaNaoEncontrada();
   dados = comPisoDoFreteGratis(atual, comPinoConferido(dados));
-  exigirPinoNaPlataforma(atual, dados);
   if (dados.corPrimariaPadrao !== undefined && dados.corPrimaria === undefined && (atual.corPrimaria ?? null) === (atual.corPrimariaPadrao ?? null)) {
     dados.corPrimaria = dados.corPrimariaPadrao;
   }

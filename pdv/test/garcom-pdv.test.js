@@ -35,4 +35,8 @@ describe('salão pelo celular no PDV', () => {
     assert.match(AVISO_GARCOM_NO_PDV, /app Taaki Garçom/);
     for (const papel of ['DONO', 'ATENDENTE', 'ADMIN']) assert.equal(recusaDoPapel(papel), null);
   });
+
+  test('o entregador do Taaki não entra no PDV', () => {
+    assert.equal(recusaDoPapel('ENTREGADOR'), 'Este usuário é entregador: use o app Taaki.');
+  });
 });

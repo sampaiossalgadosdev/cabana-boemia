@@ -5,6 +5,9 @@
 import { formatarPreco } from './dinheiro.js';
 import { mensagensDaConciliacao } from './carrinho.js';
 import { aplicarPrecosNovos, erroDoTroco, lerReais } from './pedido.js';
+import { enderecoCompleto, errosDoComplemento } from '@restaurante/shared/endereco';
+
+export { enderecoCompleto };
 
 export const ERRO_GENERICO_ENVIO = 'Não foi possível enviar agora. Confira sua conexão e tente de novo.';
 export const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua conexão e tente de novo.';
@@ -17,6 +20,19 @@ export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPON
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;
 
+/**
+ * Na retirada no balcão o cliente paga na loja: qualquer forma (a regra "só dinheiro" é da entrega).
+ * Cliente marcado ("cliente não atendeu", entregadores Etapa 3): só online, também na retirada.
+ */
+export const formasDaRetirada = (formas, somenteOnline = false) => ({
+  online: formas?.online ?? [],
+  naEntrega: somenteOnline ? [] : ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'],
+});
+
+/** Aviso do checkout para o cliente marcado (só paga online pelo app). */
+export const AVISO_SOMENTE_ONLINE =
+  'Por causa de uma entrega em que você não atendeu o entregador, nesta conta os pedidos são só com pagamento online pelo app.';
+
 /** Endereço pré-selecionado: o principal com bairro ativo, senão o primeiro ativo. */
 export function enderecoInicial(enderecos) {
   return enderecos.find((e) => e.principal && e.bairro.ativo) ?? enderecos.find((e) => e.bairro.ativo) ?? null;
@@ -28,13 +44,17 @@ export function errosPorCampo(erro, generico = ERRO_GENERICO) {
   return Object.keys(porCampo).length ? porCampo : { geral: erro?.status ? erro.message : generico };
 }
 
-/** Formulário de endereço: rua, número e bairro obrigatórios. */
-export function validarEndereco(dados) {
+/**
+ * Formulário de endereço: rua, número, bairro, complemento e ponto de referência obrigatórios
+ * (os dois últimos com 2+ letras: o entregador acha a casa por eles). `completo: false` confere
+ * só o que a busca no mapa usa (rua, número e bairro).
+ */
+export function validarEndereco(dados, { completo = true } = {}) {
   const erros = {};
   if (!String(dados.rua ?? '').trim()) erros.rua = 'Informe a rua';
   if (!String(dados.numero ?? '').trim()) erros.numero = 'Informe o número';
   if (!dados.bairroId) erros.bairroId = 'Escolha o bairro';
-  return erros;
+  return completo ? { ...erros, ...errosDoComplemento(dados) } : erros;
 }
 
 /**
@@ -55,11 +75,12 @@ export function trocoDoCheckout({ forma, precisaTroco, texto, totalCentavos }) {
  *   novos e pedir para tocar em "Enviar pedido" de novo (mesma chave).
  * - 'cardapio': estoque, produto ou loja mudou; recarregar o cardápio.
  * - 'endereco' (422 BAIRRO_FORA_DA_AREA): a loja não entrega no endereço; mostrar a mensagem e trocar o endereço.
+ * - 'semEntregadores' (422 SEM_ENTREGADORES): ninguém para entregar agora; voltar a "Como receber".
  * - 'mensagem': a API recusou (mostra o texto dela) ou rede (genérico; a
  *   mesma chave de idempotência garante que reenviar não duplica).
  * @param {{ itens: any[], taxaBairroCentavos: number, taxaEntregaCentavos: number }} ctx
  */
-export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEntregaCentavos }) {
+export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEntregaCentavos, cupomCentavos = 0 }) {
   if (erro?.status === 401) return { acao: 'sair' };
   if (erro?.codigo === 'PRECO_ALTERADO') {
     const d = erro.detalhes ?? {};
@@ -68,6 +89,19 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
     const taxa = d.taxaEntregaCentavos;
     if (Number.isInteger(taxa) && taxa !== taxaEntregaCentavos) {
       linhas.push(taxa === 0 ? 'Seu pedido ganhou frete grátis.' : `A taxa de entrega mudou para ${formatarPreco(taxa)}.`);
+    }
+    // Cupom de lançamento: o período acabou (ou o cupom já foi usado) ou o desconto mudou.
+    if ('cupom' in d) {
+      const novo = d.cupom?.descontoCentavos ?? 0;
+      if (novo !== cupomCentavos) {
+        linhas.push(
+          novo === 0
+            ? 'O cupom de lançamento não vale mais para este pedido.'
+            : cupomCentavos === 0
+              ? `Seu pedido ganhou o cupom de lançamento (${formatarPreco(novo)} de desconto).`
+              : `O desconto do cupom de lançamento mudou para ${formatarPreco(novo)}.`,
+        );
+      }
     }
     return {
       acao: 'preco',
@@ -81,5 +115,11 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.status && CARDAPIO_MUDOU.has(erro.codigo)) return { acao: 'cardapio', mensagem: erro.message };
   // A loja não entrega no bairro do endereço (a API manda "<Loja> não entrega no bairro X..."): trocar o endereço.
   if (erro?.codigo === 'BAIRRO_FORA_DA_AREA') return { acao: 'endereco', mensagem: erro.message };
+  // Endereço salvo antes da regra, sem complemento ou referência: completar antes de enviar.
+  if (erro?.codigo === 'ENDERECO_INCOMPLETO') return { acao: 'completar', mensagem: erro.message };
+  // Loja com os entregadores do Taaki e ninguém disponível: só retirada (se a loja aceita).
+  if (erro?.codigo === 'SEM_ENTREGADORES') return { acao: 'semEntregadores', mensagem: erro.message };
+  // "Exigir telefone verificado para pedir" ligado e a conta sem o celular confirmado: abre a verificação.
+  if (erro?.codigo === 'TELEFONE_NAO_VERIFICADO') return { acao: 'verificar', mensagem: erro.message };
   return { acao: 'mensagem', mensagem: erro?.status ? erro.message : ERRO_GENERICO_ENVIO };
 }

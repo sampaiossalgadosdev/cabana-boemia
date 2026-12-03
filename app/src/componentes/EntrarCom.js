@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useCliente } from '../estado/Cliente.js';
 import { appleDisponivel } from '../login/provedores.js';
 import { URL_PRIVACIDADE, URL_TERMOS } from '../lib/links.js';
@@ -146,6 +147,12 @@ export function EntrarCom({ titulo, texto, marca = false }) {
         </>
       )}
       <TextoErro>{erro}</TextoErro>
+      {marca && !celular && (
+        <Pressable onPress={() => router.push('/entregador')} accessibilityRole="link" style={s.entregador} hitSlop={6}>
+          <Ionicons name="bicycle-outline" size={18} color={tema.cores.acaoTexto} />
+          <Text style={s.link}>Sou entregador do Taaki</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -172,5 +179,6 @@ const criarEstilos = (t) =>
     googleTexto: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.medio, color: t.cores.texto },
     aceite: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 4 },
     aceiteTexto: { flex: 1, fontSize: t.fontes.tamanho.normal, color: t.cores.texto, lineHeight: 21 },
+    entregador: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8, minHeight: 44 },
     link: { color: t.cores.acaoTexto, textDecorationLine: 'underline', fontWeight: t.fontes.peso.medio },
   });

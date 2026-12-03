@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
-import { bairroParaLoja } from './bairro.service.js';
+import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
 import { dentroDoRaio, mapasPadrao } from './mapa.service.js';
 
 export const ENDERECOS_MAX = 10;
@@ -46,11 +46,15 @@ const camposDoPino = (pin) => (pin === undefined ? {} : { latitude: pin?.latitud
 const mudouOLugar = (antes, depois) =>
   antes.rua.trim() !== depois.rua.trim() || antes.numero.trim() !== depois.numero.trim() || antes.bairro.id !== depois.bairroId;
 
-/** Endereço com o bairro visto pela loja (`ativo` = a loja entrega lá; taxa da loja). */
-export const enderecoParaLoja = (e, lojaId) => ({ ...e, bairro: bairroParaLoja(e.bairro, lojaId) });
+/**
+ * Endereço com o bairro visto pela loja (`ativo` = a loja entrega lá; taxa da loja, ou da tabela
+ * do Taaki na loja com entregador do Taaki).
+ */
+export const enderecoParaLoja = (e, lojaId, modoEntrega) => ({ ...e, bairro: bairroParaLoja(e.bairro, lojaId, modoEntrega) });
 
 export async function listar(clienteId, { lojaId } = {}) {
-  return (await enderecoRepo.listarDoCliente(clienteId)).map((e) => enderecoParaLoja(e, lojaId));
+  const modo = await modoEntregaDaLoja(lojaId);
+  return (await enderecoRepo.listarDoCliente(clienteId)).map((e) => enderecoParaLoja(e, lojaId, modo));
 }
 
 /**
@@ -71,7 +75,7 @@ export async function criar(clienteId, { principal, latitude, longitude, ...dado
     if (ehPrincipal) await enderecoRepo.desmarcarPrincipais(clienteId, null, tx);
     return enderecoRepo.criar({ ...dados, ...camposDoPino(pin), clienteId, principal: ehPrincipal }, tx);
   });
-  return enderecoParaLoja(endereco, lojaId);
+  return enderecoParaLoja(endereco, lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 /**
@@ -91,7 +95,7 @@ export async function atualizar(clienteId, id, { principal, latitude, longitude,
     const campos = principal === undefined ? base : { ...base, principal };
     return enderecoRepo.atualizar(id, campos, tx);
   });
-  return enderecoParaLoja(endereco, lojaId);
+  return enderecoParaLoja(endereco, lojaId, await modoEntregaDaLoja(lojaId));
 }
 
 /** Apagar o principal promove o endereço mais recente que sobrou. */

@@ -353,6 +353,16 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     assert.equal(await verificador.conferirCodigo('+5543991110010', '424242'), false);
   });
 
+  test('conta logada com código errado: 422 CODIGO_INVALIDO (não 401, que derrubaria a sessão no app e no site)', async () => {
+    const g = await contaGoogle('g-codigo-errado', { telefone: '43991220001' });
+    assert.equal((await api('POST', '/cliente/telefone/enviar', { token: g.token, corpo: { telefone: '43991220001' } })).status, 200);
+    const errado = comtele.ultimoCodigo() === '000000' ? '111111' : '000000';
+    const r = await api('POST', '/cliente/telefone/verificar', { token: g.token, corpo: { telefone: '43991220001', codigo: errado } });
+    assert.equal(r.status, 422);
+    assert.equal(r.corpo.erro.codigo, 'CODIGO_INVALIDO');
+    assert.equal((await api('GET', '/cliente/me', { token: g.token })).status, 200, 'a sessão continua');
+  });
+
   test('pedido: interruptor ligado exige telefone verificado no app e no site; PDV lança; desligado libera', async () => {
     const g = await contaGoogle('g-pedido', { telefone: '43991230001' });
     assert.equal((await api('GET', '/publico/config')).corpo.exigeTelefoneVerificado, false);

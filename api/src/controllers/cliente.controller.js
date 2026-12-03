@@ -300,11 +300,12 @@ export function criarClienteController(
     /** Passo 2: confere o código e marca o telefone da conta como verificado (campanha). */
     async verificarTelefoneDaConta(req, res) {
       const telefone = celularDoCorpo(req.body);
-      const { codigo } = validar(entrarTelefoneSchema, req.body);
+      const { codigo, refresh } = validar(entrarTelefoneSchema, req.body);
+      // 422 (não 401) com a conta logada: o app e o site tratam 401 como sessão expirada e
+      // sairiam da conta (o app ainda repetiria o pedido, gastando outra tentativa).
       if (!(await verificadorTelefone.conferirCodigo(telefone, codigo))) {
-        throw new ErroHttp(401, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
+        throw new ErroHttp(422, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
       }
-      const { refresh } = validar(entrarTelefoneSchema, req.body);
       const r = await clienteService.verificarTelefoneDaConta(req.cliente.id, telefone.slice(3), relogio(), { comRefresh: refresh === true });
       // Uma pessoa, uma conta: o número já era de outra conta, que absorveu esta. A sessão
       // desta conta deixa de valer: o app e o site trocam pela nova (token, e no app o refresh).

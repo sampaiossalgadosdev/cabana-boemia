@@ -36,9 +36,13 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
       const { id } = validar(idSchema, req.params);
       enviarImagem(res, await identidadeService.imagem(id));
     },
-    /** Anúncios no ar agora (carrossel "Patrocinado" do app). */
+    /**
+     * Anúncios no ar agora (carrossel "Patrocinado" e tela cheia depois do pedido) e os
+     * segundos até o X da tela cheia ficar clicável (o app da Play ignora o campo novo).
+     */
     async anuncios(req, res) {
-      res.json({ anuncios: await anuncioService.noAr(relogio()) });
+      const [anuncios, telaCheia] = await Promise.all([anuncioService.noAr(relogio()), anuncioService.configTelaCheia()]);
+      res.json({ anuncios, telaCheia });
     },
     async imagemAnuncio(req, res) {
       const { id } = validar(idSchema, req.params);

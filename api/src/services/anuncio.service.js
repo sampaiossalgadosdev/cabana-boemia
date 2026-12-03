@@ -19,6 +19,7 @@ import * as repo from '../repositories/anuncio.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import { tipoDaImagem } from './identidade.service.js';
 import { linkWhatsappDoAnuncio } from '@restaurante/shared/anuncios';
+import * as configuracaoPlataforma from './configuracaoPlataforma.service.js';
 
 export const MAX_IMAGEM_BYTES = 500 * 1024;
 export const PREFIXO_IMAGEM_ANUNCIO = '/api/publico/anuncios/imagens/';
@@ -81,6 +82,11 @@ export function anuncioPublico(a) {
     imagemUrl: urlDaImagem(a.imagemId),
     destino: destinoPublico(a),
   };
+}
+
+/** Tela cheia depois do pedido: segundos até o X ficar clicável (Configurações da plataforma). */
+export async function configTelaCheia() {
+  return { segundos: (await configuracaoPlataforma.obter()).anuncioTelaCheiaSegundos };
 }
 
 export async function listarParaPlataforma(agora = new Date()) {

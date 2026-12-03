@@ -1562,6 +1562,8 @@ model ConfiguracaoPlataforma {
   /// DESLIGADO (decisão do dono: liga depois de configurar o SMS); desligar = interruptor de
   /// emergência se o SMS cair.
   exigirTelefoneVerificado   Boolean   @default(false)
+  /// Anúncio em tela cheia depois do pedido: segundos até o X ficar clicável (1 a 15, CHECK).
+  anuncioTelaCheiaSegundos   Int       @default(3)
   atualizadoEm               DateTime  @updatedAt
 }
 

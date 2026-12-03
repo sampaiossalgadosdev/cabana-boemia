@@ -169,6 +169,7 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
 
     let pub = await api('GET', '/publico/anuncios');
     assert.equal(pub.status, 200);
+    assert.deepEqual(pub.corpo.telaCheia, { segundos: 3 }, 'segundos do X da tela cheia (padrão 3)');
     assert.deepEqual(
       pub.corpo.anuncios.map((a) => a.destino),
       [{ tipo: 'LOJA', slug: 'lanchonete-teste', nome: 'Lanchonete Teste' }, { tipo: 'LINK', url: 'https://mercadodoze.example.com' }],

@@ -54,6 +54,7 @@ const configSchema = z
     esperaClienteNaoAtendeuMin: inteiro(1, 60, 'os minutos').optional(),
     percentualEntregador: inteiro(0, 100, 'o percentual').optional(),
     exigirTelefoneVerificado: z.boolean({ error: 'Use verdadeiro ou falso' }).optional(),
+    anuncioTelaCheiaSegundos: inteiro(1, 15, 'os segundos').optional(),
   })
   .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
 

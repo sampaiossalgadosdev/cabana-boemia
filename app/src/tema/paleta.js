@@ -45,4 +45,6 @@ export const coresTaaki = Object.freeze({
   // Etiqueta "Patrocinado" sobre a imagem do anúncio (legível sobre qualquer foto).
   sobreImagemFundo: 'rgba(10,20,40,0.8)',
   sobreImagemTexto: marcaTaaki.branco,
+  // Botão redondo sobre o fundo marinho (fechar do anúncio em tela cheia).
+  sobreEscuroBotao: 'rgba(255,255,255,0.14)',
 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { prepararAnuncioTelaCheia } from '../lib/anuncioTelaCheia.js';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { formatarTelefone } from '@restaurante/shared/telefone';
@@ -53,6 +54,8 @@ import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
  */
 export function Finalizacao({ onEditarTelefone }) {
   const s = useEstilos(criarEstilos);
+  // Anúncio da tela "Pedido recebido": busca e pré-carrega já agora (falha = sem anúncio).
+  useEffect(() => prepararAnuncioTelaCheia(), []);
   const tema = useTema();
   const { cliente, chamar, sair, aplicarCliente } = useCliente();
   const { itens, substituir } = useCarrinho();

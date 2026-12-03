@@ -80,3 +80,24 @@ export function sequenciaDaRodada(estado, contador = { n: 0 }) {
   const base = estado.vistos.length;
   return estado.fila.map((id, i) => ({ id, pos: base + i, chave: `s${contador.n++}` }));
 }
+
+/** Tela cheia depois do pedido: segundos até o X (Configurações da plataforma; 1 a 15, padrão 3). */
+export const TELA_CHEIA_SEGUNDOS_PADRAO = 3;
+export function segundosDoX(telaCheia) {
+  const n = telaCheia?.segundos;
+  return Number.isInteger(n) && n >= 1 && n <= 15 ? n : TELA_CHEIA_SEGUNDOS_PADRAO;
+}
+
+/** Segundos que faltam para o X liberar (0 = liberado). */
+export function faltaParaOX(inicioMs, agoraMs, segundos) {
+  if (inicioMs == null) return segundos;
+  return Math.max(0, Math.ceil((inicioMs + segundos * 1000 - agoraMs) / 1000));
+}
+
+/** Botão embaixo da peça na tela cheia (null = só imagem). */
+export function textoDaAcao(anuncio) {
+  const a = anuncio?.acao;
+  if (a?.tipo === 'loja') return 'Ver a loja';
+  if (a?.tipo === 'link') return a.whatsapp ? 'Falar no WhatsApp' : 'Saiba mais';
+  return null;
+}

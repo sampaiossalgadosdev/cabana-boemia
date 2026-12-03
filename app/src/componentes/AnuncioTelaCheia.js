@@ -1,0 +1,185 @@
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { ETIQUETA_ANUNCIO, anuncioTocavel, faltaParaOX, rotuloDoAnuncio, textoDaAcao } from '../logica/anuncios.js';
+import { confirmarExibido, escolherAnuncioTelaCheia } from '../lib/anuncioTelaCheia.js';
+import { TemaProvider, temaPadrao, useEstilos } from '../tema/tema.js';
+import { EXIBICAO_MINIMA_MS } from './Anuncios.js';
+
+/** Pedidos que já mostraram o anúncio nesta abertura do app (nunca duas vezes no mesmo). */
+const jaMostrado = new Set();
+
+/**
+ * Anúncio em tela cheia por cima da tela "Pedido recebido" (o pedido já está
+ * registrado: esta tela só abre depois do pedido criado ou do pagamento online
+ * aprovado). Sem anúncio no ar, sem rede ou imagem que não carrega = pulado.
+ * O X no canto superior direito libera depois dos segundos configurados pelo
+ * ADMIN (contagem no lugar do X); o voltar do Android fica bloqueado até lá.
+ * Tocar no anúncio fecha a tela cheia e abre o destino (WhatsApp/link fora do
+ * app: ao voltar, o cliente está na tela do pedido; loja: `aoAbrirLoja`).
+ * No tema do Taaki (o anúncio é da plataforma, não da loja do pedido).
+ */
+export function AnuncioTelaCheia(props) {
+  return (
+    <TemaProvider tema={temaPadrao}>
+      <Conteudo {...props} />
+    </TemaProvider>
+  );
+}
+
+function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
+  const s = useEstilos(criarEstilos);
+  const { width, height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const [escolhido, setEscolhido] = useState(null);
+  const [inicio, setInicio] = useState(null); // quando a imagem apareceu
+  const [agora, setAgora] = useState(Date.now());
+  const [aberto, setAberto] = useState(false);
+  const avisos = useRef({ aoExibir, aoTocar });
+  avisos.current = { aoExibir, aoTocar };
+
+  useEffect(() => {
+    if (pedidoId == null || jaMostrado.has(pedidoId)) return undefined;
+    jaMostrado.add(pedidoId);
+    let vivo = true;
+    escolherAnuncioTelaCheia().then((e) => {
+      if (vivo && e) {
+        setEscolhido(e);
+        setAberto(true);
+      }
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [pedidoId]);
+
+  const segundos = escolhido?.segundos ?? 3;
+  const falta = faltaParaOX(inicio, agora, segundos);
+  const liberado = inicio != null && falta === 0;
+
+  // Contagem regressiva (de meio em meio segundo, para não atrasar a virada do número).
+  useEffect(() => {
+    if (!aberto || inicio == null || liberado) return undefined;
+    const t = setInterval(() => setAgora(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [aberto, inicio, liberado]);
+
+  // Se o aviso de carregado não vier, começa a contar assim mesmo.
+  useEffect(() => {
+    if (!aberto || inicio != null) return undefined;
+    const t = setTimeout(() => setInicio((i) => i ?? Date.now()), 1500);
+    return () => clearTimeout(t);
+  }, [aberto, inicio]);
+
+  // Apareceu: 1 s visível. Anda a rodada da tela cheia e conta a exibição.
+  useEffect(() => {
+    if (!aberto || inicio == null || !escolhido) return undefined;
+    const t = setTimeout(() => {
+      confirmarExibido(escolhido);
+      avisos.current.aoExibir?.(escolhido.anuncio);
+    }, EXIBICAO_MINIMA_MS);
+    return () => clearTimeout(t);
+  }, [aberto, inicio, escolhido]);
+
+  useEffect(() => {
+    if (liberado) AccessibilityInfo.announceForAccessibility?.('Você já pode fechar o anúncio.');
+  }, [liberado]);
+
+  if (!escolhido) return null;
+  const { anuncio } = escolhido;
+  const acao = textoDaAcao(anuncio);
+  const fechar = () => setAberto(false);
+  const tocar = () => {
+    if (!anuncioTocavel(anuncio)) return;
+    avisos.current.aoTocar?.(anuncio);
+    setAberto(false);
+    if (anuncio.acao.tipo === 'loja') aoAbrirLoja?.(anuncio.acao.caminho);
+    else abrirLink?.(anuncio.acao.url);
+  };
+  const larguraPeca = width - 32;
+  const alturaPeca = Math.min(larguraPeca / 2, height * 0.5);
+
+  return (
+    <Modal
+      visible={aberto}
+      animationType="fade"
+      statusBarTranslucent
+      // Voltar do Android: bloqueado durante a contagem; depois fecha (como o X).
+      onRequestClose={() => liberado && fechar()}
+    >
+      <View style={[s.tela, { paddingTop: top + 12, paddingBottom: bottom + 24 }]} accessibilityViewIsModal>
+        <View style={s.topo}>
+          <View style={s.etiqueta}>
+            <Text style={s.etiquetaTexto}>{ETIQUETA_ANUNCIO}</Text>
+          </View>
+          {liberado ? (
+            <Pressable onPress={fechar} hitSlop={12} style={s.fechar} accessibilityRole="button" accessibilityLabel="Fechar anúncio">
+              <Ionicons name="close" size={24} color={s.iconeFechar.color} />
+            </Pressable>
+          ) : (
+            <View
+              style={[s.fechar, s.contagem]}
+              accessible
+              accessibilityRole="timer"
+              accessibilityLabel={`Fechar disponível em ${falta} ${falta === 1 ? 'segundo' : 'segundos'}`}
+            >
+              <Text style={s.contagemTexto}>{falta}</Text>
+            </View>
+          )}
+        </View>
+        <View style={s.meio}>
+          <Pressable
+            onPress={tocar}
+            disabled={!anuncioTocavel(anuncio)}
+            accessibilityRole={anuncioTocavel(anuncio) ? 'link' : 'image'}
+            accessibilityLabel={rotuloDoAnuncio(anuncio)}
+          >
+            <Image
+              source={{ uri: anuncio.imagem }}
+              style={[s.peca, { width: larguraPeca, height: alturaPeca }]}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              onLoad={() => setInicio((i) => i ?? Date.now())}
+              onError={fechar}
+              accessible={false}
+            />
+          </Pressable>
+          <Text style={s.anunciante} numberOfLines={2}>
+            {anuncio.anunciante}
+          </Text>
+          {acao ? (
+            <Pressable onPress={tocar} style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+              <Text style={s.botaoTexto}>{acao}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const criarEstilos = (t) =>
+  StyleSheet.create({
+    tela: { flex: 1, backgroundColor: t.cores.cabecalho, paddingHorizontal: 16 },
+    topo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    etiqueta: { backgroundColor: t.cores.sobreImagemFundo, borderRadius: t.raio.pilula, paddingHorizontal: 10, paddingVertical: 3 },
+    etiquetaTexto: { color: t.cores.sobreImagemTexto, fontSize: 12, fontWeight: t.fontes.peso.forte },
+    fechar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.cores.sobreEscuroBotao,
+    },
+    iconeFechar: { color: t.cores.textoInverso },
+    contagem: { borderWidth: 2, borderColor: t.cores.acao },
+    contagemTexto: { color: t.cores.textoInverso, fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte },
+    meio: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+    peca: { borderRadius: t.raio.normal, backgroundColor: t.cores.placeholder },
+    anunciante: { color: t.cores.textoInverso, fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, textAlign: 'center' },
+    botao: { backgroundColor: t.cores.acao, borderRadius: t.raio.pilula, paddingHorizontal: 28, paddingVertical: 14, minWidth: 220, alignItems: 'center' },
+    botaoTexto: { color: t.cores.textoAcao, fontSize: t.fontes.tamanho.normal, fontWeight: t.fontes.peso.pesado },
+  });

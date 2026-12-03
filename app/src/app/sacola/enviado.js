@@ -10,6 +10,7 @@ import { linkCancelamento, rotuloPagamento, textoTaxa } from '../../logica/pedid
 import { Botao } from '../../componentes/basicos.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
+import { AnuncioTelaCheia } from '../../componentes/AnuncioTelaCheia.js';
 
 /** Sucesso (como PedidoEnviado.jsx do site): número, previsão, itens, total e cancelamento pelo WhatsApp. */
 export default function TelaPedidoEnviado() {
@@ -106,6 +107,15 @@ export default function TelaPedidoEnviado() {
       ) : (
         whatsapp === '' && <Text style={[s.nota, { textAlign: 'center' }]}>Para cancelar, fale com o restaurante.</Text>
       )}
+      {/* Anúncio em tela cheia por cima (o pedido já está registrado); pulado sem anúncio no ar. */}
+      <AnuncioTelaCheia
+        pedidoId={pedido.id}
+        abrirLink={(url) => Linking.openURL(url).catch(() => {})}
+        aoAbrirLoja={(caminho) => {
+          voltarAoCardapio();
+          setTimeout(() => router.push(caminho), 50);
+        }}
+      />
     </ScrollView>
   );
 }

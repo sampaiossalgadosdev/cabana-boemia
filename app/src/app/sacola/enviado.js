@@ -112,8 +112,10 @@ export default function TelaPedidoEnviado() {
         pedidoId={pedido.id}
         abrirLink={(url) => Linking.openURL(url).catch(() => {})}
         aoAbrirLoja={(caminho) => {
+          // Fecha a sacola (o pedido já está registrado) e vai à loja do anúncio. `navigate` volta
+          // para a loja se ela já estava aberta embaixo da sacola (sem empilhar uma cópia).
           voltarAoCardapio();
-          setTimeout(() => router.push(caminho), 50);
+          setTimeout(() => router.navigate(caminho), 50);
         }}
       />
     </ScrollView>

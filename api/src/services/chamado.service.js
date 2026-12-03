@@ -202,6 +202,12 @@ export async function listarParaEntregador(usuarioId, agora = new Date()) {
  * Aceite. Tudo numa transação com a linha do entregador travada; o chamado só muda com o UPDATE
  * condicionado (`aceitarSeDisponivel`), que é o que garante um entregador só por pedido.
  */
+/**
+ * Só os testes: chamado no meio do aceite, entre a leitura do chamado e a lista dos disponíveis
+ * (reproduz de propósito a corrida de dois aceites quase juntos). Em produção fica null.
+ */
+export const ganchosDeTeste = { depoisDeLerChamado: null };
+
 export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
   const chamado = await prisma.$transaction(async (tx) => {
     if (!(await entregadorRepo.travar(usuarioId, tx))) throw new ErroHttp(404, 'Entregador não encontrado', { codigo: 'NAO_ENCONTRADO' });
@@ -212,6 +218,7 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
     if (atual.status === 'ACEITO' && atual.entregadorId === usuarioId) return atual; // repetido: já é dele
     if (atual.status === 'ACEITO') throw jaAceito();
     if (atual.status === 'ENCERRADO') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
+    if (ganchosDeTeste.depoisDeLerChamado) await ganchosDeTeste.depoisDeLerChamado(pedidoId);
     const { avaliados, pendentes } = await avaliadosPara(usuarioId, agora, tx);
     // Etapa 3: dinheiro pendente bloqueia o aceite (os já aceitos continuam normais).
     if (pendentes.length) {
@@ -219,7 +226,16 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
       throw new ErroHttp(409, `Leve o dinheiro do pedido${n ? ` nº ${n}` : ''} à loja antes de aceitar outro pedido.`, { codigo: 'DINHEIRO_PENDENTE' });
     }
     const meu = avaliados.find((a) => a.pedidoId === pedidoId);
-    if (!meu) throw new ErroHttp(409, 'Você recusou este pedido.', { codigo: 'CHAMADO_RECUSADO' });
+    if (!meu) {
+      // Saiu da lista entre as leituras: outro entregador aceitou (ou o pedido encerrou) no mesmo
+      // instante. "Você recusou" só com a recusa dele gravada.
+      const depois = await repo.buscar(pedidoId, tx);
+      if (depois?.status === 'ACEITO') throw jaAceito();
+      if ((await repo.recusadosPor(usuarioId, tx)).has(pedidoId)) {
+        throw new ErroHttp(409, 'Você recusou este pedido.', { codigo: 'CHAMADO_RECUSADO' });
+      }
+      throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
+    }
     if (!meu.podeAceitar) {
       throw new ErroHttp(409, meu.motivo, { codigo: meu.bloqueio === 'BAIRRO' ? 'SO_MESMO_BAIRRO' : 'CHAMADO_MAIS_ANTIGO_PRIMEIRO' });
     }

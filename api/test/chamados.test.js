@@ -164,6 +164,52 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     assert.ok(meus.aceitos[0].loja.nome);
   });
 
+  /**
+   * A corrida que o teste acima pega só às vezes, provocada de propósito: o perdedor já leu o
+   * chamado como disponível e, antes de montar a lista dele, outro entregador aceita (ou a loja
+   * cancela). Ele precisa ouvir "já aceito" / "encerrado", nunca "Você recusou".
+   */
+  test('corrida provocada: aceito por outro (ou cancelado) entre as leituras do aceite = já aceito / encerrado; "Você recusou" só com recusa dele', async () => {
+    const [perdedor, vencedor] = [await novoEntregador(), await novoEntregador()];
+    try {
+      const { id } = await chamadoPronto();
+      chamadoService.ganchosDeTeste.depoisDeLerChamado = async () => {
+        chamadoService.ganchosDeTeste.depoisDeLerChamado = null;
+        // O que o aceite do outro deixa gravado (commit numa conexão à parte). O aceite inteiro do
+        // vencedor não serve aqui: depois do commit ele recalcula os online, inclusive a linha do
+        // perdedor, travada por esta transação parada no gancho (na vida real ninguém espera).
+        await prisma.chamadoEntrega.update({ where: { pedidoId: id }, data: { status: 'ACEITO', entregadorId: vencedor.id, aceitoEm: agora } });
+      };
+      const r = await api('POST', `/entregador/chamados/${id}/aceitar`, { token: perdedor.token });
+      assert.equal(r.status, 409);
+      assert.equal(r.corpo.erro.codigo, 'CHAMADO_JA_ACEITO', JSON.stringify(r.corpo));
+      assert.equal(r.corpo.erro.mensagem, 'Pedido já aceito por outro entregador.');
+      const c = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } });
+      assert.equal(c.entregadorId, vencedor.id, 'um pedido, um entregador');
+
+      // Cancelado pela loja no mesmo intervalo: encerrado.
+      const outro = await chamadoPronto();
+      chamadoService.ganchosDeTeste.depoisDeLerChamado = async () => {
+        chamadoService.ganchosDeTeste.depoisDeLerChamado = null;
+        // O que o cancelamento deixa no chamado (mesmo motivo do gancho acima).
+        await prisma.chamadoEntrega.update({ where: { pedidoId: outro.id }, data: { status: 'ENCERRADO', encerradoEm: agora } });
+      };
+      const e = await api('POST', `/entregador/chamados/${outro.id}/aceitar`, { token: perdedor.token });
+      assert.equal(e.status, 409);
+      assert.equal(e.corpo.erro.codigo, 'CHAMADO_ENCERRADO', JSON.stringify(e.corpo));
+
+      // Recusa de verdade: aí sim "Você recusou este pedido."
+      const terceiro = await chamadoPronto();
+      assert.equal((await api('POST', `/entregador/chamados/${terceiro.id}/recusar`, { token: perdedor.token })).status, 200);
+      const rec = await api('POST', `/entregador/chamados/${terceiro.id}/aceitar`, { token: perdedor.token });
+      assert.equal(rec.status, 409);
+      assert.equal(rec.corpo.erro.codigo, 'CHAMADO_RECUSADO');
+      assert.equal(rec.corpo.erro.mensagem, 'Você recusou este pedido.');
+    } finally {
+      chamadoService.ganchosDeTeste.depoisDeLerChamado = null;
+    }
+  });
+
   test('várias rodadas de corrida (5 pedidos × 6 entregadores): nenhum pedido com dois entregadores', async () => {
     const entregadores = [];
     for (let i = 0; i < 6; i++) entregadores.push(await novoEntregador());

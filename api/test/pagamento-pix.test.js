@@ -615,7 +615,9 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     const c = await novoCliente();
     assert.equal((await api('POST', '/cliente/telefone/enviar', { token: c.token, corpo: { telefone: '(43) 98888-0003' } })).status, 200);
     const errado = await api('POST', '/cliente/telefone/verificar', { token: c.token, corpo: { telefone: '43988880003', codigo: '000000' } });
-    assert.equal(errado.status, 401);
+    // Conta logada: código errado = 422 (um 401 faria o app e o site saírem da conta).
+    assert.equal(errado.status, 422);
+    assert.equal(errado.corpo.erro.codigo, 'CODIGO_INVALIDO');
     const ok = await api('POST', '/cliente/telefone/verificar', { token: c.token, corpo: { telefone: '43988880003', codigo: '123456' } });
     assert.equal(ok.status, 200, JSON.stringify(ok.corpo));
     assert.equal(ok.corpo.cliente.telefoneVerificado, true);

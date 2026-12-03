@@ -8,6 +8,7 @@ import * as usuarioService from '../services/usuario.service.js';
 import { normalizarWhatsapp } from '../services/configuracao.service.js';
 import * as identidadeService from '../services/identidade.service.js';
 import * as anuncioService from '../services/anuncio.service.js';
+import * as metricaAnuncioService from '../services/metricaAnuncio.service.js';
 import * as alertaService from '../services/alerta.service.js';
 import { normalizarCpfCnpj } from '../lib/documento.js';
 import { avaliarCor } from '@restaurante/shared/cores';
@@ -275,6 +276,13 @@ const anuncioAlterarSchema = z
   .object(Object.fromEntries(Object.entries(camposAnuncio).map(([k, v]) => [k, v.optional()])))
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'Nada para alterar');
 
+const diaSchema = z.string({ error: 'Informe o dia' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD').refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Dia inválido');
+const metricasSchema = z.object({
+  de: diaSchema,
+  ate: diaSchema,
+  anuncioId: z.coerce.number().int().positive().optional(),
+});
+
 /** Anúncios (só ADMIN). Sem excluir: desativar tira do ar e mantém o registro. */
 export function criarAnunciosController(relogio = () => new Date()) {
   return {
@@ -292,6 +300,11 @@ export function criarAnunciosController(relogio = () => new Date()) {
       const { id } = validar(idSchema, req.params);
       const dados = Object.fromEntries(Object.entries(validar(anuncioAlterarSchema, req.body ?? {})).filter(([, v]) => v !== undefined));
       res.json({ anuncio: await anuncioService.alterar(id, dados, relogio()) });
+    },
+    /** Resultados: exibições e cliques por anúncio e local no período (com `anuncioId`, dia a dia). */
+    async metricas(req, res) {
+      const q = validar(metricasSchema, req.query ?? {});
+      res.json(await metricaAnuncioService.relatorio(q, relogio()));
     },
   };
 }

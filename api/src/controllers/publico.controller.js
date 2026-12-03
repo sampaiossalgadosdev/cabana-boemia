@@ -2,9 +2,45 @@ import * as publicoService from '../services/publico.service.js';
 import * as lojaService from '../services/loja.service.js';
 import * as identidadeService from '../services/identidade.service.js';
 import * as anuncioService from '../services/anuncio.service.js';
+import * as metricaService from '../services/metricaAnuncio.service.js';
+import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
 import { validar } from '../lib/validar.js';
 import { dadosDaPlataforma, emailDoTitular } from '../lib/controlador.js';
 import { idSchema } from './esquemas.js';
+
+const contagem = z.number({ error: 'Contagem inválida' }).int().min(0).max(metricaService.MAX_CONTAGEM);
+/** Lote de métricas do app (só contagens; nada da pessoa). */
+const eventosSchema = z.object({
+  eventos: z
+    .array(
+      z.object({
+        anuncioId: z.number().int().positive(),
+        local: z.enum(metricaService.LOCAIS),
+        dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dia inválido'),
+        exibicoes: contagem,
+        cliques: contagem,
+      }),
+    )
+    .min(1)
+    .max(metricaService.MAX_LINHAS_POR_ENVIO),
+});
+
+/**
+ * Envios de métricas por IP (só na memória da instância; o IP não é guardado):
+ * o app manda no máximo um lote por minuto com ele aberto, mais ao sair.
+ */
+export function criarLimitadorMetricas({ limite = 30, janelaMs = 10 * 60 * 1000 } = {}) {
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res) => {
+      res.status(429).json({ erro: { mensagem: 'Muitos envios. Tente mais tarde.', codigo: 'MUITAS_TENTATIVAS' } });
+    },
+  });
+}
 
 /** @param {() => Date} relogio injetável para testes */
 export function criarPublicoController(relogio = () => new Date(), { emailTitular = emailDoTitular() } = {}) {
@@ -43,6 +79,12 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
     async anuncios(req, res) {
       const [anuncios, telaCheia] = await Promise.all([anuncioService.noAr(relogio()), anuncioService.configTelaCheia()]);
       res.json({ anuncios, telaCheia });
+    },
+    /** Métricas dos anúncios em lote (exibições de 1 s ou mais e cliques), só contagens. */
+    async eventosAnuncios(req, res) {
+      const { eventos } = validar(eventosSchema, req.body ?? {});
+      res.set('Cache-Control', 'no-store');
+      res.status(202).json(await metricaService.registrar(eventos, relogio()));
     },
     async imagemAnuncio(req, res) {
       const { id } = validar(idSchema, req.params);

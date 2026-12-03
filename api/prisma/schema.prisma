@@ -1087,12 +1087,34 @@ model Anuncio {
   atualizadoEm         DateTime       @updatedAt
 
   imagem      ImagemAnuncio @relation(fields: [imagemId], references: [id], onDelete: Restrict)
+  metricas    MetricaAnuncio[]
   destinoLoja Loja?         @relation(fields: [destinoLojaId], references: [id], onDelete: Restrict)
   criadoPor   Usuario       @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
 
   @@index([inicio, fim])
   @@index([imagemId])
   @@index([destinoLojaId])
+}
+
+enum LocalAnuncio {
+  CARROSSEL // carrossel "Patrocinado" do Início
+  TELA_CHEIA // tela cheia depois do pedido
+}
+
+/// Métricas dos anúncios: só contagens somadas por anúncio, dia (Brasília) e local, sem nada
+/// que identifique a pessoa. Exibição = visível por 1 s ou mais (o app confere).
+model MetricaAnuncio {
+  anuncioId    Int
+  dia          DateTime     @db.Date
+  local        LocalAnuncio
+  exibicoes    Int          @default(0) // CHECK >= 0
+  cliques      Int          @default(0) // CHECK >= 0
+  atualizadoEm DateTime     @default(now())
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+
+  @@id([anuncioId, dia, local])
+  @@index([dia])
 }
 
 // ───────── Mapas (geocoding e rotas pelo servidor) ─────────

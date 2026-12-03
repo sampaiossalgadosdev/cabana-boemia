@@ -96,6 +96,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/configuracoes', assincrono(ent.obterConfiguracao));
   r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));
+  r.get('/anuncios/metricas', assincrono(anuncios.metricas));
   r.post('/anuncios/imagens', corpoImagem(), assincrono(anuncios.enviarImagem));
   r.post('/anuncios', assincrono(anuncios.criar));
   r.patch('/anuncios/:id', assincrono(anuncios.alterar));

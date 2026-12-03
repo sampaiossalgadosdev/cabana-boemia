@@ -197,27 +197,153 @@ export async function definirEmail(clienteId, email) {
   return clientePublico(await clienteRepo.atualizar(clienteId, { email: email.trim().toLowerCase() }));
 }
 
+/** Limite de endereços por cliente (o mesmo do endereco.service). */
+const ENDERECOS_MAX = 10;
+
+const telefoneEmUso = () =>
+  new ErroHttp(409, 'Este telefone já está confirmado em outra conta. Entre com o celular para usar aquela conta.', {
+    codigo: 'TELEFONE_EM_USO',
+  });
+
 /**
- * Verifica o telefone da conta logada (código de 6 dígitos já conferido pelo controller):
- * grava o número e marca verificado. Outra conta já tem este telefone verificado = 409
- * TELEFONE_EM_USO (o índice único parcial também garante numa corrida).
- * @param {string} telefone 11 dígitos
+ * Uma pessoa, uma conta: a conta A (Google ou Apple) acabou de provar o número que já está
+ * verificado na conta B (criada pelo celular, ou outra). A é unida em B, numa transação com as
+ * duas linhas travadas (em ordem de id): B recebe o Google/Apple de A (e o e-mail, o nome e o
+ * aceite se faltarem), os endereços (até o limite), os pedidos, os consentimentos e os usos de
+ * campanha/cupom; a marca "só pagamento online" vale se estiver em qualquer uma; A é apagada.
+ * Recusa (409) quando B já tem OUTRO Google/Apple (não há como guardar dois) ou quando A não tem
+ * Google nem Apple (nada a unir: é uma conta de celular trocando de número).
+ * @returns {Promise<object | null>} o cadastro de B, ou null se B (já travada) não tem mais este
+ *   número verificado (o ADMIN desvinculou no meio): quem chama verifica a conta A normalmente.
  */
-export async function verificarTelefoneDaConta(clienteId, telefone, agora = new Date()) {
-  const dono = await clienteRepo.buscarVerificadoPorTelefone(telefone);
-  const emUso = () =>
-    new ErroHttp(409, 'Este telefone já está confirmado em outra conta. Entre com o celular para usar aquela conta.', {
-      codigo: 'TELEFONE_EM_USO',
+async function unirContas(tx, origemId, destinoId, telefone) {
+  const ids = [origemId, destinoId].sort((x, y) => x - y);
+  await tx.$queryRaw`SELECT "id" FROM "Cliente" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`;
+  const [a, b] = await Promise.all([
+    tx.cliente.findUnique({ where: { id: origemId } }),
+    tx.cliente.findUnique({ where: { id: destinoId } }),
+  ]);
+  if (!a) throw telefoneEmUso();
+  if (!b || !b.telefoneVerificado || b.telefone !== telefone) return null;
+  if (!a.googleId && !a.appleId) throw telefoneEmUso();
+  const conflito = (a.googleId && b.googleId && a.googleId !== b.googleId) || (a.appleId && b.appleId && a.appleId !== b.appleId);
+  if (conflito) {
+    throw new ErroHttp(
+      409,
+      `Este celular já está em outra conta ${a.googleId && b.googleId ? 'Google' : 'Apple'}. Entre com o celular para usar aquela conta.`,
+      { codigo: 'TELEFONE_EM_OUTRA_CONTA' },
+    );
+  }
+
+  // Os identificadores únicos saem de A antes de irem para B.
+  await tx.cliente.update({ where: { id: a.id }, data: { googleId: null, appleId: null } });
+  const marcaDeA = !b.somenteOnline && a.somenteOnline;
+  await tx.cliente.update({
+    where: { id: b.id },
+    data: {
+      googleId: b.googleId ?? a.googleId,
+      appleId: b.appleId ?? a.appleId,
+      email: b.email ?? a.email,
+      ...(!b.nome?.trim() && a.nome?.trim() ? { nome: a.nome } : {}),
+      ...(!b.termosVersao && a.termosVersao ? { termosVersao: a.termosVersao, termosAceitosEm: a.termosAceitosEm } : {}),
+      ...(!b.marketingEm && a.marketingEm ? { marketing: a.marketing, marketingEm: a.marketingEm } : {}),
+      ...(marcaDeA
+        ? { somenteOnline: true, somenteOnlineEm: a.somenteOnlineEm, somenteOnlinePedidoId: a.somenteOnlinePedidoId }
+        : {}),
+    },
+  });
+
+  // Endereços de A (mais novos primeiro) até o limite de B; os de B continuam como estão.
+  const deB = await tx.endereco.count({ where: { clienteId: b.id } });
+  const vagas = Math.max(0, ENDERECOS_MAX - deB);
+  const deA = await tx.endereco.findMany({ where: { clienteId: a.id }, orderBy: { criadoEm: 'desc' }, select: { id: true } });
+  const levar = deA.slice(0, vagas).map((e) => e.id);
+  if (levar.length) {
+    await tx.endereco.updateMany({
+      where: { id: { in: levar } },
+      data: { clienteId: b.id, ...(deB > 0 ? { principal: false } : {}) },
     });
-  if (dono && dono.id !== clienteId) throw emUso();
+  }
+
+  await tx.pedido.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
+  await tx.consentimento.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
+  await tx.usoCampanhaFreteGratis.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
+  if (!(await tx.usoCupomLancamento.count({ where: { clienteId: b.id } }))) {
+    await tx.usoCupomLancamento.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
+  }
+  // A sai (endereços que não couberam e os refresh dela vão juntos, por CASCADE).
+  await tx.cliente.delete({ where: { id: a.id } });
+  return tx.cliente.findUnique({ where: { id: b.id } });
+}
+
+/**
+ * Verifica o telefone da conta logada (código já conferido pelo controller): grava o número e
+ * marca verificado. Se outra conta já tem este número verificado, une a conta logada nela (ver
+ * `unirContas`): a resposta traz então a SESSÃO NOVA da outra conta (a logada deixa de existir).
+ * @param {string} telefone 11 dígitos
+ * @returns {Promise<{ cliente: object, sessao?: object, unificada: boolean }>}
+ */
+export async function verificarTelefoneDaConta(clienteId, telefone, agora = new Date(), { comRefresh = false } = {}) {
+  const dono = await clienteRepo.buscarVerificadoPorTelefone(telefone);
+  if (dono && dono.id !== clienteId) {
+    const b = await prisma.$transaction((tx) => unirContas(tx, clienteId, dono.id, telefone), { maxWait: 10000, timeout: 15000 });
+    if (b) {
+      const sessaoNova = await sessao(b, comRefresh);
+      return { cliente: sessaoNova.cliente, sessao: sessaoNova, unificada: true };
+    }
+  }
   try {
-    return clientePublico(
+    const cliente = clientePublico(
       await clienteRepo.atualizar(clienteId, { telefone, telefoneVerificado: true, telefoneVerificadoEm: agora }),
     );
+    return { cliente, unificada: false };
   } catch (err) {
-    if (ehDuplicado(err)) throw emUso();
+    if (ehDuplicado(err)) throw telefoneEmUso();
     throw err;
   }
+}
+
+/**
+ * Token de acesso ainda vale? Emitido antes de `sessoesValidasDesde` (sair de todos, telefone
+ * desvinculado) = não. `iat` é em segundos.
+ */
+export function tokenAindaValido(payload, cliente) {
+  if (!cliente?.sessoesValidasDesde) return true;
+  return Number(payload?.iat) * 1000 >= cliente.sessoesValidasDesde.getTime();
+}
+
+/** Corte das sessões: o próximo segundo cheio (token do mesmo segundo, emitido antes, cai junto). */
+const corteDasSessoes = (agora) => new Date(Math.floor(agora.getTime() / 1000) * 1000 + 1000);
+
+/**
+ * Derruba todas as sessões do cliente (app e site): refresh revogados e tokens antigos recusados.
+ * O corte usa o relógio REAL (o mesmo que assina o `iat` dos tokens), nunca um relógio injetado.
+ */
+async function derrubarSessoes(clienteId, db = prisma) {
+  await db.cliente.update({ where: { id: clienteId }, data: { sessoesValidasDesde: corteDasSessoes(new Date()) } });
+  await refreshRepo.revogarTodosDoCliente(clienteId, db);
+}
+
+/** "Sair de todos os aparelhos" (Perfil do app): inclusive este e o site. */
+export async function sairDeTodos(clienteId) {
+  await prisma.$transaction((tx) => derrubarSessoes(clienteId, tx));
+}
+
+/**
+ * ADMIN desvincula o telefone de uma conta (número reciclado pela operadora): tira o telefone e a
+ * verificação, derruba as sessões dela e registra o telefone, quem fez e o motivo. Uso de cupom e
+ * campanha daquele número continua gasto; a marca "só pagamento online" do número continua.
+ */
+export async function desvincularTelefone(clienteId, { usuarioId, motivo, agora = new Date() }) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Cliente" WHERE "id" = ${clienteId} FOR UPDATE`;
+    const c = await tx.cliente.findUnique({ where: { id: clienteId } });
+    if (!c) throw new ErroHttp(404, 'Cliente não encontrado', { codigo: 'NAO_ENCONTRADO' });
+    if (!c.telefone) throw new ErroHttp(409, 'Esta conta não tem telefone.', { codigo: 'SEM_TELEFONE' });
+    await tx.cliente.update({ where: { id: clienteId }, data: { telefone: null, telefoneVerificado: false, telefoneVerificadoEm: null } });
+    await derrubarSessoes(clienteId, tx);
+    return tx.desvinculoTelefone.create({ data: { clienteId, telefone: c.telefone, usuarioId, motivo: motivo.trim(), criadoEm: agora } });
+  });
 }
 
 /**

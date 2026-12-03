@@ -2,7 +2,8 @@ import jwt from 'jsonwebtoken';
 import { ErroHttp } from '../lib/erros.js';
 import { verificarTokenCliente } from '../lib/tokens.js';
 import { buscarPorId } from '../repositories/cliente.repository.js';
-import { clientePublico, garantirTelefone } from '../services/cliente.service.js';
+import { clientePublico, garantirTelefone, tokenAindaValido } from '../services/cliente.service.js';
+import { comMarcaDoNumero } from '../services/marcaTelefone.service.js';
 
 /**
  * Exige `Authorization: Bearer <token do cliente>`. O token da equipe não
@@ -30,8 +31,13 @@ export async function autenticarCliente(req, res, next) {
     if (!cliente) {
       throw new ErroHttp(401, 'Sessão inválida. Entre de novo.', { codigo: 'NAO_AUTENTICADO' });
     }
+    // "Sair de todos os aparelhos" / "Desvincular telefone": token emitido antes não vale mais.
+    if (!tokenAindaValido(payload, cliente)) {
+      throw new ErroHttp(401, 'Sessão encerrada. Entre de novo.', { codigo: 'SESSAO_ENCERRADA' });
+    }
 
-    req.cliente = clientePublico(cliente);
+    // A marca "só pagamento online" vale também pelo número verificado (marcaTelefone.service).
+    req.cliente = clientePublico(await comMarcaDoNumero(cliente));
     next();
   } catch (err) {
     next(err);

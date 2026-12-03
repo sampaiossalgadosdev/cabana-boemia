@@ -24,6 +24,7 @@ import { valorDaPerda, esperaParaNaoAtendeu, situacaoDaEntrega, dinheiroPendente
 import * as repo from '../repositories/chamado.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as configuracao from './configuracaoPlataforma.service.js';
+import { desmarcarNumero, marcarNumero } from './marcaTelefone.service.js';
 import { OPCOES_TRANSACAO, STATUS_ABERTOS, ehDaLoja, pedidoDaEquipe, cancelarNaTransacao, avisarCancelamento } from './pedido.service.js';
 import { finalizarNaTransacao, avisarFinalizado } from './equipe.service.js';
 import * as ilhaService from './ilha.service.js';
@@ -285,6 +286,8 @@ export async function pedidoDevolvido(lojaId, pedidoId, { usuarioId = null, agor
         data: { somenteOnline: true, somenteOnlineEm: agora, somenteOnlinePedidoId: pedidoId },
       });
     }
+    // E o número do pedido: qualquer conta que verificar este telefone herda a marca.
+    await marcarNumero(tx, { telefone: p.telefone, pedidoId, clienteId: p.clienteId ?? null, agora });
     await tx.ocorrenciaEntrega.create({
       data: {
         tipo: 'CLIENTE_NAO_ATENDEU',
@@ -435,13 +438,18 @@ export async function listarClientesMarcados() {
   return linhas;
 }
 
-/** ADMIN desmarca o cliente (volta a poder pagar na entrega). */
+/**
+ * ADMIN desmarca o cliente (volta a poder pagar na entrega): a conta e o número dela (senão a
+ * marca do número continuaria valendo e o botão não teria efeito).
+ */
 export async function desmarcarCliente(clienteId) {
+  const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { telefone: true } });
   const { count } = await prisma.cliente.updateMany({
     where: { id: clienteId, somenteOnline: true },
     data: { somenteOnline: false, somenteOnlineEm: null, somenteOnlinePedidoId: null },
   });
-  if (!count) throw new ErroHttp(404, 'Cliente não encontrado ou não marcado', { codigo: 'NAO_ENCONTRADO' });
+  const numero = cliente?.telefone ? await desmarcarNumero(cliente.telefone) : false;
+  if (!count && !numero) throw new ErroHttp(404, 'Cliente não encontrado ou não marcado', { codigo: 'NAO_ENCONTRADO' });
   return { desmarcado: true };
 }
 

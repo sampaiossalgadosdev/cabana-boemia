@@ -53,6 +53,7 @@ const configSchema = z
     recusasSeguidasMax: inteiro(1, 50, 'o número de recusas').optional(),
     esperaClienteNaoAtendeuMin: inteiro(1, 60, 'os minutos').optional(),
     percentualEntregador: inteiro(0, 100, 'o percentual').optional(),
+    exigirTelefoneVerificado: z.boolean({ error: 'Use verdadeiro ou falso' }).optional(),
   })
   .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
 

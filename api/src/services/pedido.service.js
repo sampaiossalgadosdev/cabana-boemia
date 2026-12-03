@@ -1107,6 +1107,7 @@ export async function criarPedidoDoSite(
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
+  await garantirTelefoneVerificado(cliente);
   if (cliente.somenteOnline && !pagamentoOnline) throw somenteOnline();
   if (pagamentoOnline && !cliente.email) {
     throw new ErroHttp(422, 'Informe seu e-mail para pagar pelo app', { codigo: 'EMAIL_OBRIGATORIO' });
@@ -1126,6 +1127,21 @@ export async function criarPedidoDoSite(
     agora,
     mapas,
     env,
+  });
+}
+
+/**
+ * Pedido do app e do site só com o telefone verificado por código, quando o ADMIN liga
+ * "Exigir telefone verificado para pedir" (configuração da plataforma; nasce desligado).
+ * O PDV não passa por aqui.
+ */
+export async function garantirTelefoneVerificado(cliente) {
+  if (cliente.telefoneVerificado) return;
+  const { exigirTelefoneVerificado } = await configuracaoPlataforma.obter();
+  if (!exigirTelefoneVerificado) return;
+  throw new ErroHttp(422, 'Confirme seu celular com o código por SMS para fazer o pedido.', {
+    codigo: 'TELEFONE_NAO_VERIFICADO',
+    detalhes: { telefone: cliente.telefone ?? null },
   });
 }
 

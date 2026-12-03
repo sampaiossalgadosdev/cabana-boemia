@@ -11,6 +11,7 @@ import * as ent from '../controllers/entregador.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
 import { criarCupomAdminController } from '../controllers/cupomLancamento.controller.js';
+import { criarClientesAdminController } from '../controllers/clienteAdmin.controller.js';
 
 /**
  * Rotas da plataforma (Taaki Delivery): só ADMIN (o DONO leva 403), nunca em cache.
@@ -27,6 +28,7 @@ import { criarCupomAdminController } from '../controllers/cupomLancamento.contro
  *   globais da plataforma e a tabela de bairros do Taaki (lojas com entregador do Taaki).
  * - Pagamento dos entregadores: fechamento diário (03:00), visão do Taaki e "Marcar como pago".
  * - Cupom de lançamento: ligar, período, regra, teto total e o desconto por loja.
+ * - Clientes: busca por telefone ou e-mail, desvincular telefone, desmarcar o número e o histórico.
  */
 /** Corpo cru da imagem (até 500 KB; o tipo é conferido pelos bytes no service). */
 export const corpoImagem = () => express.raw({ type: () => true, limit: '520kb' });
@@ -41,6 +43,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const entregas = criarEntregaAdminController(relogio);
   const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
   const cupom = criarCupomAdminController();
+  const clientes = criarClientesAdminController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -77,6 +80,11 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/entregas/ocorrencias', assincrono(entregas.ocorrencias));
   r.get('/clientes-marcados', assincrono(entregas.clientesMarcados));
   r.post('/clientes/:id/desmarcar', assincrono(entregas.desmarcarCliente));
+  // Clientes (verificação por SMS): busca, desvincular telefone, desmarcar o número e o histórico.
+  r.get('/clientes', assincrono(clientes.buscar));
+  r.get('/clientes/desvinculos', assincrono(clientes.historico));
+  r.post('/clientes/:id/desvincular-telefone', assincrono(clientes.desvincularTelefone));
+  r.post('/telefones/desmarcar', assincrono(clientes.desmarcarTelefone));
   // Fechamento diário dos entregadores (Etapa 4; Pix manual).
   r.get('/pagamentos-entregadores', assincrono(pagEntregadores.listar));
   r.get('/pagamentos-entregadores/:id', assincrono(pagEntregadores.detalhe));

@@ -6,7 +6,7 @@ import { problemasNosSegredos } from './lib/tokens.js';
 import { credenciaisApple } from './lib/apple.js';
 import { emailDoTitular } from './lib/controlador.js';
 import { lerHostsTaaki, origensPermitidas } from './lib/dominios.js';
-import { ehProducao, problemasNoVerificador } from './lib/verificadorTelefone.js';
+import { ehProducao, lerRevisor, limitesSms, problemasNoVerificador } from './lib/verificadorTelefone.js';
 import { campanhaAtivada, campanhaLigada, problemaNoSegredo, problemasNaCampanha, problemasNoPagamentoOnline } from './lib/pagamentoOnline.js';
 import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
 import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
@@ -56,6 +56,12 @@ if ((process.env.PHONE_VERIFIER ?? '').trim() === 'test') {
   } else {
     console.warn('Aviso: login com celular no modo TESTE (PHONE_VERIFIER=test): só os números de PHONE_TEST_NUMBERS, sem SMS.');
   }
+} else if ((process.env.PHONE_VERIFIER ?? '').trim() === 'comtele') {
+  const { hora, dia } = limitesSms();
+  console.log(`Login com celular: SMS pela Comtele (limite global de ${hora} por hora e ${dia} por dia).`);
+}
+if (lerRevisor(process.env.PHONE_REVISOR).revisor) {
+  console.log('Login com celular: número do revisor das lojas (PHONE_REVISOR) ativo, sem SMS.');
 }
 
 if (!process.env.GOOGLE_CLIENT_ID) {

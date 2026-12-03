@@ -11,6 +11,7 @@ import * as lojaRepo from '../repositories/loja.repository.js';
 import { formasDaLoja, pagamentoOnlineLigado } from '../lib/pagamentoOnline.js';
 import { identidade } from './identidade.service.js';
 import * as bairroService from './bairro.service.js';
+import * as configuracaoPlataforma from './configuracaoPlataforma.service.js';
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
 import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 
@@ -146,5 +147,8 @@ export async function config(lojaId) {
     formasPagamento: formasDaLoja(c, pagamentoOnlineLigado() ? await lojaRepo.buscarConexaoMp(lojaId) : null),
     // O Client ID OAuth é público: o site precisa dele para desenhar o botão do Google.
     googleClientId: process.env.GOOGLE_CLIENT_ID || null,
+    // "Exigir telefone verificado para pedir" (plataforma): o checkout do app e do site pede o
+    // código antes de enviar (a API recusa com 422 TELEFONE_NAO_VERIFICADO de qualquer jeito).
+    exigeTelefoneVerificado: (await configuracaoPlataforma.obter()).exigirTelefoneVerificado,
   };
 }

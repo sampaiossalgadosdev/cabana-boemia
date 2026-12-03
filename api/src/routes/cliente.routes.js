@@ -60,9 +60,10 @@ export function criarClienteRoutes({
   r.get('/me', c.me);
   r.put('/me', assincrono(c.atualizarMe));
   r.delete('/me', assincrono(c.excluirConta));
+  r.post('/sair-de-todos', assincrono(c.sairDeTodos));
   r.post('/aceite', assincrono(c.aceitarTermos));
   r.put('/email', assincrono(c.definirEmail));
-  // Verificar o telefone da conta logada (campanha): mesmo verificador e mesmos limites do login.
+  // Verificar o telefone da conta logada (pedido, cupom, campanha): mesmo verificador e limites do login.
   r.post('/telefone/enviar', tel.porIp, tel.reenvio, tel.porHora, assincrono(c.enviarCodigoDaConta));
   r.post('/telefone/verificar', tel.errosCodigo, assincrono(c.verificarTelefoneDaConta));
   r.put('/marketing', assincrono(c.definirMarketing));

@@ -1,6 +1,7 @@
 /**
  * Configurações globais da plataforma (ADMIN), uma linha só (id = 1, criada pela migration):
- * tempos e limites dos entregadores e o percentual do entregador na taxa de entrega do Taaki.
+ * tempos e limites dos entregadores, o percentual do entregador na taxa de entrega do Taaki e o
+ * interruptor "Exigir telefone verificado para pedir" (app e site; nasce desligado).
  */
 import { prisma } from '../lib/prisma.js';
 
@@ -10,6 +11,7 @@ export const PADRAO = Object.freeze({
   recusasSeguidasMax: 5,
   esperaClienteNaoAtendeuMin: 5,
   percentualEntregador: 100,
+  exigirTelefoneVerificado: false,
 });
 
 const CAMPOS = Object.keys(PADRAO);

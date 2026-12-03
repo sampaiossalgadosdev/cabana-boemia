@@ -304,7 +304,22 @@ export function criarClienteController(
       if (!(await verificadorTelefone.conferirCodigo(telefone, codigo))) {
         throw new ErroHttp(401, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
       }
-      res.json({ cliente: await clienteService.verificarTelefoneDaConta(req.cliente.id, telefone.slice(3), relogio()) });
+      const { refresh } = validar(entrarTelefoneSchema, req.body);
+      const r = await clienteService.verificarTelefoneDaConta(req.cliente.id, telefone.slice(3), relogio(), { comRefresh: refresh === true });
+      // Uma pessoa, uma conta: o número já era de outra conta, que absorveu esta. A sessão
+      // desta conta deixa de valer: o app e o site trocam pela nova (token, e no app o refresh).
+      if (r.unificada) {
+        await registrarAcesso({ clienteId: r.cliente.id, ip: req.ip, evento: 'LOGIN' });
+        return res.json({ cliente: r.cliente, unificada: true, token: r.sessao.token, ...(r.sessao.refreshToken && { refreshToken: r.sessao.refreshToken }) });
+      }
+      res.json({ cliente: r.cliente, unificada: false });
+    },
+
+    /** "Sair de todos os aparelhos" (Perfil): derruba o app em todos os aparelhos e o site. */
+    async sairDeTodos(req, res) {
+      await clienteService.sairDeTodos(req.cliente.id);
+      await registrarAcesso({ clienteId: req.cliente.id, ip: req.ip, evento: 'SAIR_TODOS' });
+      res.status(204).end();
     },
 
     /** Histórico de todas as lojas (cada pedido traz `loja`); `lojaSlug` filtra uma. */

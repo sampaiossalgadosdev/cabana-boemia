@@ -64,6 +64,12 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
   tamanho.current = seq.length;
   const posicao = useRef(0);
   posicao.current = idx;
+  // Rolagem feita pelo app (avanço automático): as rolagens até o alvo não são do cliente.
+  const rolandoPeloApp = useRef(null);
+  const rolarPeloApp = (offset, animado) => {
+    rolandoPeloApp.current = { alvo: offset, ate: Date.now() + 1000 };
+    lista.current?.scrollToOffset({ offset, animated: animado });
+  };
 
   const emFoco = useIsFocused();
   const appAtivo = useAppAtivo();
@@ -88,7 +94,7 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
       setSeq(sequenciaDaRodada(estado, contador.current));
       setIdx(0);
       setArrastadoEm(null);
-      lista.current?.scrollToOffset({ offset: 0, animated: false });
+      rolarPeloApp(0, false);
     } catch {
       // sem rede ou API fora: mantém o que já estava (ou nada)
     }
@@ -130,21 +136,38 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
       setArrastadoEm(null);
       const i = posicao.current + 1;
       if (i >= tamanho.current) return;
-      lista.current?.scrollToOffset({ offset: i * passo, animated: !semAnimacao });
+      rolarPeloApp(i * passo, !semAnimacao);
       setIdx(i);
     }, espera);
     return () => clearTimeout(t);
   }, [idx, visto, leitor, arrastando, segurando, quantidade, arrastadoEm, passo, semAnimacao]);
 
-  const arrastou = useRef(false);
-  const fimDoArrasto = (e) => {
-    if (!arrastou.current) return; // fim de uma animação do avanço automático (iOS)
-    arrastou.current = false;
-    setArrastando(false);
-    setArrastadoEm(Date.now());
-    const i = Math.round(e.nativeEvent.contentOffset.x / passo);
-    setIdx(Math.max(0, Math.min(i, seq.length - 1)));
+  // Arrasto do cliente = qualquer rolagem que não seja o avanço automático (vale no Android,
+  // no iPhone e na web, que não tem os eventos de arrastar). Termina 250 ms depois da última
+  // rolagem (o encaixe no anúncio também rola): aí fica 15 s parado no anúncio em que parou.
+  const fimDoArrasto = useRef(null);
+  const ultimoX = useRef(0);
+  const aoRolarLista = (e) => {
+    const x = e.nativeEvent.contentOffset.x;
+    ultimoX.current = x;
+    const auto = rolandoPeloApp.current;
+    if (auto && Date.now() < auto.ate) {
+      if (Math.abs(x - auto.alvo) < 2) rolandoPeloApp.current = null;
+      return;
+    }
+    rolandoPeloApp.current = null;
+    agendarFimDoArrasto();
   };
+  const agendarFimDoArrasto = () => {
+    setArrastando(true);
+    clearTimeout(fimDoArrasto.current);
+    fimDoArrasto.current = setTimeout(() => {
+      setArrastando(false);
+      setArrastadoEm(Date.now());
+      setIdx(Math.max(0, Math.min(Math.round(ultimoX.current / passo), tamanho.current - 1)));
+    }, 250);
+  };
+  useEffect(() => () => clearTimeout(fimDoArrasto.current), []);
 
   if (!seq.length) return null;
 
@@ -161,16 +184,14 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: MARGEM, gap: VAO }}
         getItemLayout={(_, i) => ({ length: passo, offset: passo * i, index: i })}
+        // Dedo começou a arrastar (Android/iPhone): para já, mesmo no meio do avanço automático.
         onScrollBeginDrag={() => {
-          arrastou.current = true;
-          setArrastando(true);
+          rolandoPeloApp.current = null;
+          agendarFimDoArrasto();
         }}
-        onMomentumScrollEnd={fimDoArrasto}
-        onScrollEndDrag={(e) => {
-          // Sem impulso (soltou devagar) o Android pode não mandar o fim do impulso.
-          const v = e.nativeEvent.velocity?.x ?? 0;
-          if (Math.abs(v) < 0.05) fimDoArrasto(e);
-        }}
+        onScrollEndDrag={agendarFimDoArrasto}
+        onScroll={aoRolarLista}
+        scrollEventThrottle={32}
         renderItem={({ item }) => {
           const a = anuncios[item.id];
           if (!a) return <View style={{ width: largura }} />;

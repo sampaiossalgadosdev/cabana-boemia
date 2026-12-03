@@ -153,3 +153,13 @@ test('repetir com saldo: preço de agora, observação mantida, nunca passa do m
   assert.deepEqual(cheio.indisponiveis, ['X-Bacon']);
   assert.equal(avisosDaRepeticaoComSaldo(cheio).abrirSacola, false);
 });
+
+test('envio: 422 TELEFONE_NAO_VERIFICADO abre a verificação do celular', async () => {
+  const { interpretarErroDoEnvio } = await import('../src/logica/checkout.js');
+  const { ErroApi } = await import('../src/lib/api.js');
+  const e = new ErroApi(422, { mensagem: 'Confirme seu celular com o código por SMS para fazer o pedido.', codigo: 'TELEFONE_NAO_VERIFICADO' });
+  assert.deepEqual(interpretarErroDoEnvio(e, { itens: [], taxaBairroCentavos: 0, taxaEntregaCentavos: 0 }), {
+    acao: 'verificar',
+    mensagem: 'Confirme seu celular com o código por SMS para fazer o pedido.',
+  });
+});

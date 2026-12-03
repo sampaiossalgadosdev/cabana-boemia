@@ -119,5 +119,7 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.codigo === 'ENDERECO_INCOMPLETO') return { acao: 'completar', mensagem: erro.message };
   // Loja com os entregadores do Taaki e ninguém disponível: só retirada (se a loja aceita).
   if (erro?.codigo === 'SEM_ENTREGADORES') return { acao: 'semEntregadores', mensagem: erro.message };
+  // "Exigir telefone verificado para pedir" ligado e a conta sem o celular confirmado: abre a verificação.
+  if (erro?.codigo === 'TELEFONE_NAO_VERIFICADO') return { acao: 'verificar', mensagem: erro.message };
   return { acao: 'mensagem', mensagem: erro?.status ? erro.message : ERRO_GENERICO_ENVIO };
 }

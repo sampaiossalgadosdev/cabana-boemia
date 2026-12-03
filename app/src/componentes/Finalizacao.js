@@ -22,6 +22,7 @@ import {
   TEXTO_CUPOM_VERIFICAR,
 } from '../logica/pagamento.js';
 import { VerificarTelefone } from './VerificarTelefone.js';
+import { TEXTO_CONFIRMAR_PARA_PEDIR, precisaVerificarParaPedir } from '../logica/loginCelular.js';
 import { AVISO_SOMENTE_ONLINE, ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
 import { enderecoInicialNaLoja, taxaNaLoja } from '../logica/lojas.js';
 import { useEstilos, useTema } from '../tema/tema.js';
@@ -69,6 +70,8 @@ export function Finalizacao({ onEditarTelefone }) {
   // Loja com os entregadores do Taaki sem ninguém disponível (config, recarregada a cada 30 s
   // com o cardápio; ou a recusa da API no envio): só retirada. O aviso some sozinho.
   const [recusadoSemEntregadores, setRecusadoSemEntregadores] = useState(false);
+  // A API recusou por telefone não verificado (422 TELEFONE_NAO_VERIFICADO), mesmo com a config antiga.
+  const [recusadoNaoVerificado, setRecusadoNaoVerificado] = useState(false);
   const semEntregadores = loja?.entregadoresDisponiveis === false || (recusadoSemEntregadores && loja?.entregadoresDisponiveis !== true);
   const [etapa, setEtapa] = useState('confirmar'); // 'confirmar' | 'pino' | 'pagamento'
   // Endereços em que a pessoa tocou "Agora não" no pino (só neste checkout).
@@ -346,6 +349,8 @@ export function Finalizacao({ onEditarTelefone }) {
   const cartaoOnline = forma === CARTAO_APP;
   const online = pixOnline || cartaoOnline;
   const precisaEmail = online && (!cliente.email || pedirEmail);
+  // "Exigir telefone verificado para pedir": o pedido só sai com o celular confirmado por SMS.
+  const precisaVerificar = precisaVerificarParaPedir(loja, cliente, recusadoNaoVerificado);
 
   const enviar = async () => {
     setErro('');
@@ -353,6 +358,7 @@ export function Finalizacao({ onEditarTelefone }) {
     if (troco.erro) return setErro(troco.erro);
     if (!podePedir) return setErro('Estamos fechados ou sem conexão agora: não dá para enviar o pedido.');
     if (precisaEmail && !emailValido(emailTexto)) return setErro('Informe um e-mail válido para pagar pelo app.');
+    if (precisaVerificar) return setErro(TEXTO_CONFIRMAR_PARA_PEDIR);
     setEnviando(true);
     let criado = false;
     try {
@@ -426,6 +432,11 @@ export function Finalizacao({ onEditarTelefone }) {
         setErro(r.mensagem);
         return;
       }
+      if (r.acao === 'verificar') {
+        setRecusadoNaoVerificado(true);
+        setErro(r.mensagem);
+        return;
+      }
       if (r.acao === 'completar') {
         setAvisoEndereco(r.mensagem);
         setEtapa('confirmar');
@@ -488,7 +499,19 @@ export function Finalizacao({ onEditarTelefone }) {
         />
       )}
 
-      {previa?.verificarTelefoneCupom && (
+      {precisaVerificar && (
+        <VerificarTelefone
+          obrigatorio
+          texto={TEXTO_CONFIRMAR_PARA_PEDIR}
+          aoVerificar={() => {
+            setRecusadoNaoVerificado(false);
+            setErro('');
+            setVersaoPrevia((n) => n + 1);
+          }}
+        />
+      )}
+
+      {!precisaVerificar && previa?.verificarTelefoneCupom && (
         <VerificarTelefone
           texto={TEXTO_CUPOM_VERIFICAR}
           aoVerificar={(novo) => {
@@ -498,7 +521,7 @@ export function Finalizacao({ onEditarTelefone }) {
         />
       )}
 
-      {previa?.campanha?.disponivelSeVerificar && (
+      {!precisaVerificar && previa?.campanha?.disponivelSeVerificar && (
         <VerificarTelefone
           aoVerificar={(novo) => {
             aplicarCliente(novo);
@@ -566,7 +589,7 @@ export function Finalizacao({ onEditarTelefone }) {
         titulo={enviando ? 'Enviando…' : `${pixOnline ? 'Gerar Pix' : cartaoOnline ? 'Pagar com cartão' : 'Enviar pedido'} · ${formatarPreco(resumo.totalCentavos)}`}
         onPress={enviar}
         carregando={enviando}
-        desabilitado={itens.length === 0}
+        desabilitado={itens.length === 0 || precisaVerificar}
         bloco
         estilo={{ marginTop: 16 }}
       />

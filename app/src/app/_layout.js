@@ -14,6 +14,7 @@ import { UltimoPedidoProvider } from '../estado/UltimoPedido.js';
 import { TelaSemInternet } from '../componentes/TelaSemInternet.js';
 import { AceiteTermos } from '../componentes/AceiteTermos.js';
 import { PedirNome } from '../componentes/PedirNome.js';
+import { ConfirmeSeuCelular } from '../componentes/ConfirmeSeuCelular.js';
 import { RetomarPix } from '../componentes/RetomarPix.js';
 import { EntregadorProvider, useEntregador } from '../estado/Entregador.js';
 import { AreaEntregador } from '../componentes/AreaEntregador.js';
@@ -78,6 +79,7 @@ function Navegacao() {
         <>
           <AceiteTermos />
           <PedirNome />
+          <ConfirmeSeuCelular />
           <RetomarPix />
         </>
       )}

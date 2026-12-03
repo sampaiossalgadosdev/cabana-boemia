@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatarTelefone, mascararTelefone, normalizarTelefone } from '@restaurante/shared/telefone';
 import { useCliente } from '../estado/Cliente.js';
-import * as api from '../lib/api.js';
 import {
   MENSAGEM_TELEFONE_INVALIDO,
   REENVIO_SEGUNDOS,
@@ -19,16 +18,14 @@ import { Botao } from './basicos.js';
 import { Campo, TextoErro } from './formulario.js';
 
 /**
- * Faixa do checkout "Verifique seu telefone para ganhar frete grátis na primeira compra" (ou, com
- * `texto`, a do cupom de lançamento)
- * (campanha da plataforma; só vale com o telefone confirmado por código). Mesmo fluxo do
- * login com celular (número → código de 6 números → reenviar depois de 60 s), mas na conta
- * já logada: a API marca o telefone desta conta como verificado. `aoVerificar` recebe o cadastro novo.
+ * Formulário "confirmar o celular" da conta logada: número → código de 6 números (o Android
+ * sugere o código do SMS; o iPhone também, no teclado) → reenviar depois de 60 s. A API marca o
+ * telefone desta conta como verificado ou, se o número já é de outra conta, une as duas e o app
+ * troca a sessão (estado/Cliente.js). `aoVerificar` recebe o cadastro novo.
  */
-export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
+export function FormVerificarTelefone({ aoVerificar, aoCancelar, textoCancelar = 'Agora não', autoFoco = false }) {
   const s = useEstilos(criarEstilos);
-  const { cliente, chamar } = useCliente();
-  const [aberto, setAberto] = useState(false);
+  const { cliente, enviarCodigoDaConta, verificarTelefoneDaConta } = useCliente();
   const [etapa, setEtapa] = useState('numero'); // 'numero' | 'codigo'
   const [celular, setCelular] = useState(cliente?.telefone ? formatarTelefone(cliente.telefone) : '');
   const [codigo, setCodigo] = useState('');
@@ -49,12 +46,13 @@ export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
     if (!celularValido(celular)) return setErro(MENSAGEM_TELEFONE_INVALIDO);
     setOcupado(true);
     try {
-      const r = await chamar((token) => api.enviarCodigoDaConta(token, normalizarTelefone(celular)));
+      const r = await enviarCodigoDaConta(normalizarTelefone(celular));
       setLiberaEm(Date.now() + (r?.reenviarEmSegundos ?? REENVIO_SEGUNDOS) * 1000);
+      setCodigo('');
       setEtapa('codigo');
     } catch (e) {
       const r = interpretarErroCelular(e);
-      if (r.segundos) setLiberaEm(Date.now() + r.segundos * 1000);
+      if (r.esperarSegundos) setLiberaEm(Date.now() + r.esperarSegundos * 1000);
       setErro(r.mensagem);
     } finally {
       setOcupado(false);
@@ -66,26 +64,16 @@ export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
     setErro('');
     setOcupado(true);
     try {
-      const r = await chamar((token) => api.verificarTelefoneDaConta(token, { telefone: normalizarTelefone(celular), codigo: valor }));
-      aoVerificar?.(r.cliente);
+      const r = await verificarTelefoneDaConta(normalizarTelefone(celular), valor);
+      aoVerificar?.(r.cliente, r);
     } catch (e) {
-      setErro(e?.codigo === 'TELEFONE_EM_USO' ? e.message : interpretarErroCelular(e).mensagem);
+      setErro(interpretarErroCelular(e).mensagem);
       setOcupado(false);
     }
   };
 
-  if (!aberto) {
-    return (
-      <View style={s.faixa}>
-        <Text style={s.texto}>{texto}</Text>
-        <Botao titulo="Verificar" variante="secundario" onPress={() => setAberto(true)} />
-      </View>
-    );
-  }
-
   return (
-    <View style={s.faixa}>
-      <Text style={s.texto}>{texto}</Text>
+    <View style={s.form}>
       {etapa === 'numero' ? (
         <>
           <Campo
@@ -95,13 +83,17 @@ export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
             keyboardType="phone-pad"
             autoComplete="tel"
             placeholder="(43) 99999-0000"
+            autoFocus={autoFoco}
+            returnKeyType="send"
+            onSubmitEditing={enviar}
           />
           <TextoErro>{erro}</TextoErro>
-          <Botao titulo="Enviar código" onPress={enviar} carregando={ocupado} desabilitado={segundos > 0} bloco estilo={{ marginTop: 8 }} />
+          <Botao titulo="Enviar código por SMS" onPress={enviar} carregando={ocupado} desabilitado={segundos > 0} bloco estilo={{ marginTop: 8 }} />
+          {segundos > 0 && <Text style={s.nota}>{textoReenvio(segundos)}</Text>}
         </>
       ) : (
         <>
-          <Text style={s.nota}>{`Digite o código enviado para ${celular}.`}</Text>
+          <Text style={s.nota}>{`Digite o código enviado por SMS para ${celular}.`}</Text>
           <Campo
             rotulo="Código"
             value={codigo}
@@ -114,14 +106,42 @@ export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA }) {
             textContentType="oneTimeCode"
             autoComplete="sms-otp"
             maxLength={6}
+            autoFocus
           />
           <TextoErro>{erro}</TextoErro>
           <Botao titulo="Confirmar" onPress={() => verificar()} carregando={ocupado} bloco estilo={{ marginTop: 8 }} />
           <Botao titulo={textoReenvio(segundos)} variante="texto" onPress={enviar} desabilitado={segundos > 0 || ocupado} />
-          <Botao titulo="Trocar número" variante="texto" onPress={() => setEtapa('numero')} />
+          <Botao titulo="Trocar número" variante="texto" onPress={() => setEtapa('numero')} desabilitado={ocupado} />
         </>
       )}
-      <Botao titulo="Agora não" variante="texto" onPress={() => setAberto(false)} />
+      {aoCancelar && <Botao titulo={textoCancelar} variante="texto" onPress={aoCancelar} desabilitado={ocupado} />}
+    </View>
+  );
+}
+
+/**
+ * Faixa do checkout: "Verifique seu telefone para ganhar frete grátis na primeira compra" (ou,
+ * com `texto`, a do cupom de lançamento ou a do pedido). `obrigatorio` = o pedido só sai com o
+ * celular confirmado ("Exigir telefone verificado para pedir"): a faixa já vem aberta e sem
+ * "Agora não". `aoVerificar` recebe o cadastro novo.
+ */
+export function VerificarTelefone({ aoVerificar, texto = TEXTO_CAMPANHA, obrigatorio = false }) {
+  const s = useEstilos(criarEstilos);
+  const [aberto, setAberto] = useState(obrigatorio);
+
+  if (!aberto) {
+    return (
+      <View style={s.faixa}>
+        <Text style={s.texto}>{texto}</Text>
+        <Botao titulo="Verificar" variante="secundario" onPress={() => setAberto(true)} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.faixa} accessibilityRole={obrigatorio ? 'alert' : undefined}>
+      <Text style={s.texto}>{texto}</Text>
+      <FormVerificarTelefone aoVerificar={aoVerificar} aoCancelar={obrigatorio ? undefined : () => setAberto(false)} />
     </View>
   );
 }
@@ -139,4 +159,5 @@ const criarEstilos = (t) =>
     },
     texto: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, fontWeight: t.fontes.peso.forte },
     nota: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave },
+    form: { gap: 8 },
   });

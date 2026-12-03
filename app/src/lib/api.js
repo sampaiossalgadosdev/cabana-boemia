@@ -265,7 +265,10 @@ export const enviarCodigoDaConta = (token, telefone) => requisitar('POST', '/cli
 
 /** Confere o código e marca o telefone da conta como verificado → { cliente }. */
 export const verificarTelefoneDaConta = (token, { telefone, codigo }) =>
-  requisitar('POST', '/cliente/telefone/verificar', { token, corpo: { telefone, codigo } });
+  requisitar('POST', '/cliente/telefone/verificar', { token, corpo: { telefone, codigo, refresh: true } });
+
+/** POST /cliente/sair-de-todos → 204: derruba a conta em todos os aparelhos (e no site), inclusive este. */
+export const sairDeTodos = (token) => requisitar('POST', '/cliente/sair-de-todos', { token });
 
 /** GET /cliente/pedidos/ultimo?lojaSlug → { pedido | null } (o último daquela loja) */
 export const buscarUltimoPedido = (token, lojaSlug) =>

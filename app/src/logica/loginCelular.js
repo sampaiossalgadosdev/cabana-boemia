@@ -46,10 +46,17 @@ export function interpretarErroCelular(erro) {
     case 'CODIGO_INVALIDO':
       return { mensagem: 'Código errado. Confira os 6 números e tente de novo.', campo: 'codigo' };
     case 'SMS_INDISPONIVEL':
+      // A API explica o motivo (limite global, SMS fora do ar, verificação desligada).
       return {
-        mensagem: 'Verificação por SMS ainda não disponível para este número. Entre com Google ou Apple.',
+        mensagem:
+          erro.message && !/^Erro \d{3}$/.test(erro.message)
+            ? erro.message
+            : 'Verificação por SMS ainda não disponível para este número. Entre com Google ou Apple.',
         campo: 'geral',
       };
+    case 'TELEFONE_EM_USO':
+    case 'TELEFONE_EM_OUTRA_CONTA':
+      return { mensagem: erro.message, campo: 'celular' };
     case 'AGUARDE_REENVIO':
       return { mensagem: 'Aguarde para pedir outro código.', campo: 'geral', esperarSegundos: segundos };
     case 'MUITOS_ENVIOS':
@@ -72,5 +79,25 @@ export function textoEspera(segundos) {
   const min = Math.ceil(segundos / 60);
   return `${min} minuto${min === 1 ? '' : 's'}`;
 }
+
+/** Texto do checkout quando o pedido exige o celular confirmado. */
+export const TEXTO_CONFIRMAR_PARA_PEDIR = 'Confirme seu celular com o código por SMS para fazer o pedido.';
+
+/**
+ * Tela "Confirme seu celular" (dá para pular): logo depois de entrar com Google ou Apple, com a
+ * conta sem telefone verificado, depois do aceite dos termos e do nome.
+ */
+export const precisaConfirmarCelular = (status, cliente, { acabouDeEntrar = false, pulou = false } = {}) =>
+  status === 'logado' &&
+  acabouDeEntrar &&
+  !pulou &&
+  Boolean(cliente) &&
+  !cliente.telefoneVerificado &&
+  !cliente.precisaAceite &&
+  !cliente.precisaNome;
+
+/** O checkout precisa verificar antes de enviar? (a loja exige ou a API já recusou com 422). */
+export const precisaVerificarParaPedir = (loja, cliente, recusadoPelaApi = false) =>
+  Boolean(cliente) && !cliente.telefoneVerificado && (loja?.exigeTelefoneVerificado === true || recusadoPelaApi);
 
 export { MENSAGEM_TELEFONE_INVALIDO };

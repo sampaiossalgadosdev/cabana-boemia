@@ -22,6 +22,9 @@ export function ClienteProvider({ children }) {
   const [cliente, setCliente] = useState(null);
   const sessao = useRef(null); // { token, refreshToken, provedor }
   const renovando = useRef(null);
+  // "Confirme seu celular": só logo depois de entrar com Google/Apple nesta abertura do app.
+  const [acabouDeEntrar, setAcabouDeEntrar] = useState(false);
+  const [pulouConfirmar, setPulouConfirmar] = useState(false);
 
   const guardar = useCallback(async (nova) => {
     sessao.current = nova;
@@ -34,6 +37,8 @@ export function ClienteProvider({ children }) {
     await apagarSessao();
     setCliente(null);
     setStatus('anonimo');
+    setAcabouDeEntrar(false);
+    setPulouConfirmar(false);
   }, []);
 
   /** Token novo pelo refresh (uma renovação por vez). Lança o erro da API. */
@@ -125,6 +130,8 @@ export function ClienteProvider({ children }) {
       await guardar({ token: r.token, refreshToken: r.refreshToken ?? null, provedor });
       setCliente(r.cliente);
       setStatus('logado');
+      setAcabouDeEntrar(provedor === 'google' || provedor === 'apple');
+      setPulouConfirmar(false);
       return r.cliente;
     },
     [guardar],
@@ -185,6 +192,33 @@ export function ClienteProvider({ children }) {
     [chamar],
   );
 
+  /** Verificar o telefone da conta, passo 1 (o código chega por SMS). */
+  const enviarCodigoDaConta = useCallback((telefone) => chamar((token) => api.enviarCodigoDaConta(token, telefone)), [chamar]);
+
+  /**
+   * Passo 2: confere o código. Uma pessoa, uma conta: se o número já era de outra conta, a API
+   * une esta nela e devolve a sessão NOVA (esta conta deixa de existir); o app troca a sessão.
+   */
+  const verificarTelefoneDaConta = useCallback(
+    async (telefone, codigo) => {
+      const r = await chamar((token) => api.verificarTelefoneDaConta(token, { telefone, codigo }));
+      if (r.unificada && r.token) {
+        await guardar({ token: r.token, refreshToken: r.refreshToken ?? sessao.current?.refreshToken ?? null, provedor: sessao.current?.provedor });
+      }
+      setCliente(r.cliente);
+      return r;
+    },
+    [chamar, guardar],
+  );
+
+  /** "Sair de todos os aparelhos": a API derruba todas as sessões (inclusive esta e o site). */
+  const sairDeTodos = useCallback(async () => {
+    const provedor = sessao.current?.provedor;
+    await chamar((token) => api.sairDeTodos(token));
+    if (provedor === 'google') provedores.sairDoGoogle();
+    await esquecer();
+  }, [chamar, esquecer]);
+
   const sair = useCallback(async () => {
     const atual = sessao.current;
     if (atual?.refreshToken) api.sairDaSessao(atual.refreshToken).catch(() => {});
@@ -232,8 +266,14 @@ export function ClienteProvider({ children }) {
       // Cadastro novo devolvido pela API (e-mail do Pix, telefone verificado no checkout).
       aplicarCliente: setCliente,
       tentarDeNovo: abrir,
+      enviarCodigoDaConta,
+      verificarTelefoneDaConta,
+      sairDeTodos,
+      acabouDeEntrar,
+      pulouConfirmar,
+      pularConfirmarCelular: () => setPulouConfirmar(true),
     }),
-    [status, cliente, chamar, entrarComGoogle, entrarComApple, enviarCodigoTelefone, entrarComTelefone, sair, atualizarPerfil, excluirConta, aceitarTermos, definirMarketing, abrir],
+    [status, cliente, chamar, entrarComGoogle, entrarComApple, enviarCodigoTelefone, entrarComTelefone, sair, atualizarPerfil, excluirConta, aceitarTermos, definirMarketing, abrir, enviarCodigoDaConta, verificarTelefoneDaConta, sairDeTodos, acabouDeEntrar, pulouConfirmar],
   );
 
   return <ClienteContext.Provider value={valor}>{children}</ClienteContext.Provider>;

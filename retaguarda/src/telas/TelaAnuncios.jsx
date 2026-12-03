@@ -10,7 +10,7 @@ import {
   paraCampoDataHora,
 } from '../lib/formatar.js';
 import { problemaDoArquivo } from '../lib/imagem.js';
-import { DESTINOS_ANUNCIO, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
+import { DESTINOS_ANUNCIO, LIMITE_ANUNCIOS, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 const VAZIO = {
@@ -23,7 +23,6 @@ const VAZIO = {
   inicio: '',
   fim: '',
   valorPagoCentavos: null,
-  ordem: '0',
   ativo: true,
   naoDirigidoACriancas: false,
 };
@@ -55,7 +54,7 @@ export function TelaAnuncios() {
         <div>
           <h1 className="pagina__titulo">Anúncios</h1>
           <p className="pagina__sub">
-            Carrossel &quot;Patrocinado&quot; do Início do app. Os registros ficam guardados por pelo menos 1 ano depois do fim da veiculação (não há excluir).
+            Carrossel &quot;Patrocinado&quot; do Início do app, em ordem embaralhada (cada anúncio aparece uma vez antes de algum repetir). No máximo {LIMITE_ANUNCIOS} anúncios ativos no mesmo período. Os registros ficam guardados por pelo menos 1 ano depois do fim da veiculação (não há excluir).
           </p>
         </div>
         <button type="button" className="botao botao--primario" onClick={() => setEditando('novo')}>
@@ -169,7 +168,6 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
             inicio: paraCampoDataHora(anuncio.inicio),
             fim: paraCampoDataHora(anuncio.fim),
             valorPagoCentavos: anuncio.valorPagoCentavos,
-            ordem: String(anuncio.ordem),
             ativo: anuncio.ativo,
             naoDirigidoACriancas: true,
           },
@@ -219,7 +217,6 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
       inicio: deCampoDataHora(f.inicio),
       fim: deCampoDataHora(f.fim),
       valorPagoCentavos: f.valorPagoCentavos,
-      ordem: Number(f.ordem || 0),
       ativo: f.ativo,
     };
     if (imagem) dados.imagemId = imagem.imagemId;
@@ -353,7 +350,6 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
             />
           )}
         </Campo>
-        {texto('ordem', 'Ordem no carrossel', { max: 4, inputMode: 'numeric', ajuda: 'Menor aparece primeiro.' })}
 
         <div className="campo inteiro">
           <Interruptor ligado={f.ativo} aoMudar={(v) => setF((x) => ({ ...x, ativo: v }))} rotulo="Ativo (aparece no app dentro do período)" />

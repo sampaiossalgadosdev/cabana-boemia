@@ -5,6 +5,9 @@ import { MENSAGEM_WHATSAPP_ANUNCIO, MENSAGEM_WHATSAPP_INVALIDO, formatarWhatsapp
 
 export { MENSAGEM_WHATSAPP_ANUNCIO };
 
+/** Máximo de anúncios ativos no mesmo período (a API confere: 409 LIMITE_ANUNCIOS). */
+export const LIMITE_ANUNCIOS = 10;
+
 /** Opções do "Ao tocar no anúncio", com o WhatsApp primeiro (padrão do formulário). */
 export const DESTINOS_ANUNCIO = [
   ['WHATSAPP', 'Abre o WhatsApp do anunciante'],

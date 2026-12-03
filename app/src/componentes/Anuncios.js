@@ -3,7 +3,7 @@ import { FlatList, Linking, Pressable, StyleSheet, Text, View, useWindowDimensio
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { BASE, buscarAnuncios } from '../lib/api.js';
-import { ETIQUETA_ANUNCIO, anunciosParaMostrar, rotuloDoAnuncio } from '../logica/anuncios.js';
+import { ETIQUETA_ANUNCIO, anuncioTocavel, anunciosParaMostrar, rotuloDoAnuncio } from '../logica/anuncios.js';
 import { useEstilos } from '../tema/tema.js';
 
 const MARGEM = 16;
@@ -11,7 +11,7 @@ const PROPORCAO = 2; // largura : altura (a retaguarda pede 2:1)
 
 function abrir(anuncio) {
   if (anuncio.acao.tipo === 'loja') router.push(anuncio.acao.caminho);
-  else Linking.openURL(anuncio.acao.url).catch(() => {});
+  else if (anuncio.acao.tipo === 'link') Linking.openURL(anuncio.acao.url).catch(() => {});
 }
 
 /**
@@ -65,7 +65,8 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios(_, ref) {
         renderItem={({ item }) => (
           <Pressable
             onPress={() => abrir(item)}
-            accessibilityRole={item.acao.tipo === 'loja' ? 'button' : 'link'}
+            disabled={!anuncioTocavel(item)}
+            accessibilityRole={item.acao.tipo === 'loja' ? 'button' : item.acao.tipo === 'link' ? 'link' : 'image'}
             accessibilityLabel={rotuloDoAnuncio(item)}
             style={({ pressed }) => [s.peca, { width: largura, height: largura / PROPORCAO }, pressed && { opacity: 0.9 }]}
           >

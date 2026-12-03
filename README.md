@@ -2,7 +2,7 @@
 
 Monorepo npm workspaces: `api` (Express + Prisma + Socket.IO), `site` (cliente), `retaguarda` (dono), `pdv` (Electron, balcão), `app` (Taaki Delivery, Expo, Android/iOS; em desenvolvimento) e `shared`.
 
-Em produção é **um serviço só** no Railway (mais o PostgreSQL), em **https://cabana.managerpix.com.br** (CNAME no Registro.br apontando para o Railway; o domínio do Railway, https://cabana-boemia-production.up.railway.app, continua ativo e serve o mesmo sistema). A API serve tudo:
+Em produção é **um serviço só** no Railway, o serviço **"Taaki Delivery"** (mais o PostgreSQL), em **https://api.taakidelivery.com.br** (e no domínio `.up.railway.app` do próprio serviço). O serviço antigo `cabana-boemia` e o domínio `cabana.managerpix.com.br` foram **desativados de propósito** (decisão do dono, 2026-12-03): o serviço fica só arquivado e o domínio fora do ar não é problema. A API serve tudo:
 
 | Caminho | O quê |
 |---|---|
@@ -14,7 +14,7 @@ Em produção é **um serviço só** no Railway (mais o PostgreSQL), em **https:
 
 Nos domínios do **Taaki Delivery** (`api.taakidelivery.com.br` hoje; `taakidelivery.com.br` e `www` quando entrarem no Railway; lista em `TAAKI_HOSTS`) o mesmo serviço mostra em `/` a **landing do Taaki** (não o site da Cabana), `/app` leva ao app no Google Play e `/parceiro` à retaguarda (`/admin/`); `/api`, `/admin` e as páginas do app (`/privacidade-app`, `/termos-app`, `/excluir-conta`) valem em todos os domínios. Detalhes e o plano de tirar o domínio da Cabana: `CLAUDE.md` › Domínios.
 
-O PDV fala com o mesmo serviço: na primeira tela do app instalado o servidor já vem preenchido com `https://api.taakidelivery.com.br` (desde o Taaki PDV 0.3.1; antes era `https://cabana.managerpix.com.br`, que continua funcionando enquanto estiver no Railway). Digite só o domínio: o PDV acrescenta o `/api`.
+O PDV fala com o mesmo serviço: na primeira tela do app instalado o servidor já vem preenchido com `https://api.taakidelivery.com.br` (desde o Taaki PDV 0.3.1; antes era `https://cabana.managerpix.com.br`, que **não responde mais**: um PDV que ainda esteja com ele precisa trocar o servidor, ver abaixo). Digite só o domínio: o PDV acrescenta o `/api`.
 
 ## Desenvolvimento
 
@@ -63,7 +63,7 @@ Atualizar um PDV que se chama "PDV do Abatiá", "PDV do Batiá" ou "Táqui PDV" 
 O servidor fica salvo no computador (`%APPDATA%\PDV do Abatiá\config.json`, campo `apiUrl`) e **vale mais que o padrão do programa**: instalar uma versão nova não troca o servidor de quem já configurou. Para passar um PDV para `https://api.taakidelivery.com.br`:
 
 1. No PDV, clique em **Sair** (o servidor só pode ser trocado deslogado). Se houver caixa aberto, não precisa fechar: ele continua no servidor (é o mesmo banco).
-2. Na tela de login, embaixo do botão **Entrar**, aparece "Servidor: https://cabana.managerpix.com.br **alterar**". Clique em **alterar**.
+2. Na tela de login, embaixo do botão **Entrar**, aparece "Servidor: <o endereço antigo> **alterar**" (por exemplo `https://cabana.managerpix.com.br`). Clique em **alterar**.
 3. No campo do endereço, apague o antigo, digite `https://api.taakidelivery.com.br` e salve.
 4. Entre com o e-mail e a senha de sempre. A barra mostra a loja; confira que a impressora continua escolhida (ela fica no mesmo `config.json` e não muda).
 
@@ -109,7 +109,7 @@ O Railway usa o **Railpack**, que reconhece os workspaces pelo `package.json` da
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referência ao serviço do banco; o nome antes do ponto é o nome do serviço) |
 | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_CLIENTE_SECRET` | 48 bytes aleatórios cada, **diferentes entre si** e dos de dev. Gerar: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. Sem eles (ou com menos de 32 caracteres) a API não inicia. |
 | `GOOGLE_CLIENT_ID` | ID do cliente OAuth "Site Cabana Boemia" (`456901563669-…apps.googleusercontent.com`, valor público). Vazio = login do site responde 503. |
-| `CORS_ORIGINS` | `https://cabana.managerpix.com.br,https://cabana-boemia-production.up.railway.app` (com `https://`, sem barra no fim, separados por vírgula sem espaço) |
+| `CORS_ORIGINS` | origens extras do navegador (com `https://`, sem barra no fim, separadas por vírgula sem espaço). As dos hosts do Taaki entram sozinhas (`TAAKI_HOSTS`). |
 | `TAAKI_HOSTS`, `TAAKI_APP_URL`, `TAAKI_APP_URL_IOS` | opcionais; vazias = `taakidelivery.com.br,www.taakidelivery.com.br,api.taakidelivery.com.br`, Google Play e o mesmo no iPhone. As origens `https://` dos hosts do Taaki entram no CORS sozinhas. |
 | `GOOGLE_MAPS_SERVER_KEY`, `GOOGLE_MAPS_WEB_KEY` | chaves do Google Maps do servidor (Geocoding + Routes) e da retaguarda (Maps JavaScript). Vazias = sem busca no mapa e distância estimada. Opcionais: `MAPAS_LIMITE_GEOCODING_DIA` (300), `MAPAS_LIMITE_ROTAS_DIA` (500), `MAPAS_CENTRO`, `TAXA_KM_BASE_CENTAVOS` (100), `TAXA_KM_POR_KM_CENTAVOS` (90). Passo a passo em `app/CONFIGURACAO_MAPAS.md`. |
 | `EXPO_ACCESS_TOKEN` | opcional; o "access token" do expo.dev para enviar o push do chamado dos entregadores (obrigatório só com "Enhanced Security for Push Notifications" ligado no projeto). Passo a passo em `app/CONFIGURACAO_PUSH.md`. |
@@ -149,17 +149,15 @@ DATABASE_URL="<DATABASE_PUBLIC_URL>" node api/prisma/seed.js
 
 ### Domínio
 
-- `cabana.managerpix.com.br`: registro **CNAME** no Registro.br (zona de `managerpix.com.br`) apontando para o alvo que o Railway mostrou em *Settings → Networking → Custom Domain*. O Railway emite o certificado `https` sozinho.
-- O domínio do Railway (`cabana-boemia-production.up.railway.app`) continua ativo; os dois estão no `CORS_ORIGINS` e nas origens do cliente OAuth.
-- `api.taakidelivery.com.br`: CNAME no **Cloudflare** (só DNS, sem proxy) para o alvo do Railway. O plano do Railway aceita 2 domínios customizados; perto do lançamento sai `cabana.managerpix.com.br` e entra a raiz `taakidelivery.com.br` (antes, ver a lista em `CLAUDE.md` › Domínios).
-- `managerpix.com.br` **vence em 11/04/2027**: se não for renovado, site, retaguarda, PDV e login param.
+- `api.taakidelivery.com.br`: CNAME no **Cloudflare** (só DNS, sem proxy) para o alvo que o Railway mostrou em *Settings → Networking → Custom Domain* do serviço "Taaki Delivery". O Railway emite o certificado `https` sozinho. O plano do Railway aceita 2 domínios customizados (a raiz `taakidelivery.com.br` é o outro; conferir no Railway antes de mexer, ver `CLAUDE.md` › Domínios).
+- **Histórico**: `cabana.managerpix.com.br` (CNAME no Registro.br) e o serviço `cabana-boemia` estão **desativados de propósito** (decisão do dono, 2026-12-03). O DNS que ainda aponta para o Railway não precisa de correção.
 - Trocar de domínio (ex.: `cabanaboemia.com.br`): Custom Domain no Railway + DNS, verificar o domínio novo no Search Console e pôr no Branding do Google, acrescentar a origem no cliente OAuth e no `CORS_ORIGINS`, e trocar o servidor no PDV (deslogado). Nenhuma mudança de código: o sistema não guarda o domínio.
 
 ### Google (login do cliente no site)
 
 Configurado no [Google Cloud Console](https://console.cloud.google.com/), projeto **Cabana Boemia**, em **Google Auth Platform**:
 
-- **Branding:** app "Cabana Boemia", página inicial `https://cabana.managerpix.com.br`, política `https://cabana.managerpix.com.br/privacidade`, termos `https://cabana.managerpix.com.br/termos`, domínio autorizado `managerpix.com.br` (verificado no [Google Search Console](https://search.google.com/search-console) por registro TXT). **Sem logo:** logo exige verificação de marca pelo Google (dias); só colocar se for pedir essa verificação.
+- **Branding** (ainda do tempo do site da Cabana; o domínio está desativado, ver "Domínio"): app "Cabana Boemia", página inicial `https://cabana.managerpix.com.br`, política `https://cabana.managerpix.com.br/privacidade`, termos `https://cabana.managerpix.com.br/termos`, domínio autorizado `managerpix.com.br` (verificado no [Google Search Console](https://search.google.com/search-console) por registro TXT). **Sem logo:** logo exige verificação de marca pelo Google (dias); só colocar se for pedir essa verificação.
 - **Público-alvo:** Externo, **Em produção** (qualquer conta Google entra). Escopos só básicos (`openid`, `email`, `profile`): não precisa de verificação de escopos.
 - **Cliente "Site Cabana Boemia"** (Aplicativo da Web):
   - Origens JavaScript autorizadas: `https://cabana.managerpix.com.br`, `https://cabana-boemia-production.up.railway.app`, `http://localhost`, `http://localhost:5173`.

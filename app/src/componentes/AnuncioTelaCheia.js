@@ -38,6 +38,12 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
   const [inicio, setInicio] = useState(null); // quando a imagem apareceu
   const [agora, setAgora] = useState(Date.now());
   const [aberto, setAberto] = useState(false);
+  // A contagem começa quando a imagem aparece, já com a hora certa (senão mostraria 1 a mais).
+  const comecar = () => {
+    const t = Date.now();
+    setAgora(t);
+    setInicio((i) => i ?? t);
+  };
   const avisos = useRef({ aoExibir, aoTocar });
   avisos.current = { aoExibir, aoTocar };
 
@@ -70,7 +76,7 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
   // Se o aviso de carregado não vier, começa a contar assim mesmo.
   useEffect(() => {
     if (!aberto || inicio != null) return undefined;
-    const t = setTimeout(() => setInicio((i) => i ?? Date.now()), 1500);
+    const t = setTimeout(comecar, 1500);
     return () => clearTimeout(t);
   }, [aberto, inicio]);
 
@@ -144,7 +150,7 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
               style={[s.peca, { width: larguraPeca, height: alturaPeca }]}
               contentFit="cover"
               cachePolicy="memory-disk"
-              onLoad={() => setInicio((i) => i ?? Date.now())}
+              onLoad={comecar}
               onError={fechar}
               accessible={false}
             />

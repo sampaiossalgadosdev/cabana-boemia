@@ -71,3 +71,25 @@ export function totalDosAnuncios(anuncios) {
     anuncios.reduce((t, a) => ({ exibicoes: t.exibicoes + a[campo].exibicoes, cliques: t.cliques + a[campo].cliques }), { exibicoes: 0, cliques: 0 });
   return { carrossel: soma('carrossel'), telaCheia: soma('telaCheia'), total: soma('total') };
 }
+
+// ───────── Imagem vertical da tela cheia (opcional) ─────────
+
+/**
+ * O que mandar sobre a vertical: `undefined` = não mexe (editar sem trocar),
+ * o id da enviada agora, ou `null` = tirar. `escolha`: null (sem mudança),
+ * `{ imagemId, imagemUrl }` (enviada agora) ou `{ removida: true }`.
+ */
+export function imagemVerticalParaApi(escolha) {
+  if (!escolha) return undefined;
+  if (escolha.removida) return null;
+  return escolha.imagemId;
+}
+
+/** A vertical que aparece no formulário agora (null = nenhuma). */
+export function verticalNaTela(escolha, anuncio) {
+  if (escolha?.removida) return null;
+  return escolha?.imagemUrl ?? anuncio?.imagemVerticalUrl ?? null;
+}
+
+/** Na lista: que imagem a tela cheia depois do pedido vai mostrar. */
+export const textoDaTelaCheia = (a) => (a.imagemVerticalUrl ? 'Tela cheia: imagem vertical' : 'Tela cheia: faixa 2:1');

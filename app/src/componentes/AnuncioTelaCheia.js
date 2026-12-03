@@ -97,6 +97,8 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
 
   if (!escolhido) return null;
   const { anuncio } = escolhido;
+  // A imagem que a preparação conseguiu carregar: a vertical ocupa a tela; senão, a faixa 2:1.
+  const imagem = escolhido.imagem ?? { url: anuncio.imagem, vertical: false };
   const acao = textoDaAcao(anuncio);
   const fechar = () => setAberto(false);
   const tocar = () => {
@@ -110,6 +112,44 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
   const larguraPeca = width - 32;
   const alturaPeca = Math.min(larguraPeca / 2, height * 0.5);
 
+  const topo = (
+    <View style={s.topo} pointerEvents="box-none">
+      <View style={s.etiqueta}>
+        <Text style={s.etiquetaTexto}>{ETIQUETA_ANUNCIO}</Text>
+      </View>
+      {liberado ? (
+        <Pressable onPress={fechar} hitSlop={12} style={s.fechar} accessibilityRole="button" accessibilityLabel="Fechar anúncio">
+          <Ionicons name="close" size={24} color={s.iconeFechar.color} />
+        </Pressable>
+      ) : (
+        <View
+          style={[s.fechar, s.contagem]}
+          accessible
+          accessibilityRole="timer"
+          accessibilityLabel={`Fechar disponível em ${falta} ${falta === 1 ? 'segundo' : 'segundos'}`}
+        >
+          <Text style={s.contagemTexto}>{falta}</Text>
+        </View>
+      )}
+    </View>
+  );
+  const botao = acao ? (
+    <Pressable onPress={tocar} style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+      <Text style={s.botaoTexto}>{acao}</Text>
+    </Pressable>
+  ) : null;
+  const peca = (estilo, ajuste) => (
+    <Pressable
+      onPress={tocar}
+      disabled={!anuncioTocavel(anuncio)}
+      accessibilityRole={anuncioTocavel(anuncio) ? 'link' : 'image'}
+      accessibilityLabel={rotuloDoAnuncio(anuncio)}
+      style={imagem.vertical ? StyleSheet.absoluteFill : undefined}
+    >
+      <Image source={{ uri: imagem.url }} style={estilo} contentFit={ajuste} cachePolicy="memory-disk" onLoad={comecar} onError={fechar} accessible={false} />
+    </Pressable>
+  );
+
   return (
     <Modal
       visible={aberto}
@@ -118,53 +158,32 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
       // Voltar do Android: bloqueado durante a contagem; depois fecha (como o X).
       onRequestClose={() => liberado && fechar()}
     >
-      <View style={[s.tela, { paddingTop: top + 12, paddingBottom: bottom + 24 }]} accessibilityViewIsModal>
-        <View style={s.topo}>
-          <View style={s.etiqueta}>
-            <Text style={s.etiquetaTexto}>{ETIQUETA_ANUNCIO}</Text>
+      {imagem.vertical ? (
+        // Vertical (9:16): a imagem ocupa a tela inteira, sem cortar (sobra fundo em celulares mais
+        // compridos); etiqueta, X e botão por cima.
+        <View style={s.telaVertical} accessibilityViewIsModal>
+          {peca(StyleSheet.absoluteFill, 'contain')}
+          <View style={[s.sobreTopo, { paddingTop: top + 12 }]} pointerEvents="box-none">
+            {topo}
           </View>
-          {liberado ? (
-            <Pressable onPress={fechar} hitSlop={12} style={s.fechar} accessibilityRole="button" accessibilityLabel="Fechar anúncio">
-              <Ionicons name="close" size={24} color={s.iconeFechar.color} />
-            </Pressable>
-          ) : (
-            <View
-              style={[s.fechar, s.contagem]}
-              accessible
-              accessibilityRole="timer"
-              accessibilityLabel={`Fechar disponível em ${falta} ${falta === 1 ? 'segundo' : 'segundos'}`}
-            >
-              <Text style={s.contagemTexto}>{falta}</Text>
+          {botao ? (
+            <View style={[s.sobreRodape, { paddingBottom: bottom + 24 }]} pointerEvents="box-none">
+              {botao}
             </View>
-          )}
-        </View>
-        <View style={s.meio}>
-          <Pressable
-            onPress={tocar}
-            disabled={!anuncioTocavel(anuncio)}
-            accessibilityRole={anuncioTocavel(anuncio) ? 'link' : 'image'}
-            accessibilityLabel={rotuloDoAnuncio(anuncio)}
-          >
-            <Image
-              source={{ uri: anuncio.imagem }}
-              style={[s.peca, { width: larguraPeca, height: alturaPeca }]}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              onLoad={comecar}
-              onError={fechar}
-              accessible={false}
-            />
-          </Pressable>
-          <Text style={s.anunciante} numberOfLines={2}>
-            {anuncio.anunciante}
-          </Text>
-          {acao ? (
-            <Pressable onPress={tocar} style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-              <Text style={s.botaoTexto}>{acao}</Text>
-            </Pressable>
           ) : null}
         </View>
-      </View>
+      ) : (
+        <View style={[s.tela, { paddingTop: top + 12, paddingBottom: bottom + 24 }]} accessibilityViewIsModal>
+          {topo}
+          <View style={s.meio}>
+            {peca([s.peca, { width: larguraPeca, height: alturaPeca }], 'cover')}
+            <Text style={s.anunciante} numberOfLines={2}>
+              {anuncio.anunciante}
+            </Text>
+            {botao}
+          </View>
+        </View>
+      )}
     </Modal>
   );
 }
@@ -172,6 +191,9 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
 const criarEstilos = (t) =>
   StyleSheet.create({
     tela: { flex: 1, backgroundColor: t.cores.cabecalho, paddingHorizontal: 16 },
+    telaVertical: { flex: 1, backgroundColor: t.cores.cabecalho },
+    sobreTopo: { position: 'absolute', top: 0, left: 16, right: 16 },
+    sobreRodape: { position: 'absolute', bottom: 0, left: 16, right: 16, alignItems: 'center' },
     topo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     etiqueta: { backgroundColor: t.cores.sobreImagemFundo, borderRadius: t.raio.pilula, paddingHorizontal: 10, paddingVertical: 3 },
     etiquetaTexto: { color: t.cores.sobreImagemTexto, fontSize: 12, fontWeight: t.fontes.peso.forte },

@@ -267,6 +267,44 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
     for (const a of [zap, soImagem]) await api('PATCH', `/plataforma/anuncios/${a.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: false } });
   });
 
+  test('imagem vertical (tela cheia): opcional, trocar e tirar apagam a antiga; a faxina não apaga a que está em uso', async () => {
+    const vertical = await imagem();
+    const r = await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ anuncianteNome: 'Com vertical', imagemVerticalId: vertical, ativo: false }) });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const id = r.corpo.anuncio.id;
+    assert.equal(r.corpo.anuncio.imagemVerticalId, vertical);
+    assert.equal(r.corpo.anuncio.imagemVerticalUrl, `/api/publico/anuncios/imagens/${vertical}`);
+    assert.equal((await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ imagemVerticalId: 99999 }) })).corpo.erro.codigo, 'IMAGEM_INVALIDA');
+    // Sem a vertical: null no app e na retaguarda.
+    const sem = await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ anuncianteNome: 'Sem vertical', ativo: false }) });
+    assert.equal(sem.corpo.anuncio.imagemVerticalUrl, null);
+    // A faxina das imagens soltas (envio de outra imagem 2 dias depois) não leva a vertical em uso.
+    const antes = agora;
+    const solta = await imagem(); // nunca usada: a faxina tem que levar esta
+    agora = new Date(Date.now() + 2 * 86_400_000);
+    await imagem();
+    agora = antes;
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: solta } }), 0, 'a solta foi apagada (a faxina rodou)');
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: vertical } }), 1, 'vertical em uso continua');
+    // No app: a vertical vai junto (só os no ar).
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { ativo: true } });
+    const pub = (await api('GET', '/publico/anuncios')).corpo.anuncios.find((a) => a.id === id);
+    assert.equal(pub.imagemVerticalUrl, `/api/publico/anuncios/imagens/${vertical}`);
+    // Trocar: a antiga é apagada. Tirar (null): a atual é apagada.
+    const nova = await imagem();
+    const trocou = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: nova } });
+    assert.equal(trocou.corpo.anuncio.imagemVerticalId, nova);
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: vertical } }), 0);
+    const tirou = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: null } });
+    assert.equal(tirou.corpo.anuncio.imagemVerticalId, null);
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: nova } }), 0);
+    // Editar outra coisa não mexe na vertical.
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: await imagem() } });
+    const outro = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { anuncianteNome: 'Com vertical 2' } });
+    assert.notEqual(outro.corpo.anuncio.imagemVerticalId, null);
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { ativo: false } });
+  });
+
   test('limite: no máximo 10 ativos no mesmo período (criar, reativar, mudar período; dois ao mesmo tempo)', async () => {
     const jan = { inicio: '2027-01-01T00:00:00-03:00', fim: '2027-02-01T00:00:00-03:00' };
     const criar = async (campos) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ ...jan, ...campos }) });

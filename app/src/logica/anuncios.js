@@ -30,7 +30,13 @@ export function acaoDoAnuncio(anuncio) {
 export function anunciosParaMostrar(lista, base) {
   if (!Array.isArray(lista)) return [];
   return lista
-    .map((a) => ({ ...a, imagem: urlDaImagem(a?.imagemUrl, base), acao: acaoDoAnuncio(a) }))
+    .map((a) => ({
+      ...a,
+      imagem: urlDaImagem(a?.imagemUrl, base),
+      // Tela cheia: a vertical (9:16), se houver; sem ela, a faixa 2:1.
+      imagemVertical: urlDaImagem(a?.imagemVerticalUrl, base),
+      acao: acaoDoAnuncio(a),
+    }))
     .filter((a) => a.id != null && a.imagem && a.acao);
 }
 
@@ -92,6 +98,17 @@ export function segundosDoX(telaCheia) {
 export function faltaParaOX(inicioMs, agoraMs, segundos) {
   if (inicioMs == null) return segundos;
   return Math.max(0, Math.ceil((inicioMs + segundos * 1000 - agoraMs) / 1000));
+}
+
+/**
+ * Ordem das imagens a tentar na tela cheia: a vertical primeiro (ocupa a tela),
+ * depois a faixa 2:1. Cada uma: `{ url, vertical }`.
+ */
+export function imagensDaTelaCheia(anuncio) {
+  const r = [];
+  if (anuncio?.imagemVertical) r.push({ url: anuncio.imagemVertical, vertical: true });
+  if (anuncio?.imagem) r.push({ url: anuncio.imagem, vertical: false });
+  return r;
 }
 
 /** Botão embaixo da peça na tela cheia (null = só imagem). */

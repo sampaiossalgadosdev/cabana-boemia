@@ -27,3 +27,20 @@ test('tela cheia: texto do botão pelo destino', () => {
   assert.equal(textoDaAcao({ acao: { tipo: 'loja', caminho: '/loja/x' } }), 'Ver a loja');
   assert.equal(textoDaAcao({ acao: { tipo: 'nenhum' } }), null);
 });
+
+test('tela cheia: a vertical primeiro, depois a faixa 2:1; a API antiga (sem o campo) usa a faixa', async () => {
+  const { anunciosParaMostrar, imagensDaTelaCheia } = await import('../src/logica/anuncios.js');
+  const base = 'https://api.taakidelivery.com.br/api';
+  const [com, sem] = anunciosParaMostrar(
+    [
+      { id: 1, anunciante: 'A', imagemUrl: '/api/publico/anuncios/imagens/1', imagemVerticalUrl: '/api/publico/anuncios/imagens/2', destino: { tipo: 'NENHUM' } },
+      { id: 2, anunciante: 'B', imagemUrl: '/api/publico/anuncios/imagens/3', destino: { tipo: 'NENHUM' } },
+    ],
+    base,
+  );
+  assert.deepEqual(imagensDaTelaCheia(com), [
+    { url: 'https://api.taakidelivery.com.br/api/publico/anuncios/imagens/2', vertical: true },
+    { url: 'https://api.taakidelivery.com.br/api/publico/anuncios/imagens/1', vertical: false },
+  ]);
+  assert.deepEqual(imagensDaTelaCheia(sem), [{ url: 'https://api.taakidelivery.com.br/api/publico/anuncios/imagens/3', vertical: false }]);
+});

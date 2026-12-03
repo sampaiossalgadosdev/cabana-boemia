@@ -46,6 +46,8 @@ export function anuncioDaPlataforma(a, agora = new Date()) {
     anuncianteDocumento: a.anuncianteDocumento,
     imagemId: a.imagemId,
     imagemUrl: urlDaImagem(a.imagemId),
+    imagemVerticalId: a.imagemVerticalId ?? null,
+    imagemVerticalUrl: a.imagemVerticalId != null ? urlDaImagem(a.imagemVerticalId) : null,
     destino: a.destino,
     destinoLoja: a.destinoLoja ? { id: a.destinoLoja.id, slug: a.destinoLoja.slug, nome: a.destinoLoja.nome, ativa: a.destinoLoja.ativa } : null,
     destinoUrl: a.destinoUrl,
@@ -80,6 +82,8 @@ export function anuncioPublico(a) {
     id: a.id,
     anunciante: a.anuncianteNome,
     imagemUrl: urlDaImagem(a.imagemId),
+    // Tela cheia: a vertical (9:16) se houver; o app antigo ignora o campo.
+    imagemVerticalUrl: a.imagemVerticalId != null ? urlDaImagem(a.imagemVerticalId) : null,
     destino: destinoPublico(a),
   };
 }
@@ -128,9 +132,12 @@ const invalido = (campo, mensagem, codigo = 'VALIDACAO', status = 400) =>
   new ErroHttp(status, mensagem, { codigo, detalhes: [{ campo, mensagem }] });
 
 /** Confere imagem, loja de destino e período (o que o zod não vê). */
-async function conferir({ imagemId, destinoLojaId, inicio, fim }, db = prisma) {
+async function conferir({ imagemId, imagemVerticalId, destinoLojaId, inicio, fim }, db = prisma) {
   if (imagemId != null && !(await repo.imagemExiste(imagemId, db))) {
     throw invalido('imagemId', 'Envie a imagem de novo', 'IMAGEM_INVALIDA', 422);
+  }
+  if (imagemVerticalId != null && !(await repo.imagemExiste(imagemVerticalId, db))) {
+    throw invalido('imagemVerticalId', 'Envie a imagem vertical de novo', 'IMAGEM_INVALIDA', 422);
   }
   if (destinoLojaId != null && !(await lojaRepo.buscarPorId(destinoLojaId, db))) {
     throw invalido('destinoLojaId', 'Loja não encontrada', 'LOJA_NAO_ENCONTRADA', 422);
@@ -192,6 +199,7 @@ export async function alterar(id, dados, agora = new Date()) {
     const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp });
     await conferir({
       imagemId: resto.imagemId,
+      imagemVerticalId: resto.imagemVerticalId,
       destinoLojaId: colunas.destinoLojaId,
       inicio: resto.inicio ?? atual.inicio,
       fim: resto.fim ?? atual.fim,
@@ -204,6 +212,10 @@ export async function alterar(id, dados, agora = new Date()) {
     }
     const salvo = await repo.atualizar(id, { ...resto, ...colunas }, tx);
     if (resto.imagemId != null && resto.imagemId !== atual.imagemId) await repo.apagarSoltas({ id: atual.imagemId }, tx);
+    // Trocou ou tirou a vertical: a antiga sai (se nenhum anúncio usar).
+    if (resto.imagemVerticalId !== undefined && atual.imagemVerticalId != null && resto.imagemVerticalId !== atual.imagemVerticalId) {
+      await repo.apagarSoltas({ id: atual.imagemVerticalId }, tx);
+    }
     return salvo;
   });
   return anuncioDaPlataforma(a, agora);

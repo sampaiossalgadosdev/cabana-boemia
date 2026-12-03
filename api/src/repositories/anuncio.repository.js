@@ -62,5 +62,6 @@ export function apagarSoltas({ id, antesDe }, db = prisma) {
   if (id != null) OR.push({ id });
   if (antesDe) OR.push({ criadoEm: { lt: antesDe } });
   if (!OR.length) return Promise.resolve({ count: 0 });
-  return db.imagemAnuncio.deleteMany({ where: { anuncios: { none: {} }, OR } });
+  // Nem como imagem do carrossel nem como a vertical da tela cheia.
+  return db.imagemAnuncio.deleteMany({ where: { anuncios: { none: {} }, anunciosVerticais: { none: {} }, OR } });
 }

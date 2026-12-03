@@ -36,3 +36,17 @@ test('resultados: período padrão (30 dias), validação, taxa de cliques e tot
   const a = { carrossel: { exibicoes: 10, cliques: 1 }, telaCheia: { exibicoes: 5, cliques: 2 }, total: { exibicoes: 15, cliques: 3 } };
   assert.deepEqual(totalDosAnuncios([a, a]).total, { exibicoes: 30, cliques: 6 });
 });
+
+test('imagem vertical: mandar só o que mudou; o que aparece no formulário e na lista', async () => {
+  const { imagemVerticalParaApi, verticalNaTela, textoDaTelaCheia } = await import('../src/lib/anuncios.js');
+  assert.equal(imagemVerticalParaApi(null), undefined, 'editar sem mexer');
+  assert.equal(imagemVerticalParaApi({ imagemId: 9, imagemUrl: '/x/9' }), 9);
+  assert.equal(imagemVerticalParaApi({ removida: true }), null);
+  const anuncio = { imagemVerticalUrl: '/x/4' };
+  assert.equal(verticalNaTela(null, anuncio), '/x/4');
+  assert.equal(verticalNaTela({ imagemId: 9, imagemUrl: '/x/9' }, anuncio), '/x/9');
+  assert.equal(verticalNaTela({ removida: true }, anuncio), null);
+  assert.equal(verticalNaTela(null, null), null, 'anúncio novo');
+  assert.equal(textoDaTelaCheia(anuncio), 'Tela cheia: imagem vertical');
+  assert.equal(textoDaTelaCheia({ imagemVerticalUrl: null }), 'Tela cheia: faixa 2:1');
+});

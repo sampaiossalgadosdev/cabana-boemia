@@ -674,6 +674,10 @@ textarea.entrada {
   border-radius: var(--raio);
   border: 1px solid var(--cor-borda);
 }
+.anuncio-previa--vertical {
+  width: 108px;
+  aspect-ratio: 9 / 16;
+}
 
 /* Interruptor (checkbox com role=switch) */
 

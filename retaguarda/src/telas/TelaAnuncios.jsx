@@ -11,7 +11,7 @@ import {
 } from '../lib/formatar.js';
 import { problemaDoArquivo } from '../lib/imagem.js';
 import { ResultadosAnuncios } from './ResultadosAnuncios.jsx';
-import { DESTINOS_ANUNCIO, LIMITE_ANUNCIOS, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
+import { DESTINOS_ANUNCIO, LIMITE_ANUNCIOS, imagemVerticalParaApi, textoDaTelaCheia, verticalNaTela, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 const VAZIO = {
@@ -93,6 +93,7 @@ export function TelaAnuncios() {
                               <div>
                                 {a.anuncianteNome}
                                 <div className="suave">{formatarDocumento(a.anuncianteDocumento)}</div>
+                                <div className="suave">{textoDaTelaCheia(a)}</div>
                               </div>
                             </div>
                           </td>
@@ -146,7 +147,8 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
   const novo = anuncio === 'novo';
   const [f, setF] = useState(VAZIO);
   const [imagem, setImagem] = useState(null); // { imagemId, imagemUrl } enviada agora
-  const [enviando, setEnviando] = useState(false);
+  const [vertical, setVertical] = useState(null); // null (sem mudança) | { imagemId, imagemUrl } | { removida: true }
+  const [enviando, setEnviando] = useState(null); // 'imagemId' | 'imagemVerticalId' | null
   const [erros, setErros] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -156,6 +158,7 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
     setErros({});
     setErroGeral('');
     setImagem(null);
+    setVertical(null);
     setSalvando(false);
     setF(
       novo
@@ -178,21 +181,25 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
 
   const mudar = (campo) => (e) => setF((x) => ({ ...x, [campo]: e.target.value }));
   const imagemAtual = imagem?.imagemUrl ?? (novo ? null : anuncio?.imagemUrl);
+  const verticalAtual = verticalNaTela(vertical, novo ? null : anuncio);
 
-  async function escolherImagem(arquivo) {
+  /** Mesmo upload e mesma validação para as duas imagens; `campo` = 'imagemId' | 'imagemVerticalId'. */
+  async function escolherImagem(campo, arquivo) {
     const problema = problemaDoArquivo(arquivo);
     if (problema) {
-      setErros((x) => ({ ...x, imagemId: problema.replace('A logo', 'A imagem') }));
+      setErros((x) => ({ ...x, [campo]: problema.replace('A logo', 'A imagem') }));
       return;
     }
-    setEnviando(true);
-    setErros((x) => ({ ...x, imagemId: undefined }));
+    setEnviando(campo);
+    setErros((x) => ({ ...x, [campo]: undefined }));
     try {
-      setImagem(await api.plataforma.anuncios.enviarImagem(arquivo));
+      const enviada = await api.plataforma.anuncios.enviarImagem(arquivo);
+      if (campo === 'imagemId') setImagem(enviada);
+      else setVertical(enviada);
     } catch (err) {
-      setErros((x) => ({ ...x, imagemId: err.message }));
+      setErros((x) => ({ ...x, [campo]: err.message }));
     } finally {
-      setEnviando(false);
+      setEnviando(null);
     }
   }
 
@@ -222,6 +229,8 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
       ativo: f.ativo,
     };
     if (imagem) dados.imagemId = imagem.imagemId;
+    const idVertical = imagemVerticalParaApi(vertical);
+    if (idVertical !== undefined) dados.imagemVerticalId = idVertical;
     if (novo) dados.naoDirigidoACriancas = true;
     setSalvando(true);
     setErros({});
@@ -267,7 +276,7 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
           <button type="button" className="botao" onClick={aoFechar}>
             Cancelar
           </button>
-          <button type="submit" className="botao botao--primario" disabled={salvando || enviando}>
+          <button type="submit" className="botao botao--primario" disabled={salvando || Boolean(enviando)}>
             {salvando ? 'Salvando…' : 'Salvar'}
           </button>
         </>
@@ -278,31 +287,28 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
         {texto('anuncianteNome', 'Anunciante (nome ou razão social)')}
         {texto('anuncianteDocumento', 'CPF ou CNPJ do anunciante', { max: 18, inputMode: 'numeric' })}
 
-        <div className="campo inteiro">
-          <span className="campo__rotulo">Imagem</span>
-          <div className="seletor-cor">
-            {imagemAtual && <img className="anuncio-previa" src={imagemAtual} alt="Imagem do anúncio" />}
-            <label className="botao">
-              {enviando ? 'Enviando…' : imagemAtual ? 'Trocar imagem…' : 'Escolher imagem…'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="visualmente-oculto"
-                disabled={enviando}
-                onChange={(e) => {
-                  const a = e.target.files?.[0];
-                  e.target.value = '';
-                  if (a) escolherImagem(a);
-                }}
-              />
-            </label>
-          </div>
-          {erros.imagemId ? (
-            <span className="campo__erro">{erros.imagemId}</span>
-          ) : (
-            <span className="campo__ajuda">PNG, JPEG ou WebP, até 500 KB. Formato 2:1 (ex.: 1200 × 600). O app põe a etiqueta &quot;Patrocinado&quot; por cima.</span>
-          )}
-        </div>
+        <SeletorImagem
+          rotulo="Imagem do carrossel (horizontal 2:1)"
+          ajuda="Aparece no carrossel do Início e, se não houver a vertical, numa faixa na tela cheia depois do pedido. PNG, JPEG ou WebP, até 500 KB. Recomendado 2:1, ex.: 1200 × 600. O app põe a etiqueta &quot;Patrocinado&quot; por cima."
+          url={imagemAtual}
+          alt="Imagem do carrossel"
+          enviando={enviando === 'imagemId'}
+          ocupado={Boolean(enviando)}
+          erro={erros.imagemId}
+          aoEscolher={(a) => escolherImagem('imagemId', a)}
+        />
+        <SeletorImagem
+          vertical
+          rotulo="Imagem da tela cheia depois do pedido (vertical 9:16, opcional)"
+          ajuda="Ocupa a tela inteira depois que o cliente envia o pedido. Sem ela, a tela cheia mostra a imagem do carrossel numa faixa. PNG, JPEG ou WebP, até 500 KB. Recomendado 9:16, ex.: 1080 × 1920; deixe textos e logo longe das bordas (em celulares mais compridos sobra uma margem em cima e embaixo)."
+          url={verticalAtual}
+          alt="Imagem vertical da tela cheia"
+          enviando={enviando === 'imagemVerticalId'}
+          ocupado={Boolean(enviando)}
+          erro={erros.imagemVerticalId}
+          aoEscolher={(a) => escolherImagem('imagemVerticalId', a)}
+          aoRemover={() => setVertical({ removida: true })}
+        />
 
         <div className="campo inteiro">
           <span className="campo__rotulo">Ao tocar no anúncio</span>
@@ -373,5 +379,37 @@ function FormAnuncio({ anuncio, lojas, aoFechar, aoSalvar }) {
         )}
       </div>
     </Dialogo>
+  );
+}
+
+/** Escolher (ou trocar) uma imagem do anúncio, com a prévia na proporção dela. */
+function SeletorImagem({ rotulo, ajuda, url, alt, vertical = false, enviando, ocupado, erro, aoEscolher, aoRemover }) {
+  return (
+    <div className="campo inteiro">
+      <span className="campo__rotulo">{rotulo}</span>
+      <div className="seletor-cor">
+        {url && <img className={vertical ? 'anuncio-previa anuncio-previa--vertical' : 'anuncio-previa'} src={url} alt={alt} />}
+        <label className="botao">
+          {enviando ? 'Enviando…' : url ? 'Trocar imagem…' : 'Escolher imagem…'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="visualmente-oculto"
+            disabled={ocupado}
+            onChange={(e) => {
+              const a = e.target.files?.[0];
+              e.target.value = '';
+              if (a) aoEscolher(a);
+            }}
+          />
+        </label>
+        {url && aoRemover && (
+          <button type="button" className="botao" onClick={aoRemover} disabled={ocupado}>
+            Tirar imagem vertical
+          </button>
+        )}
+      </div>
+      {erro ? <span className="campo__erro">{erro}</span> : <span className="campo__ajuda">{ajuda}</span>}
+    </div>
   );
 }

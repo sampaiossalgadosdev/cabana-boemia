@@ -6,7 +6,7 @@
  */
 import { Image } from 'expo-image';
 import { BASE, buscarAnuncios } from './api.js';
-import { anunciosParaMostrar, segundosDoX } from '../logica/anuncios.js';
+import { anunciosParaMostrar, imagensDaTelaCheia, segundosDoX } from '../logica/anuncios.js';
 import { gravarRodada, lerRodada, proximoDaRodada } from '../logica/rodada.js';
 
 /** Preparação velha não serve (o anúncio pode ter saído do ar). */
@@ -23,9 +23,12 @@ async function preparar() {
   const { id, estado } = proximoDaRodada(await lerRodada('TELA_CHEIA'), lista.map((a) => a.id));
   const anuncio = lista.find((a) => a.id === id);
   if (!anuncio) return null;
-  const carregou = await Image.prefetch(anuncio.imagem, 'memory-disk').catch(() => false);
-  if (!carregou) return null;
-  return { anuncio, estadoDaRodada: estado, segundos: segundosDoX(telaCheia) };
+  // A vertical primeiro; se ela não carregar, a faixa 2:1; nenhuma = sem anúncio.
+  for (const imagem of imagensDaTelaCheia(anuncio)) {
+    const carregou = await Image.prefetch(imagem.url, 'memory-disk').catch(() => false);
+    if (carregou) return { anuncio, imagem, estadoDaRodada: estado, segundos: segundosDoX(telaCheia) };
+  }
+  return null;
 }
 
 /** Começa a preparar (checkout, Pix, cartão). Repetir dentro da validade não busca de novo. */

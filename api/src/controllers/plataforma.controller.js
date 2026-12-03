@@ -236,6 +236,8 @@ const camposAnuncio = {
     return d ?? '';
   }),
   imagemId: z.number({ error: 'Envie a imagem' }).int().positive(),
+  // Vertical (9:16) da tela cheia, opcional; null tira.
+  imagemVerticalId: z.number({ error: 'Imagem vertical inválida' }).int().positive().nullish(),
   destino: z.enum(['WHATSAPP', 'LOJA', 'LINK', 'NENHUM'], { error: 'Escolha o que acontece ao tocar no anúncio' }),
   destinoLojaId: z.number().int().positive().nullish(),
   destinoUrl: z

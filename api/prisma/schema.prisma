@@ -1061,7 +1061,8 @@ model ImagemAnuncio {
   dados    Bytes
   criadoEm DateTime @default(now())
 
-  anuncios Anuncio[]
+  anuncios          Anuncio[] @relation("ImagemDoAnuncio")
+  anunciosVerticais Anuncio[] @relation("ImagemVerticalDoAnuncio")
 }
 
 /// Anúncio cadastrado pelo ADMIN. Sem exclusão pela API; um trigger impede
@@ -1071,6 +1072,8 @@ model Anuncio {
   anuncianteNome       String         @db.VarChar(150)
   anuncianteDocumento  String         @db.VarChar(14) // CPF (11) ou CNPJ (14), só dígitos (CHECK)
   imagemId             Int
+  /// Imagem vertical (9:16) opcional da tela cheia depois do pedido; sem ela, a tela cheia usa a 2:1.
+  imagemVerticalId     Int?
   destino              DestinoAnuncio
   destinoLojaId        Int? // destino LOJA (CHECK: um dos dois, conforme o destino)
   destinoUrl           String?        @db.VarChar(500) // destino LINK, https
@@ -1086,13 +1089,15 @@ model Anuncio {
   criadoEm             DateTime       @default(now())
   atualizadoEm         DateTime       @updatedAt
 
-  imagem      ImagemAnuncio @relation(fields: [imagemId], references: [id], onDelete: Restrict)
+  imagem         ImagemAnuncio  @relation("ImagemDoAnuncio", fields: [imagemId], references: [id], onDelete: Restrict)
+  imagemVertical ImagemAnuncio? @relation("ImagemVerticalDoAnuncio", fields: [imagemVerticalId], references: [id], onDelete: Restrict)
   metricas    MetricaAnuncio[]
   destinoLoja Loja?         @relation(fields: [destinoLojaId], references: [id], onDelete: Restrict)
   criadoPor   Usuario       @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
 
   @@index([inicio, fim])
   @@index([imagemId])
+  @@index([imagemVerticalId])
   @@index([destinoLojaId])
 }
 

@@ -11,6 +11,7 @@ import * as anuncioService from '../services/anuncio.service.js';
 import * as alertaService from '../services/alerta.service.js';
 import { normalizarCpfCnpj } from '../lib/documento.js';
 import { avaliarCor } from '@restaurante/shared/cores';
+import { MENSAGEM_WHATSAPP_INVALIDO, numeroWhatsappDoAnuncio } from '@restaurante/shared/anuncios';
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
 const nomeBairro = z.string({ error: 'Informe o nome' }).trim().min(1, 'Informe o nome').max(80);
@@ -234,7 +235,7 @@ const camposAnuncio = {
     return d ?? '';
   }),
   imagemId: z.number({ error: 'Envie a imagem' }).int().positive(),
-  destino: z.enum(['LOJA', 'LINK'], { error: 'Escolha o destino: loja do app ou link' }),
+  destino: z.enum(['WHATSAPP', 'LOJA', 'LINK', 'NENHUM'], { error: 'Escolha o que acontece ao tocar no anúncio' }),
   destinoLojaId: z.number().int().positive().nullish(),
   destinoUrl: z
     .string()
@@ -243,6 +244,18 @@ const camposAnuncio = {
     .nullish()
     .transform((v) => v || null)
     .refine((v) => v == null || (/^https:\/\/\S+$/.test(v) && URL.canParse(v)), 'Use um link que comece com https://'),
+  // Número ou link pronto do WhatsApp (wa.me, api.whatsapp.com): guarda só os dígitos com o 55.
+  destinoWhatsapp: z
+    .string()
+    .trim()
+    .max(500)
+    .nullish()
+    .transform((v, ctx) => {
+      if (!v) return null;
+      const n = numeroWhatsappDoAnuncio(v);
+      if (!n) ctx.addIssue({ code: 'custom', message: MENSAGEM_WHATSAPP_INVALIDO });
+      return n;
+    }),
   inicio: dataHora('Início'),
   fim: dataHora('Fim'),
   valorPagoCentavos: z.number({ error: 'Informe o valor pago' }).int().min(0, 'Valor inválido').max(100_000_000),

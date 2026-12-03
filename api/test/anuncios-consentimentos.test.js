@@ -221,6 +221,45 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
     assert.equal((await api('PATCH', '/plataforma/anuncios/99999', { token: tkAdmin, corpo: { ativo: false } })).status, 404);
   });
 
+  test('WhatsApp e "só imagem": número ou link pronto viram só dígitos; o app recebe wa.me como LINK', async () => {
+    const tenta = async (campos) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ destinoUrl: null, ...campos }) });
+    const ruim = await tenta({ destino: 'WHATSAPP', destinoWhatsapp: 'https://exemplo.com/5543999990000' });
+    assert.equal(ruim.status, 400);
+    assert.equal(ruim.corpo.erro.detalhes[0].campo, 'destinoWhatsapp');
+    assert.equal((await tenta({ destino: 'WHATSAPP' })).status, 400, 'WhatsApp sem número');
+    assert.equal((await tenta({ destino: 'WHATSAPP', destinoWhatsapp: '(43) 9999-00' })).status, 400);
+
+    const zap = await tenta({ anuncianteNome: 'Açaí da Praça', destino: 'WHATSAPP', destinoWhatsapp: 'https://api.whatsapp.com/send?phone=5543988887777&text=oi' });
+    assert.equal(zap.status, 201, JSON.stringify(zap.corpo));
+    assert.equal(zap.corpo.anuncio.destinoWhatsapp, '5543988887777');
+    assert.equal(zap.corpo.anuncio.destinoUrl, null);
+    const soImagem = await tenta({ anuncianteNome: 'Padaria Sol', destino: 'NENHUM', destinoUrl: 'https://ignorado.example.com' });
+    assert.equal(soImagem.status, 201, JSON.stringify(soImagem.corpo));
+    assert.equal(soImagem.corpo.anuncio.destinoUrl, null, 'NENHUM limpa os outros campos');
+
+    const pub = (await api('GET', '/publico/anuncios')).corpo.anuncios;
+    const deZap = pub.find((a) => a.id === zap.corpo.anuncio.id);
+    assert.deepEqual(deZap.destino, {
+      tipo: 'LINK',
+      url: 'https://wa.me/5543988887777?text=Vi%20seu%20an%C3%BAncio%20no%20Taaki%20Delivery',
+      whatsapp: true,
+    });
+    assert.deepEqual(pub.find((a) => a.id === soImagem.corpo.anuncio.id).destino, { tipo: 'NENHUM' });
+
+    // Troca de destino limpa o WhatsApp; o número só no formato certo, mesmo pelo banco.
+    const id = zap.corpo.anuncio.id;
+    const r = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { destino: 'LINK', destinoUrl: 'https://acai.example.com' } });
+    assert.equal(r.corpo.anuncio.destinoWhatsapp, null);
+    const volta = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { destino: 'WHATSAPP', destinoWhatsapp: '43 98888-7777' } });
+    assert.equal(volta.corpo.anuncio.destinoWhatsapp, '5543988887777');
+    assert.equal(volta.corpo.anuncio.destinoUrl, null);
+    await assert.rejects(prisma.anuncio.update({ where: { id }, data: { destinoWhatsapp: null } }), /Anuncio_destino/);
+    await assert.rejects(prisma.anuncio.update({ where: { id }, data: { destinoWhatsapp: '43988887777' } }), /Anuncio_whatsapp/);
+
+    // Tira do ar (os testes seguintes contam o que está no ar).
+    for (const a of [zap, soImagem]) await api('PATCH', `/plataforma/anuncios/${a.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: false } });
+  });
+
   test('registro: o banco não deixa apagar antes de 1 ano depois do fim (nem burlar os CHECKs)', async () => {
     const a = await prisma.anuncio.findFirst();
     await assert.rejects(prisma.anuncio.delete({ where: { id: a.id } }), /1 ano depois do fim/);

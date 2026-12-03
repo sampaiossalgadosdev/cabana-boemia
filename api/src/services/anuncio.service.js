@@ -5,7 +5,8 @@
  *   período, valor pago e quem cadastrou. Não há exclusão pela API, e o banco
  *   recusa apagar um anúncio antes de 1 ano depois do `fim` (trigger da
  *   migration `anuncios_consentimentos`). Desativar tira do ar e mantém o registro.
- * - Destino: uma loja do app (abre a página dela) ou um link https.
+ * - Destino: o WhatsApp do anunciante (wa.me com a mensagem pronta), uma loja
+ *   do app (abre a página dela), um link https ou nenhum (só imagem).
  * - O ADMIN declara que a peça não é dirigida a crianças (obrigatório; CHECK).
  * - O app recebe só o que está no ar agora (ativo, dentro do período e, no
  *   destino LOJA, com a loja ativa), sem o documento nem o valor pago.
@@ -17,6 +18,7 @@ import { prisma } from '../lib/prisma.js';
 import * as repo from '../repositories/anuncio.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import { tipoDaImagem } from './identidade.service.js';
+import { linkWhatsappDoAnuncio } from '@restaurante/shared/anuncios';
 
 export const MAX_IMAGEM_BYTES = 500 * 1024;
 export const PREFIXO_IMAGEM_ANUNCIO = '/api/publico/anuncios/imagens/';
@@ -46,6 +48,7 @@ export function anuncioDaPlataforma(a, agora = new Date()) {
     destino: a.destino,
     destinoLoja: a.destinoLoja ? { id: a.destinoLoja.id, slug: a.destinoLoja.slug, nome: a.destinoLoja.nome, ativa: a.destinoLoja.ativa } : null,
     destinoUrl: a.destinoUrl,
+    destinoWhatsapp: a.destinoWhatsapp,
     inicio: a.inicio,
     fim: a.fim,
     valorPagoCentavos: a.valorPagoCentavos,
@@ -58,13 +61,25 @@ export function anuncioDaPlataforma(a, agora = new Date()) {
   };
 }
 
+/**
+ * Destino para o app. O WhatsApp sai como LINK (https://wa.me/...) com
+ * `whatsapp: true`: o app da Play (versionCode 4), que só conhece LOJA e LINK,
+ * já abre o WhatsApp. NENHUM (só imagem) é novo: o app antigo o descarta.
+ */
+export function destinoPublico(a) {
+  if (a.destino === 'LOJA') return { tipo: 'LOJA', slug: a.destinoLoja.slug, nome: a.destinoLoja.nome };
+  if (a.destino === 'WHATSAPP') return { tipo: 'LINK', url: linkWhatsappDoAnuncio(a.destinoWhatsapp), whatsapp: true };
+  if (a.destino === 'NENHUM') return { tipo: 'NENHUM' };
+  return { tipo: 'LINK', url: a.destinoUrl };
+}
+
 /** Formato do app: sem documento nem valor (não são do cliente). */
 export function anuncioPublico(a) {
   return {
     id: a.id,
     anunciante: a.anuncianteNome,
     imagemUrl: urlDaImagem(a.imagemId),
-    destino: a.destino === 'LOJA' ? { tipo: 'LOJA', slug: a.destinoLoja.slug, nome: a.destinoLoja.nome } : { tipo: 'LINK', url: a.destinoUrl },
+    destino: destinoPublico(a),
   };
 }
 
@@ -76,7 +91,7 @@ export async function listarParaPlataforma(agora = new Date()) {
 export async function noAr(agora = new Date()) {
   const lista = await repo.noAr(agora, LIMITE_NO_AR * 3);
   return lista
-    .filter((a) => a.destino === 'LINK' || a.destinoLoja?.ativa)
+    .filter((a) => a.destino !== 'LOJA' || a.destinoLoja?.ativa)
     .slice(0, LIMITE_NO_AR)
     .map(anuncioPublico);
 }
@@ -117,20 +132,26 @@ async function conferir({ imagemId, destinoLojaId, inicio, fim }, db = prisma) {
   if (inicio && fim && fim <= inicio) throw invalido('fim', 'O fim precisa ser depois do início');
 }
 
-/** Destino → colunas (o outro campo vai para null; o CHECK do banco exige um só). */
-function colunasDoDestino({ destino, destinoLojaId, destinoUrl }) {
+/** Destino → colunas (os outros campos vão para null; o CHECK do banco exige um só). */
+function colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp }) {
   if (destino === undefined) return {};
+  const vazio = { destinoLojaId: null, destinoUrl: null, destinoWhatsapp: null };
   if (destino === 'LOJA') {
     if (destinoLojaId == null) throw invalido('destinoLojaId', 'Escolha a loja');
-    return { destino, destinoLojaId, destinoUrl: null };
+    return { ...vazio, destino, destinoLojaId };
   }
+  if (destino === 'WHATSAPP') {
+    if (!destinoWhatsapp) throw invalido('destinoWhatsapp', 'Informe o WhatsApp do anunciante');
+    return { ...vazio, destino, destinoWhatsapp };
+  }
+  if (destino === 'NENHUM') return { ...vazio, destino };
   if (!destinoUrl) throw invalido('destinoUrl', 'Informe o link');
-  return { destino, destinoUrl, destinoLojaId: null };
+  return { ...vazio, destino, destinoUrl };
 }
 
 export async function criar(dados, usuarioId, agora = new Date()) {
-  const { destino, destinoLojaId, destinoUrl, ...resto } = dados;
-  const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl });
+  const { destino, destinoLojaId, destinoUrl, destinoWhatsapp, ...resto } = dados;
+  const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp });
   await conferir({ ...dados, destinoLojaId: colunas.destinoLojaId });
   const a = await repo.criar({ ...resto, ...colunas, criadoPorId: usuarioId });
   return anuncioDaPlataforma(a, agora);
@@ -141,8 +162,8 @@ export async function alterar(id, dados, agora = new Date()) {
   const a = await prisma.$transaction(async (tx) => {
     const atual = await repo.buscar(id, tx);
     if (!atual) throw new ErroHttp(404, 'Anúncio não encontrado', { codigo: 'NAO_ENCONTRADO' });
-    const { destino, destinoLojaId, destinoUrl, ...resto } = dados;
-    const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl });
+    const { destino, destinoLojaId, destinoUrl, destinoWhatsapp, ...resto } = dados;
+    const colunas = colunasDoDestino({ destino, destinoLojaId, destinoUrl, destinoWhatsapp });
     await conferir({
       imagemId: resto.imagemId,
       destinoLojaId: colunas.destinoLojaId,

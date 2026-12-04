@@ -2,7 +2,7 @@
 
 Passo a passo de build, envio, versão e dos formulários de privacidade das lojas. O login (Google Cloud, Apple, chaves) está em [`CONFIGURACAO_LOGIN.md`](CONFIGURACAO_LOGIN.md) e o mapa (chaves do Google Maps) em [`CONFIGURACAO_MAPAS.md`](CONFIGURACAO_MAPAS.md); faça os dois antes do envio.
 
-> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 0.3.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios**). Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
+> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 0.3.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios** e, desde 2026-12-04, as **fotos do Agora** postadas pelo dono da loja, as **denúncias** dessas fotos e as **contas de parceiro**). A política e os termos com o Agora estão publicados desde **4 de dezembro de 2026** (`DOCUMENTOS_APP.versao` `2026-12-04`: todo cliente aceita de novo no app); a revisão jurídica do texto inteiro continua pendente. Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
 
 ## 1. Versão (regra)
 
@@ -93,6 +93,10 @@ Observações para decidir com calma:
 - **Não coletados**: localização em segundo plano, contatos, fotos do cliente (só o dono da loja envia fotos, no Agora), arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), outras atividades no app (telas visitadas, buscas).
 - **Métricas dos anúncios** (2026-12-03): o app manda à API só "anúncio X, dia Y, carrossel ou tela cheia: N exibições, M cliques", em lote. O servidor não guarda nada de quem mandou (nem a conta, nem o IP; o IP só passa pelo limite de envios na memória). Mesmo assim, o rascunho declara **Interações no app** como coletado: é a opção conservadora (os números saem do aparelho), como a do "compartilhado" com a loja. Se o Google aceitar que dados agregados e anônimos não precisam ser declarados, dá para tirar; declarar a mais não gera problema.
 - **Login com Google/Apple**: os provedores recebem só o pedido de login; não é compartilhamento pelo app.
+- **Fotos do Agora** (2026-12-04): marque **Fotos e vídeos › Fotos** como coletado, **opcional** (só quem é dono de loja posta, e só se quiser), finalidade **Funcionalidade do app**, **não** compartilhado (as fotos aparecem para os clientes dentro do próprio app; não vão a terceiros). A foto é reduzida e recomprimida no aparelho, então a localização e os dados da câmera (EXIF) não chegam ao servidor: **não** marque localização por causa das fotos. Guarda: 24 h no ar; denunciada ou removida, até 30 dias depois de sair do ar; sem denúncia, apagada ao sair do ar.
+- **Denúncias** (2026-12-04): o motivo e o texto opcional (até 300 caracteres) entram em **Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário** (já na tabela). Não guardamos quem denunciou (nem conta, nem aparelho, nem IP), então não é dado vinculado a ninguém; o texto livre pode conter algo que a pessoa escreveu, por isso fica declarado.
+- **Contas de parceiro** (dono de loja e entregador, 2026-12-04): nome e e-mail já estão em **Informações pessoais › Nome** e **Endereço de e-mail**; a senha não é um tipo de dado do Play (credencial de login, guardada só cifrada). O entregador também tem o telefone e o token de notificação do aparelho (para o chamado): o telefone já está declarado; o token de push é identificador do app para entregar a notificação, não do aparelho para publicidade, e não precisa de linha própria (se o Google pedir, **IDs do aparelho ou outros IDs**, Funcionalidade do app, não compartilhado).
+- **Câmera e galeria** (Agora): o Play não pergunta sobre a permissão de câmera no formulário de dados, mas a ficha deve citar que o dono da loja pode postar fotos (texto da seção 6). A galeria usa o seletor do sistema (sem permissão de fotos no Android 13+).
 
 **Outros formulários do Play Console**
 
@@ -126,11 +130,13 @@ App Store Connect › App › Privacidade do app:
 | Identificadores | ID do usuário | Funcionalidade do app |
 | Compras | Histórico de compras | Funcionalidade do app |
 | Conteúdo do usuário | Outro conteúdo do usuário (observações; denúncia de foto do Agora) | Funcionalidade do app |
-| Conteúdo do usuário | Fotos ou vídeos (só do dono da loja: fotos do Agora) | Funcionalidade do app |
+| Conteúdo do usuário | Fotos ou vídeos (só do dono da loja: fotos do Agora, vinculadas à loja e a quem postou; sem a localização nem os dados da câmera, descartados na redução) | Funcionalidade do app |
 | Outros dados | Outros tipos de dados (IP e data/hora de login, renovação, pedido e exclusão: registro exigido pelo Marco Civil) | Funcionalidade do app (segurança e obrigação legal) |
 
 \* Só com o consentimento de Perfil › Comunicações.
 
+- **Denúncia de foto do Agora**: o motivo e o texto ficam sem identificar quem denunciou; o rascunho a mantém em "Outro conteúdo do usuário" (opção conservadora). Se a Apple aceitar, pode ir para "não vinculados".
+- **Contas de parceiro** (dono de loja e entregador): nome, e-mail e telefone já estão nas linhas de "Informações de contato"; as fotos do dono, em "Fotos ou vídeos".
 - **Dados não vinculados a você** (desde 2026-12-03): **Dados de uso › Dados de publicidade** (quantas vezes cada anúncio apareceu e foi tocado, só contagens somadas por anúncio e dia, sem nada da conta ou do aparelho), finalidade **Análise**.
 - Os anúncios são próprios da plataforma e **não usam** dados do usuário para escolher o que mostrar: nada a declarar em "Publicidade de terceiros" nem em rastreamento.
 - **URL da política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`.

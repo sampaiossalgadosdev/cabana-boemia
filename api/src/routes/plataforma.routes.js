@@ -55,6 +55,8 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.patch('/lojas/:id', assincrono(c.editarLoja));
   r.put('/lojas/:id/logo-padrao', corpoImagem(), assincrono(c.definirLogoPadrao));
   r.post('/lojas/:id/dono', assincrono(c.criarDono));
+  r.get('/lojas/:id/donos', assincrono(c.listarDonos));
+  r.put('/lojas/:id/donos/:usuarioId/senha', assincrono(c.redefinirSenhaDoDono));
   // Mapas: pino da loja (busca no mapa) e o uso diário do Google.
   r.get('/mapas/config', mapa.configWeb);
   r.post('/mapas/geocodificar', criarLimitadorMapa({ limite: 60, chave: (req) => `usuario:${req.usuario.id}` }), assincrono(mapa.geocodificarTexto));

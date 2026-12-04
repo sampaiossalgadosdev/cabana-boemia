@@ -223,6 +223,24 @@ export async function criarDono(req, res) {
   res.status(201).json({ usuario: await usuarioService.criarDono({ ...validar(donoSchema, req.body ?? {}), lojaId: id }) });
 }
 
+/** Donos da loja (para o ADMIN redefinir a senha de um deles). */
+export async function listarDonos(req, res) {
+  const { id } = validar(idSchema, req.params);
+  await lojaService.buscar(id);
+  res.json({ donos: await usuarioService.donosDaLoja(id) });
+}
+
+const donoSenhaParamsSchema = z.object({ id: z.coerce.number().int().positive(), usuarioId: z.coerce.number().int().positive() });
+const senhaSchema = z.object({ senha: donoSchema.shape.senha });
+
+/** "Redefinir senha do dono" (celular perdido): senha nova e todas as sessões dele caem. 204. */
+export async function redefinirSenhaDoDono(req, res) {
+  const { id, usuarioId } = validar(donoSenhaParamsSchema, req.params);
+  const { senha } = validar(senhaSchema, req.body ?? {});
+  await usuarioService.redefinirSenhaDoDono(id, usuarioId, senha);
+  res.status(204).end();
+}
+
 // ───────── Anúncios (carrossel "Patrocinado" do app) ─────────
 
 const dataHora = (rotulo) =>

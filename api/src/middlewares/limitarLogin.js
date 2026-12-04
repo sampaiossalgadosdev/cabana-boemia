@@ -27,6 +27,21 @@ export function criarLimitadorLogin({ limite = 10, janelaMs = 15 * 60 * 1000 } =
   });
 }
 
+/** Troca da própria senha: 5 senhas atuais erradas por usuário em 15 min (só falhas contam). */
+export function criarLimitadorTrocaSenha({ limite = 5, janelaMs = 15 * 60 * 1000 } = {}) {
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `usuario:${req.usuario?.id ?? ipKeyGenerator(req.ip)}`,
+    handler: (req, res) => {
+      res.status(429).json({ erro: { mensagem: 'Muitas tentativas. Aguarde alguns minutos.', codigo: 'MUITAS_TENTATIVAS' } });
+    },
+  });
+}
+
 /**
  * Rate limit de /cliente/auth/* (login Google/Apple, renovar e sair) por IP.
  * Só falhas contam (token inválido, refresh recusado): clientes atrás do mesmo

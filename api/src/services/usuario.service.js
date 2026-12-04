@@ -6,6 +6,7 @@ import { normalizarEmail } from './auth.service.js';
 import * as usuarioRepo from '../repositories/usuario.repository.js';
 import * as refreshRepo from '../repositories/refreshToken.repository.js';
 import { lojaPadraoId } from './loja.service.js';
+import { redefinirSenha } from './sessaoEquipe.service.js';
 
 /** ADMIN não tem loja; DONO, ATENDENTE e GARCOM têm (CHECK no banco). */
 async function criarUsuario({ nome, email, senha }, papel, lojaId) {
@@ -78,11 +79,23 @@ export async function reativar(lojaId, id) {
 
 export async function trocarSenha(lojaId, id, senha) {
   await buscarAtendente(lojaId, id);
-  const senhaHash = await gerarHashSenha(senha);
-  return prisma.$transaction(async (tx) => {
-    await refreshRepo.revogarTodosDoUsuario(id, tx);
-    return usuarioRepo.atualizar(id, { senhaHash }, tx);
+  await redefinirSenha(id, senha);
+}
+
+/** Donos (ativos ou não) da loja: o ADMIN escolhe de quem redefinir a senha. */
+export function donosDaLoja(lojaId) {
+  return prisma.usuario.findMany({
+    where: { lojaId, papel: 'DONO' },
+    select: usuarioRepo.CAMPOS_PUBLICOS,
+    orderBy: [{ nome: 'asc' }, { id: 'asc' }],
   });
+}
+
+/** ADMIN redefine a senha de um dono da loja (celular perdido): todas as sessões dele caem. */
+export async function redefinirSenhaDoDono(lojaId, usuarioId, senha) {
+  const usuario = await usuarioRepo.buscarPorId(usuarioId);
+  if (!usuario || usuario.lojaId !== lojaId || usuario.papel !== 'DONO') throw usuarioNaoEncontrado();
+  await redefinirSenha(usuarioId, senha);
 }
 
 // ───────── Papel ADMIN (plataforma), só por script ─────────

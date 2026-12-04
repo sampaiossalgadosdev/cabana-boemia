@@ -79,7 +79,8 @@ O EAS pede o login da Apple (ou uma chave da App Store Connect API) e cria o app
 | Local › Local exato | Sim (pino do endereço: busca, toque/arrasto no mapa ou "Usar minha localização", só ao tocar e com o app aberto) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
 | Informações pessoais › Número de telefone | Sim | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app; Publicidade ou marketing* |
 | Informações financeiras › Histórico de compras | Sim (pedidos: itens, valores, forma de pagamento) | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app |
-| Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário | Sim (observações do item e do pedido) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
+| Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário | Sim (observações do item e do pedido; a denúncia de uma foto do Agora: motivo e texto opcional, **sem** quem denunciou) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
+| Fotos e vídeos › Fotos | Sim (desde o lote do login de parceiro: **só do dono da loja**, as fotos que ele posta no Agora pela área da loja; 24 h no ar, guardadas 30 dias se denunciadas ou removidas) | Não (aparecem para os clientes dentro do app, não vão a terceiros) | Opcional | Funcionalidade do app |
 | Atividade no app › Interações no app | Sim (desde 2026-12-03: quantas vezes cada anúncio apareceu por 1 s ou mais e foi tocado, **só contagens somadas** por anúncio, dia e local, sem conta, aparelho, IP nem localização) | Não (o anunciante recebe só os números somados, que não são dado de ninguém) | Obrigatório (contado sozinho; não há como desligar) | Publicidade ou marketing (medir o desempenho dos anúncios); Análise |
 
 \* Só para quem ligou **Perfil › Comunicações** (opcional, desligado por padrão). Hoje o app não envia mensagens de marketing; deixe marcado para não precisar refazer o formulário quando enviar.
@@ -89,7 +90,7 @@ Observações para decidir com calma:
 - **"Compartilhado" com a loja**: o Play não conta como compartilhamento o que vai a um terceiro por ação do usuário quando ele espera isso (fazer o pedido numa loja). Mesmo assim, o rascunho marca "compartilhado" para nome, telefone, endereço, compras e observações: é a opção conservadora (declarar a mais não gera problema; declarar a menos, sim).
 - **Endereço IP e data/hora** (registros de acesso do Marco Civil, guardados 6 meses): o Play não tem um tipo "endereço IP". Como o app **não** deduz localização pelo IP, não marque "Localização aproximada". Se o Google questionar, a finalidade é "Prevenção de fraude, segurança e conformidade".
 - **Localização** (versionCode 5): marque **Local exato**, coletado, **opcional** (o endereço funciona sem pino), finalidade **Funcionalidade do app**. Marque também **Local aproximado** com as mesmas respostas: no Android 12+ a pessoa pode escolher "aproximada" no pedido de permissão e essa posição vira o pino (opção conservadora, como a do "compartilhado"). Na pergunta sobre localização em segundo plano: **não** (o app bloqueia `ACCESS_BACKGROUND_LOCATION`). O Google Maps Platform recebe o texto do endereço e as posições como **prestador de serviço** (processa em nome do app), o que o Play não conta como compartilhamento.
-- **Não coletados**: localização em segundo plano, contatos, fotos, arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), outras atividades no app (telas visitadas, buscas).
+- **Não coletados**: localização em segundo plano, contatos, fotos do cliente (só o dono da loja envia fotos, no Agora), arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), outras atividades no app (telas visitadas, buscas).
 - **Métricas dos anúncios** (2026-12-03): o app manda à API só "anúncio X, dia Y, carrossel ou tela cheia: N exibições, M cliques", em lote. O servidor não guarda nada de quem mandou (nem a conta, nem o IP; o IP só passa pelo limite de envios na memória). Mesmo assim, o rascunho declara **Interações no app** como coletado: é a opção conservadora (os números saem do aparelho), como a do "compartilhado" com a loja. Se o Google aceitar que dados agregados e anônimos não precisam ser declarados, dá para tirar; declarar a mais não gera problema.
 - **Login com Google/Apple**: os provedores recebem só o pedido de login; não é compartilhamento pelo app.
 
@@ -99,6 +100,12 @@ Observações para decidir com calma:
 - **Anúncios**: "Sim, meu app contém anúncios".
 - **Classificação de conteúdo** (questionário IARC): categoria "Todos os outros tipos de app"; sem violência, sexo, linguagem, drogas; **sem** compras no app (o pagamento é na entrega); usuários **não** interagem entre si; compartilha dados com terceiros (a loja) = sim; anúncios = sim.
 - **Acesso ao app**: as telas de pedido exigem login. Crie uma conta Google de teste para o revisor, ou explique: "O cardápio de todas as lojas abre sem login. Para pedir, toque em Continuar com Google".
+- **Contas de demonstração (login de parceiro, decisão do dono 2026-12-03)**: informar nas instruções de acesso do Play e nas "Informações para a revisão" da Apple:
+  - **Cliente**: o número do `PHONE_REVISOR` com o código fixo (Perfil › Entrar com celular).
+  - **Dono de loja**: e-mail e senha do dono da **loja escondida dos revisores** (Lojas › "Escondida da vitrine": não aparece na vitrine; criar a loja, o dono e um cardápio pequeno pela retaguarda). Caminho: Perfil › "Sou parceiro (loja ou entregador)". Mostra o Início com o relatório do dia, os Pedidos (só leitura) e o "+" do Agora.
+  - **Entregador**: um entregador de demonstração (retaguarda › Entregadores), pelo mesmo "Sou parceiro".
+  - Nunca a conta do ADMIN.
+- **Conteúdo gerado pelo usuário (Agora)**: no questionário de classificação, "os usuários compartilham conteúdo" = **sim** (as lojas postam fotos que os clientes veem). Medidas a citar: o cliente denuncia cada foto (motivo e texto), a denúncia vira alerta para a equipe do Taaki, que remove com motivo; a loja que abusa tem o dono desativado (retaguarda › Lojas) e a loja inativada. Contas de loja não se criam pelo app: só a equipe do Taaki cria.
 - **Política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`. (A ficha atual da Play Console ainda pode estar com os links de `cabana.managerpix.com.br`: trocar política e exclusão de conta pelos do domínio do Taaki.)
 - **App de serviços financeiros / saúde / governo / notícias**: não.
 
@@ -118,7 +125,8 @@ App Store Connect › App › Privacidade do app:
 | Localização | Localização precisa (pino do endereço) | Funcionalidade do app |
 | Identificadores | ID do usuário | Funcionalidade do app |
 | Compras | Histórico de compras | Funcionalidade do app |
-| Conteúdo do usuário | Outro conteúdo do usuário (observações) | Funcionalidade do app |
+| Conteúdo do usuário | Outro conteúdo do usuário (observações; denúncia de foto do Agora) | Funcionalidade do app |
+| Conteúdo do usuário | Fotos ou vídeos (só do dono da loja: fotos do Agora) | Funcionalidade do app |
 | Outros dados | Outros tipos de dados (IP e data/hora de login, renovação, pedido e exclusão: registro exigido pelo Marco Civil) | Funcionalidade do app (segurança e obrigação legal) |
 
 \* Só com o consentimento de Perfil › Comunicações.
@@ -127,7 +135,9 @@ App Store Connect › App › Privacidade do app:
 - Os anúncios são próprios da plataforma e **não usam** dados do usuário para escolher o que mostrar: nada a declarar em "Publicidade de terceiros" nem em rastreamento.
 - **URL da política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`.
 - **Exclusão de conta**: dentro do app (exigência 5.1.1(v)), já feito; com conta Apple, o app revoga o "Entrar com Apple" se as variáveis `APPLE_*` estiverem no Railway.
-- **Classificação etária**: no questionário, conteúdo todo "nenhum", "Conteúdo gerado pelo usuário" = não (observações só vão à loja), "Anúncios" = sim. Como a política e os termos dizem que o app é para maiores de 18, escolha a faixa **18+** na sobreposição de idade mínima (a Apple passou a ter 13+, 16+ e 18+), para ficar coerente com o texto.
+- **Classificação etária**: no questionário, conteúdo todo "nenhum", "Conteúdo gerado pelo usuário" = **sim** desde o Agora (as lojas postam fotos que os clientes veem; diretriz 1.2: denúncia em cada foto, remoção pela equipe com motivo, contas de loja criadas só pela equipe e desativáveis), "Anúncios" = sim.
+- **Permissões (Agora)**: câmera ("O Taaki Delivery usa a câmera para você, dono da loja, tirar uma foto e postar no Agora da sua loja.") e fotos ("O Taaki Delivery acessa suas fotos só para você, dono da loja, escolher uma imagem e postar no Agora da sua loja."), só pedidas quando o dono toca no "+". Sem microfone.
+- **Exclusão de conta dos parceiros**: as contas de loja e de entregador são criadas pela equipe, não pelo app; mesmo assim o login de parceiro tem o link "Pedir exclusão da conta" (`/excluir-conta`). Como a política e os termos dizem que o app é para maiores de 18, escolha a faixa **18+** na sobreposição de idade mínima (a Apple passou a ter 13+, 16+ e 18+), para ficar coerente com o texto.
 - **Revisão**: em "Informações para a revisão", conta de teste (Apple ID de teste ou explicação de que o cardápio abre sem login) e a observação: "Pagamento feito na entrega, direto ao estabelecimento; o app não vende bens digitais" (evita a pergunta sobre compra dentro do app, diretriz 3.1.3(e)).
 
 ## 6. Textos da ficha

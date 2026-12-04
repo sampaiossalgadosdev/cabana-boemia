@@ -32,6 +32,7 @@ import {
   plataformaDoPush,
 } from '../lib/notificacoes.js';
 import { INTERVALO_CONSULTA_MS } from '../logica/entregador.js';
+import { aoSocketCair } from '../logica/tempoReal.js';
 import { useParceiro } from './Parceiro.js';
 
 const Contexto = createContext(null);
@@ -87,6 +88,7 @@ export function EntregadorProvider({ children }) {
   // Tempo real: socket da API com o access da sessão (renovado antes de cada tentativa).
   useEffect(() => {
     if (status !== 'dentro') return undefined;
+    let vivo = true;
     const socket = io(api.BASE.replace(/\/api$/, ''), {
       path: '/api/socket.io',
       transports: ['websocket'],
@@ -104,7 +106,14 @@ export function EntregadorProvider({ children }) {
       setConectado(true);
       atualizarChamados(); // pode ter perdido eventos enquanto estava fora
     });
-    socket.on('disconnect', () => setConectado(false));
+    socket.on('disconnect', (motivo) => {
+      setConectado(false);
+      // Derrubado pelo servidor (sessão encerrada, senha redefinida): confere a sessão na hora.
+      aoSocketCair(motivo, {
+        conferirSessao: () => chamar((t) => api.buscarEntregador(t)),
+        reconectar: () => vivo && socket.connect(),
+      });
+    });
     socket.on('connect_error', async (err) => {
       setConectado(false);
       // Token recusado: renova (o refresh recusado tira da área pelo `chamar`) e tenta de novo.
@@ -139,6 +148,7 @@ export function EntregadorProvider({ children }) {
       atualizarChamados();
     });
     return () => {
+      vivo = false;
       socket.removeAllListeners();
       socket.disconnect();
       setConectado(false);

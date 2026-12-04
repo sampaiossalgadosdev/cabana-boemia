@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLojas } from '../../estado/Lojas.js';
@@ -12,7 +12,7 @@ import { LogoComAnel } from '../../componentes/LogoComAnel.js';
 import { useVerAgora } from '../../componentes/AgoraDoCliente.js';
 import { CarrosselAnuncios } from '../../componentes/Anuncios.js';
 import { MarcaTaaki } from '../../componentes/MarcaTaaki.js';
-import { filtrarLojas, situacaoDaLoja } from '../../logica/lojas.js';
+import { atualizarVitrineEmVista, filtrarLojas, situacaoDaLoja } from '../../logica/lojas.js';
 import { formatarPreco } from '../../logica/dinheiro.js';
 import { rotuloItens } from '../../logica/sacola.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
@@ -84,6 +84,10 @@ export default function Vitrine() {
   const { lojas, semConexao, salvoEm, buscando, recarregar } = useLojas();
   const [busca, setBusca] = useState('');
   const [puxou, setPuxou] = useState(false);
+  // O indicador do "puxar para atualizar" é só daquela busca (não das automáticas de 15 s).
+  useEffect(() => {
+    if (!buscando) setPuxou(false);
+  }, [buscando]);
   const anuncios = useRef(null);
   // Carrossel na área visível (pelo menos metade dele): só aí gira e conta "apareceu".
   const [carrosselNaTela, setCarrosselNaTela] = useState(true);
@@ -94,6 +98,25 @@ export default function Vitrine() {
     if (naTela !== carrosselNaTela) setCarrosselNaTela(naTela);
   };
   const visiveis = useMemo(() => filtrarLojas(lojas, busca), [lojas, busca]);
+  // Vitrine em vista: atualiza ao voltar o foco para o Início e a cada 15 s com o app na frente
+  // (o anel do Agora e o "aberta/fechada" aparecem sem o cliente puxar a lista). Ao abrir o app
+  // quem busca é o LojasProvider.
+  const primeiroFoco = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      const imediato = !primeiroFoco.current;
+      primeiroFoco.current = false;
+      return atualizarVitrineEmVista({
+        atualizar: recarregar,
+        naFrente: () => AppState.currentState === 'active',
+        ouvirPlano: (f) => {
+          const assinatura = AppState.addEventListener('change', (estado) => f(estado === 'active'));
+          return () => assinatura.remove();
+        },
+        imediato,
+      });
+    }, [recarregar]),
+  );
   // Agora (stories): tocar na logo com anel abre as fotos da loja.
   const agora = useVerAgora();
 

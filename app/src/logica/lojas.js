@@ -12,6 +12,36 @@ import { quandoAbre } from './horario.js';
 
 export const CHAVE_LOJAS = 'delivery-abatia:lojas:v1';
 
+/** Vitrine em vista e o app na frente: a lista é atualizada a cada 15 s (anel do Agora, aberta/fechada). */
+export const INTERVALO_VITRINE_MS = 15_000;
+
+/**
+ * Atualiza a vitrine enquanto ela está em vista (aba Início em foco): na hora, se `imediato`
+ * (voltou o foco para o Início), e a cada `intervaloMs` só com o app em primeiro plano; em
+ * segundo plano para e volta a contar quando o app volta (a busca da volta é do LojasProvider).
+ * `ouvirPlano(f)` chama `f(naFrente)` a cada mudança e devolve a função que para de ouvir.
+ * Devolve a função que para tudo (a vitrine saiu de vista).
+ */
+export function atualizarVitrineEmVista({ atualizar, naFrente, ouvirPlano, imediato = true, intervaloMs = INTERVALO_VITRINE_MS, timers = globalThis }) {
+  let timer = null;
+  const ligar = () => {
+    if (!timer) timer = timers.setInterval(atualizar, intervaloMs);
+  };
+  const desligar = () => {
+    if (timer) timers.clearInterval(timer);
+    timer = null;
+  };
+  if (naFrente()) {
+    if (imediato) atualizar();
+    ligar();
+  }
+  const pararDeOuvir = ouvirPlano((frente) => (frente ? ligar() : desligar()));
+  return () => {
+    desligar();
+    pararDeOuvir();
+  };
+}
+
 /** Sem acento, minúsculas, espaços simples (busca "cabana" acha "Cabana Boêmia"). */
 export const paraBusca = (texto) =>
   String(texto ?? '')

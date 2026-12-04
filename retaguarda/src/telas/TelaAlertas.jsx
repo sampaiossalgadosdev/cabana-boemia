@@ -21,6 +21,7 @@ export const TIPOS_ALERTA = {
   FECHAMENTO_ATRASADO: 'Fechamento atrasado',
   PAGAMENTO_CONTA_DESCONECTADA: 'Pagamento em conta desconectada',
   AGORA_DENUNCIADO: 'Foto do Agora denunciada',
+  SMS_LIMITE: 'Limite de SMS atingido',
 };
 
 /**

@@ -367,3 +367,46 @@ export const buscarComandasDaLoja = (token, loja) => requisitar('GET', '/equipe/
 /** GET /retaguarda/perfil → { perfil } (identidade, endereço, pino) e GET /retaguarda/config → { config } (nome, WhatsApp, tempo). */
 export const buscarPerfilDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/perfil', { token, loja });
 export const buscarConfigDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/config', { token, loja });
+
+// ───── Agora (stories das lojas) ─────
+
+/** GET /publico/lojas/:slug/agora → { agora: [{ id, imagemUrl, criadoEm, expiraEm }] } (as fotos no ar). */
+export const buscarAgoraDaLoja = (slug, { fetch } = {}) => requisitar('GET', daLoja(slug, 'agora'), { semCache: true, fetch });
+
+/** POST /publico/agora/:id/denuncias { motivo, detalhe? } → 202 (sem login; não guarda quem denunciou). */
+export const denunciarAgora = (id, { motivo, detalhe }) => requisitar('POST', `/publico/agora/${id}/denuncias`, { corpo: { motivo, detalhe } });
+
+/** Dono: GET /retaguarda/agora → { agora, limite }. */
+export const listarAgoraDaEquipe = (token, loja) => requisitar('GET', '/retaguarda/agora', { token, loja });
+
+/** Dono: DELETE /retaguarda/agora/:id (204). */
+export const apagarAgora = (token, loja, id) => requisitar('DELETE', `/retaguarda/agora/${id}`, { token, loja });
+
+/**
+ * Dono: POST /retaguarda/agora com a foto crua no corpo (JPEG já reduzido) → { agora }.
+ * O fetch do React Native manda o Blob do arquivo local sem passar por base64.
+ */
+export async function postarAgora(token, loja, arquivo, { tipo = 'image/jpeg', fetch: f = globalThis.fetch, tempoLimiteMs = 60_000 } = {}) {
+  const headers = { accept: 'application/json', 'content-type': tipo, authorization: `Bearer ${token}` };
+  if (loja) headers['x-loja'] = loja;
+  const limite = comTempoLimite(undefined, tempoLimiteMs);
+  let res;
+  let texto;
+  try {
+    res = await f(`${BASE}/retaguarda/agora`, { method: 'POST', headers, body: arquivo, signal: limite.signal });
+    texto = await res.text();
+  } catch (erro) {
+    if (limite.esgotou()) throw new TypeError('Tempo esgotado enviando a foto');
+    throw erro;
+  } finally {
+    limite.fim();
+  }
+  let dados = null;
+  try {
+    dados = texto ? JSON.parse(texto) : null;
+  } catch {
+    // corpo não-JSON
+  }
+  if (!res.ok) throw new ErroApi(res.status, dados?.erro);
+  return dados;
+}

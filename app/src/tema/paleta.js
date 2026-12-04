@@ -47,4 +47,8 @@ export const coresTaaki = Object.freeze({
   sobreImagemTexto: marcaTaaki.branco,
   // Botão redondo sobre o fundo marinho (fechar do anúncio em tela cheia).
   sobreEscuroBotao: 'rgba(255,255,255,0.14)',
+  // Anel do Agora (stories) em volta da logo e o "+" do dono: o laranja do Taaki em toda loja
+  // (o cliente reconhece o anel em qualquer cor de loja); o "+" com texto marinho (6:1).
+  destaqueAgora: marcaTaaki.laranja,
+  textoDestaqueAgora: marcaTaaki.marinho,
 });

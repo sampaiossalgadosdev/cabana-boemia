@@ -8,7 +8,7 @@ import { useEstilos, useTema } from '../tema/tema.js';
  * Topo na cor da loja: voltar (para a lista de lojas), logo e nome da loja,
  * turno ativo e o tempo de entrega (ou "Fechado").
  */
-export function Cabecalho({ cardapio, onVoltar }) {
+export function Cabecalho({ cardapio, onVoltar, temAgora = false, aoAbrirAgora }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const { top } = useSafeAreaInsets();
@@ -20,13 +20,22 @@ export function Cabecalho({ cardapio, onVoltar }) {
           <Ionicons name="chevron-back" size={26} color={tema.cores.textoInverso} />
         </Pressable>
       )}
-      <View style={s.logoFundo}>
-        {tema.logo ? (
-          <Image source={tema.logo} style={s.logo} contentFit="contain" cachePolicy="memory-disk" accessibilityLabel={tema.nome} />
-        ) : (
-          <Text style={s.inicial}>{tema.nome.trim()[0]?.toUpperCase()}</Text>
-        )}
-      </View>
+      {/* Agora (stories): com foto no ar, o anel laranja em volta da logo; tocar abre as fotos. */}
+      <Pressable
+        onPress={temAgora ? aoAbrirAgora : undefined}
+        disabled={!temAgora}
+        accessibilityRole={temAgora ? 'button' : undefined}
+        accessibilityLabel={temAgora ? `Ver o Agora de ${tema.nome}` : undefined}
+        style={[s.anel, temAgora && s.anelLigado]}
+      >
+        <View style={s.logoFundo}>
+          {tema.logo ? (
+            <Image source={tema.logo} style={s.logo} contentFit="contain" cachePolicy="memory-disk" accessibilityLabel={tema.nome} />
+          ) : (
+            <Text style={s.inicial}>{tema.nome.trim()[0]?.toUpperCase()}</Text>
+          )}
+        </View>
+      </Pressable>
       <View style={s.textos}>
         <Text style={s.nome} numberOfLines={1} accessibilityRole="header">
           {tema.nome}
@@ -54,6 +63,8 @@ const criarEstilos = (t) =>
       paddingBottom: 12,
       gap: 12,
     },
+    anel: { padding: 2, borderRadius: 32, borderWidth: 3, borderColor: 'transparent' },
+    anelLigado: { borderColor: t.cores.destaqueAgora },
     logoFundo: {
       width: 56,
       height: 56,

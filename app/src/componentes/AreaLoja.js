@@ -14,6 +14,7 @@ import { ABAS_DA_LOJA } from '../logica/areaLoja.js';
 import { EscolherLoja } from './EscolherLoja.js';
 import { LogoLoja } from './Loja.js';
 import { InicioDaLoja, PedidosDaLoja, PerfilDaLoja } from './AbasDaLoja.js';
+import { AgoraDoDono } from './AgoraDoDono.js';
 import { TempoRealDaLojaProvider } from '../estado/TempoRealDaLoja.js';
 
 export function AreaLoja() {
@@ -75,7 +76,7 @@ function AbasDaArea({ loja, erro, recarregarLoja }) {
         </Pressable>
       ) : null}
       <View style={s.conteudo}>
-        {aba === 'inicio' && <InicioDaLoja loja={loja} />}
+        {aba === 'inicio' && <InicioDaLoja loja={loja} cabecalhoExtra={loja?.slug ? <AgoraDoDono loja={loja} /> : null} />}
         {aba === 'pedidos' && <PedidosDaLoja loja={loja} />}
         {aba === 'perfil' && <PerfilDaLoja loja={loja} />}
       </View>

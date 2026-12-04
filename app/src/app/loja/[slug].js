@@ -7,6 +7,7 @@ import { AvisosNaTela } from '../../estado/Avisos.js';
 import { useUltimoPedido } from '../../estado/UltimoPedido.js';
 import { Botao } from '../../componentes/basicos.js';
 import { Cabecalho } from '../../componentes/Cabecalho.js';
+import { useVerAgora } from '../../componentes/AgoraDoCliente.js';
 import { AvisoFechado, AvisoSemEntregadores, FaixaSemConexao } from '../../componentes/Faixas.js';
 import { AbasCategorias, ListaCardapio } from '../../componentes/ListaCardapio.js';
 import { BarraSacola } from '../../componentes/BarraSacola.js';
@@ -44,6 +45,7 @@ function Cardapio({ slug }) {
   const [puxou, setPuxou] = useState(false);
   // Enquanto a troca de loja não chegou, nada da loja anterior aparece.
   const daLoja = cardapio.slug === slug;
+  const verAgora = useVerAgora();
 
   useEffect(() => {
     if (!categorias.some((c) => c.id === ativa)) setAtiva(categorias[0]?.id ?? null);
@@ -79,7 +81,7 @@ function Cardapio({ slug }) {
   const sacolaDaqui = sacola.loja?.slug === slug;
   return (
     <View style={s.tela}>
-      <Cabecalho cardapio={dados} onVoltar={voltar} />
+      <Cabecalho cardapio={dados} onVoltar={voltar} temAgora={Boolean(config?.temAgora)} aoAbrirAgora={() => verAgora.abrir({ slug, nome: config?.nome ?? '' })} />
       {categorias.length > 0 && <AbasCategorias categorias={categorias} ativa={ativa} onSelecionar={irPara} />}
       <ListaCardapio
         ref={lista}
@@ -110,6 +112,7 @@ function Cardapio({ slug }) {
       />
       {sacolaDaqui && <BarraSacola />}
       <AvisosNaTela distanciaDoFim={sacolaDaqui ? 90 : 16} />
+      {verAgora.visualizador}
     </View>
   );
 }

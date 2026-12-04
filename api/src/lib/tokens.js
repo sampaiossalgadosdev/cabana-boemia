@@ -117,3 +117,15 @@ export function gerarRefreshTokenCliente(agora = new Date()) {
     expiraEm: new Date(agora.getTime() + CLIENTE_REFRESH_DURACAO_MS),
   };
 }
+
+/**
+ * Refresh revogado pelo corte das sessões ("sair de todos", senha trocada ou redefinida, telefone
+ * desvinculado): criado antes do corte e revogado até ele. Apresentado de novo depois disso é só
+ * sessão encerrada (o aparelho ainda não sabia), não suspeita de roubo: a API responde
+ * `SESSAO_ENCERRADA` em vez de `REFRESH_REUTILIZADO` e não revoga mais nada.
+ */
+export function revogadoPeloCorte(token, corte) {
+  if (!corte || !token?.revogadoEm || !token.criadoEm) return false;
+  const c = corte.getTime();
+  return token.criadoEm.getTime() < c && token.revogadoEm.getTime() <= c;
+}

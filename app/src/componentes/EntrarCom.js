@@ -148,9 +148,9 @@ export function EntrarCom({ titulo, texto, marca = false }) {
       )}
       <TextoErro>{erro}</TextoErro>
       {marca && !celular && (
-        <Pressable onPress={() => router.push('/entregador')} accessibilityRole="link" style={s.entregador} hitSlop={6}>
-          <Ionicons name="bicycle-outline" size={18} color={tema.cores.acaoTexto} />
-          <Text style={s.link}>Sou entregador do Taaki</Text>
+        <Pressable onPress={() => router.push('/parceiro')} accessibilityRole="link" style={s.entregador} hitSlop={6}>
+          <Ionicons name="storefront-outline" size={18} color={tema.cores.acaoTexto} />
+          <Text style={s.link}>Sou parceiro (loja ou entregador)</Text>
         </Pressable>
       )}
     </View>

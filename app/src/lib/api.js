@@ -147,6 +147,8 @@ export const buscarBairros = () => requisitar('GET', '/publico/bairros');
 
 /** GET /publico/anuncios → { anuncios: [{ id, anunciante, imagemUrl, destino: { tipo: 'LOJA', slug, nome } | { tipo: 'LINK', url } }] } */
 export const buscarAnuncios = (signal, { forcar = false, fetch } = {}) => requisitar('GET', '/publico/anuncios', { signal, semCache: forcar, fetch });
+/** POST /publico/anuncios/eventos { eventos: [{ anuncioId, local, dia, exibicoes, cliques }] } → { aceitos } (só contagens). */
+export const enviarEventosAnuncios = (eventos, { fetch } = {}) => requisitar('POST', '/publico/anuncios/eventos', { corpo: { eventos }, fetch });
 
 /** GET /publico/app → { plataforma, contato, documentos: { versao, ... } } (tela "Sobre" e aceite dos termos) */
 export const buscarDadosDoApp = () => requisitar('GET', '/publico/app');

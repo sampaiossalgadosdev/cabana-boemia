@@ -23,7 +23,8 @@
     "./entregador": "./src/entregador.js",
     "./endereco": "./src/endereco.js",
     "./chamado": "./src/chamado.js",
-    "./cupomLancamento": "./src/cupomLancamento.js"
+    "./cupomLancamento": "./src/cupomLancamento.js",
+    "./anuncios": "./src/anuncios.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

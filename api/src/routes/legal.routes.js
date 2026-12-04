@@ -91,7 +91,9 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
 </section>
 <section>
   <h2>4. Anúncios</h2>
-  <p>O início do app pode mostrar anúncios marcados como <strong>"Patrocinado"</strong>, de lojas ou de outros anunciantes. São os mesmos para todos: <strong>não usamos seus dados para escolher anúncios</strong> e <strong>nenhum dado seu é enviado aos anunciantes</strong>, nem registramos em quais anúncios você toca. Tocar num anúncio abre a loja no app ou o site do anunciante; fora do app vale a política de privacidade do site aberto. Não aceitamos anúncios dirigidos a crianças.</p>
+  <p>O app mostra anúncios marcados como <strong>"Patrocinado"</strong>, de lojas ou de outros anunciantes: no início do app e numa tela cheia logo depois que você envia um pedido (o pedido já está registrado quando o anúncio aparece). Os anúncios são os mesmos para todos: <strong>não usamos seus dados para escolher anúncios</strong> e <strong>nenhum dado seu é enviado aos anunciantes</strong>.</p>
+  <p>Para mostrar resultados aos anunciantes, o app conta quantas vezes cada anúncio apareceu na tela (por pelo menos 1 segundo) e quantas vezes foi tocado. São <strong>só contagens somadas por anúncio e por dia</strong>: não guardamos quem viu ou tocou, nem a sua conta, o seu aparelho, o seu endereço IP ou a sua localização junto com essas contagens, e elas não servem para identificar ninguém.</p>
+  <p>Tocar num anúncio abre o WhatsApp do anunciante (com uma mensagem já escrita, que você decide se envia), a loja no app ou o site do anunciante. Fora do app vale a política de privacidade do serviço aberto; no WhatsApp, a conversa é entre você e o anunciante. Não aceitamos anúncios dirigidos a crianças.</p>
 </section>
 <section>
   <h2>5. Por quanto tempo guardamos</h2>
@@ -180,7 +182,7 @@ export function paginaTermos(email, c = CONTROLADOR, origem = undefined) {
 </section>
 <section>
   <h2>7. Anúncios e comunicações</h2>
-  <p>O app pode mostrar anúncios, sempre identificados como "Patrocinado". O anunciante é o responsável pelo que anuncia; a oferta de uma loja anunciada vale nas condições do cardápio dela no app. Ofertas e novidades por mensagem só são enviadas se você autorizar em Perfil › Comunicações, e você pode desligar quando quiser.</p>
+  <p>O app pode mostrar anúncios, sempre identificados como "Patrocinado", inclusive numa tela cheia depois do envio do pedido, que pode ser fechada depois de alguns segundos e não altera o pedido. O anunciante é o responsável pelo que anuncia; a oferta de uma loja anunciada vale nas condições do cardápio dela no app. Ofertas e novidades por mensagem só são enviadas se você autorizar em Perfil › Comunicações, e você pode desligar quando quiser.</p>
 </section>
 <section>
   <h2>8. Disponibilidade</h2>

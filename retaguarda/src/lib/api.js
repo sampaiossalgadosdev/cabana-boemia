@@ -172,6 +172,7 @@ export const api = {
       enviarImagem: (arquivo) => post('/plataforma/anuncios/imagens', arquivo),
       criar: (dados) => post('/plataforma/anuncios', dados),
       alterar: (id, dados) => patch(`/plataforma/anuncios/${id}`, dados),
+      metricas: ({ de, ate, anuncioId } = {}) => get(`/plataforma/anuncios/metricas${consulta({ de, ate, anuncioId })}`),
     },
     // Entregadores do Taaki, Etapa 3: entregas em andamento, dinheiro pendente, ocorrências e clientes marcados.
     entregas: {

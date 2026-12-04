@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ETIQUETA_ANUNCIO, acaoDoAnuncio, anunciosParaMostrar, rotuloDoAnuncio } from '../src/logica/anuncios.js';
+import { ETIQUETA_ANUNCIO, acaoDoAnuncio, anuncioTocavel, anunciosParaMostrar, rotuloDoAnuncio } from '../src/logica/anuncios.js';
 import { PLATAFORMA_PADRAO, dadosDaPlataforma, precisaAceitar } from '../src/logica/plataforma.js';
 
 const BASE = 'https://api.taakidelivery.com.br/api';
@@ -9,7 +9,9 @@ const link = { id: 2, anunciante: 'Mercado do Zé', imagemUrl: '/api/publico/anu
 
 test('destino do anúncio: loja do app ou link https; o resto é ignorado', () => {
   assert.deepEqual(acaoDoAnuncio(loja), { tipo: 'loja', caminho: '/loja/lanchonete-teste' });
-  assert.deepEqual(acaoDoAnuncio(link), { tipo: 'link', url: 'https://mercado.example.com/oferta' });
+  assert.deepEqual(acaoDoAnuncio(link), { tipo: 'link', url: 'https://mercado.example.com/oferta', whatsapp: false });
+  assert.deepEqual(acaoDoAnuncio({ destino: { tipo: 'LINK', url: 'https://wa.me/5543999990000?text=oi', whatsapp: true } }), { tipo: 'link', url: 'https://wa.me/5543999990000?text=oi', whatsapp: true });
+  assert.deepEqual(acaoDoAnuncio({ destino: { tipo: 'NENHUM' } }), { tipo: 'nenhum' });
   assert.equal(acaoDoAnuncio({ destino: { tipo: 'LINK', url: 'http://inseguro.example.com' } }), null);
   assert.equal(acaoDoAnuncio({ destino: { tipo: 'LINK', url: 'javascript:alert(1)' } }), null);
   assert.equal(acaoDoAnuncio({ destino: { tipo: 'LOJA', slug: '../admin' } }), null);
@@ -24,6 +26,17 @@ test('anúncios para mostrar: imagem com a base da API, sem os inválidos; etiqu
   assert.equal(ETIQUETA_ANUNCIO, 'Patrocinado');
   assert.equal(rotuloDoAnuncio(r[0]), 'Patrocinado: Lanchonete Teste. Abre a loja Lanchonete Teste.');
   assert.equal(rotuloDoAnuncio(r[1]), 'Patrocinado: Mercado do Zé. Abre o site do anunciante.');
+});
+
+test('anúncios: WhatsApp e "só imagem" entram na lista; rótulo e toque', () => {
+  const zap = { id: 5, anunciante: 'Açaí', imagemUrl: '/api/publico/anuncios/imagens/9', destino: { tipo: 'LINK', url: 'https://wa.me/5543999990000?text=Vi', whatsapp: true } };
+  const so = { id: 6, anunciante: 'Padaria', imagemUrl: '/api/publico/anuncios/imagens/10', destino: { tipo: 'NENHUM' } };
+  const r = anunciosParaMostrar([zap, so], BASE);
+  assert.deepEqual(r.map((a) => a.id), [5, 6]);
+  assert.equal(rotuloDoAnuncio(r[0]), 'Patrocinado: Açaí. Abre o WhatsApp do anunciante.');
+  assert.equal(rotuloDoAnuncio(r[1]), 'Patrocinado: Padaria.');
+  assert.equal(anuncioTocavel(r[0]), true);
+  assert.equal(anuncioTocavel(r[1]), false);
 });
 
 test('dados da plataforma: resposta da API conferida; sem resposta = padrão com os links legais', () => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { prepararAnuncioTelaCheia } from '../../lib/anuncioTelaCheia.js';
 import { ActivityIndicator, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +44,8 @@ async function abrirNavegador(url) {
  */
 export default function TelaCartao() {
   const s = useEstilos(criarEstilos);
+  // Anúncio da tela "Pedido recebido": busca e pré-carrega já agora (falha = sem anúncio).
+  useEffect(() => prepararAnuncioTelaCheia(), []);
   const tema = useTema();
   const { bottom } = useSafeAreaInsets();
   const { abrir } = useLocalSearchParams();

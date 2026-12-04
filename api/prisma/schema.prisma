@@ -1050,6 +1050,8 @@ model Consentimento {
 enum DestinoAnuncio {
   LOJA // abre a página de uma loja do app
   LINK // abre um link https
+  WHATSAPP // abre o WhatsApp do anunciante (wa.me com a mensagem pronta)
+  NENHUM // só imagem: o toque não faz nada
 }
 
 /// Imagem do anúncio (PNG/JPEG/WebP até 500 KB, CHECK), servida com cache longo: cada envio é outro id.
@@ -1059,7 +1061,8 @@ model ImagemAnuncio {
   dados    Bytes
   criadoEm DateTime @default(now())
 
-  anuncios Anuncio[]
+  anuncios          Anuncio[] @relation("ImagemDoAnuncio")
+  anunciosVerticais Anuncio[] @relation("ImagemVerticalDoAnuncio")
 }
 
 /// Anúncio cadastrado pelo ADMIN. Sem exclusão pela API; um trigger impede
@@ -1069,9 +1072,12 @@ model Anuncio {
   anuncianteNome       String         @db.VarChar(150)
   anuncianteDocumento  String         @db.VarChar(14) // CPF (11) ou CNPJ (14), só dígitos (CHECK)
   imagemId             Int
+  /// Imagem vertical (9:16) opcional da tela cheia depois do pedido; sem ela, a tela cheia usa a 2:1.
+  imagemVerticalId     Int?
   destino              DestinoAnuncio
   destinoLojaId        Int? // destino LOJA (CHECK: um dos dois, conforme o destino)
   destinoUrl           String?        @db.VarChar(500) // destino LINK, https
+  destinoWhatsapp      String?        @db.VarChar(13) // destino WHATSAPP: 55 + DDD + número (CHECK)
   inicio               DateTime
   fim                  DateTime // CHECK fim > inicio
   valorPagoCentavos    Int // CHECK >= 0
@@ -1083,13 +1089,37 @@ model Anuncio {
   criadoEm             DateTime       @default(now())
   atualizadoEm         DateTime       @updatedAt
 
-  imagem      ImagemAnuncio @relation(fields: [imagemId], references: [id], onDelete: Restrict)
+  imagem         ImagemAnuncio  @relation("ImagemDoAnuncio", fields: [imagemId], references: [id], onDelete: Restrict)
+  imagemVertical ImagemAnuncio? @relation("ImagemVerticalDoAnuncio", fields: [imagemVerticalId], references: [id], onDelete: Restrict)
+  metricas    MetricaAnuncio[]
   destinoLoja Loja?         @relation(fields: [destinoLojaId], references: [id], onDelete: Restrict)
   criadoPor   Usuario       @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
 
   @@index([inicio, fim])
   @@index([imagemId])
+  @@index([imagemVerticalId])
   @@index([destinoLojaId])
+}
+
+enum LocalAnuncio {
+  CARROSSEL // carrossel "Patrocinado" do Início
+  TELA_CHEIA // tela cheia depois do pedido
+}
+
+/// Métricas dos anúncios: só contagens somadas por anúncio, dia (Brasília) e local, sem nada
+/// que identifique a pessoa. Exibição = visível por 1 s ou mais (o app confere).
+model MetricaAnuncio {
+  anuncioId    Int
+  dia          DateTime     @db.Date
+  local        LocalAnuncio
+  exibicoes    Int          @default(0) // CHECK >= 0
+  cliques      Int          @default(0) // CHECK >= 0
+  atualizadoEm DateTime     @default(now())
+
+  anuncio Anuncio @relation(fields: [anuncioId], references: [id], onDelete: Cascade)
+
+  @@id([anuncioId, dia, local])
+  @@index([dia])
 }
 
 // ───────── Mapas (geocoding e rotas pelo servidor) ─────────
@@ -1559,6 +1589,8 @@ model ConfiguracaoPlataforma {
   /// DESLIGADO (decisão do dono: liga depois de configurar o SMS); desligar = interruptor de
   /// emergência se o SMS cair.
   exigirTelefoneVerificado   Boolean   @default(false)
+  /// Anúncio em tela cheia depois do pedido: segundos até o X ficar clicável (1 a 15, CHECK).
+  anuncioTelaCheiaSegundos   Int       @default(3)
   atualizadoEm               DateTime  @updatedAt
 }
 

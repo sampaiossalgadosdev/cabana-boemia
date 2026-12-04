@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { prepararAnuncioTelaCheia } from '../../lib/anuncioTelaCheia.js';
 import { ActivityIndicator, AppState, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +36,8 @@ async function copiar(texto) {
  */
 export default function TelaPix() {
   const s = useEstilos(criarEstilos);
+  // Anúncio da tela "Pedido recebido": busca e pré-carrega já agora (falha = sem anúncio).
+  useEffect(() => prepararAnuncioTelaCheia(), []);
   const tema = useTema();
   const { bottom } = useSafeAreaInsets();
   const { chamar } = useCliente();

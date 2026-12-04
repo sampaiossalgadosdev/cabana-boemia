@@ -2,7 +2,7 @@
 
 Passo a passo de build, envio, versão e dos formulários de privacidade das lojas. O login (Google Cloud, Apple, chaves) está em [`CONFIGURACAO_LOGIN.md`](CONFIGURACAO_LOGIN.md) e o mapa (chaves do Google Maps) em [`CONFIGURACAO_MAPAS.md`](CONFIGURACAO_MAPAS.md); faça os dois antes do envio.
 
-> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 0.3.0, versionCode 5: inclui a **localização precisa** do pino do endereço). Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
+> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 0.3.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios**). Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
 
 ## 1. Versão (regra)
 
@@ -65,7 +65,7 @@ O EAS pede o login da Apple (ou uma chave da App Store Connect API) e cria o app
 | O app coleta ou compartilha dados do usuário? | Sim |
 | Todos os dados são criptografados em trânsito? | Sim (só HTTPS) |
 | Oferece um jeito de pedir a exclusão dos dados? | Sim: no app (Perfil › Excluir minha conta) e em `https://api.taakidelivery.com.br/excluir-conta` |
-| O app contém anúncios? (pergunta separada, em "Anúncios") | **Sim**: carrossel "Patrocinado" no Início. Sem SDK de anúncio, sem ID de publicidade, igual para todos |
+| O app contém anúncios? (pergunta separada, em "Anúncios") | **Sim**: carrossel "Patrocinado" no Início e tela cheia depois do pedido. Sem SDK de anúncio, sem ID de publicidade, igual para todos |
 
 **Tipos de dados**
 
@@ -80,6 +80,7 @@ O EAS pede o login da Apple (ou uma chave da App Store Connect API) e cria o app
 | Informações pessoais › Número de telefone | Sim | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app; Publicidade ou marketing* |
 | Informações financeiras › Histórico de compras | Sim (pedidos: itens, valores, forma de pagamento) | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app |
 | Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário | Sim (observações do item e do pedido) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
+| Atividade no app › Interações no app | Sim (desde 2026-12-03: quantas vezes cada anúncio apareceu por 1 s ou mais e foi tocado, **só contagens somadas** por anúncio, dia e local, sem conta, aparelho, IP nem localização) | Não (o anunciante recebe só os números somados, que não são dado de ninguém) | Obrigatório (contado sozinho; não há como desligar) | Publicidade ou marketing (medir o desempenho dos anúncios); Análise |
 
 \* Só para quem ligou **Perfil › Comunicações** (opcional, desligado por padrão). Hoje o app não envia mensagens de marketing; deixe marcado para não precisar refazer o formulário quando enviar.
 
@@ -88,7 +89,8 @@ Observações para decidir com calma:
 - **"Compartilhado" com a loja**: o Play não conta como compartilhamento o que vai a um terceiro por ação do usuário quando ele espera isso (fazer o pedido numa loja). Mesmo assim, o rascunho marca "compartilhado" para nome, telefone, endereço, compras e observações: é a opção conservadora (declarar a mais não gera problema; declarar a menos, sim).
 - **Endereço IP e data/hora** (registros de acesso do Marco Civil, guardados 6 meses): o Play não tem um tipo "endereço IP". Como o app **não** deduz localização pelo IP, não marque "Localização aproximada". Se o Google questionar, a finalidade é "Prevenção de fraude, segurança e conformidade".
 - **Localização** (versionCode 5): marque **Local exato**, coletado, **opcional** (o endereço funciona sem pino), finalidade **Funcionalidade do app**. Marque também **Local aproximado** com as mesmas respostas: no Android 12+ a pessoa pode escolher "aproximada" no pedido de permissão e essa posição vira o pino (opção conservadora, como a do "compartilhado"). Na pergunta sobre localização em segundo plano: **não** (o app bloqueia `ACCESS_BACKGROUND_LOCATION`). O Google Maps Platform recebe o texto do endereço e as posições como **prestador de serviço** (processa em nome do app), o que o Play não conta como compartilhamento.
-- **Não coletados**: localização em segundo plano, contatos, fotos, arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), atividade no app (nenhum toque em anúncio ou tela é registrado).
+- **Não coletados**: localização em segundo plano, contatos, fotos, arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), outras atividades no app (telas visitadas, buscas).
+- **Métricas dos anúncios** (2026-12-03): o app manda à API só "anúncio X, dia Y, carrossel ou tela cheia: N exibições, M cliques", em lote. O servidor não guarda nada de quem mandou (nem a conta, nem o IP; o IP só passa pelo limite de envios na memória). Mesmo assim, o rascunho declara **Interações no app** como coletado: é a opção conservadora (os números saem do aparelho), como a do "compartilhado" com a loja. Se o Google aceitar que dados agregados e anônimos não precisam ser declarados, dá para tirar; declarar a mais não gera problema.
 - **Login com Google/Apple**: os provedores recebem só o pedido de login; não é compartilhamento pelo app.
 
 **Outros formulários do Play Console**
@@ -121,8 +123,8 @@ App Store Connect › App › Privacidade do app:
 
 \* Só com o consentimento de Perfil › Comunicações.
 
-- **Dados não vinculados a você**: nenhum.
-- Os anúncios do carrossel são próprios da plataforma e **não usam** dados do usuário: nada a declarar em "Publicidade de terceiros".
+- **Dados não vinculados a você** (desde 2026-12-03): **Dados de uso › Dados de publicidade** (quantas vezes cada anúncio apareceu e foi tocado, só contagens somadas por anúncio e dia, sem nada da conta ou do aparelho), finalidade **Análise**.
+- Os anúncios são próprios da plataforma e **não usam** dados do usuário para escolher o que mostrar: nada a declarar em "Publicidade de terceiros" nem em rastreamento.
 - **URL da política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`.
 - **Exclusão de conta**: dentro do app (exigência 5.1.1(v)), já feito; com conta Apple, o app revoga o "Entrar com Apple" se as variáveis `APPLE_*` estiverem no Railway.
 - **Classificação etária**: no questionário, conteúdo todo "nenhum", "Conteúdo gerado pelo usuário" = não (observações só vão à loja), "Anúncios" = sim. Como a política e os termos dizem que o app é para maiores de 18, escolha a faixa **18+** na sobreposição de idade mínima (a Apple passou a ter 13+, 16+ e 18+), para ficar coerente com o texto.

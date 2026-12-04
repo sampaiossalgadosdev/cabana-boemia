@@ -51,6 +51,12 @@ test('documentos do app: versão atual, precisaAceite, Sobre e textos novos da p
   assert.match(p, /Patrocinado/);
   assert.match(p, /Perfil › Comunicações/);
   assert.match(p, /não usamos seus dados para escolher anúncios/);
+  // Métricas dos anúncios (2026-12-03): só contagens somadas, nada que identifique a pessoa.
+  assert.match(p, /só contagens somadas por anúncio e por dia/);
+  assert.match(p, /não guardamos quem viu ou tocou/);
+  assert.match(p, /tela cheia logo depois que você envia um pedido/);
+  assert.doesNotMatch(p, /nem registramos em quais anúncios você toca/);
+  assert.match(paginaTermos(null), /tela cheia depois do envio do pedido/);
   assert.match(paginaTermos(null), /Anúncios e comunicações/);
 });
 
@@ -169,6 +175,7 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
 
     let pub = await api('GET', '/publico/anuncios');
     assert.equal(pub.status, 200);
+    assert.deepEqual(pub.corpo.telaCheia, { segundos: 3 }, 'segundos do X da tela cheia (padrão 3)');
     assert.deepEqual(
       pub.corpo.anuncios.map((a) => a.destino),
       [{ tipo: 'LOJA', slug: 'lanchonete-teste', nome: 'Lanchonete Teste' }, { tipo: 'LINK', url: 'https://mercadodoze.example.com' }],
@@ -219,6 +226,115 @@ describe('anúncios, aceite e marketing', { skip: semBancoDeTeste }, () => {
     const ruim = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { fim: '2026-11-01T00:00:00-03:00' } });
     assert.equal(ruim.status, 400);
     assert.equal((await api('PATCH', '/plataforma/anuncios/99999', { token: tkAdmin, corpo: { ativo: false } })).status, 404);
+  });
+
+  test('WhatsApp e "só imagem": número ou link pronto viram só dígitos; o app recebe wa.me como LINK', async () => {
+    const tenta = async (campos) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ destinoUrl: null, ...campos }) });
+    const ruim = await tenta({ destino: 'WHATSAPP', destinoWhatsapp: 'https://exemplo.com/5543999990000' });
+    assert.equal(ruim.status, 400);
+    assert.equal(ruim.corpo.erro.detalhes[0].campo, 'destinoWhatsapp');
+    assert.equal((await tenta({ destino: 'WHATSAPP' })).status, 400, 'WhatsApp sem número');
+    assert.equal((await tenta({ destino: 'WHATSAPP', destinoWhatsapp: '(43) 9999-00' })).status, 400);
+
+    const zap = await tenta({ anuncianteNome: 'Açaí da Praça', destino: 'WHATSAPP', destinoWhatsapp: 'https://api.whatsapp.com/send?phone=5543988887777&text=oi' });
+    assert.equal(zap.status, 201, JSON.stringify(zap.corpo));
+    assert.equal(zap.corpo.anuncio.destinoWhatsapp, '5543988887777');
+    assert.equal(zap.corpo.anuncio.destinoUrl, null);
+    const soImagem = await tenta({ anuncianteNome: 'Padaria Sol', destino: 'NENHUM', destinoUrl: 'https://ignorado.example.com' });
+    assert.equal(soImagem.status, 201, JSON.stringify(soImagem.corpo));
+    assert.equal(soImagem.corpo.anuncio.destinoUrl, null, 'NENHUM limpa os outros campos');
+
+    const pub = (await api('GET', '/publico/anuncios')).corpo.anuncios;
+    const deZap = pub.find((a) => a.id === zap.corpo.anuncio.id);
+    assert.deepEqual(deZap.destino, {
+      tipo: 'LINK',
+      url: 'https://wa.me/5543988887777?text=Vi%20seu%20an%C3%BAncio%20no%20Taaki%20Delivery',
+      whatsapp: true,
+    });
+    assert.deepEqual(pub.find((a) => a.id === soImagem.corpo.anuncio.id).destino, { tipo: 'NENHUM' });
+
+    // Troca de destino limpa o WhatsApp; o número só no formato certo, mesmo pelo banco.
+    const id = zap.corpo.anuncio.id;
+    const r = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { destino: 'LINK', destinoUrl: 'https://acai.example.com' } });
+    assert.equal(r.corpo.anuncio.destinoWhatsapp, null);
+    const volta = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { destino: 'WHATSAPP', destinoWhatsapp: '43 98888-7777' } });
+    assert.equal(volta.corpo.anuncio.destinoWhatsapp, '5543988887777');
+    assert.equal(volta.corpo.anuncio.destinoUrl, null);
+    await assert.rejects(prisma.anuncio.update({ where: { id }, data: { destinoWhatsapp: null } }), /Anuncio_destino/);
+    await assert.rejects(prisma.anuncio.update({ where: { id }, data: { destinoWhatsapp: '43988887777' } }), /Anuncio_whatsapp/);
+
+    // Tira do ar (os testes seguintes contam o que está no ar).
+    for (const a of [zap, soImagem]) await api('PATCH', `/plataforma/anuncios/${a.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: false } });
+  });
+
+  test('imagem vertical (tela cheia): opcional, trocar e tirar apagam a antiga; a faxina não apaga a que está em uso', async () => {
+    const vertical = await imagem();
+    const r = await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ anuncianteNome: 'Com vertical', imagemVerticalId: vertical, ativo: false }) });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const id = r.corpo.anuncio.id;
+    assert.equal(r.corpo.anuncio.imagemVerticalId, vertical);
+    assert.equal(r.corpo.anuncio.imagemVerticalUrl, `/api/publico/anuncios/imagens/${vertical}`);
+    assert.equal((await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ imagemVerticalId: 99999 }) })).corpo.erro.codigo, 'IMAGEM_INVALIDA');
+    // Sem a vertical: null no app e na retaguarda.
+    const sem = await api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ anuncianteNome: 'Sem vertical', ativo: false }) });
+    assert.equal(sem.corpo.anuncio.imagemVerticalUrl, null);
+    // A faxina das imagens soltas (envio de outra imagem 2 dias depois) não leva a vertical em uso.
+    const antes = agora;
+    const solta = await imagem(); // nunca usada: a faxina tem que levar esta
+    agora = new Date(Date.now() + 2 * 86_400_000);
+    await imagem();
+    agora = antes;
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: solta } }), 0, 'a solta foi apagada (a faxina rodou)');
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: vertical } }), 1, 'vertical em uso continua');
+    // No app: a vertical vai junto (só os no ar).
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { ativo: true } });
+    const pub = (await api('GET', '/publico/anuncios')).corpo.anuncios.find((a) => a.id === id);
+    assert.equal(pub.imagemVerticalUrl, `/api/publico/anuncios/imagens/${vertical}`);
+    // Trocar: a antiga é apagada. Tirar (null): a atual é apagada.
+    const nova = await imagem();
+    const trocou = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: nova } });
+    assert.equal(trocou.corpo.anuncio.imagemVerticalId, nova);
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: vertical } }), 0);
+    const tirou = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: null } });
+    assert.equal(tirou.corpo.anuncio.imagemVerticalId, null);
+    assert.equal(await prisma.imagemAnuncio.count({ where: { id: nova } }), 0);
+    // Editar outra coisa não mexe na vertical.
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { imagemVerticalId: await imagem() } });
+    const outro = await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { anuncianteNome: 'Com vertical 2' } });
+    assert.notEqual(outro.corpo.anuncio.imagemVerticalId, null);
+    await api('PATCH', `/plataforma/anuncios/${id}`, { token: tkAdmin, corpo: { ativo: false } });
+  });
+
+  test('limite: no máximo 10 ativos no mesmo período (criar, reativar, mudar período; dois ao mesmo tempo)', async () => {
+    const jan = { inicio: '2027-01-01T00:00:00-03:00', fim: '2027-02-01T00:00:00-03:00' };
+    const criar = async (campos) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo: await anuncio({ ...jan, ...campos }) });
+    const ids = [];
+    for (let i = 0; i < 8; i++) {
+      const r = await criar();
+      assert.equal(r.status, 201, JSON.stringify(r.corpo));
+      ids.push(r.corpo.anuncio.id);
+    }
+    // 9º e 10º ao mesmo tempo, mais um 11º junto: exatamente 2 passam.
+    const corpos = await Promise.all([anuncio(jan), anuncio(jan), anuncio(jan)]);
+    const juntos = await Promise.all(corpos.map((corpo) => api('POST', '/plataforma/anuncios', { token: tkAdmin, corpo })));
+    assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 201, 409]);
+    const recusado = juntos.find((r) => r.status === 409);
+    assert.equal(recusado.corpo.erro.codigo, 'LIMITE_ANUNCIOS');
+    assert.match(recusado.corpo.erro.mensagem, /10 anúncios ativos/);
+
+    // Inativo entra; reativar com 10 no período = 409; em outro período, passa.
+    const inativo = await criar({ ativo: false });
+    assert.equal(inativo.status, 201);
+    const reativar = await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: true } });
+    assert.equal(reativar.corpo.erro.codigo, 'LIMITE_ANUNCIOS');
+    const marco = { inicio: '2027-03-01T00:00:00-03:00', fim: '2027-04-01T00:00:00-03:00' };
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: { ativo: true, ...marco } })).status, 200);
+    // Levar de volta para janeiro (mudar o período de um ativo) = 409; editar outra coisa num dos 10 passa.
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${inativo.corpo.anuncio.id}`, { token: tkAdmin, corpo: jan })).status, 409);
+    assert.equal((await api('PATCH', `/plataforma/anuncios/${ids[0]}`, { token: tkAdmin, corpo: { anuncianteNome: 'Outro nome' } })).status, 200);
+    // Desativar um libera o lugar.
+    await api('PATCH', `/plataforma/anuncios/${ids[0]}`, { token: tkAdmin, corpo: { ativo: false } });
+    assert.equal((await criar()).status, 201);
   });
 
   test('registro: o banco não deixa apagar antes de 1 ano depois do fim (nem burlar os CHECKs)', async () => {

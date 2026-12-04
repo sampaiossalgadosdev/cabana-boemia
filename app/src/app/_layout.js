@@ -18,6 +18,8 @@ import { ConfirmeSeuCelular } from '../componentes/ConfirmeSeuCelular.js';
 import { RetomarPix } from '../componentes/RetomarPix.js';
 import { EntregadorProvider, useEntregador } from '../estado/Entregador.js';
 import { AreaEntregador } from '../componentes/AreaEntregador.js';
+import { iniciarMetricasAnuncios } from '../lib/metricasAnuncios.js';
+import { useCobrirTela } from '../estado/Cobertura.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -49,6 +51,7 @@ function Navegacao() {
   // Conta de entregador ativo: a área do entregador cobre as lojas (o mesmo app). O Stack continua
   // montado por baixo (o Expo Router precisa do navegador raiz).
   const areaEntregador = statusEntregador === 'dentro';
+  useCobrirTela(areaEntregador); // a vitrine por baixo não gira anúncio nem conta exibição
   return (
     <>
       <StatusBar style="light" />
@@ -88,6 +91,8 @@ function Navegacao() {
 }
 
 export default function LayoutRaiz() {
+  // Métricas dos anúncios (só contagens): manda o que ficou e liga o envio em lote.
+  useEffect(() => iniciarMetricasAnuncios(), []);
   return (
     <TemaProvider tema={temaPadrao}>
       <AvisosProvider>

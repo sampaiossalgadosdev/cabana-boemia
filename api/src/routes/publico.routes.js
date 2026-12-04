@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { assincrono } from '../lib/assincrono.js';
-import { criarPublicoController } from '../controllers/publico.controller.js';
+import { criarLimitadorMetricas, criarPublicoController } from '../controllers/publico.controller.js';
 import { lojaDoSite, lojaDoSlug } from '../middlewares/loja.js';
 
 /** Cache curto: o site reflete estoque/turno com no máximo ~15s de atraso. */
@@ -40,6 +40,8 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   // Carrossel "Patrocinado" do Início do app (o que está no ar agora) e a imagem de cada anúncio.
   r.get('/anuncios', assincrono(c.anuncios));
   r.get('/anuncios/imagens/:id', assincrono(c.imagemAnuncio));
+  // Métricas dos anúncios: o app manda em lote (só contagens, nada da pessoa).
+  r.post('/anuncios/eventos', criarLimitadorMetricas(), assincrono(c.eventosAnuncios));
   // Dados da plataforma (tela "Sobre" do app) e a versão dos termos/política (aceite).
   r.get('/app', c.app);
   r.get('/cardapio', cardapioSemCache, lojaDoSite, assincrono(c.cardapio));

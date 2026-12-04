@@ -312,12 +312,14 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
       percentualEntregador: 100,
       // Verificação por SMS: nasce desligado (decisão do dono).
       exigirTelefoneVerificado: false,
+      // Anúncio em tela cheia depois do pedido: X libera em 3 s.
+      anuncioTelaCheiaSegundos: 3,
     });
     const p = await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { esperaChamadoMin: 20, percentualEntregador: 90 } });
     assert.equal(p.corpo.configuracao.esperaChamadoMin, 20);
     assert.equal(p.corpo.configuracao.percentualEntregador, 90);
     assert.equal(p.corpo.configuracao.recusasSeguidasMax, 5);
-    for (const corpo of [{ percentualEntregador: 101 }, { recusasSeguidasMax: 0 }, { offlineSemAceiteMin: 1.5 }, { exigirTelefoneVerificado: 'sim' }, {}]) {
+    for (const corpo of [{ percentualEntregador: 101 }, { recusasSeguidasMax: 0 }, { offlineSemAceiteMin: 1.5 }, { exigirTelefoneVerificado: 'sim' }, { anuncioTelaCheiaSegundos: 0 }, { anuncioTelaCheiaSegundos: 16 }, {}]) {
       assert.equal((await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo })).status, 400, JSON.stringify(corpo));
     }
     assert.equal((await api('GET', '/plataforma/configuracoes', { token: tk.dono })).status, 403);

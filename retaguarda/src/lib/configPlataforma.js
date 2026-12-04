@@ -36,6 +36,13 @@ export const CAMPOS_CONFIG = Object.freeze([
     min: 0,
     max: 100,
   },
+  {
+    nome: 'anuncioTelaCheiaSegundos',
+    rotulo: 'Anúncio depois do pedido: segundos até liberar o X',
+    ajuda: 'Depois de enviar o pedido, o cliente vê um anúncio em tela cheia; o botão de fechar fica clicável depois deste tempo.',
+    min: 1,
+    max: 15,
+  },
 ]);
 
 export function formularioDaConfig(c) {

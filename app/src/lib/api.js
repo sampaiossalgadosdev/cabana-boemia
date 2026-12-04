@@ -353,3 +353,17 @@ export const buscarLojaDaEquipe = (token, loja) => requisitar('GET', '/equipe/lo
 
 /** GET /plataforma/lojas (só ADMIN) → { lojas: [{ id, slug, nome, ativa, ... }] } (o "Em qual loja?"). */
 export const listarLojasDaPlataforma = (token) => requisitar('GET', '/plataforma/lojas', { token });
+
+/** GET /retaguarda/relatorios/dia?data= (o relatório do dia da retaguarda; DONO e ADMIN). */
+export const buscarRelatorioDoDia = (token, loja, data = 'hoje') =>
+  requisitar('GET', `/retaguarda/relatorios/dia?data=${encodeURIComponent(data)}`, { token, loja });
+
+/** GET /equipe/pedidos?status=todos → { pedidos } (o dia operacional inteiro; a tela filtra). */
+export const buscarPedidosDaLoja = (token, loja) => requisitar('GET', '/equipe/pedidos?status=todos', { token, loja });
+
+/** GET /equipe/comandas → { comandas } (as abertas do salão, de qualquer dia). */
+export const buscarComandasDaLoja = (token, loja) => requisitar('GET', '/equipe/comandas', { token, loja });
+
+/** GET /retaguarda/perfil → { perfil } (identidade, endereço, pino) e GET /retaguarda/config → { config } (nome, WhatsApp, tempo). */
+export const buscarPerfilDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/perfil', { token, loja });
+export const buscarConfigDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/config', { token, loja });

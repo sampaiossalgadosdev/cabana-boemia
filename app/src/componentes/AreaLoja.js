@@ -14,6 +14,7 @@ import { ABAS_DA_LOJA } from '../logica/areaLoja.js';
 import { EscolherLoja } from './EscolherLoja.js';
 import { LogoLoja } from './Loja.js';
 import { InicioDaLoja, PedidosDaLoja, PerfilDaLoja } from './AbasDaLoja.js';
+import { TempoRealDaLojaProvider } from '../estado/TempoRealDaLoja.js';
 
 export function AreaLoja() {
   const { papel, loja: escolhida, chamar } = useParceiro();
@@ -46,7 +47,9 @@ export function AreaLoja() {
   }
   return (
     <TemaProvider tema={temaDaLoja(loja)}>
-      <AbasDaArea loja={loja ?? (escolhida ? { nome: escolhida.nome, slug: escolhida.slug } : null)} erro={erro} recarregarLoja={carregarLoja} />
+      <TempoRealDaLojaProvider>
+        <AbasDaArea loja={loja ?? (escolhida ? { nome: escolhida.nome, slug: escolhida.slug } : null)} erro={erro} recarregarLoja={carregarLoja} />
+      </TempoRealDaLojaProvider>
     </TemaProvider>
   );
 }

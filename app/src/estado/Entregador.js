@@ -15,6 +15,9 @@
  * cancelado com ele a caminho (`aviso`, socket `entrega:cancelada` ou a notificação).
  *
  * Etapa 4: o extrato (`buscarExtrato`).
+ *
+ * Login de parceiro: a sessão (cofre, renovação, login e saída) mora em `estado/Parceiro.js`; esta
+ * área abre quando o parceiro logado é ENTREGADOR. A sessão antiga do entregador é migrada lá.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -28,78 +31,31 @@ import {
   obterTokenPush,
   plataformaDoPush,
 } from '../lib/notificacoes.js';
-import {
-  INTERVALO_CONSULTA_MS,
-  apagarSessaoEntregador,
-  carregarSessaoEntregador,
-  ehEntregador,
-  precisaRenovarAcesso,
-  salvarSessaoEntregador,
-} from '../logica/entregador.js';
+import { INTERVALO_CONSULTA_MS } from '../logica/entregador.js';
+import { useParceiro } from './Parceiro.js';
 
 const Contexto = createContext(null);
 
 export function EntregadorProvider({ children }) {
-  const [status, setStatus] = useState('carregando');
+  const parceiro = useParceiro();
+  const { chamar, tokenValido, aoSair } = parceiro;
+  // A área abre com o parceiro logado como ENTREGADOR (a sessão é do Parceiro).
+  const status =
+    parceiro.status === 'carregando' ? 'carregando' : parceiro.status === 'dentro' && parceiro.papel === 'ENTREGADOR' ? 'dentro' : 'fora';
   const [entregador, setEntregador] = useState(null);
   const [lista, setLista] = useState(null); // { online, chamados, aceitos, bairrosEmAndamento, recebidoEm }
   const [conectado, setConectado] = useState(false);
   const [alarme, setAlarme] = useState(null); // { pedidoId, numeroDia, loja } do pedido refeito pronto
   const [aviso, setAviso] = useState(null); // { pedidoId, mensagem } do pedido cancelado
-  const sessao = useRef(null);
-  const renovando = useRef(null);
   const tokenPush = useRef(null);
 
-  const esquecer = useCallback(async () => {
-    sessao.current = null;
+  // Saiu (botão, sessão recusada, outra conta): limpa o estado desta área.
+  const limpar = useCallback(() => {
     tokenPush.current = null;
     setEntregador(null);
     setLista(null);
-    setStatus('fora');
-    await apagarSessaoEntregador();
   }, []);
-
-  const guardar = useCallback(async ({ accessToken, refreshToken }) => {
-    sessao.current = { accessToken, refreshToken };
-    await salvarSessaoEntregador(sessao.current);
-  }, []);
-
-  /** Renova o access (uma renovação por vez: o refresh gira e não pode ser usado duas vezes). */
-  const renovar = useCallback(() => {
-    if (!renovando.current) {
-      renovando.current = (async () => {
-        try {
-          const r = await api.renovarEntregador(sessao.current.refreshToken);
-          await guardar(r);
-        } finally {
-          renovando.current = null;
-        }
-      })();
-    }
-    return renovando.current;
-  }, [guardar]);
-
-  /** Chama a API com um access válido; 401 renova uma vez e repete; recusado de novo = sai. */
-  const chamar = useCallback(
-    async (fn) => {
-      if (!sessao.current) throw Object.assign(new Error('Entre de novo'), { status: 401 });
-      try {
-        if (precisaRenovarAcesso(sessao.current.accessToken)) await renovar();
-        try {
-          return await fn(sessao.current.accessToken);
-        } catch (err) {
-          if (err?.status !== 401) throw err;
-          await renovar();
-          return await fn(sessao.current.accessToken);
-        }
-      } catch (err) {
-        // Sessão recusada (desativado, senha redefinida, refresh vencido): volta às lojas.
-        if (err?.status === 401 || err?.status === 403) await esquecer();
-        throw err;
-      }
-    },
-    [renovar, esquecer],
-  );
+  useEffect(() => aoSair(limpar), [aoSair, limpar]);
 
   /** Chamados disponíveis e os pedidos aceitos. Sem rede: fica com a última lista. */
   const atualizarChamados = useCallback(async () => {
@@ -123,21 +79,10 @@ export function EntregadorProvider({ children }) {
     }
   }, [chamar, atualizarChamados]);
 
-  // Abre com a sessão do cofre.
+  // Entrou (ou abriu o app já logado como entregador): estado e chamados.
   useEffect(() => {
-    let vivo = true;
-    (async () => {
-      const s = await carregarSessaoEntregador();
-      if (!vivo) return;
-      if (!s) return setStatus('fora');
-      sessao.current = s;
-      setStatus('dentro');
-      atualizar();
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [atualizar]);
+    if (status === 'dentro') atualizar();
+  }, [status, atualizar]);
 
   // Tempo real: socket da API com o access da sessão (renovado antes de cada tentativa).
   useEffect(() => {
@@ -146,12 +91,13 @@ export function EntregadorProvider({ children }) {
       path: '/api/socket.io',
       transports: ['websocket'],
       auth: async (cb) => {
+        let token = '';
         try {
-          if (sessao.current && precisaRenovarAcesso(sessao.current.accessToken)) await renovar();
+          token = (await tokenValido()) ?? '';
         } catch {
-          // sem rede: tenta com o que tem
+          // sem rede: tenta com o que tem (a recusa renova pelo `chamar`)
         }
-        cb({ token: sessao.current?.accessToken ?? '' });
+        cb({ token });
       },
     });
     socket.on('connect', () => {
@@ -197,7 +143,7 @@ export function EntregadorProvider({ children }) {
       socket.disconnect();
       setConectado(false);
     };
-  }, [status, renovar, chamar, atualizarChamados]);
+  }, [status, tokenValido, chamar, atualizarChamados]);
 
   // Push: canal do alarme, permissão e o token deste aparelho no servidor (uma vez por sessão).
   useEffect(() => {
@@ -240,21 +186,6 @@ export function EntregadorProvider({ children }) {
       sub.remove();
     };
   }, [status, atualizar]);
-
-  /** Login com e-mail e senha. Conta que não é de entregador não abre a área. */
-  const entrar = useCallback(
-    async ({ email, senha }) => {
-      const r = await api.entrarComoEntregador({ email, senha });
-      if (!ehEntregador(r.usuario)) {
-        api.sairEntregador(r.refreshToken).catch(() => {});
-        throw new Error('Esta conta não é de entregador do Taaki.');
-      }
-      await guardar(r);
-      setStatus('dentro');
-      await atualizar();
-    },
-    [guardar, atualizar],
-  );
 
   const definirOnline = useCallback(
     async (online) => {
@@ -318,13 +249,11 @@ export function EntregadorProvider({ children }) {
   const abrirAlarme = useCallback((d) => setAlarme(d), []);
 
   const sair = useCallback(async () => {
-    const refresh = sessao.current?.refreshToken;
     const t = tokenPush.current;
     // Para de receber o chamado neste aparelho antes de encerrar a sessão.
-    if (t && sessao.current) await chamar((at) => api.removerAparelho(at, t)).catch(() => {});
-    if (refresh) api.sairEntregador(refresh).catch(() => {});
-    await esquecer();
-  }, [esquecer, chamar]);
+    if (t) await chamar((at) => api.removerAparelho(at, t)).catch(() => {});
+    await parceiro.sair();
+  }, [chamar, parceiro]);
 
   const valor = useMemo(
     () => ({
@@ -332,7 +261,6 @@ export function EntregadorProvider({ children }) {
       entregador,
       lista,
       conectado,
-      entrar,
       sair,
       atualizar,
       atualizarChamados,
@@ -347,7 +275,7 @@ export function EntregadorProvider({ children }) {
       fecharAviso,
       buscarExtrato,
     }),
-    [status, entregador, lista, conectado, entrar, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso, buscarExtrato],
+    [status, entregador, lista, conectado, sair, atualizar, atualizarChamados, definirOnline, aceitar, recusar, passo, alarme, abrirAlarme, fecharAlarme, aviso, fecharAviso, buscarExtrato],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

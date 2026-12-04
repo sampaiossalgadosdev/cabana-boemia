@@ -43,6 +43,18 @@ export function anunciosParaMostrar(lista, base) {
 /** O toque faz alguma coisa? ("só imagem" não.) */
 export const anuncioTocavel = (a) => a?.acao?.tipo === 'loja' || a?.acao?.tipo === 'link';
 
+/**
+ * Toque (rápido) numa peça do carrossel: abre e conta o clique só no anúncio com destino. O "só
+ * imagem" continua recebendo o toque (segurar o dedo pausa o carrossel, como nos outros), mas o
+ * toque não abre nada nem conta clique. Devolve se abriu.
+ */
+export function tocarNoAnuncio(a, { contarClique, abrir }) {
+  if (!anuncioTocavel(a)) return false;
+  contarClique(a);
+  abrir(a);
+  return true;
+}
+
 /** Leitor de tela: "Patrocinado: Mercado do Zé. Abre o WhatsApp do anunciante." */
 export function rotuloDoAnuncio(a) {
   const t = a.acao?.tipo;

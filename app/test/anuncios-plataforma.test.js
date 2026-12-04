@@ -59,3 +59,16 @@ test('precisaAceitar: só logado e com o aceite pendente', () => {
   assert.equal(precisaAceitar('anonimo', null), false);
   assert.equal(precisaAceitar('erro', { precisaAceite: true }), false);
 });
+
+test('toque no carrossel: abre e conta o clique só no anúncio com destino; o "só imagem" não abre nem conta', async () => {
+  const { tocarNoAnuncio } = await import('../src/logica/anuncios.js');
+  const zap = { id: 5, anunciante: 'Açaí', imagemUrl: '/i/9', destino: { tipo: 'LINK', url: 'https://wa.me/5543999990000?text=Vi', whatsapp: true } };
+  const so = { id: 6, anunciante: 'Padaria', imagemUrl: '/i/10', destino: { tipo: 'NENHUM' } };
+  const [comDestino, soImagem] = anunciosParaMostrar([zap, so], BASE);
+  const feito = [];
+  const acoes = { contarClique: (a) => feito.push(['clique', a.id]), abrir: (a) => feito.push(['abrir', a.id]) };
+  assert.equal(tocarNoAnuncio(soImagem, acoes), false);
+  assert.deepEqual(feito, []);
+  assert.equal(tocarNoAnuncio(comDestino, acoes), true);
+  assert.deepEqual(feito, [['clique', 5], ['abrir', 5]]);
+});

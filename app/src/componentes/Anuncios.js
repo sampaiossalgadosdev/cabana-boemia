@@ -10,6 +10,7 @@ import {
   esperaDoCarrossel,
   rotuloDoAnuncio,
   sequenciaDaRodada,
+  tocarNoAnuncio,
 } from '../logica/anuncios.js';
 import { ajustarRodada, consumir, gravarRodada, lerRodada } from '../logica/rodada.js';
 import { useEstilos } from '../tema/tema.js';
@@ -200,16 +201,20 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
           if (!a) return <View style={{ width: largura }} />;
           return (
             <Pressable
-              onPress={() => {
-                registrarClique(a.id, 'CARROSSEL');
-                avisos.current.aoTocar?.(a);
-                abrirAnuncio(a);
-              }}
-              // Tocar e segurar pausa; soltar depois de segurar não abre o anúncio.
+              onPress={() =>
+                tocarNoAnuncio(a, {
+                  contarClique: (x) => {
+                    registrarClique(x.id, 'CARROSSEL');
+                    avisos.current.aoTocar?.(x);
+                  },
+                  abrir: abrirAnuncio,
+                })
+              }
+              // Tocar e segurar pausa (também no "só imagem", que não abre nada); soltar depois de
+              // segurar não abre o anúncio.
               onLongPress={() => {}}
               onPressIn={() => setSegurando(true)}
               onPressOut={() => setSegurando(false)}
-              disabled={!anuncioTocavel(a)}
               accessibilityRole={a.acao.tipo === 'loja' ? 'button' : a.acao.tipo === 'link' ? 'link' : 'image'}
               accessibilityLabel={rotuloDoAnuncio(a)}
               style={({ pressed }) => [s.peca, { width: largura, height: largura / PROPORCAO }, pressed && anuncioTocavel(a) && { opacity: 0.9 }]}

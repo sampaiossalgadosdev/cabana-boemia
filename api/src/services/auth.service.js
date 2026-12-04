@@ -37,7 +37,15 @@ export const TOLERANCIA_REUSO_MS = 2 * 60_000;
 async function emitirSessao(usuario, db = prisma, { familiaId } = {}) {
   const refresh = gerarRefreshToken();
   const { id } = await refreshRepo.criar({ usuarioId: usuario.id, hash: refresh.hash, expiraEm: refresh.expiraEm, familiaId }, db);
-  return { id, accessToken: gerarAccessToken(usuario), refreshToken: refresh.token };
+  // Depois de um "sair de todos" no mesmo segundo, o access nasce no corte (senão já nasceria recusado).
+  const iat = usuario.sessoesValidasDesde && usuario.sessoesValidasDesde.getTime() > Date.now() ? usuario.sessoesValidasDesde.getTime() : undefined;
+  return { id, accessToken: gerarAccessToken(usuario, { iat }), refreshToken: refresh.token };
+}
+
+/** Sessão nova (família nova) para quem acabou de trocar a senha: o access nasce no corte. */
+export async function sessaoDepoisDoCorte(usuario, corte, db = prisma) {
+  const tokens = semId(await emitirSessao({ ...usuario, sessoesValidasDesde: corte }, db));
+  return { ...tokens, usuario: await usuarioComLoja(usuario) };
 }
 
 const semId = ({ id, ...tokens }) => tokens;

@@ -251,6 +251,7 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
       entregadoresDisponiveis: true,
       // "Exigir telefone verificado para pedir": nasce desligado.
       exigeTelefoneVerificado: false,
+      temAgora: false,
       // Pagamento online desligado e motoboy próprio: as formas de hoje.
       formasPagamento: { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: [] },
     });

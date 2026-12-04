@@ -8,7 +8,8 @@ import { useCarrinho } from '../../estado/Carrinho.js';
 import { AvisosNaTela } from '../../estado/Avisos.js';
 import { FaixaSemConexao } from '../../componentes/Faixas.js';
 import { TelaSemInternet } from '../../componentes/TelaSemInternet.js';
-import { LogoLoja } from '../../componentes/Loja.js';
+import { LogoComAnel } from '../../componentes/LogoComAnel.js';
+import { useVerAgora } from '../../componentes/AgoraDoCliente.js';
 import { CarrosselAnuncios } from '../../componentes/Anuncios.js';
 import { MarcaTaaki } from '../../componentes/MarcaTaaki.js';
 import { filtrarLojas, situacaoDaLoja } from '../../logica/lojas.js';
@@ -19,7 +20,7 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const textoListaSalva = (salvoEm) => `Mostrando a lista das ${hora.format(new Date(salvoEm))}.`;
 
-function CartaoLoja({ loja }) {
+function CartaoLoja({ loja, verAgora }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const situacao = situacaoDaLoja(loja);
@@ -30,7 +31,14 @@ function CartaoLoja({ loja }) {
       accessibilityLabel={`${loja.nome}, ${situacao}`}
       style={({ pressed }) => [s.cartao, pressed && s.pressionado]}
     >
-      <LogoLoja nome={loja.nome} logoUrl={loja.logoUrl} cor={loja.corPrimaria ?? undefined} tamanho={60} />
+      <LogoComAnel
+        nome={loja.nome}
+        logoUrl={loja.logoUrl}
+        cor={loja.corPrimaria ?? undefined}
+        tamanho={60}
+        temAgora={Boolean(loja.temAgora)}
+        aoAbrir={() => verAgora(loja)}
+      />
       <View style={s.textos}>
         <Text style={s.nome} numberOfLines={1}>
           {loja.nome}
@@ -86,6 +94,8 @@ export default function Vitrine() {
     if (naTela !== carrosselNaTela) setCarrosselNaTela(naTela);
   };
   const visiveis = useMemo(() => filtrarLojas(lojas, busca), [lojas, busca]);
+  // Agora (stories): tocar na logo com anel abre as fotos da loja.
+  const agora = useVerAgora();
 
   const topo = (
     <View style={[s.topo, { paddingTop: top + 12 }]}>
@@ -165,11 +175,12 @@ export default function Vitrine() {
         ListEmptyComponent={
           <Text style={s.vazio}>{busca ? `Nenhuma loja encontrada para "${busca}".` : 'Nenhuma loja disponível no momento.'}</Text>
         }
-        renderItem={({ item }) => <CartaoLoja loja={item} />}
+        renderItem={({ item }) => <CartaoLoja loja={item} verAgora={agora.abrir} />}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
       />
       <BarraSacolaDaLoja />
       <AvisosNaTela distanciaDoFim={80} />
+      {agora.visualizador}
     </View>
   );
 }

@@ -188,3 +188,21 @@ export const IconeMoto = (p) => (
     <path d="M14 8h3l1 3" />
   </Svg>
 );
+
+/** Pessoa com chave (Minha conta: senha e sessões). */
+export const IconeConta = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="8" r="3.4" />
+    <path d="M3.5 20c0-3.6 2.9-6.4 6.5-6.4 1.2 0 2.3.3 3.2.9" />
+    <circle cx="17" cy="16" r="2.2" />
+    <path d="M19.2 16H22M21 16v2" />
+  </Svg>
+);
+
+/** Câmera (Agora: as fotos que as lojas postam no app). */
+export const IconeCamera = (p) => (
+  <Svg {...p}>
+    <path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Svg>
+);

@@ -63,7 +63,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li><strong>Registros de acesso</strong>: endereço IP e data e hora de quando você entra na conta, quando o app renova a sua sessão, quando envia um pedido e quando exclui a conta.</li>
     <li><strong>Seus aceites e escolhas</strong>: a versão destes documentos que você aceitou e quando, e se você quer receber ofertas e novidades (com data e endereço IP de cada escolha).</li>
   </ul>
-  <p>Não coletamos a localização do aparelho em segundo plano, contatos, fotos nem dados de cartão, e o app não usa identificador de publicidade nem rastreia você em outros apps ou sites. O pagamento é feito na entrega, direto com a loja.</p>
+  <p>Não coletamos a localização do aparelho em segundo plano, contatos nem dados de cartão, e do cliente não coletamos fotos (só as lojas publicam fotos, no Agora: ver a seção 5), e o app não usa identificador de publicidade nem rastreia você em outros apps ou sites. O pagamento é feito na entrega, direto com a loja.</p>
 </section>
 <section>
   <h2>2. Para que usamos</h2>
@@ -96,7 +96,13 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
   <p>Tocar num anúncio abre o WhatsApp do anunciante (com uma mensagem já escrita, que você decide se envia), a loja no app ou o site do anunciante. Fora do app vale a política de privacidade do serviço aberto; no WhatsApp, a conversa é entre você e o anunciante. Não aceitamos anúncios dirigidos a crianças.</p>
 </section>
 <section>
-  <h2>5. Por quanto tempo guardamos</h2>
+  <h2>5. Fotos das lojas (Agora), denúncias e parceiros</h2>
+  <p><strong>Fotos do Agora.</strong> As lojas podem publicar fotos no Agora, que ficam visíveis a todos os usuários do app por 24 horas. As fotos são enviadas pelo dono da loja, que é responsável pelo conteúdo. A foto é reduzida no aparelho antes do envio e não guardamos os dados de localização ou do aparelho que vêm na foto (os metadados são descartados na redução).</p>
+  <p><strong>Denúncias.</strong> Você pode denunciar uma foto do Agora. Guardamos o motivo escolhido e o texto que você escrever, sem identificar quem denunciou. A equipe do Taaki confere a denúncia e pode remover a foto. Uma foto denunciada ou removida fica guardada por até 30 dias depois de sair do ar, só para consulta da equipe, e depois é apagada. Fotos sem denúncia são apagadas quando saem do ar.</p>
+  <p><strong>Parceiros.</strong> Para donos de loja e entregadores, tratamos o nome, o e-mail e a senha (guardada só cifrada) da conta criada pela equipe do Taaki, os registros de acesso e, no caso do dono, as fotos que ele publica. Para pedir a exclusão de uma conta de parceiro, use o formulário de exclusão de conta.</p>
+</section>
+<section>
+  <h2>6. Por quanto tempo guardamos</h2>
   <ul>
     <li><strong>Conta, telefone e endereços</strong> (com a localização no mapa): enquanto a conta existir. Ao excluir, são apagados na hora (pelo app) ou em até 15 dias (pelo formulário).</li>
     <li><strong>Pedidos</strong>: valores, itens e datas pelo prazo exigido pela legislação fiscal e de defesa do consumidor. Se você excluir a conta, os pedidos ficam <strong>sem</strong> seu nome, telefone, endereço e localização.</li>
@@ -106,30 +112,30 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
   </ul>
 </section>
 <section>
-  <h2>6. Seus direitos</h2>
+  <h2>7. Seus direitos</h2>
   <p>Pela LGPD (art. 18), você pode pedir: confirmação de que tratamos seus dados; acesso a eles; correção de dados incompletos ou errados (nome, telefone e endereços também se corrigem no app, em Perfil); anonimização, bloqueio ou eliminação de dados desnecessários; portabilidade; informação sobre com quem compartilhamos; eliminação dos dados e revogação do consentimento, quando for o caso. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
 </section>
 <section>
-  <h2>7. Como excluir sua conta</h2>
+  <h2>8. Como excluir sua conta</h2>
   <ul>
     <li>No app: <strong>Perfil › Excluir minha conta</strong>. A exclusão é imediata. Se um pedido seu ainda está sendo preparado ou entregue (feito nas últimas 3 horas), ela fica liberada quando ele for entregue ou 3 horas depois do pedido.</li>
     <li>Sem o app: pelo formulário em <a href="/excluir-conta">/excluir-conta</a>.</li>
   </ul>
 </section>
 <section>
-  <h2>8. Segurança</h2>
+  <h2>9. Segurança</h2>
   <p>A comunicação entre o app e os servidores é criptografada (HTTPS). A sessão fica guardada na área segura do aparelho (Keychain no iPhone, Keystore no Android). O acesso aos dados é restrito a quem precisa deles para operar a plataforma e as lojas.</p>
 </section>
 <section>
-  <h2>9. Crianças</h2>
+  <h2>10. Crianças</h2>
   <p>O app é destinado a maiores de 18 anos.</p>
 </section>
 <section>
-  <h2>10. Contato</h2>
+  <h2>11. Contato</h2>
   ${contatoHtml(email)}
 </section>
 <section>
-  <h2>11. Mudanças nesta política</h2>
+  <h2>12. Mudanças nesta política</h2>
   <p>Se esta política mudar, a nova versão será publicada aqui com a nova data de vigência, e o app pedirá que você leia e aceite a nova versão antes de continuar.</p>
 </section>`,
   });
@@ -179,6 +185,7 @@ export function paginaTermos(email, c = CONTROLADOR, origem = undefined) {
 <section>
   <h2>6. Uso adequado</h2>
   <p>Não é permitido fazer pedidos falsos, usar dados de outra pessoa ou tentar burlar o funcionamento do app. Nesses casos a conta pode ser bloqueada.</p>
+  <p><strong>Conteúdo publicado pelas lojas.</strong> A loja é responsável pelas fotos que publica no Agora. É proibido publicar conteúdo ilegal, ofensivo, enganoso, sexual, violento, que viole direitos de terceiros ou que não tenha relação com a loja. A equipe do Taaki pode remover qualquer foto e suspender a conta da loja que descumprir estas regras. Se você vir uma foto imprópria, use o botão "Denunciar" na própria foto.</p>
 </section>
 <section>
   <h2>7. Anúncios e comunicações</h2>

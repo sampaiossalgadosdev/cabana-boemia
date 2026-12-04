@@ -20,6 +20,7 @@ import * as usuarioRepo from '../repositories/usuario.repository.js';
 import * as refreshRepo from '../repositories/refreshToken.repository.js';
 import * as repo from '../repositories/entregador.repository.js';
 import * as configuracao from './configuracaoPlataforma.service.js';
+import { redefinirSenha } from './sessaoEquipe.service.js';
 import { comDinheiroPendente } from '../repositories/chamado.repository.js';
 
 /** Dia dos entregadores ("AAAA-MM-DD") de um instante: vira às 03:00 de Brasília. */
@@ -163,12 +164,7 @@ export async function reativar(id, agora = new Date()) {
 /** "Redefinir acesso": senha nova definida pelo ADMIN; todas as sessões caem. */
 export async function redefinirAcesso(id, senha) {
   if (!(await repo.buscar(id))) throw naoEncontrado();
-  const senhaHash = await gerarHashSenha(senha);
-  await prisma.$transaction(async (tx) => {
-    await refreshRepo.revogarTodosDoUsuario(id, tx);
-    await tx.usuario.update({ where: { id }, data: { senhaHash } });
-  });
-  emitirInterno('usuario:desativado', { usuarioId: id });
+  await redefinirSenha(id, senha);
 }
 
 // ───────── Online/offline ─────────

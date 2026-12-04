@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { validar } from '../lib/validar.js';
 import * as authService from '../services/auth.service.js';
 import { identidadeDaLoja } from '../services/identidade.service.js';
+import * as sessaoEquipe from '../services/sessaoEquipe.service.js';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Informe o email'),
@@ -23,6 +24,23 @@ export async function refresh(req, res) {
 export async function logout(req, res) {
   await authService.logout(validar(refreshSchema, req.body));
   res.status(204).end();
+}
+
+const trocarSenhaSchema = z.object({
+  senhaAtual: z.string().min(1, 'Informe a senha atual'),
+  senhaNova: z.string().min(8, 'A senha nova precisa ter pelo menos 8 caracteres').max(72, 'Senha longa demais'),
+});
+
+/** "Sair de todos os aparelhos" da conta da equipe (inclusive este): 204. */
+export async function sairDeTodos(req, res) {
+  await sessaoEquipe.sairDeTodos(req.usuario.id);
+  res.status(204).end();
+}
+
+/** Troca a própria senha: os outros aparelhos saem; este recebe uma sessão nova. */
+export async function trocarSenha(req, res) {
+  const dados = validar(trocarSenhaSchema, req.body ?? {});
+  res.json(await sessaoEquipe.trocarMinhaSenha(req.usuario.id, dados, authService.sessaoDepoisDoCorte));
 }
 
 export async function me(req, res) {

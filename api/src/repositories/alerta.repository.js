@@ -8,6 +8,7 @@ const SELECT = {
   resolvidoEm: true,
   pedidoId: true,
   fechamentoId: true,
+  agoraId: true,
   loja: { select: { id: true, nome: true, slug: true } },
   resolvidoPor: { select: { nome: true } },
 };

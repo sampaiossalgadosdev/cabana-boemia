@@ -2,6 +2,7 @@ import { Server } from 'socket.io';
 import { verificarAccessToken } from './tokens.js';
 import { aoEmitirParaEquipe, aoEmitirParaEntregadores, aoEventoInterno } from './eventos.js';
 import { buscarPorId } from '../repositories/usuario.repository.js';
+import { tokenAindaValido } from '../services/sessaoEquipe.service.js';
 import { lojaDoUsuario } from '../services/loja.service.js';
 import { PAPEIS_DO_GARCOM, resumoDaComanda, salaoCelularAtivo } from '../services/garcom.service.js';
 
@@ -46,7 +47,7 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
     try {
       const payload = verificarAccessToken(socket.handshake.auth?.token ?? '');
       const usuario = await buscarPorId(Number(payload.sub));
-      if (!usuario?.ativo) return next(new Error('NAO_AUTENTICADO'));
+      if (!usuario?.ativo || !tokenAindaValido(payload, usuario)) return next(new Error('NAO_AUTENTICADO'));
       socket.data.usuario = { id: usuario.id, papel: usuario.papel };
       // Entregador do Taaki (sem loja): só a sala dos entregadores e a dele.
       if (usuario.papel === 'ENTREGADOR') {
@@ -92,8 +93,8 @@ export function criarTempoReal(servidorHttp, { corsOrigins = [] } = {}) {
   const pararEntregadores = aoEmitirParaEntregadores((evento, dados, usuarioId) => {
     io.to(usuarioId == null ? SALA_ENTREGADORES : salaDoUsuario(usuarioId)).emit(evento, dados);
   });
-  // Desativado perde o acesso na hora também no tempo real (a reconexão é
-  // recusada pelo middleware, que lê o usuário do banco).
+  // Desativado (ou com as sessões encerradas: sair de todos, senha trocada) perde o acesso na hora
+  // também no tempo real (a reconexão é recusada pelo middleware, que lê o usuário do banco).
   const pararDesativado = aoEventoInterno('usuario:desativado', ({ usuarioId }) => {
     io.in(salaDoUsuario(usuarioId)).disconnectSockets(true);
   });

@@ -118,6 +118,8 @@ model Loja {
   logoUrlPadrao             String?          @db.VarChar(500)
   descricao                 String?          @db.VarChar(500)
   ativa                     Boolean          @default(true)
+  /// Escondida da vitrine (loja de demonstração para os revisores das lojas de apps).
+  oculta                    Boolean          @default(false)
   ordem                     Int              @default(0)
   tempoEstimadoPadraoMin    Int              @default(40)
   tempoEstimadoManualMin    Int?
@@ -174,6 +176,8 @@ model Loja {
   anuncios           Anuncio[]
   chamados           ChamadoEntrega[]
   ocorrenciasEntrega OcorrenciaEntrega[]
+  agoras             Agora[]
+  imagensAgora       ImagemAgora[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja), servida em /api/publico/imagens/:id.
@@ -194,15 +198,17 @@ model ImagemLoja {
 
 /// ADMIN não tem loja; DONO e ATENDENTE têm exatamente uma (CHECK na migration `multi_loja`).
 model Usuario {
-  id           Int      @id @default(autoincrement())
-  lojaId       Int?
-  nome         String
-  email        String   @unique
-  senhaHash    String
-  papel        Papel
-  ativo        Boolean  @default(true)
-  criadoEm     DateTime @default(now())
-  atualizadoEm DateTime @updatedAt
+  id                  Int       @id @default(autoincrement())
+  lojaId              Int?
+  nome                String
+  email               String    @unique
+  senhaHash           String
+  papel               Papel
+  ativo               Boolean   @default(true)
+  criadoEm            DateTime  @default(now())
+  atualizadoEm        DateTime  @updatedAt
+  /// Sair de todos / troca de senha: access emitido antes disto é recusado.
+  sessoesValidasDesde DateTime?
 
   loja Loja? @relation(fields: [lojaId], references: [id], onDelete: Restrict)
 
@@ -234,6 +240,8 @@ model Usuario {
   ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
   fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
   desvinculosTelefone        DesvinculoTelefone[]
+  agorasCriados              Agora[]                @relation("AgoraCriadoPor")
+  agorasRemovidos            Agora[]                @relation("AgoraRemovidoPor")
 
   @@index([lojaId])
 }
@@ -1089,11 +1097,11 @@ model Anuncio {
   criadoEm             DateTime       @default(now())
   atualizadoEm         DateTime       @updatedAt
 
-  imagem         ImagemAnuncio  @relation("ImagemDoAnuncio", fields: [imagemId], references: [id], onDelete: Restrict)
-  imagemVertical ImagemAnuncio? @relation("ImagemVerticalDoAnuncio", fields: [imagemVerticalId], references: [id], onDelete: Restrict)
-  metricas    MetricaAnuncio[]
-  destinoLoja Loja?         @relation(fields: [destinoLojaId], references: [id], onDelete: Restrict)
-  criadoPor   Usuario       @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
+  imagem         ImagemAnuncio    @relation("ImagemDoAnuncio", fields: [imagemId], references: [id], onDelete: Restrict)
+  imagemVertical ImagemAnuncio?   @relation("ImagemVerticalDoAnuncio", fields: [imagemVerticalId], references: [id], onDelete: Restrict)
+  metricas       MetricaAnuncio[]
+  destinoLoja    Loja?            @relation(fields: [destinoLojaId], references: [id], onDelete: Restrict)
+  criadoPor      Usuario          @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
 
   @@index([inicio, fim])
   @@index([imagemId])
@@ -1281,6 +1289,7 @@ enum TipoAlerta {
   PAGAMENTO_CONTA_DESCONECTADA // notificação de pagamento na conta de uma loja já desconectada (sem token)
   CHAMADO_SEM_ACEITE // chamado de entregador do Taaki sem aceite no tempo máximo (ou recusado por todos os online)
   SMS_LIMITE // limite global de SMS de verificação (por hora ou por dia) atingido; no máximo um por hora
+  AGORA_DENUNCIADO // cliente denunciou uma foto do Agora (story da loja); um aberto por story
 }
 
 enum StatusFechamento {
@@ -1463,6 +1472,60 @@ model LancamentoLoja {
   @@index([fechamentoId])
 }
 
+// ───────── Agora (stories das lojas) ─────────
+
+/// Foto do Agora (PNG/JPEG/WebP, até 600 KB, reduzida no aparelho); apagada junto com o story.
+model ImagemAgora {
+  id       Int      @id @default(autoincrement())
+  lojaId   Int
+  mime     String   @db.VarChar(20)
+  dados    Bytes
+  criadoEm DateTime @default(now())
+
+  loja  Loja   @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  agora Agora?
+
+  @@index([lojaId])
+}
+
+/// Story da loja: 24 h no ar, até 5 ativos por loja (service). Denunciado: guardado 30 dias depois
+/// de sair do ar (removido ou vencido); sem denúncia: apagado ao vencer ou quando o dono apaga.
+model Agora {
+  id            Int       @id @default(autoincrement())
+  lojaId        Int
+  imagemId      Int       @unique
+  criadoPorId   Int
+  criadoEm      DateTime  @default(now())
+  expiraEm      DateTime
+  denunciadoEm  DateTime?
+  denuncias     Int       @default(0)
+  removidoEm    DateTime?
+  removidoPorId Int?
+  motivoRemocao String?   @db.VarChar(200)
+
+  loja        Loja               @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  imagem      ImagemAgora        @relation(fields: [imagemId], references: [id], onDelete: Restrict)
+  criadoPor   Usuario            @relation("AgoraCriadoPor", fields: [criadoPorId], references: [id], onDelete: Restrict)
+  removidoPor Usuario?           @relation("AgoraRemovidoPor", fields: [removidoPorId], references: [id], onDelete: Restrict)
+  denunciasDo DenunciaAgora[]
+  alertas     AlertaPlataforma[]
+
+  @@index([lojaId, expiraEm])
+}
+
+/// Denúncia de uma foto do Agora: o motivo e o texto opcional, sem quem denunciou.
+model DenunciaAgora {
+  id       Int      @id @default(autoincrement())
+  agoraId  Int
+  motivo   String   @db.VarChar(20) // IMPROPRIO | ENGANOSO | OFENSIVO | OUTRO (CHECK)
+  detalhe  String?  @db.VarChar(300)
+  criadoEm DateTime @default(now())
+
+  agora Agora @relation(fields: [agoraId], references: [id], onDelete: Cascade)
+
+  @@index([agoraId])
+}
+
 /// Fechamento semanal da loja (segunda a domingo pelo dia operacional; `fim` exclusivo).
 /// CHECKs: fim > inicio; QUITADO = quitadoEm preenchido.
 model FechamentoSemanal {
@@ -1498,7 +1561,9 @@ model AlertaPlataforma {
   resolvidoEm    DateTime?
   resolvidoPorId Int?
   fechamentoId   Int? // FECHAMENTO_ATRASADO: um por fechamento
+  agoraId        Int? // AGORA_DENUNCIADO: o story denunciado (apagado = null)
 
+  agora        Agora?             @relation(fields: [agoraId], references: [id], onDelete: SetNull)
   loja         Loja?              @relation(fields: [lojaId], references: [id], onDelete: Restrict)
   pedido       Pedido?            @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
   resolvidoPor Usuario?           @relation(fields: [resolvidoPorId], references: [id], onDelete: Restrict)
@@ -1507,6 +1572,7 @@ model AlertaPlataforma {
   @@index([resolvidoEm, criadoEm])
   @@index([lojaId])
   @@index([fechamentoId])
+  @@index([agoraId])
 }
 
 // ───────── Entregadores do Taaki (Etapa 1: base) ─────────

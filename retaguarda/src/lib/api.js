@@ -166,6 +166,8 @@ export const api = {
       alterar: (id, dados) => patch(`/plataforma/lojas/${id}`, dados),
       logoPadrao: (id, arquivo) => put(`/plataforma/lojas/${id}/logo-padrao`, arquivo),
       criarDono: (id, dados) => post(`/plataforma/lojas/${id}/dono`, dados),
+      donos: (id) => get(`/plataforma/lojas/${id}/donos`),
+      redefinirSenhaDoDono: (id, usuarioId, senha) => put(`/plataforma/lojas/${id}/donos/${usuarioId}/senha`, { senha }),
     },
     anuncios: {
       listar: () => get('/plataforma/anuncios'),
@@ -187,6 +189,12 @@ export const api = {
       listar: ({ dia, status } = {}) => get(`/plataforma/pagamentos-entregadores${consulta({ dia, status })}`),
       detalhe: (id) => get(`/plataforma/pagamentos-entregadores/${id}`),
       pagar: (id, dados) => post(`/plataforma/pagamentos-entregadores/${id}/pago`, dados),
+    },
+    // Agora (stories das lojas): moderação das denúncias.
+    agora: {
+      listar: (filtro) => get(`/plataforma/agora${consulta({ filtro })}`),
+      imagem: (id) => get(`/plataforma/agora/${id}/imagem`),
+      remover: (id, motivo) => post(`/plataforma/agora/${id}/remover`, { motivo }),
     },
     alertas: {
       listar: () => get('/plataforma/alertas'),

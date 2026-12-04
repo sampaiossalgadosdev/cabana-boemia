@@ -74,11 +74,13 @@ function comTempoLimite(signal, ms) {
 export async function requisitar(
   metodo,
   rota,
-  { corpo, token, signal, semCache = false, fetch: f = globalThis.fetch, tempoLimiteMs = TEMPO_LIMITE_MS } = {},
+  { corpo, token, loja, signal, semCache = false, fetch: f = globalThis.fetch, tempoLimiteMs = TEMPO_LIMITE_MS } = {},
 ) {
   const headers = { accept: 'application/json' };
   if (corpo !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
+  // ADMIN na área da loja: a loja escolhida (a API usa a do cadastro para o DONO).
+  if (token && loja) headers['x-loja'] = loja;
   if (semCache) {
     headers['cache-control'] = 'no-cache';
     headers.pragma = 'no-cache';
@@ -282,15 +284,30 @@ export const listarPedidos = (token, antesDeId) =>
 
 // ───────── Área do entregador do Taaki (login da equipe: e-mail e senha) ─────────
 
-/** POST /auth/login → { accessToken, refreshToken, usuario: { papel, ... } }. */
-export const entrarComoEntregador = ({ email, senha }) =>
-  requisitar('POST', '/auth/login', { corpo: { email: String(email).trim(), senha } });
+// ───── Parceiro (loja ou entregador): a mesma sessão da equipe (/auth) ─────
+
+/** POST /auth/login → { accessToken, refreshToken, usuario: { papel, loja, ... } }. */
+export const entrarParceiro = ({ email, senha }) => requisitar('POST', '/auth/login', { corpo: { email: String(email).trim(), senha } });
 
 /** POST /auth/refresh → { accessToken, refreshToken } (o refresh gira a cada uso). */
-export const renovarEntregador = (refreshToken) => requisitar('POST', '/auth/refresh', { corpo: { refreshToken } });
+export const renovarParceiro = (refreshToken) => requisitar('POST', '/auth/refresh', { corpo: { refreshToken } });
 
 /** POST /auth/logout (204): encerra o refresh no servidor. */
-export const sairEntregador = (refreshToken) => requisitar('POST', '/auth/logout', { corpo: { refreshToken } });
+export const sairParceiro = (refreshToken) => requisitar('POST', '/auth/logout', { corpo: { refreshToken } });
+
+/** GET /auth/me → { usuario: { id, nome, email, papel, loja } }. */
+export const buscarConta = (token) => requisitar('GET', '/auth/me', { token });
+
+/** POST /auth/sair-de-todos (204): a conta sai da retaguarda, do PDV e do app em todos os aparelhos. */
+export const sairDeTodosParceiro = (token) => requisitar('POST', '/auth/sair-de-todos', { token });
+
+/** PUT /auth/senha → { accessToken, refreshToken, usuario } (os outros aparelhos saem). */
+export const trocarSenhaParceiro = (token, { senhaAtual, senhaNova }) => requisitar('PUT', '/auth/senha', { token, corpo: { senhaAtual, senhaNova } });
+
+// Nomes de antes (área do entregador).
+export const entrarComoEntregador = entrarParceiro;
+export const renovarEntregador = renovarParceiro;
+export const sairEntregador = sairParceiro;
 
 /** GET /entregador/eu → { entregador: { id, nome, online, estadoEm, motivoOffline, textoMotivo, recusasSeguidas } }. */
 export const buscarEntregador = (token) => requisitar('GET', '/entregador/eu', { token });
@@ -328,3 +345,68 @@ export const registrarAparelho = (token, { tokenPush, plataforma }) =>
 
 /** DELETE /entregador/aparelho { token } (204): sair para de receber. */
 export const removerAparelho = (token, tokenPush) => requisitar('DELETE', '/entregador/aparelho', { token, corpo: { token: tokenPush } });
+
+// ───── Área da loja no app (DONO; ADMIN com a loja escolhida no X-Loja) ─────
+
+/** GET /equipe/loja → { loja: { id, slug, nome, logoUrl, corPrimaria, corTexto } }. */
+export const buscarLojaDaEquipe = (token, loja) => requisitar('GET', '/equipe/loja', { token, loja });
+
+/** GET /plataforma/lojas (só ADMIN) → { lojas: [{ id, slug, nome, ativa, ... }] } (o "Em qual loja?"). */
+export const listarLojasDaPlataforma = (token) => requisitar('GET', '/plataforma/lojas', { token });
+
+/** GET /retaguarda/relatorios/dia?data= (o relatório do dia da retaguarda; DONO e ADMIN). */
+export const buscarRelatorioDoDia = (token, loja, data = 'hoje') =>
+  requisitar('GET', `/retaguarda/relatorios/dia?data=${encodeURIComponent(data)}`, { token, loja });
+
+/** GET /equipe/pedidos?status=todos → { pedidos } (o dia operacional inteiro; a tela filtra). */
+export const buscarPedidosDaLoja = (token, loja) => requisitar('GET', '/equipe/pedidos?status=todos', { token, loja });
+
+/** GET /equipe/comandas → { comandas } (as abertas do salão, de qualquer dia). */
+export const buscarComandasDaLoja = (token, loja) => requisitar('GET', '/equipe/comandas', { token, loja });
+
+/** GET /retaguarda/perfil → { perfil } (identidade, endereço, pino) e GET /retaguarda/config → { config } (nome, WhatsApp, tempo). */
+export const buscarPerfilDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/perfil', { token, loja });
+export const buscarConfigDaRetaguarda = (token, loja) => requisitar('GET', '/retaguarda/config', { token, loja });
+
+// ───── Agora (stories das lojas) ─────
+
+/** GET /publico/lojas/:slug/agora → { agora: [{ id, imagemUrl, criadoEm, expiraEm }] } (as fotos no ar). */
+export const buscarAgoraDaLoja = (slug, { fetch } = {}) => requisitar('GET', daLoja(slug, 'agora'), { semCache: true, fetch });
+
+/** POST /publico/agora/:id/denuncias { motivo, detalhe? } → 202 (sem login; não guarda quem denunciou). */
+export const denunciarAgora = (id, { motivo, detalhe }) => requisitar('POST', `/publico/agora/${id}/denuncias`, { corpo: { motivo, detalhe } });
+
+/** Dono: GET /retaguarda/agora → { agora, limite }. */
+export const listarAgoraDaEquipe = (token, loja) => requisitar('GET', '/retaguarda/agora', { token, loja });
+
+/** Dono: DELETE /retaguarda/agora/:id (204). */
+export const apagarAgora = (token, loja, id) => requisitar('DELETE', `/retaguarda/agora/${id}`, { token, loja });
+
+/**
+ * Dono: POST /retaguarda/agora com a foto crua no corpo (JPEG já reduzido) → { agora }.
+ * O fetch do React Native manda o Blob do arquivo local sem passar por base64.
+ */
+export async function postarAgora(token, loja, arquivo, { tipo = 'image/jpeg', fetch: f = globalThis.fetch, tempoLimiteMs = 60_000 } = {}) {
+  const headers = { accept: 'application/json', 'content-type': tipo, authorization: `Bearer ${token}` };
+  if (loja) headers['x-loja'] = loja;
+  const limite = comTempoLimite(undefined, tempoLimiteMs);
+  let res;
+  let texto;
+  try {
+    res = await f(`${BASE}/retaguarda/agora`, { method: 'POST', headers, body: arquivo, signal: limite.signal });
+    texto = await res.text();
+  } catch (erro) {
+    if (limite.esgotou()) throw new TypeError('Tempo esgotado enviando a foto');
+    throw erro;
+  } finally {
+    limite.fim();
+  }
+  let dados = null;
+  try {
+    dados = texto ? JSON.parse(texto) : null;
+  } catch {
+    // corpo não-JSON
+  }
+  if (!res.ok) throw new ErroApi(res.status, dados?.erro);
+  return dados;
+}

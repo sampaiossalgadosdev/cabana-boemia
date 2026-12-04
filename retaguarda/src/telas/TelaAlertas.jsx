@@ -20,6 +20,8 @@ export const TIPOS_ALERTA = {
   CHAMADO_SEM_ACEITE: 'Chamado sem entregador',
   FECHAMENTO_ATRASADO: 'Fechamento atrasado',
   PAGAMENTO_CONTA_DESCONECTADA: 'Pagamento em conta desconectada',
+  AGORA_DENUNCIADO: 'Foto do Agora denunciada',
+  SMS_LIMITE: 'Limite de SMS atingido',
 };
 
 /**
@@ -56,6 +58,11 @@ export function TelaAlertas({ aoMudarLoja, ir }) {
                     {ALERTAS_DE_PAGAMENTO.includes(a.tipo) && ir && (
                       <button type="button" className="botao botao--pequeno" onClick={() => ir('pagamentos')}>
                         Pagamentos online
+                      </button>
+                    )}
+                    {a.tipo === 'AGORA_DENUNCIADO' && ir && (
+                      <button type="button" className="botao botao--pequeno" onClick={() => ir('agora')}>
+                        Ver no Agora
                       </button>
                     )}
                     {(a.tipo === 'FECHAMENTO_ATRASADO' || a.tipo === 'TAXA_ENTREGA_COMPLEMENTO') && ir && (

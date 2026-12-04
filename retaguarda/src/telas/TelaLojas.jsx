@@ -29,6 +29,7 @@ const VAZIA = {
   corFundo: '',
   ordem: '0',
   ativa: true,
+  oculta: false,
   aceitaRetirada: false,
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
@@ -54,6 +55,7 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
   const carga = useCarregar(() => api.plataforma.lojas.listar());
   const [editando, setEditando] = useState(null); // loja | 'nova'
   const [donoDe, setDonoDe] = useState(null);
+  const [donosDe, setDonosDe] = useState(null);
   const avisar = useAvisar();
 
   async function mudou(mensagem, loja) {
@@ -122,7 +124,10 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
                     </td>
                     <td className="num">{l.usuarios}</td>
                     <td className="num">{l.pedidos}</td>
-                    <td>{l.ativa ? 'Sim' : 'Não'}</td>
+                    <td>
+                      {l.ativa ? 'Sim' : 'Não'}
+                      {l.oculta && <div className="suave">escondida</div>}
+                    </td>
                     <td className="fim">
                       <div className="acoes" style={{ justifyContent: 'flex-end' }}>
                         <button type="button" className="botao botao--pequeno" onClick={() => setEditando(l)}>
@@ -130,6 +135,9 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
                         </button>
                         <button type="button" className="botao botao--pequeno" onClick={() => setDonoDe(l)}>
                           Criar dono
+                        </button>
+                        <button type="button" className="botao botao--pequeno" onClick={() => setDonosDe(l)}>
+                          Donos
                         </button>
                         <button type="button" className="botao botao--pequeno botao--primario" onClick={() => abrirLoja(l.slug)}>
                           Abrir retaguarda
@@ -145,6 +153,7 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
       </EstadoCarga>
       <FormLoja loja={editando} aoFechar={() => setEditando(null)} aoSalvar={mudou} />
       <FormDono loja={donoDe} aoFechar={() => setDonoDe(null)} aoSalvar={(m) => { setDonoDe(null); avisar(m); carga.recarregar(); }} />
+      <DonosDaLoja loja={donosDe} aoFechar={() => setDonosDe(null)} avisar={avisar} />
     </>
   );
 }
@@ -188,6 +197,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             corFundo: loja.corFundo ?? '',
             ordem: String(loja.ordem ?? 0),
             ativa: loja.ativa,
+            oculta: Boolean(loja.oculta),
             aceitaRetirada: Boolean(loja.aceitaRetirada),
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
@@ -216,6 +226,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       corFundo: normalizarCor(f.corFundo),
       ordem: Number(f.ordem || 0),
       ativa: f.ativa,
+      oculta: f.oculta,
       aceitaRetirada: f.aceitaRetirada,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
@@ -423,6 +434,13 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             rotulo="Aceita retirada no balcão (app e site)"
           />
         </div>
+        <div className="campo inteiro">
+          <Interruptor
+            ligado={f.oculta}
+            aoMudar={(v) => setF((x) => ({ ...x, oculta: v }))}
+            rotulo="Escondida da vitrine (loja de demonstração para os revisores da Apple e do Google)"
+          />
+        </div>
       </div>
     </Dialogo>
   );
@@ -492,6 +510,122 @@ function FormDono({ loja, aoFechar, aoSalvar }) {
       {campo('nome', 'Nome')}
       {campo('email', 'E-mail', 'email')}
       {campo('senha', 'Senha (mínimo 8 caracteres)', 'password')}
+    </Dialogo>
+  );
+}
+
+/**
+ * Donos da loja e "Redefinir senha do dono" (celular perdido, senha esquecida): a senha nova vale
+ * na hora e o dono sai de todos os aparelhos (retaguarda, PDV e app).
+ */
+function DonosDaLoja({ loja, aoFechar, avisar }) {
+  const [donos, setDonos] = useState(null);
+  const [erro, setErro] = useState('');
+  const [de, setDe] = useState(null); // dono cuja senha está sendo redefinida
+  const [senha, setSenha] = useState('');
+  const [erroSenha, setErroSenha] = useState('');
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    setDonos(null);
+    setErro('');
+    setDe(null);
+    if (!loja) return;
+    api.plataforma.lojas
+      .donos(loja.id)
+      .then((r) => setDonos(r.donos))
+      .catch((err) => setErro(err.message));
+  }, [loja]);
+
+  async function redefinir() {
+    if (senha.length < 8) return setErroSenha('A senha precisa ter pelo menos 8 caracteres');
+    setSalvando(true);
+    try {
+      await api.plataforma.lojas.redefinirSenhaDoDono(loja.id, de.id, senha);
+      avisar(`Senha de ${de.nome} redefinida. Ele saiu de todos os aparelhos e entra com a senha nova.`);
+      setDe(null);
+    } catch (err) {
+      setErroSenha(errosPorCampo(err).senha ?? err.message);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Dialogo
+      aberto={Boolean(loja)}
+      titulo={de ? `Redefinir senha de ${de.nome}` : `Donos de ${loja?.nome ?? ''}`}
+      aoFechar={aoFechar}
+      aoEnviar={de ? redefinir : aoFechar}
+      rodape={
+        de ? (
+          <>
+            <button type="button" className="botao" onClick={() => setDe(null)}>
+              Voltar
+            </button>
+            <button type="submit" className="botao botao--primario" disabled={salvando}>
+              {salvando ? 'Redefinindo…' : 'Redefinir senha'}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="botao" onClick={aoFechar}>
+            Fechar
+          </button>
+        )
+      }
+    >
+      {erro && <div className="alerta">{erro}</div>}
+      {de ? (
+        <>
+          <p className="suave">
+            {de.email} sai na hora da retaguarda, do PDV e do app, em todos os aparelhos. Passe a senha nova para ele por um canal seguro.
+          </p>
+          <Campo rotulo="Senha nova (mínimo 8 caracteres)" erro={erroSenha}>
+            {(id, d) => (
+              <input
+                id={id}
+                type="password"
+                className="entrada"
+                value={senha}
+                maxLength={72}
+                autoComplete="new-password"
+                aria-invalid={Boolean(erroSenha) || undefined}
+                aria-describedby={d}
+                onChange={(e) => {
+                  setSenha(e.target.value);
+                  setErroSenha('');
+                }}
+              />
+            )}
+          </Campo>
+        </>
+      ) : !donos ? (
+        !erro && <p className="suave">Carregando…</p>
+      ) : donos.length === 0 ? (
+        <p className="suave">Esta loja ainda não tem dono. Use "Criar dono".</p>
+      ) : (
+        <ul className="lista-simples">
+          {donos.map((d) => (
+            <li key={d.id} className="acoes" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>
+                <strong>{d.nome}</strong> <span className="suave">{d.email}</span>
+                {!d.ativo && <span className="etiqueta"> Desativado</span>}
+              </span>
+              <button
+                type="button"
+                className="botao botao--pequeno"
+                onClick={() => {
+                  setDe(d);
+                  setSenha('');
+                  setErroSenha('');
+                }}
+              >
+                Redefinir senha
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Dialogo>
   );
 }

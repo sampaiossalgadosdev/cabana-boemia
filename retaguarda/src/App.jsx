@@ -28,6 +28,8 @@ import {
   IconeCofre,
   IconeCupom,
   IconeMoto,
+  IconeConta,
+  IconeCamera,
 } from './componentes/Icones.jsx';
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
@@ -57,6 +59,8 @@ import { TelaEntregas } from './telas/TelaEntregas.jsx';
 import { TelaPagamentoEntregadores } from './telas/TelaPagamentoEntregadores.jsx';
 import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
 import { TelaCupomLancamento } from './telas/TelaCupomLancamento.jsx';
+import { TelaMinhaConta } from './telas/TelaMinhaConta.jsx';
+import { TelaAgora } from './telas/TelaAgora.jsx';
 
 const ICONES = {
   'cardapio-do-dia': IconeCardapioDia,
@@ -87,6 +91,8 @@ const ICONES = {
   'pagamento-entregadores': IconeCofre,
   'cupom-lancamento': IconeCupom,
   'config-plataforma': IconeConfig,
+  conta: IconeConta,
+  agora: IconeCamera,
 };
 
 const COMPONENTES = {
@@ -118,6 +124,8 @@ const COMPONENTES = {
   'pagamento-entregadores': TelaPagamentoEntregadores,
   'cupom-lancamento': TelaCupomLancamento,
   'config-plataforma': TelaConfigPlataforma,
+  conta: TelaMinhaConta,
+  agora: TelaAgora,
 };
 
 export function App() {
@@ -317,7 +325,18 @@ function Estrutura({ usuario, aoSair }) {
             <div className="estado">Carregando…</div>
           ) : (
             // Trocar de loja remonta a tela (recarrega os dados da outra loja).
-            <Tela key={loja?.slug ?? 'plataforma'} ir={ir} usuario={usuario} loja={loja} aoMudarLoja={lojaMudou} abrirLoja={abrirLoja} />
+            <Tela
+              key={loja?.slug ?? 'plataforma'}
+              ir={ir}
+              usuario={usuario}
+              loja={loja}
+              aoMudarLoja={lojaMudou}
+              abrirLoja={abrirLoja}
+              aoSairDaConta={() => {
+                escolherLoja(null);
+                aoSair();
+              }}
+            />
           )}
         </div>
       </main>

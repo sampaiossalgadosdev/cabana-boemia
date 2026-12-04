@@ -13,6 +13,7 @@ import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
 import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
 import { iniciarRotinaChamados } from './services/chamado.service.js';
+import { iniciarLimpezaAgora } from './services/agora.service.js';
 import { iniciarFechamentoEntregadores } from './services/fechamentoEntregador.service.js';
 import { conexaoMpPadrao } from './services/conexaoMp.service.js';
 import { pagamentosPadrao } from './services/pagamento.service.js';
@@ -110,6 +111,9 @@ const pararRotinaEntregadores = iniciarRotinaChamados();
 // Entregadores (Etapa 4): ao iniciar e a cada 5 min, fecha o dia (03:00 a 03:00) de cada um que já
 // terminou; servidor fora às 3h = fecha quando voltar. Idempotente.
 const pararFechamentoEntregadores = iniciarFechamentoEntregadores();
+// Agora (stories das lojas): de hora em hora apaga as fotos vencidas (as denunciadas ou removidas,
+// 30 dias depois de sair do ar).
+const pararLimpezaAgora = iniciarLimpezaAgora();
 
 const porta = Number(process.env.PORT) || 3000;
 const app = criarApp();
@@ -132,6 +136,7 @@ function encerrar(sinal) {
   monitorInsumos.parar();
   pararRotinaEntregadores();
   pararFechamentoEntregadores();
+  pararLimpezaAgora();
   // io.close desconecta os sockets e fecha também o servidor HTTP.
   io.close(async () => {
     await prisma.$disconnect();

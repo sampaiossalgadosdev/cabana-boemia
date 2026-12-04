@@ -58,6 +58,14 @@ test('documentos do app: versão atual, precisaAceite, Sobre e textos novos da p
   assert.doesNotMatch(p, /nem registramos em quais anúncios você toca/);
   assert.match(paginaTermos(null), /tela cheia depois do envio do pedido/);
   assert.match(paginaTermos(null), /Anúncios e comunicações/);
+  // Agora (2026-12-04): fotos das lojas, denúncia sem identificar quem denunciou, 30 dias, parceiros.
+  assert.match(p, /Fotos das lojas \(Agora\), denúncias e parceiros/);
+  assert.match(p, /sem identificar quem denunciou/);
+  assert.match(p, /até 30 dias depois de sair do ar/);
+  assert.match(p, /senha \(guardada só cifrada\)/);
+  assert.doesNotMatch(p, /contatos, fotos nem dados de cartão/);
+  assert.match(paginaTermos(null), /Conteúdo publicado pelas lojas/);
+  assert.match(paginaTermos(null), /suspender a conta da loja/);
 });
 
 // ───────────── Com banco ─────────────

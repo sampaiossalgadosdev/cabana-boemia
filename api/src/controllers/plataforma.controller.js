@@ -161,6 +161,8 @@ const camposLoja = {
   corFundo: cor,
   descricao: vazioParaNull(500),
   ativa: z.boolean({ error: 'Ativa deve ser verdadeiro ou falso' }),
+  // Escondida da vitrine (loja de demonstração para os revisores das lojas de apps).
+  oculta: z.boolean({ error: 'Escondida: sim ou não' }),
   // "Aceita retirada no balcão" (app e site).
   aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),
@@ -172,6 +174,7 @@ const camposLoja = {
 const lojaCriarSchema = z.object({
   ...camposLoja,
   ativa: camposLoja.ativa.default(true),
+  oculta: camposLoja.oculta.default(false),
   ordem: camposLoja.ordem.default(0),
   aceitaRetirada: camposLoja.aceitaRetirada.default(false),
   // Turnos iniciais (só os nomes; os horários o dono define em "Turnos e horários").
@@ -221,6 +224,24 @@ export async function criarDono(req, res) {
   const { id } = validar(idSchema, req.params);
   await lojaService.buscar(id);
   res.status(201).json({ usuario: await usuarioService.criarDono({ ...validar(donoSchema, req.body ?? {}), lojaId: id }) });
+}
+
+/** Donos da loja (para o ADMIN redefinir a senha de um deles). */
+export async function listarDonos(req, res) {
+  const { id } = validar(idSchema, req.params);
+  await lojaService.buscar(id);
+  res.json({ donos: await usuarioService.donosDaLoja(id) });
+}
+
+const donoSenhaParamsSchema = z.object({ id: z.coerce.number().int().positive(), usuarioId: z.coerce.number().int().positive() });
+const senhaSchema = z.object({ senha: donoSchema.shape.senha });
+
+/** "Redefinir senha do dono" (celular perdido): senha nova e todas as sessões dele caem. 204. */
+export async function redefinirSenhaDoDono(req, res) {
+  const { id, usuarioId } = validar(donoSenhaParamsSchema, req.params);
+  const { senha } = validar(senhaSchema, req.body ?? {});
+  await usuarioService.redefinirSenhaDoDono(id, usuarioId, senha);
+  res.status(204).end();
 }
 
 // ───────── Anúncios (carrossel "Patrocinado" do app) ─────────

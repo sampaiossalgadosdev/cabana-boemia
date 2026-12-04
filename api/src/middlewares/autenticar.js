@@ -3,6 +3,7 @@ import { ErroHttp } from '../lib/erros.js';
 import { verificarAccessToken } from '../lib/tokens.js';
 import { buscarPorId } from '../repositories/usuario.repository.js';
 import { usuarioPublico } from '../services/auth.service.js';
+import { tokenAindaValido } from '../services/sessaoEquipe.service.js';
 
 /**
  * Exige `Authorization: Bearer <accessToken>`. Busca o usuário no banco a cada
@@ -29,6 +30,10 @@ export async function autenticar(req, res, next) {
     const usuario = await buscarPorId(Number(payload.sub));
     if (!usuario || !usuario.ativo) {
       throw new ErroHttp(401, 'Usuário sem acesso', { codigo: 'NAO_AUTENTICADO' });
+    }
+    // "Sair de todos os aparelhos" ou senha trocada: o access emitido antes cai na hora.
+    if (!tokenAindaValido(payload, usuario)) {
+      throw new ErroHttp(401, 'Sessão encerrada. Faça login novamente.', { codigo: 'SESSAO_ENCERRADA' });
     }
 
     req.usuario = usuarioPublico(usuario);

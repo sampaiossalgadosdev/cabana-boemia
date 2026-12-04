@@ -45,9 +45,14 @@ function segredo(nome) {
   return valor;
 }
 
-/** JWT de acesso da equipe, HS256 com { sub, papel, aud: "equipe" }, válido por 15 min. */
-export function gerarAccessToken(usuario) {
-  return jwt.sign({ papel: usuario.papel }, segredo('JWT_SECRET'), {
+/**
+ * JWT de acesso da equipe, HS256 com { sub, papel, aud: "equipe" }, válido por 15 min.
+ * `iat` (em ms, opcional): a sessão nova de quem acabou de trocar a senha nasce no corte das
+ * sessões (o próximo segundo cheio), senão seria recusada junto com as antigas.
+ */
+export function gerarAccessToken(usuario, { iat } = {}) {
+  const extra = iat ? { iat: Math.floor(iat / 1000) } : {};
+  return jwt.sign({ papel: usuario.papel, ...extra }, segredo('JWT_SECRET'), {
     algorithm: 'HS256',
     subject: String(usuario.id),
     audience: AUD_EQUIPE,

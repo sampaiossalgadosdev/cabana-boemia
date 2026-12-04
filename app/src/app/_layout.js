@@ -18,6 +18,9 @@ import { ConfirmeSeuCelular } from '../componentes/ConfirmeSeuCelular.js';
 import { RetomarPix } from '../componentes/RetomarPix.js';
 import { EntregadorProvider, useEntregador } from '../estado/Entregador.js';
 import { AreaEntregador } from '../componentes/AreaEntregador.js';
+import { ParceiroProvider, useParceiro } from '../estado/Parceiro.js';
+import { AreaLoja } from '../componentes/AreaLoja.js';
+import { areaDoPapel } from '../logica/parceiro.js';
 import { iniciarMetricasAnuncios } from '../lib/metricasAnuncios.js';
 import { useCobrirTela } from '../estado/Cobertura.js';
 
@@ -36,9 +39,9 @@ export function ErrorBoundary({ error, retry }) {
 function EsconderSplash() {
   const { carregado } = useCarrinho();
   const { lojas, primeiraTentativa } = useLojas();
-  const { status: statusEntregador } = useEntregador();
-  // Entregador logado: a área dele não depende das lojas.
-  const pronto = statusEntregador === 'dentro' || (statusEntregador !== 'carregando' && carregado && (Boolean(lojas) || primeiraTentativa));
+  const { status: statusParceiro } = useParceiro();
+  // Parceiro logado (entregador ou loja): a área dele não depende das lojas.
+  const pronto = statusParceiro === 'dentro' || (statusParceiro !== 'carregando' && carregado && (Boolean(lojas) || primeiraTentativa));
   useEffect(() => {
     if (pronto) SplashScreen.hideAsync().catch(() => {});
   }, [pronto]);
@@ -48,10 +51,12 @@ function EsconderSplash() {
 function Navegacao() {
   const tema = useTema();
   const { status: statusEntregador } = useEntregador();
-  // Conta de entregador ativo: a área do entregador cobre as lojas (o mesmo app). O Stack continua
-  // montado por baixo (o Expo Router precisa do navegador raiz).
+  const { status: statusParceiro, papel } = useParceiro();
+  // Parceiro logado: a área dele cobre as lojas (o mesmo app). O Stack continua montado por baixo
+  // (o Expo Router precisa do navegador raiz). Entregador → a área dele; dono/ADMIN → a da loja.
   const areaEntregador = statusEntregador === 'dentro';
-  useCobrirTela(areaEntregador); // a vitrine por baixo não gira anúncio nem conta exibição
+  const areaLoja = statusParceiro === 'dentro' && areaDoPapel(papel) === 'LOJA';
+  useCobrirTela(areaEntregador || areaLoja); // a vitrine por baixo não gira anúncio nem conta exibição
   return (
     <>
       <StatusBar style="light" />
@@ -70,13 +75,18 @@ function Navegacao() {
         <Stack.Screen name="produto" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sacola" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sobre" options={{ title: 'Sobre' }} />
-        <Stack.Screen name="entregador" options={{ title: 'Entregador Taaki' }} />
+        <Stack.Screen name="parceiro" options={{ title: 'Parceiro Taaki' }} />
+        <Stack.Screen name="entregador" options={{ title: 'Parceiro Taaki' }} />
         {/* Volta do Checkout Pro (cartão): só retorna à tela do cartão. */}
         <Stack.Screen name="cartao-retorno" options={{ headerShown: false, animation: 'none' }} />
       </Stack>
       {areaEntregador ? (
         <View style={StyleSheet.absoluteFill}>
           <AreaEntregador />
+        </View>
+      ) : areaLoja ? (
+        <View style={StyleSheet.absoluteFill}>
+          <AreaLoja />
         </View>
       ) : (
         <>
@@ -100,11 +110,13 @@ export default function LayoutRaiz() {
           <CarrinhoProvider>
             <CardapioProvider>
               <ClienteProvider>
-                <UltimoPedidoProvider>
-                  <EntregadorProvider>
-                    <Navegacao />
-                  </EntregadorProvider>
-                </UltimoPedidoProvider>
+                <ParceiroProvider>
+                  <UltimoPedidoProvider>
+                    <EntregadorProvider>
+                      <Navegacao />
+                    </EntregadorProvider>
+                  </UltimoPedidoProvider>
+                </ParceiroProvider>
               </ClienteProvider>
             </CardapioProvider>
           </CarrinhoProvider>

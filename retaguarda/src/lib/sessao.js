@@ -173,10 +173,32 @@ export function criarSessao({ armazenamento, enviar, travar = (fn) => fn(), agor
     }
   }
 
+  /**
+   * Troca a própria senha (PUT /auth/senha): a API encerra TODAS as sessões e devolve uma nova
+   * para esta aba (a gravação fica na trava, para outra aba não renovar com o refresh antigo).
+   */
+  async function trocarSenha(senhaAtual, senhaNova) {
+    const r = await chamar('PUT', '/auth/senha', { senhaAtual, senhaNova });
+    await travar(async () => {
+      gravarRefresh(r.refreshToken);
+      access = r.accessToken;
+    });
+    if (r.usuario) usuario = { ...usuario, ...r.usuario };
+    return usuario;
+  }
+
+  /** "Sair de todos os aparelhos" (inclusive esta aba, o PDV e o app): depois, só entrando de novo. */
+  async function sairDeTodos() {
+    await chamar('POST', '/auth/sair-de-todos');
+    limpar();
+  }
+
   return {
     entrar,
     restaurar,
     sair,
+    trocarSenha,
+    sairDeTodos,
     chamar,
     renovar,
     get usuario() {

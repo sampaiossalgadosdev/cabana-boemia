@@ -1,6 +1,6 @@
 # Rascunho: política de privacidade e termos do app — Agora e login de parceiro
 
-**Rascunho para revisão jurídica. Não está publicado**: a página `/privacidade-app`, os termos e `DOCUMENTOS_APP.versao` não mudaram neste lote. Quando aprovado, o texto entra nas páginas e a versão muda (todo cliente aceita de novo no app).
+**Publicado em 4 de dezembro de 2026** (pedido do dono, antes do lançamento do app ao público): o texto abaixo entrou em `/privacidade-app` (seção 5, "Fotos das lojas (Agora), denúncias e parceiros", e a frase da seção 1 sobre fotos) e em `/termos-app` (seção 6, "Conteúdo publicado pelas lojas"), com `DOCUMENTOS_APP.versao` `2026-12-04` (todo cliente aceita de novo no app). **A revisão jurídica continua pendente** para o texto inteiro da política e dos termos; os pontos abaixo continuam valendo para ela.
 
 ## O que mudou no app
 
@@ -26,4 +26,4 @@
 - **Prazo de 30 dias** de guarda da foto denunciada ou removida (decisão do dono): suficiente para eventual pedido de autoridade? (Marco Civil, art. 19 e 21).
 - O **texto livre da denúncia** pode conter dados pessoais escritos pelo cliente; fica 30 dias com a foto denunciada.
 - Os **metadados (EXIF)** são descartados porque a foto é recomprimida no aparelho antes do envio; conferir se a afirmação pode ficar na política.
-- Mudança material da política: trocar `DOCUMENTOS_APP.versao` (e a vigência) quando o texto for publicado.
+- Mudança material da política: `DOCUMENTOS_APP.versao` já foi trocada na publicação (2026-12-04); se o jurídico mudar o texto, trocar de novo.

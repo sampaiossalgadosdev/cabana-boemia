@@ -33,6 +33,10 @@ const CHAVE_MAPA_IOS = process.env.GOOGLE_MAPS_IOS_KEY || '';
 const TEXTO_LOCALIZACAO =
   'O Taaki Delivery usa a sua localização só quando você toca em "Usar minha localização", para marcar no mapa o endereço de entrega.';
 
+// Agora (stories da loja): textos das permissões no iOS (a App Store exige o motivo em português).
+const TEXTO_CAMERA = 'O Taaki Delivery usa a câmera para você, dono da loja, tirar uma foto e postar no Agora da sua loja.';
+const TEXTO_FOTOS = 'O Taaki Delivery acessa suas fotos só para você, dono da loja, escolher uma imagem e postar no Agora da sua loja.';
+
 // Push do chamado do entregador (Android = Firebase Cloud Messaging). O google-services.json
 // do projeto do Firebase vai como variável de ARQUIVO do EAS (GOOGLE_SERVICES_JSON); sem ela
 // o build Android sai sem push (o app funciona, o entregador só não recebe o chamado fechado).
@@ -119,6 +123,17 @@ export default {
         isAndroidBackgroundLocationEnabled: false,
         isAndroidForegroundServiceEnabled: false,
         isAndroidMotionActivityEnabled: false,
+      },
+    ],
+    // Agora (stories da loja): o dono tira uma foto com a câmera ou escolhe da galeria. Só fotos:
+    // sem microfone (RECORD_AUDIO também está bloqueado acima). No Android 13+ e no iOS 14+ a
+    // galeria usa o seletor do sistema (sem permissão de fotos); a câmera pede permissão.
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: TEXTO_CAMERA,
+        photosPermission: TEXTO_FOTOS,
+        microphonePermission: false,
       },
     ],
     // Push do chamado do entregador: som de alarme próprio (o canal "chamados" do Android é

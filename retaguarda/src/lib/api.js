@@ -190,6 +190,12 @@ export const api = {
       detalhe: (id) => get(`/plataforma/pagamentos-entregadores/${id}`),
       pagar: (id, dados) => post(`/plataforma/pagamentos-entregadores/${id}/pago`, dados),
     },
+    // Agora (stories das lojas): moderação das denúncias.
+    agora: {
+      listar: (filtro) => get(`/plataforma/agora${consulta({ filtro })}`),
+      imagem: (id) => get(`/plataforma/agora/${id}/imagem`),
+      remover: (id, motivo) => post(`/plataforma/agora/${id}/remover`, { motivo }),
+    },
     alertas: {
       listar: () => get('/plataforma/alertas'),
       contagem: () => get('/plataforma/alertas/contagem'),

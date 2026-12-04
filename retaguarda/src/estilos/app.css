@@ -1726,3 +1726,39 @@ textarea.entrada {
   border-bottom: 1px solid var(--cor-borda);
   flex-wrap: wrap;
 }
+
+/* Agora (moderação): grade de cartões com a foto em pé (9:16) e os dados. */
+.agora-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.agora-grade .cartao + .cartao {
+  margin-top: 0;
+}
+.agora-cartao {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.agora-foto {
+  aspect-ratio: 9 / 16;
+  max-height: 420px;
+  background: var(--cor-fundo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--cor-borda);
+}
+.agora-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.agora-dados {
+  display: grid;
+  gap: 6px;
+}
+.agora-dados p {
+  margin: 0;
+}

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { assincrono } from '../lib/assincrono.js';
 import { criarLimitadorMetricas, criarPublicoController } from '../controllers/publico.controller.js';
 import { lojaDoSite, lojaDoSlug } from '../middlewares/loja.js';
+import { criarAgoraPublicoController, criarLimitadorDenuncias } from '../controllers/agora.controller.js';
 
 /** Cache curto: o site reflete estoque/turno com no máximo ~15s de atraso. */
 function cacheCurto(req, res, next) {
@@ -27,6 +28,7 @@ function cardapioSemCache(req, res, next) {
  */
 export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   const c = criarPublicoController(relogio, { emailTitular });
+  const agora = criarAgoraPublicoController(relogio);
   const r = Router();
   r.use(cacheCurto);
   r.get('/lojas', assincrono(c.lojas));
@@ -35,6 +37,10 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   r.get('/lojas/:slug/cardapio', cardapioSemCache, lojaDoSlug, assincrono(c.cardapio));
   r.get('/lojas/:slug/bairros', lojaDoSlug, assincrono(c.bairros));
   r.get('/lojas/:slug/config', lojaDoSlug, assincrono(c.config));
+  // Agora (stories da loja): as fotos no ar, a imagem (só enquanto no ar) e a denúncia do cliente.
+  r.get('/lojas/:slug/agora', lojaDoSlug, assincrono(agora.daLoja));
+  r.get('/agora/imagens/:id', assincrono(agora.imagem));
+  r.post('/agora/:id/denuncias', criarLimitadorDenuncias(), assincrono(agora.denunciar));
   // Logo enviada pela retaguarda: cada envio é outro id, então o cache é longo.
   r.get('/imagens/:id', assincrono(c.imagem));
   // Carrossel "Patrocinado" do Início do app (o que está no ar agora) e a imagem de cada anúncio.

@@ -5,6 +5,7 @@ import { exigirPapel } from '../middlewares/exigirPapel.js';
 import { lojaDaEquipe } from '../middlewares/loja.js';
 import { criarRetaguardaController } from '../controllers/retaguarda.controller.js';
 import { corpoImagem } from './plataforma.routes.js';
+import { corpoFotoAgora, criarAgoraLojaController } from '../controllers/agora.controller.js';
 import { criarLimitadorMapa, criarMapaController } from '../controllers/mapa.controller.js';
 import { criarPagamentoOnlineController } from '../controllers/pagamentoOnline.controller.js';
 import { criarFinanceiroController } from '../controllers/financeiro.controller.js';
@@ -20,6 +21,7 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   const pagamento = criarPagamentoOnlineController(conexaoMp);
   const mapa = criarMapaController(mapas);
   const fin = criarFinanceiroController(relogio);
+  const agora = criarAgoraLojaController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -79,6 +81,10 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.put('/perfil/cor', assincrono(c.definirCor));
   r.put('/perfil/logo', corpoImagem(), assincrono(c.definirLogo));
   r.post('/perfil/padrao', assincrono(c.voltarAoPadrao));
+  // Agora (stories): as fotos no ar da loja, postar (corpo = a foto) e apagar (área da loja no app).
+  r.get('/agora', assincrono(agora.listar));
+  r.post('/agora', corpoFotoAgora(), assincrono(agora.publicar));
+  r.delete('/agora/:id', assincrono(agora.apagar));
   // Pino da loja (origem da distância até o cliente): busca + arrastar no mapa.
   r.put('/perfil/localizacao', assincrono(c.definirLocalizacao));
   r.get('/mapa/config', mapa.configWeb);

@@ -1,4 +1,5 @@
 /** Dados públicos do site (sem login) de uma loja: cardápio do turno ativo, bairros, config. */
+import { lojasComAgora } from './agora.service.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { diaOperacional } from '../lib/fuso.js';
@@ -150,5 +151,7 @@ export async function config(lojaId) {
     // "Exigir telefone verificado para pedir" (plataforma): o checkout do app e do site pede o
     // código antes de enviar (a API recusa com 422 TELEFONE_NAO_VERIFICADO de qualquer jeito).
     exigeTelefoneVerificado: (await configuracaoPlataforma.obter()).exigirTelefoneVerificado,
+    // Agora (story) no ar: o anel na logo da página da loja (aditivo).
+    temAgora: (await lojasComAgora([lojaId])).has(lojaId),
   };
 }

@@ -16,11 +16,12 @@ const publico = (a) => ({
   loja: a.loja,
   pedidoId: a.pedidoId,
   fechamentoId: a.fechamentoId ?? null,
+  agoraId: a.agoraId ?? null,
 });
 
-/** @param {{ tipo: string, lojaId?: number | null, pedidoId?: number | null, fechamentoId?: number | null, mensagem: string }} dados */
-export function criarAlerta({ tipo, lojaId = null, pedidoId = null, fechamentoId = null, mensagem }, db) {
-  return alertaRepo.criar({ tipo, lojaId, pedidoId, fechamentoId, mensagem: mensagem.slice(0, 500) }, db);
+/** @param {{ tipo: string, lojaId?: number | null, pedidoId?: number | null, fechamentoId?: number | null, agoraId?: number | null, mensagem: string }} dados */
+export function criarAlerta({ tipo, lojaId = null, pedidoId = null, fechamentoId = null, agoraId = null, mensagem }, db) {
+  return alertaRepo.criar({ tipo, lojaId, pedidoId, fechamentoId, ...(agoraId ? { agoraId } : {}), mensagem: mensagem.slice(0, 500) }, db);
 }
 
 /** Abertos (mais novos primeiro) e os últimos 50 resolvidos. */

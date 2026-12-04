@@ -6,6 +6,7 @@
  * - Equipe: DONO e ATENDENTE, a loja do cadastro; ADMIN (sem loja) informa a loja
  *   (cabeçalho X-Loja / `auth.loja` no socket); sem informar = 400 LOJA_OBRIGATORIA.
  */
+import { lojasComAgora } from './agora.service.js';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
@@ -86,6 +87,8 @@ export const lojaResumo = (l) => ({ nome: l.nome, slug: l.slug, logoUrl: l.logoU
  */
 export async function listarPublicas(agora = new Date()) {
   const lojas = await lojaRepo.listarAtivas();
+  // Anel na logo: a loja tem foto no Agora (story) no ar.
+  const comAgora = await lojasComAgora(lojas.map((l) => l.id), agora);
   return Promise.all(
     lojas.map(async (l) => {
       const turnos = await turnoRepo.listarAtivosComHorarios(l.id);
@@ -100,6 +103,7 @@ export async function listarPublicas(agora = new Date()) {
         corFundo: l.corFundo ?? null,
         aberta: turno !== null,
         proximaAbertura: turno ? null : calcularProximaAbertura(turnos, agora),
+        temAgora: comAgora.has(l.id),
       };
     }),
   );

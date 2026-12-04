@@ -31,6 +31,8 @@ import { criarClientesAdminController } from '../controllers/clienteAdmin.contro
  * - Clientes: busca por telefone ou e-mail, desvincular telefone, desmarcar o número e o histórico.
  */
 /** Corpo cru da imagem (até 500 KB; o tipo é conferido pelos bytes no service). */
+import { criarAgoraAdminController } from '../controllers/agora.controller.js';
+
 export const corpoImagem = () => express.raw({ type: () => true, limit: '520kb' });
 
 /** @param {{ relogio?: () => Date, mapas?: object, pagamentos?: object }} [opcoes] */
@@ -44,6 +46,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
   const cupom = criarCupomAdminController();
   const clientes = criarClientesAdminController(relogio);
+  const agora = criarAgoraAdminController(relogio);
   const r = Router();
   r.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -57,6 +60,10 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.post('/lojas/:id/dono', assincrono(c.criarDono));
   r.get('/lojas/:id/donos', assincrono(c.listarDonos));
   r.put('/lojas/:id/donos/:usuarioId/senha', assincrono(c.redefinirSenhaDoDono));
+  // Agora (stories das lojas): moderação das denúncias (lista, a foto e remover com motivo).
+  r.get('/agora', assincrono(agora.listar));
+  r.get('/agora/:id/imagem', assincrono(agora.imagem));
+  r.post('/agora/:id/remover', assincrono(agora.remover));
   // Mapas: pino da loja (busca no mapa) e o uso diário do Google.
   r.get('/mapas/config', mapa.configWeb);
   r.post('/mapas/geocodificar', criarLimitadorMapa({ limite: 60, chave: (req) => `usuario:${req.usuario.id}` }), assincrono(mapa.geocodificarTexto));

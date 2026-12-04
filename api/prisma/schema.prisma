@@ -118,6 +118,8 @@ model Loja {
   logoUrlPadrao             String?          @db.VarChar(500)
   descricao                 String?          @db.VarChar(500)
   ativa                     Boolean          @default(true)
+  /// Escondida da vitrine (loja de demonstração para os revisores das lojas de apps).
+  oculta                    Boolean          @default(false)
   ordem                     Int              @default(0)
   tempoEstimadoPadraoMin    Int              @default(40)
   tempoEstimadoManualMin    Int?

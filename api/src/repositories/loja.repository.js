@@ -51,7 +51,8 @@ export function atualizarGerais(
 
 /** Lojas ativas na ordem da vitrine (ordem, nome). */
 export function listarAtivas(db = prisma) {
-  return db.loja.findMany({ where: { ativa: true }, orderBy: [{ ordem: 'asc' }, { nome: 'asc' }] });
+  // Vitrine: ativas e não escondidas (a loja dos revisores fica fora).
+  return db.loja.findMany({ where: { ativa: true, oculta: false }, orderBy: [{ ordem: 'asc' }, { nome: 'asc' }] });
 }
 
 /** Todas as lojas (ADMIN), com quantos usuários e pedidos têm. */

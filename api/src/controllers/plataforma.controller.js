@@ -161,6 +161,8 @@ const camposLoja = {
   corFundo: cor,
   descricao: vazioParaNull(500),
   ativa: z.boolean({ error: 'Ativa deve ser verdadeiro ou falso' }),
+  // Escondida da vitrine (loja de demonstração para os revisores das lojas de apps).
+  oculta: z.boolean({ error: 'Escondida: sim ou não' }),
   // "Aceita retirada no balcão" (app e site).
   aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),
@@ -172,6 +174,7 @@ const camposLoja = {
 const lojaCriarSchema = z.object({
   ...camposLoja,
   ativa: camposLoja.ativa.default(true),
+  oculta: camposLoja.oculta.default(false),
   ordem: camposLoja.ordem.default(0),
   aceitaRetirada: camposLoja.aceitaRetirada.default(false),
   // Turnos iniciais (só os nomes; os horários o dono define em "Turnos e horários").

@@ -29,6 +29,7 @@ const VAZIA = {
   corFundo: '',
   ordem: '0',
   ativa: true,
+  oculta: false,
   aceitaRetirada: false,
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
@@ -123,7 +124,10 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
                     </td>
                     <td className="num">{l.usuarios}</td>
                     <td className="num">{l.pedidos}</td>
-                    <td>{l.ativa ? 'Sim' : 'Não'}</td>
+                    <td>
+                      {l.ativa ? 'Sim' : 'Não'}
+                      {l.oculta && <div className="suave">escondida</div>}
+                    </td>
                     <td className="fim">
                       <div className="acoes" style={{ justifyContent: 'flex-end' }}>
                         <button type="button" className="botao botao--pequeno" onClick={() => setEditando(l)}>
@@ -193,6 +197,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             corFundo: loja.corFundo ?? '',
             ordem: String(loja.ordem ?? 0),
             ativa: loja.ativa,
+            oculta: Boolean(loja.oculta),
             aceitaRetirada: Boolean(loja.aceitaRetirada),
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
@@ -221,6 +226,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       corFundo: normalizarCor(f.corFundo),
       ordem: Number(f.ordem || 0),
       ativa: f.ativa,
+      oculta: f.oculta,
       aceitaRetirada: f.aceitaRetirada,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
@@ -426,6 +432,13 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             ligado={f.aceitaRetirada}
             aoMudar={(v) => setF((x) => ({ ...x, aceitaRetirada: v }))}
             rotulo="Aceita retirada no balcão (app e site)"
+          />
+        </div>
+        <div className="campo inteiro">
+          <Interruptor
+            ligado={f.oculta}
+            aoMudar={(v) => setF((x) => ({ ...x, oculta: v }))}
+            rotulo="Escondida da vitrine (loja de demonstração para os revisores da Apple e do Google)"
           />
         </div>
       </div>

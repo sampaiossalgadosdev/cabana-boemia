@@ -35,8 +35,9 @@ export default function EntrarParceiro() {
     setEntrando(true);
     try {
       await entrar({ email, senha });
-      // A área cobre as lojas; por baixo, volta ao início (ao sair, o app abre nas lojas).
+      // A área cobre as lojas; por baixo, volta ao início (ao sair, o app abre nas lojas, não neste login).
       if (router.canGoBack()) router.back();
+      else router.replace('/');
     } catch (err) {
       setErro(mensagemDoLoginParceiro(err));
       setEntrando(false);

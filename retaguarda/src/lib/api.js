@@ -166,6 +166,8 @@ export const api = {
       alterar: (id, dados) => patch(`/plataforma/lojas/${id}`, dados),
       logoPadrao: (id, arquivo) => put(`/plataforma/lojas/${id}/logo-padrao`, arquivo),
       criarDono: (id, dados) => post(`/plataforma/lojas/${id}/dono`, dados),
+      donos: (id) => get(`/plataforma/lojas/${id}/donos`),
+      redefinirSenhaDoDono: (id, usuarioId, senha) => put(`/plataforma/lojas/${id}/donos/${usuarioId}/senha`, { senha }),
     },
     anuncios: {
       listar: () => get('/plataforma/anuncios'),

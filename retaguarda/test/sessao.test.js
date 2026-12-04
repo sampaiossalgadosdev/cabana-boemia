@@ -153,3 +153,30 @@ test('sair chama /auth/logout com o refresh e limpa', async () => {
   assert.equal(s.usuario, null);
   await assert.rejects(s.chamar('GET', '/x'), { name: 'SessaoExpirada' });
 });
+
+test('trocar a senha grava a sessão nova devolvida pela API; sair de todos limpa a sessão sem avisar expiração', async () => {
+  const arm = memoria({ [CHAVE_REFRESH]: 'r0' });
+  const f = apiFalsa();
+  const original = f.enviar;
+  const enviar = async (metodo, rota, opcoes = {}) => {
+    if (rota === '/auth/senha') {
+      if (!opcoes.token) throw erro(401);
+      if (opcoes.corpo.senhaAtual !== 'atual') throw erro(422);
+      return { accessToken: jwt(AGORA + 15 * 60_000), refreshToken: 'r-depois-da-troca', usuario: { id: 1, nome: 'D', papel: 'DONO' } };
+    }
+    if (rota === '/auth/sair-de-todos') return null;
+    return original(metodo, rota, opcoes);
+  };
+  let avisos = 0;
+  const s = criarSessao({ armazenamento: arm, enviar, agora: () => AGORA, aoExpirar: () => avisos++ });
+  await s.restaurar();
+  await assert.rejects(s.trocarSenha('errada', 'nova-senha-1'), (e) => e.status === 422);
+  assert.equal(arm.getItem(CHAVE_REFRESH), 'r1', 'senha atual errada não mexe na sessão');
+  await s.trocarSenha('atual', 'nova-senha-1');
+  assert.equal(arm.getItem(CHAVE_REFRESH), 'r-depois-da-troca');
+  assert.equal(s.usuario.papel, 'DONO');
+  await s.sairDeTodos();
+  assert.equal(arm.getItem(CHAVE_REFRESH), null);
+  assert.equal(s.usuario, null);
+  assert.equal(avisos, 0);
+});

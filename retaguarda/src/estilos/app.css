@@ -1712,3 +1712,17 @@ textarea.entrada {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+
+/* Lista simples (donos da loja no diálogo do ADMIN). */
+.lista-simples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.lista-simples > li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--cor-borda);
+  flex-wrap: wrap;
+}

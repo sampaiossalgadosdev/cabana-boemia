@@ -17,6 +17,7 @@ export const TELAS_LOJA = [
   { caminho: 'pagamento-online', titulo: 'Pagamento online' },
   { caminho: 'fechamento', titulo: 'Fechamento' },
   { caminho: 'configuracoes', titulo: 'Configurações' },
+  { caminho: 'conta', titulo: 'Minha conta' },
 ];
 
 /** Telas da plataforma (só ADMIN, sem loja escolhida). */
@@ -34,10 +35,11 @@ export const TELAS_PLATAFORMA = [
   { caminho: 'financeiro', titulo: 'Financeiro' },
   { caminho: 'cupom-lancamento', titulo: 'Cupom de lançamento' },
   { caminho: 'config-plataforma', titulo: 'Configurações da plataforma' },
+  { caminho: 'conta', titulo: 'Minha conta' },
 ];
 
 /** Todas (para reconhecer o caminho). */
-export const TELAS = [...TELAS_LOJA, ...TELAS_PLATAFORMA];
+export const TELAS = [...TELAS_LOJA, ...TELAS_PLATAFORMA].filter((t, i, todas) => todas.findIndex((o) => o.caminho === t.caminho) === i);
 
 /**
  * Telas do menu: DONO = as da loja; ADMIN sem loja = as da plataforma; ADMIN

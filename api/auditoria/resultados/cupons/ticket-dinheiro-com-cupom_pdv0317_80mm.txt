@@ -2,7 +2,7 @@
                Ticket de entrega
 ------------------------------------------------
 DELIVERY #1
-Tempo previsto: 40 minutos (até 00:41)
+Tempo previsto: 40 minutos (até 15:20)
 ------------------------------------------------
 Cliente: CLIENTE 1
 Telefone: (43) 99100-0001
@@ -23,5 +23,5 @@ Total geral                             R$ 57,30
 ------------------------------------------------
                 COBRAR: R$ 57,30
 ------------------------------------------------
-Origem: Aplicativo · 05/12/2026 00:01
+Origem: Aplicativo · 05/12/2026 14:40
      Taaki Delivery - taakidelivery.com.br

@@ -17,12 +17,12 @@
       "minuto": 15,
       "entregadores": [
         {
-          "online": false,
-          "motivoOffline": "SEM_ACEITE"
+          "online": true,
+          "motivoOffline": null
         },
         {
-          "online": false,
-          "motivoOffline": "SEM_ACEITE"
+          "online": true,
+          "motivoOffline": null
         }
       ]
     },
@@ -30,16 +30,16 @@
       "minuto": 16,
       "entregadores": [
         {
-          "online": false,
-          "motivoOffline": "SEM_ACEITE"
+          "online": true,
+          "motivoOffline": null
         },
         {
-          "online": false,
-          "motivoOffline": "SEM_ACEITE"
+          "online": true,
+          "motivoOffline": null
         }
       ]
     }
   ],
-  "entregadoresDisponiveisNaVitrine": false,
-  "proximoPedidoDoApp": "422 SEM_ENTREGADORES"
+  "entregadoresDisponiveisNaVitrine": true,
+  "proximoPedidoDoApp": "201 "
 }

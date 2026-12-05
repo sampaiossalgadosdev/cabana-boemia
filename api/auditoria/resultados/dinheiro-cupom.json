@@ -374,7 +374,8 @@
           "pago": "NA_ENTREGA",
           "formaPagamento": "DINHEIRO",
           "percentualEntregador": 100
-        }
+        },
+        "bonusCentavos": 0
       }
     ]
   },

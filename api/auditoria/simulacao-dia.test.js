@@ -299,7 +299,8 @@ describe('AUDITORIA A: um dia de lançamento simulado', { skip: semBancoDeTeste 
           const alvo = possiveis[0];
           if (r.chance(chanceRecusa)) {
             const rec = await api('POST', `/entregador/chamados/${alvo.pedidoId}/recusar`, { token: e.token, rotulo: 'recusar' });
-            if (rec.status === 200 && rec.corpo.ficouOffline) nota(`${e.nome} ficou offline por recusas`);
+            if (rec.status === 409 && rec.corpo?.erro?.codigo === 'LIMITE_RECUSAS') nota(`${e.nome} chegou ao limite de recusas do dia`);
+            else if (rec.status !== 200) anomalia('recusa com status inesperado', rec);
             return { recusou: alvo.pedidoId };
           }
           const a = await api('POST', `/entregador/chamados/${alvo.pedidoId}/aceitar`, { token: e.token, rotulo: 'aceite (POST .../aceitar)' });
@@ -593,6 +594,68 @@ describe('AUDITORIA A: um dia de lançamento simulado', { skip: semBancoDeTeste 
       await entregarTudo();
     }
 
+    // Correções da auditoria (fix/auditoria): chamado recusado por todos os online reabre na hora com
+    // bônus (R$ 0,50 por vez, teto R$ 1,00) e o "Entregar com motoboy da loja" no PDV.
+    for (const e of entregadores.slice(0, 3)) {
+      await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
+      e.online = true;
+    }
+    await entregarTudo();
+    const plat = lojas.find((l) => l.modo === 'PLATAFORMA');
+    // Clientes sem a marca "só pagamento online" (as rodadas aleatórias podem ter marcado algum).
+    const livres = [];
+    for (const cli of clientes) {
+      const b = await prisma.cliente.findUnique({ where: { id: cli.id ?? cli.cliente?.id }, select: { somenteOnline: true } });
+      if (b && !b.somenteOnline) livres.push(cli);
+    }
+    const recusado = await fazerPedido({ cli: livres[0], loja: plat, tipo: 'DINHEIRO' });
+    if (recusado.erro) anomalia('pedido da reabertura falhou', recusado.erro);
+    else {
+      const info = pedidos.get(recusado.pedido.id);
+      await prontoTodos([info]);
+      const elegiveis = entregadores.filter((e) => e.online);
+      const rodadas = [];
+      for (let vez = 0; vez < 3; vez++) {
+        for (const e of elegiveis) {
+          let rec = await api('POST', `/entregador/chamados/${info.id}/recusar`, { token: e.token, rotulo: 'recusar (reabertura)' });
+          if (rec.status === 409 && rec.corpo?.erro?.codigo === 'LIMITE_RECUSAS') {
+            // Já usou as recusas do dia nas rodadas aleatórias: zera só para o cenário e recusa de novo.
+            await prisma.entregador.update({ where: { usuarioId: e.id }, data: { recusasNoDia: 0 } });
+            rec = await api('POST', `/entregador/chamados/${info.id}/recusar`, { token: e.token, rotulo: 'recusar (reabertura)' });
+          }
+          if (rec.status !== 200) anomalia('recusa do cenário de reabertura falhou', rec);
+        }
+        const c = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: info.id } });
+        rodadas.push({ reaberturas: c.reaberturas, bonusCentavos: c.bonusCentavos });
+      }
+      const card = (await api('GET', '/entregador/chamados', { token: elegiveis[0].token })).corpo.chamados.find((c) => c.pedidoId === info.id);
+      casos.reabertura = { rodadas, valorNoCard: card?.valorEntregadorCentavos, bonusNoCard: card?.bonusCentavos };
+      const ultima = rodadas.at(-1);
+      if (!(ultima.reaberturas >= 3 && ultima.bonusCentavos === 100 && card?.bonusCentavos === 100)) anomalia('reabertura com bônus fora do esperado', casos.reabertura);
+      const ac = await api('POST', `/entregador/chamados/${info.id}/aceitar`, { token: elegiveis[0].token });
+      if (ac.status !== 200) anomalia('aceite depois da reabertura falhou', ac);
+      else {
+        if (!aceitesOk.has(info.id)) aceitesOk.set(info.id, new Set());
+        aceitesOk.get(info.id).add(elegiveis[0].id);
+        info.entregador = elegiveis[0];
+      }
+      avancar(5);
+      await entregarTudo();
+    }
+    const pelaLoja = await fazerPedido({ cli: livres[1], loja: plat, tipo: 'DINHEIRO' });
+    if (pelaLoja.erro) anomalia('pedido da entrega pela loja falhou', pelaLoja.erro);
+    else {
+      const info = pedidos.get(pelaLoja.pedido.id);
+      await prontoTodos([info]);
+      const el = await api('PATCH', `/equipe/pedidos/${info.id}/entrega-loja`, { token: info.loja.dono, rotulo: 'entregar com motoboy da loja' });
+      const sai = await api('PATCH', `/equipe/pedidos/${info.id}/status`, { token: info.loja.dono, corpo: { status: 'SAIU_ENTREGA' } });
+      const fin = await api('PATCH', `/equipe/pedidos/${info.id}/finalizar`, { token: info.loja.dono, corpo: { formaPagamento: 'DINHEIRO' } });
+      const visivel = (await api('GET', '/entregador/chamados', { token: entregadores[0].token })).corpo.chamados.some((c) => c.pedidoId === info.id);
+      casos.entregaPelaLoja = { botao: el.status, saiuParaEntrega: sai.status, finalizar: fin.status, aindaVisivelParaEntregador: visivel };
+      if (el.status !== 200 || sai.status !== 200 || fin.status !== 200 || visivel) anomalia('entrega pela loja fora do esperado', casos.entregaPelaLoja);
+      info.desfecho = 'ENTREGUE_PELA_LOJA';
+    }
+
     // Fim do expediente: pedido que sobrou aberto = anomalia.
     avancar(30);
     await rotinas();
@@ -624,7 +687,7 @@ describe('AUDITORIA A: um dia de lançamento simulado', { skip: semBancoDeTeste 
         id: true, lojaId: true, status: true, canal: true, formaPagamento: true, meioOnline: true, pagoEm: true, retirarNoBalcao: true,
         subtotalCentavos: true, descontoCentavos: true, taxaEntregaCentavos: true, taxaEntregaCheiaCentavos: true, totalCentavos: true,
         valorEntregadorCentavos: true, valorPlataformaEntregaCentavos: true, percentualEntregador: true, origemTaxaEntrega: true,
-        cupomLancamentoCentavos: true, naoEntregueEm: true, clienteId: true, telefone: true,
+        cupomLancamentoCentavos: true, naoEntregueEm: true, clienteId: true, telefone: true, entregaPelaLojaEm: true, origemFreteGratis: true,
         chamado: true,
         pagamentos: { select: { metodo: true, status: true, valorTotalCentavos: true, valorPlataformaCentavos: true, mpPaymentId: true, mpPreferenceId: true } },
       },
@@ -641,8 +704,10 @@ describe('AUDITORIA A: um dia de lançamento simulado', { skip: semBancoDeTeste 
       const c = p.chamado;
       if (!c?.entregadorId) continue;
       let ganho = 0;
-      if (c.entregueEm || c.naoAtendidoEm) ganho = p.valorEntregadorCentavos;
-      else if (p.status === 'CANCELADO' && c.retiradoEm) ganho = p.valorEntregadorCentavos;
+      // A taxa do entregador + o bônus das reaberturas (pago pelo Taaki).
+      const comBonus = p.valorEntregadorCentavos + (c.bonusCentavos ?? 0);
+      if (c.entregueEm || c.naoAtendidoEm) ganho = comBonus;
+      else if (p.status === 'CANCELADO' && c.retiradoEm) ganho = comBonus;
       const perda = c.descontoPerdaCentavos ?? 0;
       somar(c.entregadorId, ganho - perda);
       // A taxa do entregador com 100% = a taxa cheia da tabela do Taaki.
@@ -665,10 +730,17 @@ describe('AUDITORIA A: um dia de lançamento simulado', { skip: semBancoDeTeste 
     for (const l of lojas) {
       const ps = todos.filter((p) => p.lojaId === l.id);
       let esperado = 0;
-      const detalhe = { taxaEntregaDinheiro: 0, creditoPerda: 0 };
+      const detalhe = { taxaEntregaDinheiro: 0, creditoPerda: 0, creditoTaxaEntregaPelaLoja: 0 };
       for (const p of ps) {
         const pelaTaaki = p.origemTaxaEntrega != null;
-        if (pelaTaaki && p.status === 'FINALIZADO' && !p.meioOnline && !p.retirarNoBalcao) {
+        // Auditoria: a taxa do Taaki só é devida quando um entregador do Taaki entregou; entregue pela
+        // loja, a taxa fica com ela (pago online = crédito do que foi no split).
+        if (pelaTaaki && p.status === 'FINALIZADO' && !p.retirarNoBalcao && p.entregaPelaLojaEm) {
+          if (p.meioOnline && p.origemFreteGratis !== 'CAMPANHA') {
+            esperado -= p.taxaEntregaCheiaCentavos;
+            detalhe.creditoTaxaEntregaPelaLoja -= p.taxaEntregaCheiaCentavos;
+          }
+        } else if (pelaTaaki && p.status === 'FINALIZADO' && !p.meioOnline && !p.retirarNoBalcao) {
           esperado += p.taxaEntregaCheiaCentavos;
           detalhe.taxaEntregaDinheiro += p.taxaEntregaCheiaCentavos;
         }

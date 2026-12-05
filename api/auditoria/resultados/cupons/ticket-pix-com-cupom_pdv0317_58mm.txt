@@ -2,7 +2,7 @@
        Ticket de entrega
 --------------------------------
 DELIVERY #2
-Tempo previsto: 40 minutos (até 00:41)
+Tempo previsto: 40 minutos (até 15:20)
 --------------------------------
 Cliente: CLIENTE 2
 Telefone: (43) 99100-0002
@@ -22,5 +22,5 @@ Total geral             R$ 28,23
 --------------------------------
     PAGO ONLINE - NÃO COBRAR
 --------------------------------
-Origem: Aplicativo · 05/12/2026 00:01
+Origem: Aplicativo · 05/12/2026 14:40
 Taaki Delivery - taakidelivery.com.br

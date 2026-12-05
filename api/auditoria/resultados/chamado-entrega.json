@@ -22,6 +22,8 @@
           },
           "bairroNome": "Centro",
           "valorEntregadorCentavos": 600,
+          "bonusCentavos": 0,
+          "reaberturas": 0,
           "formaPagamento": "DINHEIRO",
           "pagoOnline": false,
           "disponivelDesde": "2026-12-11T15:00:00.000Z",
@@ -58,6 +60,8 @@
         },
         "bairroNome": "Vila Nova",
         "valorEntregadorCentavos": 700,
+        "bonusCentavos": 0,
+        "reaberturas": 0,
         "formaPagamento": "DINHEIRO",
         "pagoOnline": false,
         "disponivelDesde": "2026-12-11T15:01:00.000Z",
@@ -116,22 +120,52 @@
     },
     {
       "item": "C",
-      "nome": "todos os online recusaram: alerta CHAMADO_SEM_ACEITE na hora (um só)",
+      "nome": "todos recusaram: reabre na hora, todos veem de novo com o bônus de R$ 0,50 no valor",
       "ok": true,
       "visto": {
-        "antes": 0,
-        "depois": 1
+        "reaberturas": 1,
+        "bonus": 50,
+        "valores": [
+          650,
+          650,
+          650
+        ]
       }
     },
     {
       "item": "C",
-      "nome": "depois que todos recusam o chamado fica sem saída para os entregadores (registro)",
+      "nome": "alerta CHAMADO_SEM_ACEITE na primeira reabertura",
+      "ok": true,
+      "visto": 1
+    },
+    {
+      "item": "C",
+      "nome": "reabre de novo até o teto de R$ 1,00 e continua reabrindo sem aumentar; alerta não repete",
       "ok": true,
       "visto": {
-        "visivelParaAlguem": false,
-        "prontoDeNovo": "200",
-        "visivelDepoisDoProntoDeNovo": false,
-        "lojaFinalizaSozinha": "200",
+        "reaberturas": 3,
+        "bonus": 100,
+        "alertas3": 1
+      }
+    },
+    {
+      "item": "C",
+      "nome": "recusa além do limite do dia = 409 LIMITE_RECUSAS (recusa não deixa offline)",
+      "ok": true,
+      "visto": {
+        "reaberturas": 3,
+        "bonus": 100,
+        "recusaAlemDoLimite": "409 LIMITE_RECUSAS"
+      }
+    },
+    {
+      "item": "C",
+      "nome": "ganho = taxa + R$ 1,00 de bônus (bancado pelo Taaki); a loja deve só a taxa",
+      "ok": true,
+      "visto": {
+        "ganho": 700,
+        "taxaDoEntregador": 600,
+        "bancado": 100,
         "lancamentosLoja": [
           "TAXA_ENTREGA_DINHEIRO 600"
         ]
@@ -151,9 +185,9 @@
       "nome": "chamados:mudou {motivo:\"novo\"} chegou aos 3 entregadores",
       "ok": true,
       "visto": [
-        "82 ms",
-        "82 ms",
-        "83 ms"
+        "64 ms",
+        "64 ms",
+        "64 ms"
       ]
     },
     {
@@ -161,8 +195,8 @@
       "nome": "chamados:mudou {motivo:\"aceito\"} chegou aos outros 2",
       "ok": true,
       "visto": [
-        "58 ms",
-        "58 ms"
+        "30 ms",
+        "31 ms"
       ]
     },
     {
@@ -170,8 +204,7 @@
       "nome": "push do chamado novo vai para o online sem pendência (aparelho-1)",
       "ok": true,
       "visto": [
-        "ExponentPushToken[aparelho-1]",
-        "ExponentPushToken[aparelho-2]"
+        "ExponentPushToken[aparelho-1]"
       ]
     },
     {
@@ -179,26 +212,25 @@
       "nome": "push do chamado novo NÃO vai para o offline (aparelho-3)",
       "ok": true,
       "visto": [
-        "ExponentPushToken[aparelho-1]",
-        "ExponentPushToken[aparelho-2]"
+        "ExponentPushToken[aparelho-1]"
       ]
     },
     {
       "item": "C",
       "nome": "push do chamado novo NÃO vai para quem está com dinheiro pendente (aparelho-2)",
-      "ok": false,
+      "ok": true,
       "visto": [
-        "ExponentPushToken[aparelho-1]",
-        "ExponentPushToken[aparelho-2]"
+        "ExponentPushToken[aparelho-1]"
       ]
     },
     {
       "item": "C",
-      "nome": "único livre recusou (o outro online está com dinheiro pendente): alerta na hora",
-      "ok": false,
+      "nome": "único livre recusou (o outro online está com dinheiro pendente): reabre na hora com o alerta",
+      "ok": true,
       "visto": {
         "antes": 0,
-        "depois": 0
+        "depois": 1,
+        "reaberturas": 1
       }
     },
     {
@@ -238,7 +270,7 @@
     {
       "item": "C",
       "nome": "push \"Pedido cancelado\" (sem alarme) não usa o canal de alarme do Android",
-      "ok": false,
+      "ok": true,
       "visto": {
         "to": "ExponentPushToken[aparelho-1]",
         "title": "Pedido cancelado",
@@ -247,8 +279,8 @@
           "tipo": "pedido-cancelado",
           "pedidoId": 13
         },
-        "priority": "high",
-        "channelId": "chamados",
+        "priority": "normal",
+        "channelId": "avisos",
         "ttl": 1800
       }
     },
@@ -472,7 +504,7 @@
             "authorization": "Bearer ***",
             "accept": "application/json",
             "content-type": "application/json",
-            "x-idempotency-key": "e7537cd0-ca29-4fa8-b7bb-fb250b20f9de"
+            "x-idempotency-key": "7e39a0e3-2c93-45c5-bee7-99f2760d32c1"
           },
           "corpo": {}
         }
@@ -533,10 +565,14 @@
     }
   ],
   "todosRecusaram": {
-    "visivelParaAlguem": false,
-    "prontoDeNovo": "200",
-    "visivelDepoisDoProntoDeNovo": false,
-    "lojaFinalizaSozinha": "200",
+    "reaberturas": 3,
+    "bonus": 100,
+    "recusaAlemDoLimite": "409 LIMITE_RECUSAS"
+  },
+  "ganhoComBonus": {
+    "ganho": 700,
+    "taxaDoEntregador": 600,
+    "bancado": 100,
     "lancamentosLoja": [
       "TAXA_ENTREGA_DINHEIRO 600"
     ]
@@ -566,8 +602,7 @@
   },
   "pushChamadoNovo": {
     "para": [
-      "ExponentPushToken[aparelho-1]",
-      "ExponentPushToken[aparelho-2]"
+      "ExponentPushToken[aparelho-1]"
     ],
     "exemplo": {
       "to": "ExponentPushToken[aparelho-1]",
@@ -633,8 +668,8 @@
       "tipo": "pedido-cancelado",
       "pedidoId": 13
     },
-    "priority": "high",
-    "channelId": "chamados",
+    "priority": "normal",
+    "channelId": "avisos",
     "ttl": 1800
   },
   "desmarcarContaOriginal": {
@@ -648,7 +683,7 @@
       "authorization": "Bearer ***",
       "accept": "application/json",
       "content-type": "application/json",
-      "x-idempotency-key": "e7537cd0-ca29-4fa8-b7bb-fb250b20f9de"
+      "x-idempotency-key": "7e39a0e3-2c93-45c5-bee7-99f2760d32c1"
     },
     "corpo": {}
   },
@@ -658,11 +693,7 @@
   },
   "erros5xx": [],
   "resumo": {
-    "total": 57,
-    "falhas": [
-      "C: push do chamado novo NÃO vai para quem está com dinheiro pendente (aparelho-2)",
-      "C: único livre recusou (o outro online está com dinheiro pendente): alerta na hora",
-      "C: push \"Pedido cancelado\" (sem alarme) não usa o canal de alarme do Android"
-    ]
+    "total": 60,
+    "falhas": []
   }
 }

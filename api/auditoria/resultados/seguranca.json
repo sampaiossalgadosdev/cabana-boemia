@@ -460,8 +460,8 @@
       "quem": "log do Railway",
       "oque": "busca de cliente por telefone (PDV e ADMIN) escreve o telefone no log de acesso",
       "rota": "morgan combined",
-      "resultado": "2 linhas com o telefone",
-      "bloqueado": false,
+      "resultado": "0 linhas com o telefone",
+      "bloqueado": true,
       "vazamento": []
     }
   ],
@@ -469,23 +469,14 @@
   "socketDesativadoCaiu": true,
   "logDeAcesso": {
     "linhas": [
-      "::ffff:127.0.0.1 - - [05/Dec/2026:02:58:04 +0000] \"GET /api/equipe/clientes?busca=43999990001 HTTP/1.1\" 200 15 \"-\" \"node\"",
-      "::ffff:127.0.0.1 - - [05/Dec/2026:02:58:04 +0000] \"GET /api/plataforma/clientes?busca=43999990001 HTTP/1.1\" 200 67 \"-\" \"node\""
+      "::ffff:127.0.0.1 - - [05/Dec/2026:17:40:34 +0000] \"GET /api/equipe/clientes?busca=*** HTTP/1.1\" 200 15 \"-\" \"node\"",
+      "::ffff:127.0.0.1 - - [05/Dec/2026:17:40:34 +0000] \"GET /api/plataforma/clientes?busca=*** HTTP/1.1\" 200 67 \"-\" \"node\""
     ],
-    "comTelefone": 2
+    "comTelefone": 0
   },
   "erros5xx": [],
   "resumo": {
     "total": 58,
-    "naoBloqueadas": [
-      {
-        "quem": "log do Railway",
-        "oque": "busca de cliente por telefone (PDV e ADMIN) escreve o telefone no log de acesso",
-        "rota": "morgan combined",
-        "resultado": "2 linhas com o telefone",
-        "bloqueado": false,
-        "vazamento": []
-      }
-    ]
+    "naoBloqueadas": []
   }
 }

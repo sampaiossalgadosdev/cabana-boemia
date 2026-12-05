@@ -41,7 +41,7 @@ describe('AUDITORIA C/D: chamado, tempo real, entrega e exceções', { skip: sem
     // Libera dinheiro pendente de testes anteriores.
     await A.prisma.chamadoEntrega.updateMany({ where: { dinheiroCentavos: { not: null }, dinheiroRecebidoEm: null, dinheiroLiberadoEm: null }, data: { dinheiroLiberadoEm: new Date(), dinheiroLiberadoPorId: (await A.prisma.usuario.findFirst({ where: { papel: 'ADMIN' } })).id } });
     for (const e of A.entregadores) await A.api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
-    await A.prisma.entregador.updateMany({ data: { recusasSeguidas: 0, chamadoDisponivelDesde: null } });
+    await A.prisma.entregador.updateMany({ data: { recusasNoDia: 0, chamadoDisponivelDesde: null } });
     A.expo.envios.length = 0;
   });
 
@@ -104,26 +104,56 @@ describe('AUDITORIA C/D: chamado, tempo real, entrega e exceções', { skip: sem
     conferir('C', 'depois do Retirei o agrupamento deixa de valer (aceita outro bairro)', depoisRetireiB.status === 200, { c: cod(depoisRetirei), b: cod(depoisRetireiB) });
   });
 
-  test('C3 recusa some só para quem recusou; todos recusam = alerta na hora; 15 min = alerta', async () => {
+  test('C3 recusa some só para quem recusou; todos recusam = reabre na hora com bônus (até o teto), alerta só na 1ª; 15 min = alerta', async () => {
     const [e1, e2, e3] = A.entregadores;
     const p = await pronto();
     await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e1.token });
     const v1 = (await lista(e1)).corpo.chamados.some((c) => c.pedidoId === p.id);
     const v2 = (await lista(e2)).corpo.chamados.some((c) => c.pedidoId === p.id);
     conferir('C', 'recusado some só para quem recusou', !v1 && v2, { e1: v1, e2: v2 });
-    await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e2.token });
-    const semAlerta = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
-    await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e3.token });
-    const comAlerta = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
-    conferir('C', 'todos os online recusaram: alerta CHAMADO_SEM_ACEITE na hora (um só)', semAlerta === 0 && comAlerta === 1, { antes: semAlerta, depois: comAlerta });
-    // Depois que todos recusaram: o pedido fica invisível para todos. Há saída?
-    const ninguem = await Promise.all(A.entregadores.map(async (e) => (await lista(e)).corpo.chamados.some((c) => c.pedidoId === p.id)));
-    const prontoDeNovo = await A.api('PATCH', `/equipe/pedidos/${p.id}/pronto`, { token: plat.dono });
-    const ninguemDepois = await Promise.all(A.entregadores.map(async (e) => (await lista(e)).corpo.chamados.some((c) => c.pedidoId === p.id)));
-    const lojaFinaliza = await A.api('PATCH', `/equipe/pedidos/${p.id}/finalizar`, { token: plat.dono, corpo: { formaPagamento: 'DINHEIRO' } });
-    const lancTaxa = await A.prisma.lancamentoLoja.findMany({ where: { pedidoId: p.id } });
-    R.todosRecusaram = { visivelParaAlguem: ninguem.some(Boolean), prontoDeNovo: cod(prontoDeNovo), visivelDepoisDoProntoDeNovo: ninguemDepois.some(Boolean), lojaFinalizaSozinha: cod(lojaFinaliza), lancamentosLoja: lancTaxa.map((l) => `${l.tipo} ${l.valorCentavos}`) };
-    conferir('C', 'depois que todos recusam o chamado fica sem saída para os entregadores (registro)', true, R.todosRecusaram);
+    // Os outros online (só e1..e6 aqui, todos elegíveis) também recusam.
+    const resto = A.entregadores.slice(1);
+    const todosRecusam = async () => {
+      for (const e of A.entregadores) await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e.token });
+    };
+    for (const e of resto) await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e.token });
+    const c1 = await A.prisma.chamadoEntrega.findUnique({ where: { pedidoId: p.id } });
+    const visiveis = await Promise.all(A.entregadores.map(async (e) => (await lista(e)).corpo.chamados.find((c) => c.pedidoId === p.id)));
+    const alertas1 = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
+    conferir('C', 'todos recusaram: reabre na hora, todos veem de novo com o bônus de R$ 0,50 no valor', c1.reaberturas === 1 && c1.bonusCentavos === 50 && visiveis.every((v) => v && v.bonusCentavos === 50), {
+      reaberturas: c1.reaberturas,
+      bonus: c1.bonusCentavos,
+      valores: visiveis.map((v) => v?.valorEntregadorCentavos),
+    });
+    conferir('C', 'alerta CHAMADO_SEM_ACEITE na primeira reabertura', alertas1 === 1, alertas1);
+    await todosRecusam();
+    await todosRecusam();
+    const c3 = await A.prisma.chamadoEntrega.findUnique({ where: { pedidoId: p.id } });
+    const alertas3 = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
+    conferir('C', 'reabre de novo até o teto de R$ 1,00 e continua reabrindo sem aumentar; alerta não repete', c3.reaberturas === 3 && c3.bonusCentavos === 100 && alertas3 === 1, { reaberturas: c3.reaberturas, bonus: c3.bonusCentavos, alertas3 });
+    // Limite de recusas por dia: e3 já recusou 3 vezes hoje; com o limite em 3, a 4ª é 409.
+    await A.prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { recusasPorDiaMax: 3 } });
+    const limite = await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e3.token });
+    await A.prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { recusasPorDiaMax: 5 } });
+    R.todosRecusaram = { reaberturas: c3.reaberturas, bonus: c3.bonusCentavos, recusaAlemDoLimite: `${limite.status} ${limite.corpo?.erro?.codigo ?? ''}` };
+    conferir('C', 'recusa além do limite do dia = 409 LIMITE_RECUSAS (recusa não deixa offline)', limite.status === 409 && limite.corpo.erro.codigo === 'LIMITE_RECUSAS', R.todosRecusaram);
+    // Aceito e entregue: ganho com o bônus; a loja não paga o bônus.
+    await A.api('POST', `/entregador/chamados/${p.id}/aceitar`, { token: e3.token });
+    await A.api('POST', `/entregador/chamados/${p.id}/retirei`, { token: e3.token });
+    await A.api('POST', `/entregador/chamados/${p.id}/entregue`, { token: e3.token });
+    await A.api('PATCH', `/equipe/pedidos/${p.id}/finalizar`, { token: plat.dono, corpo: { formaPagamento: 'DINHEIRO' } });
+    const ganho = await A.prisma.lancamentoEntregador.findFirst({ where: { pedidoId: p.id, tipo: 'GANHO' } });
+    const ped = await A.prisma.pedido.findUnique({ where: { id: p.id }, include: { chamado: true } });
+    const lancLoja = await A.prisma.lancamentoLoja.findMany({ where: { pedidoId: p.id } });
+    const taxaCheia = ped.valorEntregadorCentavos + ped.valorPlataformaEntregaCentavos;
+    R.ganhoComBonus = { ganho: ganho?.valorCentavos, taxaDoEntregador: ped.valorEntregadorCentavos, bancado: ped.chamado.taxaPagaPeloTaakiCentavos, lancamentosLoja: lancLoja.map((l) => `${l.tipo} ${l.valorCentavos}`) };
+    conferir(
+      'C',
+      'ganho = taxa + R$ 1,00 de bônus (bancado pelo Taaki); a loja deve só a taxa',
+      ganho?.valorCentavos === ped.valorEntregadorCentavos + 100 && ped.chamado.taxaPagaPeloTaakiCentavos === 100 && lancLoja.length === 1 && lancLoja[0].valorCentavos === taxaCheia,
+      R.ganhoComBonus,
+    );
+    await A.prisma.entregador.updateMany({ data: { recusasNoDia: 0 } });
 
     const q = await pronto();
     A.avancar(14);
@@ -176,7 +206,8 @@ describe('AUDITORIA C/D: chamado, tempo real, entrega e exceções', { skip: sem
     const antes = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
     await A.api('POST', `/entregador/chamados/${p.id}/recusar`, { token: e1.token });
     const depois = await A.prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: p.id } });
-    conferir('C', 'único livre recusou (o outro online está com dinheiro pendente): alerta na hora', depois === antes + 1, { antes, depois });
+    const reaberto = await A.prisma.chamadoEntrega.findUnique({ where: { pedidoId: p.id } });
+    conferir('C', 'único livre recusou (o outro online está com dinheiro pendente): reabre na hora com o alerta', depois === antes + 1 && reaberto.reaberturas === 1, { antes, depois, reaberturas: reaberto.reaberturas });
     // Aceito por alguém: remoção (só dados) vai para os outros Android.
     await A.api('PATCH', `/equipe/pedidos/${din.id}/finalizar`, { token: plat.dono, corpo: { formaPagamento: 'DINHEIRO' } });
     await A.api('PUT', '/entregador/online', { token: e3.token, corpo: { online: true } });

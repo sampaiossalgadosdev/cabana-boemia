@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { semBancoDeTeste } from '../test/helpers/banco.js';
 import { montarAmbiente } from './ambiente.js';
+import { conectarSocket } from './apoio.js';
 
 const PASTA = path.dirname(fileURLToPath(import.meta.url));
 const resultados = {};
@@ -60,12 +61,23 @@ describe('AUDITORIA B: corridas', { skip: semBancoDeTeste }, () => {
     assert.equal(passou, 200, JSON.stringify(falhas.slice(0, 5)));
   });
 
-  test('aceite × cancelamento pela loja (40 rodadas em paralelo)', { timeout: 300_000 }, async () => {
+  // Correção da auditoria (fix/auditoria): o cancelamento trava o chamado antes de ler. RODADAS_CORRIDA muda o número.
+  const RODADAS = Number(process.env.RODADAS_CORRIDA) || 200;
+  test(`aceite × cancelamento pela loja (${RODADAS} rodadas em paralelo)`, { timeout: 1_200_000 }, async () => {
     const desfechos = {};
     const inconsistentes = [];
-    for (let i = 0; i < 40; i++) {
+    let semAviso = 0;
+    // Socket de cada entregador (o aviso "entrega:cancelada" vai para a sala dele).
+    for (const e of A.entregadores) {
+      if (!e.s) {
+        e.s = conectarSocket(A.origem, e.token);
+        await e.s.pronto;
+      }
+    }
+    for (let i = 0; i < RODADAS; i++) {
       const { id } = await chamadoPronto();
       const e = A.entregadores[i % 6];
+      e.s.eventos.length = 0;
       const [ac, ca] = await Promise.all([
         A.api('POST', `/entregador/chamados/${id}/aceitar`, { token: e.token }),
         A.api('PATCH', `/equipe/pedidos/${id}/cancelar`, { token: loja.dono }),
@@ -74,11 +86,23 @@ describe('AUDITORIA B: corridas', { skip: semBancoDeTeste }, () => {
       desfechos[chave] = (desfechos[chave] ?? 0) + 1;
       const p = await A.prisma.pedido.findUnique({ where: { id }, include: { chamado: true } });
       const ganhos = await A.prisma.lancamentoEntregador.count({ where: { pedidoId: id } });
-      const ocorrencia = await A.prisma.ocorrenciaEntrega.count({ where: { pedidoId: id } });
+      const ocorrencia = await A.prisma.ocorrenciaEntrega.count({ where: { pedidoId: id, tipo: 'CANCELADO_APOS_ACEITE' } });
       if (p.status !== 'CANCELADO' || p.chamado.status !== 'ENCERRADO' || ganhos !== 0) inconsistentes.push({ id, status: p.status, chamado: p.chamado.status, ganhos });
-      if (ac.status === 200 && ocorrencia === 0) inconsistentes.push({ id, motivo: 'aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE', ganhoEntregador: p.chamado.ganhoEntregadorCentavos, entregadorId: p.chamado.entregadorId });
+      if (ac.status === 200 && ocorrencia !== 1) inconsistentes.push({ id, motivo: 'aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE', ganhoEntregador: p.chamado.ganhoEntregadorCentavos, entregadorId: p.chamado.entregadorId });
+      if (ac.status !== 200 && ocorrencia !== 0) inconsistentes.push({ id, motivo: 'ocorrência sem aceite' });
+      if (ac.status === 200) {
+        // O entregador que ganhou o aceite recebe o aviso do cancelamento (socket).
+        await new Promise((r) => setTimeout(r, 60));
+        if (!e.s.eventos.some((x) => x.evento === 'entrega:cancelada' && x.dados?.pedidoId === id)) semAviso += 1;
+      }
     }
-    resultados.aceiteXCancelamento = { rodadas: 40, desfechos, inconsistentes };
+    resultados.aceiteXCancelamento = { rodadas: RODADAS, desfechos, inconsistentes, aceitesSemAvisoDoCancelamento: semAviso };
+    for (const e of A.entregadores) {
+      e.s?.socket.close();
+      e.s = null;
+    }
+    assert.deepEqual(inconsistentes, []);
+    assert.equal(semAviso, 0);
   });
 
   test('Entregue × cancelamento, Perdi × cancelamento (depois do Retirei; 30 rodadas cada)', { timeout: 300_000 }, async () => {

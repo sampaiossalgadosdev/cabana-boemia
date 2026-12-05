@@ -1,124 +1,95 @@
 {
-  "geradoEm": "2026-12-05T02:45:01.407Z",
+  "geradoEm": "2026-12-05T17:41:10.056Z",
   "simulacao": {
-    "feitos": 116,
+    "feitos": 117,
     "casos": {
-      "perdido": 71,
-      "naoAtendeu": 83,
+      "perdido": 77,
+      "naoAtendeu": 81,
       "cancelAntes": [
-        9,
-        15,
-        26
+        8,
+        16,
+        29
       ],
       "cancelDepoisPronto": [
         {
-          "id": 2,
+          "id": 10,
           "status": 409,
           "codigo": "PEDIDO_PRONTO"
         },
         {
-          "id": 20,
+          "id": 18,
           "status": 409,
           "codigo": "PEDIDO_PRONTO"
         }
       ],
       "lojaCancelaAntesRetirei": null,
-      "lojaCancelaDepoisRetirei": 64,
-      "foraDeOrdem": 32,
-      "pixCancelado": 52,
+      "lojaCancelaDepoisRetirei": 65,
+      "foraDeOrdem": 36,
+      "pixCancelado": 53,
       "offlineSozinho": {
         "online": false,
         "motivo": "SEM_ACEITE",
         "avisoNoSocket": true
       },
-      "alertaSemAceite": true
+      "alertaSemAceite": true,
+      "reabertura": {
+        "rodadas": [
+          {
+            "reaberturas": 1,
+            "bonusCentavos": 50
+          },
+          {
+            "reaberturas": 2,
+            "bonusCentavos": 100
+          },
+          {
+            "reaberturas": 3,
+            "bonusCentavos": 100
+          }
+        ],
+        "valorNoCard": 800,
+        "bonusNoCard": 100
+      },
+      "entregaPelaLoja": {
+        "botao": 200,
+        "saiuParaEntrega": 200,
+        "finalizar": 200,
+        "aindaVisivelParaEntregador": false
+      }
     },
     "abertos": [],
     "precoAlterado": [
       {
         "cupomNovo": {
           "nome": "Cupom de lançamento: 7% de desconto, até R$ 3",
-          "descontoCentavos": 31
+          "descontoCentavos": 128
         },
-        "totalVisto": 4689,
-        "totalNovo": 4958
+        "totalVisto": 3929,
+        "totalNovo": 4052
       },
       {
         "cupomNovo": {
           "nome": "Cupom de lançamento: 7% de desconto, até R$ 3",
-          "descontoCentavos": 31
+          "descontoCentavos": 128
         },
-        "totalVisto": 4534,
-        "totalNovo": 4799
+        "totalVisto": 4589,
+        "totalNovo": 4761
       },
       {
         "cupomNovo": {
           "nome": "Cupom de lançamento: 7% de desconto, até R$ 3",
-          "descontoCentavos": 31
+          "descontoCentavos": 128
         },
-        "totalVisto": 4713,
-        "totalNovo": 4982
+        "totalVisto": 4913,
+        "totalNovo": 5085
       },
       {
         "cupomNovo": {
           "nome": "Cupom de lançamento: 7% de desconto, até R$ 3",
-          "descontoCentavos": 31
+          "descontoCentavos": 128
         },
-        "totalVisto": 3069,
-        "totalNovo": 3209
-      },
-      {
-        "cupomNovo": {
-          "nome": "Cupom de lançamento: 7% de desconto, até R$ 3",
-          "descontoCentavos": 31
-        },
-        "totalVisto": 5389,
-        "totalNovo": 5658
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 2592,
-        "totalNovo": 2623
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 4858,
-        "totalNovo": 4889
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 5249,
-        "totalNovo": 5280
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 5715,
-        "totalNovo": 5746
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 2459,
-        "totalNovo": 2490
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 5815,
-        "totalNovo": 5846
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 4999,
-        "totalNovo": 5030
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 2959,
-        "totalNovo": 2990
-      },
-      {
-        "cupomNovo": null,
-        "totalVisto": 2559,
-        "totalNovo": 2590
+        "totalVisto": 5080,
+        "totalNovo": 5252
       }
     ],
     "voltasOnline": []
@@ -132,50 +103,50 @@
   "entregadores": [
     {
       "entregador": "Entregador 1",
-      "esperadoCentavos": 7711,
-      "fechamentoCentavos": 7711,
-      "aPagarNaTela": 7711,
+      "esperadoCentavos": 14400,
+      "fechamentoCentavos": 14400,
+      "aPagarNaTela": 14400,
       "status": "AGUARDANDO_PAGAMENTO",
       "bate": true
     },
     {
       "entregador": "Entregador 2",
-      "esperadoCentavos": 11400,
-      "fechamentoCentavos": 11400,
-      "aPagarNaTela": 11400,
+      "esperadoCentavos": 9900,
+      "fechamentoCentavos": 9900,
+      "aPagarNaTela": 9900,
       "status": "AGUARDANDO_PAGAMENTO",
       "bate": true
     },
     {
       "entregador": "Entregador 3",
-      "esperadoCentavos": 9300,
-      "fechamentoCentavos": 9300,
-      "aPagarNaTela": 9300,
+      "esperadoCentavos": 6100,
+      "fechamentoCentavos": 6100,
+      "aPagarNaTela": 6100,
       "status": "AGUARDANDO_PAGAMENTO",
       "bate": true
     },
     {
       "entregador": "Entregador 4",
-      "esperadoCentavos": 4000,
-      "fechamentoCentavos": 4000,
-      "aPagarNaTela": 4000,
+      "esperadoCentavos": 5100,
+      "fechamentoCentavos": 5100,
+      "aPagarNaTela": 5100,
       "status": "AGUARDANDO_PAGAMENTO",
       "bate": true
     },
     {
       "entregador": "Entregador 5",
-      "esperadoCentavos": 3500,
-      "fechamentoCentavos": 3500,
-      "aPagarNaTela": 3500,
+      "esperadoCentavos": 2800,
+      "fechamentoCentavos": 2800,
+      "aPagarNaTela": 2800,
       "status": "AGUARDANDO_PAGAMENTO",
       "bate": true
     },
     {
       "entregador": "Entregador 6",
-      "esperadoCentavos": 2600,
-      "fechamentoCentavos": 2600,
-      "aPagarNaTela": 2600,
-      "status": "AGUARDANDO_PAGAMENTO",
+      "esperadoCentavos": -1280,
+      "fechamentoCentavos": -1280,
+      "aPagarNaTela": 0,
+      "status": "SEM_PAGAMENTO",
       "bate": true
     }
   ],
@@ -183,29 +154,31 @@
     {
       "loja": "Plataforma A",
       "modo": "PLATAFORMA",
-      "esperadoCentavos": 9900,
+      "esperadoCentavos": 6300,
       "detalhe": {
-        "taxaEntregaDinheiro": 9900,
-        "creditoPerda": 0
+        "taxaEntregaDinheiro": 6300,
+        "creditoPerda": 0,
+        "creditoTaxaEntregaPelaLoja": 0
       },
-      "fechamentoSemanalCentavos": 9900,
+      "fechamentoSemanalCentavos": 6300,
       "fechamentos": 1,
       "lancamentosDeCupomOuCampanha": 0,
-      "cupomNaLojaCentavos": 1251,
+      "cupomNaLojaCentavos": 1118,
       "bate": true
     },
     {
       "loja": "Plataforma B",
       "modo": "PLATAFORMA",
-      "esperadoCentavos": 8311,
+      "esperadoCentavos": 8120,
       "detalhe": {
-        "taxaEntregaDinheiro": 12600,
-        "creditoPerda": -4289
+        "taxaEntregaDinheiro": 12900,
+        "creditoPerda": -4780,
+        "creditoTaxaEntregaPelaLoja": 0
       },
-      "fechamentoSemanalCentavos": 8311,
+      "fechamentoSemanalCentavos": 8120,
       "fechamentos": 1,
       "lancamentosDeCupomOuCampanha": 0,
-      "cupomNaLojaCentavos": 2427,
+      "cupomNaLojaCentavos": 2631,
       "bate": true
     },
     {
@@ -214,12 +187,13 @@
       "esperadoCentavos": 0,
       "detalhe": {
         "taxaEntregaDinheiro": 0,
-        "creditoPerda": 0
+        "creditoPerda": 0,
+        "creditoTaxaEntregaPelaLoja": 0
       },
       "fechamentoSemanalCentavos": 0,
       "fechamentos": 0,
       "lancamentosDeCupomOuCampanha": 0,
-      "cupomNaLojaCentavos": 1440,
+      "cupomNaLojaCentavos": 1409,
       "bate": true
     },
     {
@@ -228,45 +202,41 @@
       "esperadoCentavos": 0,
       "detalhe": {
         "taxaEntregaDinheiro": 0,
-        "creditoPerda": 0
+        "creditoPerda": 0,
+        "creditoTaxaEntregaPelaLoja": 0
       },
       "fechamentoSemanalCentavos": 0,
       "fechamentos": 0,
       "lancamentosDeCupomOuCampanha": 0,
-      "cupomNaLojaCentavos": 882,
+      "cupomNaLojaCentavos": 842,
       "bate": true
     }
   ],
   "cupom": {
     "totalBanco": 6000,
-    "usos": 24,
+    "usos": 25,
     "gastoNaTela": 6000,
     "orcamento": 6000,
     "relatorioBruto": "{\"relatorio\":{\"lojas\":[],\"quantidade\":0,\"descontoCentavos\":0,\"gastoTotalCentavos\":6000}}"
   },
   "cupomErrado": [
     {
-      "id": 26,
-      "subtotal": 4289,
-      "cupom": 31
-    },
-    {
       "id": 27,
-      "subtotal": 2440,
-      "cupom": 31
+      "subtotal": 3580,
+      "cupom": 128
     }
   ],
   "mercadoPago": {
-    "chamadas": 80,
+    "chamadas": 84,
     "porTipo": {
-      "POST /v:id/payments": 29,
-      "GET /v:id/payments/:id": 40,
-      "POST /checkout/preferences": 10,
+      "POST /v:id/payments": 30,
+      "GET /v:id/payments/:id": 42,
+      "POST /checkout/preferences": 11,
       "POST /v:id/payments/:id/refunds": 1
     },
     "conferencia": [
       {
-        "pedido": 6,
+        "pedido": 3,
         "loja": "PROPRIO",
         "tipo": "PIX",
         "retirada": false,
@@ -282,7 +252,7 @@
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 10,
+        "pedido": 7,
         "loja": "PLATAFORMA",
         "tipo": "PIX",
         "retirada": false,
@@ -298,23 +268,23 @@
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 16,
+        "pedido": 19,
         "loja": "PLATAFORMA",
-        "tipo": "CARTAO",
+        "tipo": "PIX",
         "retirada": false,
-        "valorEnviado": 6030,
-        "totalPedido": 6030,
+        "valorEnviado": 2465,
+        "totalPedido": 2465,
         "feeEnviada": 800,
         "taxaEntregaCobrada": 800,
         "taxaCheia": 800,
         "feeEsperada": 800,
-        "cupom": 300,
+        "cupom": 125,
         "bateValor": true,
         "bateFee": true,
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 18,
+        "pedido": 20,
         "loja": "PLATAFORMA",
         "tipo": "CARTAO",
         "retirada": false,
@@ -330,519 +300,71 @@
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 23,
+        "pedido": 22,
         "loja": "PROPRIO",
         "tipo": "PIX",
         "retirada": false,
-        "valorEnviado": 3829,
-        "totalPedido": 3829,
+        "valorEnviado": 5089,
+        "totalPedido": 5089,
         "feeEnviada": 0,
         "taxaEntregaCobrada": 500,
         "taxaCheia": 500,
         "feeEsperada": 0,
-        "cupom": 251,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 25,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 5830,
-        "totalPedido": 5830,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
         "cupom": 300,
         "bateValor": true,
         "bateFee": true,
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 32,
+        "pedido": 24,
         "loja": "PLATAFORMA",
         "tipo": "PIX",
         "retirada": false,
-        "valorEnviado": 2490,
-        "totalPedido": 2490,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
+        "valorEnviado": 3023,
+        "totalPedido": 3023,
+        "feeEnviada": 800,
+        "taxaEntregaCobrada": 800,
+        "taxaCheia": 800,
+        "feeEsperada": 800,
+        "cupom": 167,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 26,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4129,
+        "totalPedido": 4129,
+        "feeEnviada": 800,
+        "taxaEntregaCobrada": 800,
+        "taxaCheia": 800,
+        "feeEsperada": 800,
+        "cupom": 251,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 27,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4052,
+        "totalPedido": 4052,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 128,
         "bateValor": true,
         "bateFee": true,
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
         "pedido": 34,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 5030,
-        "totalPedido": 5030,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 40,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3090,
-        "totalPedido": 3090,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 43,
-        "loja": "PLATAFORMA",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 4180,
-        "totalPedido": 4180,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 45,
-        "loja": "PROPRIO",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3123,
-        "totalPedido": 3123,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 500,
-        "taxaCheia": 500,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 51,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3640,
-        "totalPedido": 3640,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 52,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 7430,
-        "totalPedido": 7430,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 58,
-        "loja": "PROPRIO",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 4080,
-        "totalPedido": 4080,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 500,
-        "taxaCheia": 500,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 63,
-        "loja": "PROPRIO",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 2390,
-        "totalPedido": 2390,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 65,
-        "loja": "PLATAFORMA",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 4656,
-        "totalPedido": 4656,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 66,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3040,
-        "totalPedido": 3040,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 73,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4280,
-        "totalPedido": 4280,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 74,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3423,
-        "totalPedido": 3423,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 75,
-        "loja": "PROPRIO",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 7130,
-        "totalPedido": 7130,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 400,
-        "taxaCheia": 400,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 76,
-        "loja": "PLATAFORMA",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 7246,
-        "totalPedido": 7246,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 78,
-        "loja": "PROPRIO",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 2840,
-        "totalPedido": 2840,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 400,
-        "taxaCheia": 400,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 79,
-        "loja": "PROPRIO",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 6479,
-        "totalPedido": 6479,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 400,
-        "taxaCheia": 400,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 81,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 5030,
-        "totalPedido": 5030,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 82,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4440,
-        "totalPedido": 4440,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 85,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4656,
-        "totalPedido": 4656,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 88,
-        "loja": "PROPRIO",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 5280,
-        "totalPedido": 5280,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 500,
-        "taxaCheia": 500,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 96,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4830,
-        "totalPedido": 4830,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 101,
-        "loja": "PROPRIO",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4730,
-        "totalPedido": 4730,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 500,
-        "taxaCheia": 500,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 102,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 6330,
-        "totalPedido": 6330,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 103,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 5380,
-        "totalPedido": 5380,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 104,
-        "loja": "PROPRIO",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 5180,
-        "totalPedido": 5180,
-        "feeEnviada": 0,
-        "taxaEntregaCobrada": 400,
-        "taxaCheia": 400,
-        "feeEsperada": 0,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 105,
-        "loja": "PLATAFORMA",
-        "tipo": "CARTAO",
-        "retirada": false,
-        "valorEnviado": 7879,
-        "totalPedido": 7879,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 109,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 4380,
-        "totalPedido": 4380,
-        "feeEnviada": 800,
-        "taxaEntregaCobrada": 800,
-        "taxaCheia": 800,
-        "feeEsperada": 800,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 111,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 5113,
-        "totalPedido": 5113,
-        "feeEnviada": 700,
-        "taxaEntregaCobrada": 700,
-        "taxaCheia": 700,
-        "feeEsperada": 700,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 112,
-        "loja": "PLATAFORMA",
-        "tipo": "PIX",
-        "retirada": false,
-        "valorEnviado": 3690,
-        "totalPedido": 3690,
-        "feeEnviada": 600,
-        "taxaEntregaCobrada": 600,
-        "taxaCheia": 600,
-        "feeEsperada": 600,
-        "cupom": 0,
-        "bateValor": true,
-        "bateFee": true,
-        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
-      },
-      {
-        "pedido": 113,
         "loja": "PLATAFORMA",
         "tipo": "PIX",
         "retirada": false,
@@ -858,12 +380,76 @@
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
-        "pedido": 115,
+        "pedido": 35,
         "loja": "PLATAFORMA",
         "tipo": "PIX",
         "retirada": false,
-        "valorEnviado": 7246,
-        "totalPedido": 7246,
+        "valorEnviado": 5380,
+        "totalPedido": 5380,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 36,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5113,
+        "totalPedido": 5113,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 37,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 7430,
+        "totalPedido": 7430,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 40,
+        "loja": "PROPRIO",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 2190,
+        "totalPedido": 2190,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 400,
+        "taxaCheia": 400,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 41,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 5580,
+        "totalPedido": 5580,
         "feeEnviada": 800,
         "taxaEntregaCobrada": 800,
         "taxaCheia": 800,
@@ -874,7 +460,423 @@
         "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
       },
       {
+        "pedido": 43,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4280,
+        "totalPedido": 4280,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 45,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 3640,
+        "totalPedido": 3640,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 52,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 2390,
+        "totalPedido": 2390,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 53,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5380,
+        "totalPedido": 5380,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 55,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5480,
+        "totalPedido": 5480,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 59,
+        "loja": "PROPRIO",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4180,
+        "totalPedido": 4180,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 60,
+        "loja": "PROPRIO",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 5280,
+        "totalPedido": 5280,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 500,
+        "taxaCheia": 500,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 61,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 2390,
+        "totalPedido": 2390,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 63,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4340,
+        "totalPedido": 4340,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 67,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 5380,
+        "totalPedido": 5380,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 71,
+        "loja": "PROPRIO",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5280,
+        "totalPedido": 5280,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 500,
+        "taxaCheia": 500,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 73,
+        "loja": "PROPRIO",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 6846,
+        "totalPedido": 6846,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 400,
+        "taxaCheia": 400,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 74,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 5380,
+        "totalPedido": 5380,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 75,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5089,
+        "totalPedido": 5089,
+        "feeEnviada": 800,
+        "taxaEntregaCobrada": 800,
+        "taxaCheia": 800,
+        "feeEsperada": 800,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 76,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 3823,
+        "totalPedido": 3823,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 79,
+        "loja": "PROPRIO",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4656,
+        "totalPedido": 4656,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 82,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 2990,
+        "totalPedido": 2990,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 85,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 6780,
+        "totalPedido": 6780,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 93,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 4280,
+        "totalPedido": 4280,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 97,
+        "loja": "PROPRIO",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 4290,
+        "totalPedido": 4290,
+        "feeEnviada": 0,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 0,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 105,
+        "loja": "PLATAFORMA",
+        "tipo": "CARTAO",
+        "retirada": false,
+        "valorEnviado": 7979,
+        "totalPedido": 7979,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 107,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 6130,
+        "totalPedido": 6130,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 111,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5580,
+        "totalPedido": 5580,
+        "feeEnviada": 800,
+        "taxaEntregaCobrada": 800,
+        "taxaCheia": 800,
+        "feeEsperada": 800,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 112,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 3740,
+        "totalPedido": 3740,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 115,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 3690,
+        "totalPedido": 3690,
+        "feeEnviada": 600,
+        "taxaEntregaCobrada": 600,
+        "taxaCheia": 600,
+        "feeEsperada": 600,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
         "pedido": 116,
+        "loja": "PLATAFORMA",
+        "tipo": "PIX",
+        "retirada": false,
+        "valorEnviado": 5113,
+        "totalPedido": 5113,
+        "feeEnviada": 700,
+        "taxaEntregaCobrada": 700,
+        "taxaCheia": 700,
+        "feeEsperada": 700,
+        "cupom": 0,
+        "bateValor": true,
+        "bateFee": true,
+        "notificationUrl": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks"
+      },
+      {
+        "pedido": 117,
         "loja": "PLATAFORMA",
         "tipo": "PIX",
         "retirada": false,
@@ -897,13 +899,13 @@
         "authorization": "Bearer ***",
         "accept": "application/json",
         "content-type": "application/json",
-        "x-idempotency-key": "25616782-7785-4ba8-afbe-70ccad9cfad0"
+        "x-idempotency-key": "d05a6d61-c409-488e-93d0-fc1c7e1ef1bc"
       },
       "corpo": {
         "transaction_amount": 39.78,
         "payment_method_id": "pix",
         "description": "Pedido Próprio C",
-        "external_reference": "6",
+        "external_reference": "3",
         "date_of_expiration": "2026-12-11T10:30:00.000-03:00",
         "payer": {
           "email": "cliente4@exemplo.com"
@@ -918,22 +920,22 @@
         "authorization": "Bearer ***",
         "accept": "application/json",
         "content-type": "application/json",
-        "x-idempotency-key": "e401eb3a-5bc0-412e-abad-3ab2fb5356f0"
+        "x-idempotency-key": "a591039c-b447-4022-b39b-d9f560b31627"
       },
       "corpo": {
         "items": [
           {
-            "id": "16",
+            "id": "20",
             "title": "Pedido na Plataforma A",
             "quantity": 1,
             "currency_id": "BRL",
-            "unit_price": 60.3
+            "unit_price": 29.23
           }
         ],
         "payer": {
-          "email": "cliente11@exemplo.com"
+          "email": "cliente13@exemplo.com"
         },
-        "external_reference": "16",
+        "external_reference": "20",
         "binary_mode": true,
         "expires": true,
         "expiration_date_from": "2026-12-11T11:02:00.000-03:00",
@@ -960,7 +962,7 @@
         },
         "auto_return": "approved",
         "notification_url": "https://api.taakidelivery.com.br/api/mercadopago/webhook?source_news=webhooks",
-        "marketplace_fee": 8
+        "marketplace_fee": 7
       }
     }
   },
@@ -971,94 +973,106 @@
   "erros5xx": [],
   "tempos": {
     "previa": {
-      "n": 121,
-      "mediaMs": 102,
-      "p95Ms": 253,
-      "piorMs": 314
+      "n": 123,
+      "mediaMs": 93,
+      "p95Ms": 157,
+      "piorMs": 284
     },
     "checkout (POST /cliente/pedidos)": {
-      "n": 135,
-      "mediaMs": 251,
-      "p95Ms": 473,
-      "piorMs": 745
+      "n": 127,
+      "mediaMs": 236,
+      "p95Ms": 441,
+      "piorMs": 719
     },
     "webhook": {
-      "n": 49,
-      "mediaMs": 4,
-      "p95Ms": 9,
-      "piorMs": 10
+      "n": 51,
+      "mediaMs": 5,
+      "p95Ms": 8,
+      "piorMs": 23
     },
     "cancelar (cliente)": {
       "n": 4,
-      "mediaMs": 60,
-      "p95Ms": 69,
-      "piorMs": 69
+      "mediaMs": 59,
+      "p95Ms": 80,
+      "piorMs": 80
     },
     "finalizar (loja)": {
-      "n": 52,
-      "mediaMs": 24,
-      "p95Ms": 38,
-      "piorMs": 54
+      "n": 55,
+      "mediaMs": 23,
+      "p95Ms": 35,
+      "piorMs": 41
     },
     "pronto": {
       "n": 61,
-      "mediaMs": 155,
-      "p95Ms": 214,
-      "piorMs": 220
+      "mediaMs": 137,
+      "p95Ms": 213,
+      "piorMs": 235
     },
     "lista de chamados (GET /entregador/chamados)": {
-      "n": 416,
-      "mediaMs": 26,
-      "p95Ms": 40,
-      "piorMs": 207
+      "n": 422,
+      "mediaMs": 33,
+      "p95Ms": 48,
+      "piorMs": 72
     },
     "aceite (POST .../aceitar)": {
-      "n": 219,
-      "mediaMs": 49,
-      "p95Ms": 96,
-      "piorMs": 147
+      "n": 215,
+      "mediaMs": 45,
+      "p95Ms": 78,
+      "piorMs": 132
     },
     "retirei": {
-      "n": 61,
-      "mediaMs": 34,
-      "p95Ms": 56,
-      "piorMs": 63
+      "n": 60,
+      "mediaMs": 27,
+      "p95Ms": 52,
+      "piorMs": 58
     },
     "cheguei": {
-      "n": 60,
+      "n": 59,
       "mediaMs": 17,
-      "p95Ms": 29,
-      "piorMs": 39
+      "p95Ms": 25,
+      "piorMs": 35
     },
     "entregue": {
-      "n": 59,
-      "mediaMs": 44,
-      "p95Ms": 67,
-      "piorMs": 83
+      "n": 58,
+      "mediaMs": 41,
+      "p95Ms": 65,
+      "piorMs": 93
     },
     "baixa do dinheiro (finalizar)": {
-      "n": 32,
-      "mediaMs": 29,
-      "p95Ms": 54,
+      "n": 27,
+      "mediaMs": 26,
+      "p95Ms": 44,
       "piorMs": 58
     },
     "recusar": {
-      "n": 15,
-      "mediaMs": 57,
-      "p95Ms": 87,
-      "piorMs": 87
+      "n": 19,
+      "mediaMs": 59,
+      "p95Ms": 115,
+      "piorMs": 115
     },
     "perdi": {
+      "n": 1,
+      "mediaMs": 40,
+      "p95Ms": 40,
+      "piorMs": 40
+    },
+    "não atendeu": {
+      "n": 1,
+      "mediaMs": 15,
+      "p95Ms": 15,
+      "piorMs": 15
+    },
+    "recusar (reabertura)": {
+      "n": 9,
+      "mediaMs": 37,
+      "p95Ms": 61,
+      "piorMs": 61
+    },
+    "entregar com motoboy da loja": {
       "n": 1,
       "mediaMs": 43,
       "p95Ms": 43,
       "piorMs": 43
-    },
-    "não atendeu": {
-      "n": 1,
-      "mediaMs": 17,
-      "p95Ms": 17,
-      "piorMs": 17
     }
   },
   "sockets": [
@@ -1066,77 +1080,83 @@
       "entregador": "Entregador 1",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:atualizado": 36,
-        "chamados:mudou:entregue": 15,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:recusado": 2,
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:atualizado": 42,
+        "chamados:mudou:entregue": 19,
+        "chamados:mudou:encerrado": 62,
         "entrega:cancelada": 1,
-        "entrega:refacao-pronta": 1,
-        "chamados:mudou:refacao-pronta": 1,
-        "chamados:mudou:devolvido": 1
+        "chamados:mudou:devolvido": 1,
+        "chamados:mudou:recusado": 3,
+        "chamados:mudou:reaberto": 3
       }
     },
     {
       "entregador": "Entregador 2",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:atualizado": 32,
-        "chamados:mudou:entregue": 16,
-        "chamados:mudou:recusado": 1
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:encerrado": 62,
+        "chamados:mudou:atualizado": 28,
+        "chamados:mudou:entregue": 14,
+        "chamados:mudou:recusado": 5,
+        "chamados:mudou:reaberto": 3
       }
     },
     {
       "entregador": "Entregador 3",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:atualizado": 26,
-        "chamados:mudou:entregue": 13,
-        "chamados:mudou:recusado": 2
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:encerrado": 62,
+        "chamados:mudou:atualizado": 18,
+        "chamados:mudou:entregue": 9,
+        "chamados:mudou:recusado": 5,
+        "chamados:mudou:reaberto": 3
       }
     },
     {
       "entregador": "Entregador 4",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:atualizado": 12,
-        "chamados:mudou:entregue": 6,
-        "chamados:mudou:recusado": 4
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:encerrado": 62,
+        "chamados:mudou:atualizado": 14,
+        "chamados:mudou:entregue": 7,
+        "chamados:mudou:recusado": 4,
+        "chamados:mudou:reaberto": 3
       }
     },
     {
       "entregador": "Entregador 5",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:atualizado": 10,
-        "chamados:mudou:entregue": 5,
-        "chamados:mudou:recusado": 2
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:encerrado": 62,
+        "chamados:mudou:recusado": 5,
+        "chamados:mudou:atualizado": 8,
+        "chamados:mudou:entregue": 4,
+        "chamados:mudou:reaberto": 3
       }
     },
     {
       "entregador": "Entregador 6",
       "eventos": {
         "chamados:mudou:novo": 61,
-        "chamados:mudou:aceito": 61,
-        "chamados:mudou:encerrado": 61,
-        "chamados:mudou:atualizado": 8,
-        "chamados:mudou:entregue": 4,
-        "chamados:mudou:recusado": 4,
-        "entregador:estado": 1
+        "chamados:mudou:aceito": 60,
+        "chamados:mudou:encerrado": 62,
+        "chamados:mudou:atualizado": 12,
+        "chamados:mudou:entregue": 5,
+        "chamados:mudou:recusado": 5,
+        "entrega:refacao-pronta": 1,
+        "chamados:mudou:refacao-pronta": 1,
+        "entregador:estado": 1,
+        "chamados:mudou:reaberto": 3
       }
     }
   ],
   "push": {
-    "lotes": 185,
-    "mensagens": 799,
+    "lotes": 188,
+    "mensagens": 803,
     "url": "https://exp.host/--/api/v2/push/send",
     "cabecalhos": {
       "accept": "application/json",
@@ -1149,7 +1169,7 @@
       "body": "Plataforma B → Centro · R$ 6,00",
       "data": {
         "tipo": "chamado",
-        "pedidoId": 2
+        "pedidoId": 10
       },
       "priority": "high",
       "channelId": "chamados",
@@ -1161,7 +1181,7 @@
       "body": "Plataforma B → Centro · R$ 6,00",
       "data": {
         "tipo": "chamado",
-        "pedidoId": 2
+        "pedidoId": 10
       },
       "priority": "high",
       "channelId": "chamados",
@@ -1173,36 +1193,38 @@
       "to": "ExponentPushToken[aparelho-2]",
       "data": {
         "tipo": "chamado-removido",
-        "pedidoId": 2
+        "pedidoId": 4
       },
       "priority": "high",
       "_contentAvailable": true,
       "ttl": 1800
     },
     "exemploRefacao": {
-      "to": "ExponentPushToken[aparelho-1]",
+      "to": "ExponentPushToken[aparelho-6]",
       "title": "SEU PEDIDO REFEITO ESTÁ PRONTO",
       "body": "Buscar na loja Plataforma B",
       "data": {
         "tipo": "refacao-pronta",
-        "pedidoId": 71,
-        "numeroDia": 25,
+        "pedidoId": 77,
+        "numeroDia": 28,
         "loja": "Plataforma B"
       },
       "priority": "high",
       "channelId": "chamados",
+      "sound": "alarme_chamado.wav",
+      "interruptionLevel": "time-sensitive",
       "ttl": 1800
     },
     "exemploCancelado": {
       "to": "ExponentPushToken[aparelho-1]",
       "title": "Pedido cancelado",
-      "body": "Pedido nº 21 cancelado. Devolva o pedido à loja.",
+      "body": "Pedido nº 16 cancelado. Devolva o pedido à loja.",
       "data": {
         "tipo": "pedido-cancelado",
-        "pedidoId": 64
+        "pedidoId": 65
       },
-      "priority": "high",
-      "channelId": "chamados",
+      "priority": "normal",
+      "channelId": "avisos",
       "ttl": 1800
     }
   },
@@ -1211,23 +1233,23 @@
     "2026-12-11T15:06:00.000Z checkout recusado: PRECO_ALTERADO",
     "2026-12-11T15:06:00.000Z checkout recusado: PRECO_ALTERADO",
     "2026-12-11T15:06:00.000Z checkout recusado: PRECO_ALTERADO",
-    "2026-12-11T15:06:00.000Z checkout recusado: PRECO_ALTERADO",
     "2026-12-11T17:27:00.000Z loja cancelar antes do Retirei: 409 CANCELAR_COM_TAAKI",
-    "2026-12-11T20:44:00.000Z pedido 71 perdido por Entregador 1",
-    "2026-12-12T02:43:00.000Z pedidos criados: 116; abertos no fim: 0"
+    "2026-12-11T20:44:00.000Z pedido 77 perdido por Entregador 6",
+    "2026-12-11T23:56:00.000Z Entregador 5 chegou ao limite de recusas do dia",
+    "2026-12-12T02:48:00.000Z pedidos criados: 117; abertos no fim: 0"
   ],
   "pedidosPorStatus": {
     "CANCELADO": 6,
-    "FINALIZADO": 111
+    "FINALIZADO": 114
   },
   "pedidosPorTipo": {
-    "PLATAFORMA/RETIRADA": 17,
-    "PLATAFORMA/DINHEIRO": 37,
-    "PROPRIO/PIX": 7,
-    "PROPRIO/DINHEIRO": 15,
-    "PLATAFORMA/PIX": 22,
-    "PROPRIO/RETIRADA": 9,
-    "PLATAFORMA/CARTAO": 6,
-    "PROPRIO/CARTAO": 4
+    "PLATAFORMA/RETIRADA": 12,
+    "PROPRIO/PIX": 6,
+    "PLATAFORMA/DINHEIRO": 33,
+    "PROPRIO/DINHEIRO": 26,
+    "PLATAFORMA/PIX": 24,
+    "PROPRIO/RETIRADA": 8,
+    "PLATAFORMA/CARTAO": 8,
+    "PROPRIO/CARTAO": 3
   }
 }

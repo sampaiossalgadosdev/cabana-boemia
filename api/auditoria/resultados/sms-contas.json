@@ -14,7 +14,7 @@
         "corpo": {
           "Sender": "taaki-verificacao",
           "Receivers": "43999990001",
-          "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+          "Content": "Taaki: seu código é 323747. Não compartilhe com ninguém."
         }
       }
     },
@@ -25,7 +25,7 @@
       "visto": {
         "Sender": "taaki-verificacao",
         "Receivers": "43999990001",
-        "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+        "Content": "Taaki: seu código é 323747. Não compartilhe com ninguém."
       }
     },
     {
@@ -88,9 +88,9 @@
       "ok": true,
       "visto": {
         "primeiraHora": 5,
-        "segundaHora": 5,
-        "enviadosDeVerdade": 10,
-        "alertas": 16,
+        "segundaHora": 3,
+        "enviadosDeVerdade": 8,
+        "alertas": 18,
         "erro": "SMS_INDISPONIVEL"
       }
     },
@@ -237,7 +237,7 @@
     "corpo": {
       "Sender": "taaki-verificacao",
       "Receivers": "43999990001",
-      "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+      "Content": "Taaki: seu código é 323747. Não compartilhe com ninguém."
     }
   },
   "errosComtele": {
@@ -260,9 +260,9 @@
   ],
   "limitesGlobais": {
     "primeiraHora": 5,
-    "segundaHora": 5,
-    "enviadosDeVerdade": 10,
-    "alertas": 16,
+    "segundaHora": 3,
+    "enviadosDeVerdade": 8,
+    "alertas": 18,
     "erro": "SMS_INDISPONIVEL"
   },
   "limiteDia": {
@@ -320,6 +320,7 @@
       "[sms] código enviado (2/5 na hora, 2/8 no dia)",
       "[sms] código enviado (3/5 na hora, 3/8 no dia)",
       "[sms] código enviado (4/5 na hora, 4/8 no dia)",
+      "[sms] limite por hora (5) atingido",
       "[sms] código enviado (5/5 na hora, 5/8 no dia)",
       "[sms] limite por hora (5) atingido",
       "[sms] limite por hora (5) atingido",
@@ -335,14 +336,13 @@
       "[sms] limite por hora (5) atingido",
       "[sms] limite por hora (5) atingido",
       "[sms] limite por hora (5) atingido",
-      "[sms] limite por hora (5) atingido",
-      "[sms] limite por hora (5) atingido",
-      "[sms] código enviado (1/5 na hora, 1/8 no dia)",
-      "[sms] limite por hora (5) atingido",
-      "[sms] código enviado (3/5 na hora, 3/8 no dia)",
-      "[sms] código enviado (4/5 na hora, 4/8 no dia)",
-      "[sms] limite por hora (5) atingido",
-      "[sms] código enviado (2/5 na hora, 2/8 no dia)"
+      "[sms] limite por dia (8) atingido",
+      "[sms] limite por dia (8) atingido",
+      "[sms] limite por dia (8) atingido",
+      "[sms] código enviado (1/5 na hora, 6/8 no dia)",
+      "[sms] limite por dia (8) atingido",
+      "[sms] código enviado (2/5 na hora, 7/8 no dia)",
+      "[sms] código enviado (3/5 na hora, 8/8 no dia)"
     ],
     "achados": []
   },

@@ -47,6 +47,9 @@ export const SELECT_CHAMADO = {
   ganhoEntregadorCentavos: true,
   taxaPagaPeloTaakiCentavos: true,
   descontoPerdaCentavos: true,
+  reaberturas: true,
+  reabertoEm: true,
+  bonusCentavos: true,
   pedido: { select: SELECT_PEDIDO_CHAMADO },
 };
 
@@ -210,6 +213,37 @@ export function listarDinheiroPendente(db = prisma) {
 export async function comDinheiroPendente(db = prisma) {
   const linhas = await db.chamadoEntrega.findMany({ where: ONDE_DINHEIRO_PENDENTE, select: { entregadorId: true }, distinct: ['entregadorId'] });
   return new Set(linhas.map((l) => l.entregadorId));
+}
+
+/**
+ * Entregadores com uma entrega em andamento (chamado aceito, sem "Entregue", sem "Cliente não
+ * atendeu" e não encerrado). Não contam no "chamado disponível desde" nem ficam offline por
+ * SEM_ACEITE (vão ficar livres logo; auditoria de 05/12/2026).
+ */
+export async function ocupados(db = prisma) {
+  const linhas = await db.chamadoEntrega.findMany({
+    where: { status: 'ACEITO', entregueEm: null, naoAtendidoEm: null },
+    select: { entregadorId: true },
+    distinct: ['entregadorId'],
+  });
+  return new Set(linhas.map((l) => l.entregadorId));
+}
+
+/** Trava a linha do chamado (sem o pedido). Devolve o chamado ou null. */
+export async function travar(pedidoId, db) {
+  const [linha] = await db.$queryRaw`SELECT "pedidoId" FROM "ChamadoEntrega" WHERE "pedidoId" = ${pedidoId} FOR UPDATE`;
+  return linha ? buscar(pedidoId, db) : null;
+}
+
+/** Apaga as recusas do chamado (reabertura). */
+export function apagarRecusas(pedidoId, db = prisma) {
+  return db.recusaChamado.deleteMany({ where: { pedidoId } });
+}
+
+/** Chamados disponíveis com alguma recusa (a rotina confere se todos os elegíveis recusaram). */
+export async function disponiveisComRecusa(db = prisma) {
+  const linhas = await db.chamadoEntrega.findMany({ where: { status: 'DISPONIVEL', recusas: { some: {} } }, select: { pedidoId: true } });
+  return linhas.map((l) => l.pedidoId);
 }
 
 /** Trava o pedido e depois o chamado (ordem pedido → chamado, a mesma do cancelamento). */

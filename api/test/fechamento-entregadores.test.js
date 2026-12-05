@@ -40,17 +40,20 @@ describe('fechamento dos entregadores: regras puras', () => {
         { ganhoCentavos: 570, taxaCheiaCentavos: 600, status: 'FINALIZADO', origemFreteGratis: 'NENHUM', taxaPagaPeloTaakiCentavos: 0 },
         { ganhoCentavos: 600, taxaCheiaCentavos: 600, status: 'CANCELADO', origemFreteGratis: 'NENHUM', taxaPagaPeloTaakiCentavos: 600 },
         { ganhoCentavos: 600, taxaCheiaCentavos: 600, status: 'FINALIZADO', origemFreteGratis: 'CAMPANHA', taxaPagaPeloTaakiCentavos: 0 },
+        // Auditoria: chamado reaberto 2 vezes, bônus de R$ 1,00 pago pelo Taaki (no repassado e nas bancadas).
+        { ganhoCentavos: 700, taxaCheiaCentavos: 600, status: 'FINALIZADO', origemFreteGratis: 'NENHUM', taxaPagaPeloTaakiCentavos: 100, bonusCentavos: 100 },
       ],
       2500,
     );
     assert.deepEqual(v, {
-      entregas: 3,
-      taxasRecebidasCentavos: 600,
-      repassadoCentavos: 1770,
-      taxasBancadasCentavos: 600,
+      entregas: 4,
+      taxasRecebidasCentavos: 1200,
+      repassadoCentavos: 2470,
+      taxasBancadasCentavos: 700,
+      bonusCentavos: 100,
       campanhaCentavos: 600,
       perdasCentavos: 2500,
-      resultadoCentavos: -1170,
+      resultadoCentavos: -1270,
     });
   });
 
@@ -60,6 +63,7 @@ describe('fechamento dos entregadores: regras puras', () => {
     assert.equal(motivoDoLancamento({ tipo: 'GANHO', pedido: p, chamado: { entregueEm: new Date() } }), 'Pedido #7 (Cabana) entregue');
     assert.equal(motivoDoLancamento({ tipo: 'GANHO', pedido: p, chamado: { naoAtendidoEm: new Date() } }), 'Pedido #7 (Cabana): cliente não atendeu');
     assert.equal(motivoDoLancamento({ tipo: 'GANHO', pedido: p, chamado: {} }), 'Pedido #7 (Cabana) cancelado depois da retirada');
+    assert.equal(motivoDoLancamento({ tipo: 'GANHO', pedido: p, chamado: { entregueEm: new Date(), bonusCentavos: 50 } }), 'Pedido #7 (Cabana) entregue (inclui bônus de R$ 0,50)');
     assert.equal(diaDosEntregadores(new Date('2026-11-21T02:59-03:00')), '2026-11-20');
     assert.equal(diaDosEntregadores(new Date('2026-11-21T03:01-03:00')), '2026-11-21');
   });
@@ -186,7 +190,7 @@ describe('fechamento dos entregadores (Etapa 4)', { skip: semBancoDeTeste }, () 
   beforeEach(async () => {
     em('2026-11-20T20:00-03:00');
     await prisma.chamadoEntrega.updateMany({ where: { status: { not: 'ENCERRADO' } }, data: { status: 'ENCERRADO', encerradoEm: new Date() } });
-    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasSeguidas: 0 } });
+    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasNoDia: 0 } });
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
     await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { percentualEntregador: 100 } });
   });

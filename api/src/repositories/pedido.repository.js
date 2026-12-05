@@ -105,12 +105,15 @@ export const SELECT_PEDIDO = {
       dinheiroCentavos: true,
       dinheiroRecebidoEm: true,
       dinheiroLiberadoEm: true,
+      reaberturas: true,
+      bonusCentavos: true,
       entregador: { select: { telefone: true, usuario: { select: { nome: true } } } },
     },
   },
   // Etapa 3: "Pedido devolvido: cliente não atendeu" e cancelado pelo cliente.
   naoEntregueEm: true,
   canceladoPeloCliente: true,
+  entregaPelaLojaEm: true,
   pagamentos: {
     orderBy: { id: 'desc' },
     take: 1,
@@ -261,7 +264,7 @@ export async function finalizarSeAberto(id, { formaPagamento, trocoParaCentavos,
 }
 
 export function buscarStatus(id, db = prisma) {
-  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, clienteId: true } });
+  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, clienteId: true, entregaPelaLojaEm: true } });
 }
 
 /** Atualiza só se ainda estiver aberto (UPDATE condicionado ao status). Devolve o count. */

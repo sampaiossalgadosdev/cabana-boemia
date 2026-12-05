@@ -36,6 +36,8 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/pronto', assincrono(c.marcarPronto));
   // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu" (também com motoboy próprio).
   r.patch('/pedidos/:id/devolvido', assincrono(entrega.devolvido));
+  // Auditoria: "Entregar com motoboy da loja" enquanto ninguém aceitou o chamado.
+  r.patch('/pedidos/:id/entrega-loja', assincrono(entrega.entregaPelaLoja));
   r.patch('/pedidos/:id/agendamento', assincrono(c.alterarAgendamento));
   r.post('/pedidos/:id/reimprimir', assincrono(c.reimprimirPedido));
   r.get('/pedidos/:id/destinos-impressao', assincrono(c.destinosDeReimpressao));

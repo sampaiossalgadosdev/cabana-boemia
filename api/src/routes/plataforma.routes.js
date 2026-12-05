@@ -83,6 +83,9 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.put('/entregadores/:id/senha', assincrono(entregadores.redefinirAcesso));
   // Entrega e exceções (Etapa 3): dinheiro pendente, finalizar pelo entregador, ocorrências e clientes marcados.
   r.get('/entregas/em-andamento', assincrono(entregas.emAndamento));
+  // Auditoria: chamados esperando entregador e o "Reabrir chamado" (sem bônus).
+  r.get('/entregas/esperando', assincrono(entregas.esperando));
+  r.post('/entregas/:pedidoId/reabrir', assincrono(entregas.reabrir));
   r.get('/entregas/dinheiro-pendente', assincrono(entregas.dinheiroPendente));
   r.post('/entregas/:pedidoId/liberar-dinheiro', assincrono(entregas.liberarDinheiro));
   r.post('/entregas/:pedidoId/finalizar', assincrono(entregas.finalizar));

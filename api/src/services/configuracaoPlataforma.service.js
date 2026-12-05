@@ -9,7 +9,9 @@ import { prisma } from '../lib/prisma.js';
 export const PADRAO = Object.freeze({
   esperaChamadoMin: 15,
   offlineSemAceiteMin: 15,
-  recusasSeguidasMax: 5,
+  recusasPorDiaMax: 5,
+  bonusReaberturaCentavos: 50,
+  bonusReaberturaTetoCentavos: 100,
   esperaClienteNaoAtendeuMin: 5,
   percentualEntregador: 100,
   exigirTelefoneVerificado: false,

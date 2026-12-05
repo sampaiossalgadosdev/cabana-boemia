@@ -114,7 +114,7 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO', aceitaRetirada: false } });
     await prisma.configuracaoPlataforma.update({
       where: { id: 1 },
-      data: { percentualEntregador: 100, recusasSeguidasMax: 5, offlineSemAceiteMin: 15 },
+      data: { percentualEntregador: 100, recusasPorDiaMax: 5, offlineSemAceiteMin: 15 },
     });
   });
 
@@ -235,44 +235,8 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     assert.equal((await api('PUT', '/entregador/online', { token: e.token, corpo: { online: 'sim' } })).status, 400);
   });
 
-  test('recusas seguidas no mesmo dia: offline no limite com o motivo; aceitar zera; o dia vira às 03:00', async () => {
-    const e = await novoEntregador();
-    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
-    // Sábado 20:00: 4 recusas (limite 5), aceita uma (zera), mais 4: continua online.
-    for (let i = 0; i < 4; i += 1) assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
-    await entregadorService.registrarAceite(e.id, agora);
-    for (let i = 0; i < 4; i += 1) await entregadorService.registrarRecusa(e.id, agora);
-    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasSeguidas, 4);
-    // Domingo 02:59 ainda é o dia de sábado (vira às 03:00): a 5ª recusa derruba.
-    agora = new Date('2026-11-15T02:59-03:00');
-    const r = await entregadorService.registrarRecusa(e.id, agora);
-    assert.equal(r.ficouOffline, true);
-    const eu = (await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador;
-    assert.equal(eu.online, false);
-    assert.equal(eu.motivoOffline, 'RECUSAS');
-    assert.match(eu.textoMotivo, /recusou 5 pedidos seguidos/);
-    assert.equal(eu.recusasSeguidas, 0, 'a contagem zera ao ficar offline');
-
-    // Online de novo: 4 recusas no domingo 02:00 (ainda sábado) e a 5ª no domingo 03:00 (dia novo) = 1.
-    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
-    agora = new Date('2026-11-15T02:00-03:00');
-    for (let i = 0; i < 4; i += 1) await entregadorService.registrarRecusa(e.id, agora);
-    agora = new Date('2026-11-15T03:00-03:00');
-    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasSeguidas, 0, 'dia novo começa do zero');
-    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
-    const banco = await prisma.entregador.findUnique({ where: { usuarioId: e.id } });
-    assert.equal(banco.recusasSeguidas, 1);
-    assert.equal(banco.online, true);
-  });
-
-  test('recusas seguidas: o limite vem da configuração da plataforma', async () => {
-    await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { recusasSeguidasMax: 2 } });
-    const e = await novoEntregador();
-    await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } });
-    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, false);
-    assert.equal((await entregadorService.registrarRecusa(e.id, agora)).ficouOffline, true);
-    assert.match((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.textoMotivo, /recusou 2 pedidos/);
-  });
+  // Recusas por dia (auditoria de 05/12/2026): testadas com chamados de verdade em
+  // test/chamados.test.js ("recusar: no máximo N por dia...").
 
   test('sem aceite: passou o tempo com chamado disponível = offline SEM_ACEITE; aceitar antes não derruba', async () => {
     const a = await novoEntregador();
@@ -301,13 +265,16 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
   test('configurações globais: padrões, alterar parcial, faixas conferidas; só o ADMIN', async () => {
     await prisma.configuracaoPlataforma.update({
       where: { id: 1 },
-      data: { esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasSeguidasMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100 },
+      data: { esperaChamadoMin: 15, offlineSemAceiteMin: 15, recusasPorDiaMax: 5, esperaClienteNaoAtendeuMin: 5, percentualEntregador: 100, bonusReaberturaCentavos: 50, bonusReaberturaTetoCentavos: 100 },
     });
     const g = await api('GET', '/plataforma/configuracoes', { token: tk.admin });
     assert.deepEqual(g.corpo.configuracao, {
       esperaChamadoMin: 15,
       offlineSemAceiteMin: 15,
-      recusasSeguidasMax: 5,
+      recusasPorDiaMax: 5,
+      // Chamado recusado por todos reabre com bônus (auditoria): R$ 0,50 por vez, até R$ 1,00.
+      bonusReaberturaCentavos: 50,
+      bonusReaberturaTetoCentavos: 100,
       esperaClienteNaoAtendeuMin: 5,
       percentualEntregador: 100,
       // Verificação por SMS: nasce desligado (decisão do dono).
@@ -318,8 +285,8 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     const p = await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo: { esperaChamadoMin: 20, percentualEntregador: 90 } });
     assert.equal(p.corpo.configuracao.esperaChamadoMin, 20);
     assert.equal(p.corpo.configuracao.percentualEntregador, 90);
-    assert.equal(p.corpo.configuracao.recusasSeguidasMax, 5);
-    for (const corpo of [{ percentualEntregador: 101 }, { recusasSeguidasMax: 0 }, { offlineSemAceiteMin: 1.5 }, { exigirTelefoneVerificado: 'sim' }, { anuncioTelaCheiaSegundos: 0 }, { anuncioTelaCheiaSegundos: 16 }, {}]) {
+    assert.equal(p.corpo.configuracao.recusasPorDiaMax, 5);
+    for (const corpo of [{ percentualEntregador: 101 }, { recusasPorDiaMax: 0 }, { bonusReaberturaCentavos: 1001 }, { bonusReaberturaTetoCentavos: -1 }, { offlineSemAceiteMin: 1.5 }, { exigirTelefoneVerificado: 'sim' }, { anuncioTelaCheiaSegundos: 0 }, { anuncioTelaCheiaSegundos: 16 }, {}]) {
       assert.equal((await api('PUT', '/plataforma/configuracoes', { token: tk.admin, corpo })).status, 400, JSON.stringify(corpo));
     }
     assert.equal((await api('GET', '/plataforma/configuracoes', { token: tk.dono })).status, 403);

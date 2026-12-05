@@ -6,10 +6,11 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
 import * as entregaService from '../services/entrega.service.js';
+import * as chamadoService from '../services/chamado.service.js';
 
 const pedidoIdSchema = z.object({ pedidoId: z.coerce.number().int().positive() });
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
-const TIPOS = ['CLIENTE_NAO_ATENDEU', 'CANCELADO_APOS_ACEITE', 'PEDIDO_PERDIDO', 'CANCELADO_COM_DINHEIRO'];
+const TIPOS = ['CLIENTE_NAO_ATENDEU', 'CANCELADO_APOS_ACEITE', 'PEDIDO_PERDIDO', 'CANCELADO_COM_DINHEIRO', 'ENTREGA_PELA_LOJA'];
 const filtroOcorrencias = z.object({ tipo: z.enum(TIPOS).optional() });
 
 /** Passos do entregador no app. */
@@ -34,6 +35,11 @@ export function criarEntregaEquipeController(relogio = () => new Date()) {
       const { id } = validar(idSchema, req.params);
       res.json({ pedido: await entregaService.pedidoDevolvido(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
+    /** "Entregar com motoboy da loja" (só com o chamado disponível). */
+    async entregaPelaLoja(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ pedido: await chamadoService.entregarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
   };
 }
 
@@ -42,6 +48,13 @@ export function criarEntregaAdminController(relogio = () => new Date()) {
   return {
     async emAndamento(req, res) {
       res.json({ entregas: await entregaService.listarEmAndamento() });
+    },
+    async esperando(req, res) {
+      res.json({ chamados: await entregaService.listarEsperando() });
+    },
+    async reabrir(req, res) {
+      const { pedidoId } = validar(pedidoIdSchema, req.params);
+      res.json(await chamadoService.reabrirPeloAdmin(pedidoId, relogio()));
     },
     async dinheiroPendente(req, res) {
       res.json({ pendentes: await entregaService.listarDinheiroPendente() });

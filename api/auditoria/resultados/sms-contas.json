@@ -1,0 +1,354 @@
+{
+  "verificacoes": [
+    {
+      "item": "G",
+      "nome": "POST https://sms.comtele.com.br/api/v2/send, auth-key, JSON",
+      "ok": true,
+      "visto": {
+        "url": "https://sms.comtele.com.br/api/v2/send",
+        "metodo": "POST",
+        "headers": {
+          "auth-key": "***",
+          "content-type": "application/json"
+        },
+        "corpo": {
+          "Sender": "taaki-verificacao",
+          "Receivers": "43999990001",
+          "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+        }
+      }
+    },
+    {
+      "item": "G",
+      "nome": "Receivers = DDD + número, sem o 55; Content até 160 caracteres",
+      "ok": true,
+      "visto": {
+        "Sender": "taaki-verificacao",
+        "Receivers": "43999990001",
+        "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+      }
+    },
+    {
+      "item": "G",
+      "nome": "401/400/500/503/200 sem Success = 503 SMS_INDISPONIVEL; 429 = 429 MUITOS_ENVIOS",
+      "ok": true,
+      "visto": {
+        "200": "503 SMS_INDISPONIVEL",
+        "400": "503 SMS_INDISPONIVEL",
+        "401": "503 SMS_INDISPONIVEL",
+        "429": "429 MUITOS_ENVIOS",
+        "500": "503 SMS_INDISPONIVEL",
+        "503": "503 SMS_INDISPONIVEL"
+      }
+    },
+    {
+      "item": "G",
+      "nome": "reenvio invalida o anterior; o novo vale uma vez só",
+      "ok": true,
+      "visto": {
+        "velho": false,
+        "novo": true,
+        "deNovo": false
+      }
+    },
+    {
+      "item": "G",
+      "nome": "5 erros: o certo não vale mais",
+      "ok": true,
+      "visto": {
+        "certoDepois": false
+      }
+    },
+    {
+      "item": "G",
+      "nome": "vale aos 9:59 e não vale aos 10:01",
+      "ok": true,
+      "visto": {
+        "aos959": true,
+        "aos1001": false
+      }
+    },
+    {
+      "item": "G",
+      "nome": "o mesmo código certo em 4 pedidos simultâneos: só 1 vale",
+      "ok": true,
+      "visto": {
+        "simult": [
+          true,
+          false,
+          false,
+          false
+        ],
+        "iguais": 3
+      }
+    },
+    {
+      "item": "G",
+      "nome": "limite por hora com 20 simultâneos: exatamente 5 enviados",
+      "ok": true,
+      "visto": {
+        "primeiraHora": 5,
+        "segundaHora": 5,
+        "enviadosDeVerdade": 10,
+        "alertas": 16,
+        "erro": "SMS_INDISPONIVEL"
+      }
+    },
+    {
+      "item": "G",
+      "nome": "limite 5/h e 8/dia com 20 + 20 simultâneos em duas horas do mesmo dia: 8 no total",
+      "ok": true,
+      "visto": {
+        "enviados": 8
+      }
+    },
+    {
+      "item": "G",
+      "nome": "alerta SMS_LIMITE: 10 estouros simultâneos (relógio real) = 1 alerta",
+      "ok": true,
+      "visto": 1
+    },
+    {
+      "item": "G",
+      "nome": "segundo pedido do mesmo número logo em seguida = 429 AGUARDE_REENVIO",
+      "ok": true,
+      "visto": {
+        "a": "200",
+        "b": "429 AGUARDE_REENVIO",
+        "segundos": 60
+      }
+    },
+    {
+      "item": "G",
+      "nome": "10 por IP por hora: o 11º = 429 MUITAS_TENTATIVAS",
+      "ok": true,
+      "visto": [
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "200",
+        "429 MUITAS_TENTATIVAS"
+      ]
+    },
+    {
+      "item": "G",
+      "nome": "5 códigos errados por número em 15 min: o 6º = 429",
+      "ok": true,
+      "visto": [
+        "401 CODIGO_INVALIDO",
+        "401 CODIGO_INVALIDO",
+        "401 CODIGO_INVALIDO",
+        "401 CODIGO_INVALIDO",
+        "401 CODIGO_INVALIDO",
+        "429 MUITAS_TENTATIVAS"
+      ]
+    },
+    {
+      "item": "G",
+      "nome": "revisor: enviar sem chamar a Comtele, entrar com o código fixo; outro número com o mesmo código = 401",
+      "ok": true,
+      "visto": {
+        "enviar": "200",
+        "comtele": 0,
+        "entrar": "200",
+        "outro": "401 CODIGO_INVALIDO"
+      }
+    },
+    {
+      "item": "G",
+      "nome": "ligado: app e site = 422 TELEFONE_NAO_VERIFICADO; PDV lança; desligado: passa",
+      "ok": true,
+      "visto": {
+        "desligadoAntes": "201",
+        "app": "422 TELEFONE_NAO_VERIFICADO",
+        "site": "422 TELEFONE_NAO_VERIFICADO",
+        "pdv": "201",
+        "configDiz": true,
+        "desligadoDepois": "201"
+      }
+    },
+    {
+      "item": "G",
+      "nome": "código errado com a conta logada = 422 (não 401); fusão: A apagada, B com o Google, 3 endereços, pedido e cupom e marca mantidos",
+      "ok": true,
+      "visto": {
+        "enviar": "200",
+        "codigoErrado": "422 CODIGO_INVALIDO",
+        "verificar": "200",
+        "unificada": true,
+        "temToken": true,
+        "temRefresh": true,
+        "bGoogle": "google-sub-123",
+        "aApagada": true,
+        "enderecosB": 3,
+        "pedidoEmAndamentoContinua": "CONFIRMADO",
+        "cupomUso": true,
+        "marca": true
+      }
+    },
+    {
+      "item": "G",
+      "nome": "o token da conta A (apagada) não vale mais",
+      "ok": true,
+      "visto": "401 NAO_AUTENTICADO"
+    },
+    {
+      "item": "G",
+      "nome": "sair de todos: 204 e o token antigo = 401 SESSAO_ENCERRADA",
+      "ok": true,
+      "visto": {
+        "sair": "204",
+        "depois": "401 SESSAO_ENCERRADA"
+      }
+    },
+    {
+      "item": "G",
+      "nome": "desvincular: sem motivo = 400; com motivo tira telefone e verificação e registra",
+      "ok": true,
+      "visto": {
+        "semMotivo": "400 VALIDACAO",
+        "comMotivo": "200",
+        "telefone": null,
+        "verificado": false,
+        "historico": true,
+        "novoTokenAntes": true
+      }
+    },
+    {
+      "item": "G",
+      "nome": "logs do processo sem telefone, código ou chave Pix",
+      "ok": true,
+      "visto": []
+    }
+  ],
+  "requisicaoComtele": {
+    "url": "https://sms.comtele.com.br/api/v2/send",
+    "metodo": "POST",
+    "headers": {
+      "auth-key": "***",
+      "content-type": "application/json"
+    },
+    "corpo": {
+      "Sender": "taaki-verificacao",
+      "Receivers": "43999990001",
+      "Content": "Taaki: seu código é 135142. Não compartilhe com ninguém."
+    }
+  },
+  "errosComtele": {
+    "200": "503 SMS_INDISPONIVEL",
+    "400": "503 SMS_INDISPONIVEL",
+    "401": "503 SMS_INDISPONIVEL",
+    "429": "429 MUITOS_ENVIOS",
+    "500": "503 SMS_INDISPONIVEL",
+    "503": "503 SMS_INDISPONIVEL"
+  },
+  "usoDepoisDosErros": [
+    {
+      "periodo": "2026-12-11T12",
+      "envios": 1
+    },
+    {
+      "periodo": "2026-12-11",
+      "envios": 1
+    }
+  ],
+  "limitesGlobais": {
+    "primeiraHora": 5,
+    "segundaHora": 5,
+    "enviadosDeVerdade": 10,
+    "alertas": 16,
+    "erro": "SMS_INDISPONIVEL"
+  },
+  "limiteDia": {
+    "enviados": 8
+  },
+  "alertaComRelogioReal": 1,
+  "ipPeloCabecalho": "Com trust proxy = 1, o IP do limite vem do último X-Forwarded-For (no Railway, o que o proxy acrescenta).",
+  "verificacaoObrigatoria": {
+    "desligadoAntes": "201",
+    "app": "422 TELEFONE_NAO_VERIFICADO",
+    "site": "422 TELEFONE_NAO_VERIFICADO",
+    "pdv": "201",
+    "configDiz": true,
+    "desligadoDepois": "201"
+  },
+  "fusao": {
+    "enviar": "200",
+    "codigoErrado": "422 CODIGO_INVALIDO",
+    "verificar": "200",
+    "unificada": true,
+    "temToken": true,
+    "temRefresh": true,
+    "bGoogle": "google-sub-123",
+    "aApagada": true,
+    "enderecosB": 3,
+    "pedidoEmAndamentoContinua": "CONFIRMADO",
+    "cupomUso": true,
+    "marca": true
+  },
+  "desvincular": {
+    "semMotivo": "400 VALIDACAO",
+    "comMotivo": "200",
+    "telefone": null,
+    "verificado": false,
+    "historico": true,
+    "novoTokenAntes": true
+  },
+  "logs": {
+    "linhas": 105,
+    "amostra": [
+      "[sms] código enviado (1/60 na hora, 1/300 no dia)",
+      "[sms] Comtele recusou o envio: chave de API inválida ou usuário desativado (401)",
+      "[sms] Comtele recusou o envio: pedido recusado (400: confira os créditos da conta)",
+      "[sms] Comtele recusou: requisições demais (429)",
+      "[sms] Comtele recusou o envio: HTTP 500",
+      "[sms] Comtele recusou o envio: HTTP 503",
+      "[sms] Comtele recusou o envio: HTTP 200 sem Success",
+      "[sms] código enviado (2/60 na hora, 2/300 no dia)",
+      "[sms] código enviado (3/60 na hora, 3/300 no dia)",
+      "[sms] código enviado (4/60 na hora, 4/300 no dia)",
+      "[sms] código enviado (5/60 na hora, 5/300 no dia)",
+      "[sms] código enviado (6/60 na hora, 6/300 no dia)",
+      "[sms] código enviado (7/60 na hora, 7/300 no dia)",
+      "[sms] código enviado (1/5 na hora, 1/8 no dia)",
+      "[sms] código enviado (2/5 na hora, 2/8 no dia)",
+      "[sms] código enviado (3/5 na hora, 3/8 no dia)",
+      "[sms] código enviado (4/5 na hora, 4/8 no dia)",
+      "[sms] código enviado (5/5 na hora, 5/8 no dia)",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] limite por hora (5) atingido",
+      "[sms] código enviado (1/5 na hora, 1/8 no dia)",
+      "[sms] limite por hora (5) atingido",
+      "[sms] código enviado (3/5 na hora, 3/8 no dia)",
+      "[sms] código enviado (4/5 na hora, 4/8 no dia)",
+      "[sms] limite por hora (5) atingido",
+      "[sms] código enviado (2/5 na hora, 2/8 no dia)"
+    ],
+    "achados": []
+  },
+  "erros5xx": [],
+  "resumo": {
+    "total": 20,
+    "falhas": []
+  }
+}

@@ -1,0 +1,426 @@
+{
+  "aceiteConcorrente": {
+    "rodadas": 200,
+    "passou": 200,
+    "falhas": [],
+    "codigosDosPerdedores": {
+      "CHAMADO_JA_ACEITO": 1000
+    }
+  },
+  "aceiteXCancelamento": {
+    "rodadas": 40,
+    "desfechos": {
+      "aceite 200 / cancelar 200": 21,
+      "aceite 409 CHAMADO_ENCERRADO / cancelar 200": 19
+    },
+    "inconsistentes": [
+      {
+        "id": 201,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 6
+      },
+      {
+        "id": 202,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 7
+      },
+      {
+        "id": 203,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 8
+      },
+      {
+        "id": 204,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 9
+      },
+      {
+        "id": 206,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 11
+      },
+      {
+        "id": 207,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 6
+      },
+      {
+        "id": 209,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 8
+      },
+      {
+        "id": 213,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 6
+      },
+      {
+        "id": 217,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 10
+      },
+      {
+        "id": 218,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 11
+      },
+      {
+        "id": 219,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 6
+      },
+      {
+        "id": 223,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 10
+      },
+      {
+        "id": 224,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 11
+      },
+      {
+        "id": 225,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 6
+      },
+      {
+        "id": 226,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 7
+      },
+      {
+        "id": 228,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 9
+      },
+      {
+        "id": 229,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 10
+      },
+      {
+        "id": 233,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 8
+      },
+      {
+        "id": 234,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 9
+      },
+      {
+        "id": 236,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 11
+      },
+      {
+        "id": 238,
+        "motivo": "aceite 200 + cancelado sem ocorrência CANCELADO_APOS_ACEITE",
+        "ganhoEntregador": null,
+        "entregadorId": 7
+      }
+    ]
+  },
+  "entregueXCancelamento": {
+    "desfechos": {
+      "entregue 200 / cancelar 409 DINHEIRO_COM_ENTREGADOR": 30
+    },
+    "inconsistentes": []
+  },
+  "perdiDepoisCancelado": [
+    {
+      "id": 271,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 272,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 273,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 274,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 275,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 276,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 277,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 278,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 279,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 280,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 281,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 282,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 283,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 284,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 285,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 286,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 287,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 288,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 289,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 290,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 291,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 292,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 293,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 294,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 295,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 296,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 297,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 298,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 299,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    },
+    {
+      "id": 300,
+      "perdaEntregador": -2390,
+      "creditoLoja": -2390,
+      "ganho": 0
+    }
+  ],
+  "perdiXCancelamento": {
+    "desfechos": {
+      "perdi 200 / cancelar 200": 30
+    },
+    "inconsistentes": []
+  },
+  "doisPronto": {
+    "rodadas": 20,
+    "chamadosPorPedido": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "respostas": {
+      "200": 60
+    },
+    "pushPorChamado": "ver push em chamado.test"
+  },
+  "duasBaixas": {
+    "rodadas": 20,
+    "respostas": {
+      "200": 20,
+      "409 PEDIDO_ENCERRADO": 20
+    },
+    "lancamentosTaxa": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "doisMarcarPago": {
+    "fechamentosCriados": 6,
+    "aguardando": 0,
+    "rodadas": []
+  },
+  "cupomTetoTotal": {
+    "orcamento": 500,
+    "gastoAntes": 0,
+    "gastoDepois": 334,
+    "passouDoTeto": false,
+    "respostas": {
+      "201": 2,
+      "409 PRECO_ALTERADO": 10
+    },
+    "cupons": [
+      167,
+      167
+    ],
+    "previasComCupom": 12
+  },
+  "erros5xx": [],
+  "tempos": {
+    "aceite concorrente": {
+      "n": 1200,
+      "mediaMs": 47,
+      "p95Ms": 85,
+      "piorMs": 318
+    }
+  }
+}

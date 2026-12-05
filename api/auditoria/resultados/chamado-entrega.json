@@ -1,0 +1,668 @@
+{
+  "verificacoes": [
+    {
+      "item": "C",
+      "nome": "antes do Pronto o pedido não aparece para o entregador",
+      "ok": true,
+      "visto": {
+        "antes": false
+      }
+    },
+    {
+      "item": "C",
+      "nome": "depois do Pronto aparece, sem dados do cliente",
+      "ok": true,
+      "visto": {
+        "pronto": 200,
+        "card": {
+          "pedidoId": 1,
+          "loja": {
+            "nome": "loja-a",
+            "logoUrl": null
+          },
+          "bairroNome": "Centro",
+          "valorEntregadorCentavos": 600,
+          "formaPagamento": "DINHEIRO",
+          "pagoOnline": false,
+          "disponivelDesde": "2026-12-11T15:00:00.000Z",
+          "esperaMs": 0,
+          "mesmoBairro": false,
+          "podeAceitar": true,
+          "motivo": null,
+          "prioritario": false,
+          "maisAntigo": true
+        }
+      }
+    },
+    {
+      "item": "C",
+      "nome": "loja com motoboy próprio: Pronto = 409 SEM_ENTREGADOR_TAAKI",
+      "ok": true,
+      "visto": "409 SEM_ENTREGADOR_TAAKI"
+    },
+    {
+      "item": "C",
+      "nome": "retirada em loja PLATAFORMA: Pronto = 409",
+      "ok": true,
+      "visto": "409 SEM_ENTREGADOR_TAAKI"
+    },
+    {
+      "item": "C",
+      "nome": "com o mais antigo a 5 min, o mais novo pode ser aceito",
+      "ok": true,
+      "visto": {
+        "pedidoId": 5,
+        "loja": {
+          "nome": "loja-a",
+          "logoUrl": null
+        },
+        "bairroNome": "Vila Nova",
+        "valorEntregadorCentavos": 700,
+        "formaPagamento": "DINHEIRO",
+        "pagoOnline": false,
+        "disponivelDesde": "2026-12-11T15:01:00.000Z",
+        "esperaMs": 240000,
+        "mesmoBairro": false,
+        "podeAceitar": true,
+        "motivo": null,
+        "prioritario": false,
+        "maisAntigo": false
+      }
+    },
+    {
+      "item": "C",
+      "nome": "mais antigo com mais de 10 min: aceitar o mais novo = 409 CHAMADO_MAIS_ANTIGO_PRIMEIRO",
+      "ok": true,
+      "visto": "409 CHAMADO_MAIS_ANTIGO_PRIMEIRO"
+    },
+    {
+      "item": "C",
+      "nome": "exatamente 10 min ainda não bloqueia (estritamente mais de 10)",
+      "ok": true,
+      "visto": {
+        "podeAceitar": true,
+        "motivo": null
+      }
+    },
+    {
+      "item": "C",
+      "nome": "com pedido aceito no Centro (sem Retirei): Vila Nova = 409 SO_MESMO_BAIRRO",
+      "ok": true,
+      "visto": "409 SO_MESMO_BAIRRO"
+    },
+    {
+      "item": "C",
+      "nome": "mesmo bairro (Centro) pode agrupar",
+      "ok": true,
+      "visto": "200"
+    },
+    {
+      "item": "C",
+      "nome": "depois do Retirei o agrupamento deixa de valer (aceita outro bairro)",
+      "ok": true,
+      "visto": {
+        "c": "200",
+        "b": "200"
+      }
+    },
+    {
+      "item": "C",
+      "nome": "recusado some só para quem recusou",
+      "ok": true,
+      "visto": {
+        "e1": false,
+        "e2": true
+      }
+    },
+    {
+      "item": "C",
+      "nome": "todos os online recusaram: alerta CHAMADO_SEM_ACEITE na hora (um só)",
+      "ok": true,
+      "visto": {
+        "antes": 0,
+        "depois": 1
+      }
+    },
+    {
+      "item": "C",
+      "nome": "depois que todos recusam o chamado fica sem saída para os entregadores (registro)",
+      "ok": true,
+      "visto": {
+        "visivelParaAlguem": false,
+        "prontoDeNovo": "200",
+        "visivelDepoisDoProntoDeNovo": false,
+        "lojaFinalizaSozinha": "200",
+        "lancamentosLoja": [
+          "TAXA_ENTREGA_DINHEIRO 600"
+        ]
+      }
+    },
+    {
+      "item": "C",
+      "nome": "alerta do tempo máximo: não aos 14 min, sim aos 15",
+      "ok": true,
+      "visto": {
+        "aos14": 0,
+        "aos15": 1
+      }
+    },
+    {
+      "item": "C",
+      "nome": "chamados:mudou {motivo:\"novo\"} chegou aos 3 entregadores",
+      "ok": true,
+      "visto": [
+        "82 ms",
+        "82 ms",
+        "83 ms"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "chamados:mudou {motivo:\"aceito\"} chegou aos outros 2",
+      "ok": true,
+      "visto": [
+        "58 ms",
+        "58 ms"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "push do chamado novo vai para o online sem pendência (aparelho-1)",
+      "ok": true,
+      "visto": [
+        "ExponentPushToken[aparelho-1]",
+        "ExponentPushToken[aparelho-2]"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "push do chamado novo NÃO vai para o offline (aparelho-3)",
+      "ok": true,
+      "visto": [
+        "ExponentPushToken[aparelho-1]",
+        "ExponentPushToken[aparelho-2]"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "push do chamado novo NÃO vai para quem está com dinheiro pendente (aparelho-2)",
+      "ok": false,
+      "visto": [
+        "ExponentPushToken[aparelho-1]",
+        "ExponentPushToken[aparelho-2]"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "único livre recusou (o outro online está com dinheiro pendente): alerta na hora",
+      "ok": false,
+      "visto": {
+        "antes": 0,
+        "depois": 0
+      }
+    },
+    {
+      "item": "C",
+      "nome": "remoção só de dados para os outros Android (não para quem aceitou, não para iPhone)",
+      "ok": true,
+      "visto": {
+        "para": [
+          "ExponentPushToken[aparelho-2]"
+        ],
+        "exemplo": {
+          "to": "ExponentPushToken[aparelho-2]",
+          "data": {
+            "tipo": "chamado-removido",
+            "pedidoId": 13
+          },
+          "priority": "high",
+          "_contentAvailable": true,
+          "ttl": 1800
+        }
+      }
+    },
+    {
+      "item": "C",
+      "nome": "refação pronta: push só para o entregador dele, no canal de alarme",
+      "ok": true,
+      "visto": [
+        "ExponentPushToken[aparelho-1]"
+      ]
+    },
+    {
+      "item": "C",
+      "nome": "refação pronta repetida não toca de novo",
+      "ok": true,
+      "visto": 1
+    },
+    {
+      "item": "C",
+      "nome": "push \"Pedido cancelado\" (sem alarme) não usa o canal de alarme do Android",
+      "ok": false,
+      "visto": {
+        "to": "ExponentPushToken[aparelho-1]",
+        "title": "Pedido cancelado",
+        "body": "Pedido nº 12 cancelado, não precisa ir à loja.",
+        "data": {
+          "tipo": "pedido-cancelado",
+          "pedidoId": 13
+        },
+        "priority": "high",
+        "channelId": "chamados",
+        "ttl": 1800
+      }
+    },
+    {
+      "item": "C",
+      "nome": "app: 422 SEM_ENTREGADORES",
+      "ok": true,
+      "visto": "422 SEM_ENTREGADORES"
+    },
+    {
+      "item": "C",
+      "nome": "site: 422 SEM_ENTREGADORES",
+      "ok": true,
+      "visto": {
+        "previa": "422 SEM_ENTREGADORES",
+        "site": "422 SEM_ENTREGADORES"
+      }
+    },
+    {
+      "item": "C",
+      "nome": "retirada passa",
+      "ok": true,
+      "visto": "201"
+    },
+    {
+      "item": "C",
+      "nome": "PDV lança mesmo sem entregadores",
+      "ok": true,
+      "visto": "201"
+    },
+    {
+      "item": "C",
+      "nome": "/publico/lojas/:slug/config diz entregadoresDisponiveis: false",
+      "ok": true,
+      "visto": false
+    },
+    {
+      "item": "C",
+      "nome": "único online com dinheiro pendente: app = 422 SEM_ENTREGADORES",
+      "ok": true,
+      "visto": "422 SEM_ENTREGADORES"
+    },
+    {
+      "item": "D",
+      "nome": "aceito: o entregador recebe nome, telefone e endereço do cliente",
+      "ok": true,
+      "visto": {
+        "nome": "Cliente 17",
+        "telefone": "43991000017",
+        "endereco": "Rua 17, 1 - Casa verde (Ref.: Perto da igreja)",
+        "rua": "Rua 17, 1",
+        "complemento": "Casa verde",
+        "referencia": "Perto da igreja"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "Entregue antes do Retirei = 409 PASSO_INVALIDO",
+      "ok": true,
+      "visto": "409 PASSO_INVALIDO"
+    },
+    {
+      "item": "D",
+      "nome": "loja finalizar com entregador a caminho = 409 ENTREGA_EM_ANDAMENTO",
+      "ok": true,
+      "visto": "409 ENTREGA_EM_ANDAMENTO"
+    },
+    {
+      "item": "D",
+      "nome": "\"Saiu para entrega\" no PDV com entregador do Taaki = 409 SAIU_PELO_ENTREGADOR",
+      "ok": true,
+      "visto": "409 SAIU_PELO_ENTREGADOR"
+    },
+    {
+      "item": "D",
+      "nome": "alterar status depois do Retirei = 409 PEDIDO_COM_ENTREGADOR",
+      "ok": true,
+      "visto": "409 PEDIDO_COM_ENTREGADOR"
+    },
+    {
+      "item": "D",
+      "nome": "Pix: Entregue finaliza na hora, sem caixa, sem dinheiro pendente",
+      "ok": true,
+      "visto": {
+        "status": "FINALIZADO",
+        "caixaId": null
+      }
+    },
+    {
+      "item": "D",
+      "nome": "dinheiro pendente: aceite de outro pedido = 409 DINHEIRO_PENDENTE",
+      "ok": true,
+      "visto": {
+        "pendente": true,
+        "aceite": "409 DINHEIRO_PENDENTE"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "loja não cancela com o dinheiro com o entregador: 409 DINHEIRO_COM_ENTREGADOR",
+      "ok": true,
+      "visto": "409 DINHEIRO_COM_ENTREGADOR"
+    },
+    {
+      "item": "D",
+      "nome": "ADMIN libera: entregador volta a aceitar; o pedido continua aberto até a baixa",
+      "ok": true,
+      "visto": {
+        "lib": "200",
+        "aceite": "200",
+        "status": "SAIU_ENTREGA"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "baixa no PDV finaliza e lança TAXA_ENTREGA_DINHEIRO (taxa cheia) para a loja",
+      "ok": true,
+      "visto": [
+        "TAXA_ENTREGA_DINHEIRO 600"
+      ]
+    },
+    {
+      "item": "D",
+      "nome": "devolvido antes do entregador marcar = 409 ENTREGADOR_NAO_MARCOU",
+      "ok": true,
+      "visto": "409 ENTREGADOR_NAO_MARCOU"
+    },
+    {
+      "item": "D",
+      "nome": "não atendeu aos 4 min = 409 AINDA_NAO_PODE com os segundos",
+      "ok": true,
+      "visto": {
+        "mensagem": "Espere 5 minutos depois do \"Cheguei\" e tente ligar para o cliente.",
+        "codigo": "AINDA_NAO_PODE",
+        "detalhes": {
+          "segundos": 60
+        }
+      }
+    },
+    {
+      "item": "D",
+      "nome": "dinheiro: CANCELADO, ganho da taxa (bancado pelo Taaki), a loja não deve, cliente marcado",
+      "ok": true,
+      "visto": {
+        "status": "CANCELADO",
+        "bancado": 600,
+        "ganho": [
+          600
+        ],
+        "loja": 0,
+        "marcado": true
+      }
+    },
+    {
+      "item": "D",
+      "nome": "outra conta com o mesmo número verificado: pagar na entrega = 422 SOMENTE_PAGAMENTO_ONLINE",
+      "ok": true,
+      "visto": "422 SOMENTE_PAGAMENTO_ONLINE"
+    },
+    {
+      "item": "D",
+      "nome": "\"Desmarcar\" da conta original desmarca também o número (a outra conta volta a pagar na entrega)",
+      "ok": true,
+      "visto": {
+        "desmarcar": "200",
+        "outraContaDepois": "201"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "pago online: devolvido = FINALIZADO sem estorno no Mercado Pago",
+      "ok": true,
+      "visto": {
+        "status": "FINALIZADO"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "cliente cancela pedido em dinheiro antes do Pronto",
+      "ok": true,
+      "visto": "200"
+    },
+    {
+      "item": "D",
+      "nome": "depois do Pronto: 409 PEDIDO_PRONTO",
+      "ok": true,
+      "visto": "409 PEDIDO_PRONTO"
+    },
+    {
+      "item": "D",
+      "nome": "loja cancela antes do Retirei: aviso no socket e push, ganho zero, ocorrência",
+      "ok": true,
+      "visto": {
+        "aviso": "Pedido nº 23 cancelado, não precisa ir à loja.",
+        "ganhos": 0,
+        "ocorrencia": "CANCELADO_APOS_ACEITE"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "loja cancela depois do Retirei: \"Devolva o pedido à loja\", ganho da taxa bancado pelo Taaki",
+      "ok": true,
+      "visto": {
+        "aviso": "Pedido nº 24 cancelado. Devolva o pedido à loja.",
+        "ganho": [
+          600
+        ],
+        "bancado": 600
+      }
+    },
+    {
+      "item": "D",
+      "nome": "Pix pago cancelado pelo cliente antes do aceite: estorno total no Mercado Pago com chave de idempotência",
+      "ok": true,
+      "visto": {
+        "status": "200",
+        "refund": {
+          "url": "https://api.mercadopago.com/v1/payments/50002/refunds",
+          "metodo": "POST",
+          "headers": {
+            "authorization": "Bearer ***",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "x-idempotency-key": "e7537cd0-ca29-4fa8-b7bb-fb250b20f9de"
+          },
+          "corpo": {}
+        }
+      }
+    },
+    {
+      "item": "D",
+      "nome": "Perdi antes do Retirei = 409",
+      "ok": true,
+      "visto": "409 PASSO_INVALIDO"
+    },
+    {
+      "item": "D",
+      "nome": "Perdi: PERDA = subtotal − desconto, crédito igual da loja, REFAÇÃO na fila, pedido em preparo preso ao mesmo entregador",
+      "ok": true,
+      "visto": {
+        "perda": -2390,
+        "credito": -2390,
+        "refacao": 1,
+        "status": "EM_PREPARO"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "outro entregador não pega o pedido refeito",
+      "ok": true,
+      "visto": "409 CHAMADO_JA_ACEITO"
+    },
+    {
+      "item": "D",
+      "nome": "ADMIN finaliza: Entregue e baixa registrados, pedido FINALIZADO",
+      "ok": true,
+      "visto": {
+        "status": "200",
+        "pedido": "FINALIZADO"
+      }
+    },
+    {
+      "item": "D",
+      "nome": "ADMIN cancela com o dinheiro com o entregador: CANCELADO_COM_DINHEIRO, ganho fica, Taaki banca",
+      "ok": true,
+      "visto": {
+        "status": "200",
+        "ocorrencia": "CANCELADO_COM_DINHEIRO",
+        "ganho": [
+          600
+        ]
+      }
+    },
+    {
+      "item": "D",
+      "nome": "depois do cancelamento pelo ADMIN o entregador não fica bloqueado para sempre por \"dinheiro pendente\"",
+      "ok": true,
+      "visto": {
+        "dinheiroPendente": false,
+        "aceitos": []
+      }
+    }
+  ],
+  "todosRecusaram": {
+    "visivelParaAlguem": false,
+    "prontoDeNovo": "200",
+    "visivelDepoisDoProntoDeNovo": false,
+    "lojaFinalizaSozinha": "200",
+    "lancamentosLoja": [
+      "TAXA_ENTREGA_DINHEIRO 600"
+    ]
+  },
+  "offlineAos15": [
+    {
+      "online": false,
+      "motivoOffline": "SEM_ACEITE"
+    },
+    {
+      "online": false,
+      "motivoOffline": "SEM_ACEITE"
+    },
+    {
+      "online": false,
+      "motivoOffline": "SEM_ACEITE"
+    }
+  ],
+  "nomesDosEventos": [
+    "chamados:mudou:novo",
+    "chamados:mudou:aceito"
+  ],
+  "payloadAceito": {
+    "pedidoId": 10,
+    "motivo": "aceito",
+    "entregadorId": 6
+  },
+  "pushChamadoNovo": {
+    "para": [
+      "ExponentPushToken[aparelho-1]",
+      "ExponentPushToken[aparelho-2]"
+    ],
+    "exemplo": {
+      "to": "ExponentPushToken[aparelho-1]",
+      "title": "Novo pedido para entregar",
+      "body": "loja-a → Centro · R$ 6,00",
+      "data": {
+        "tipo": "chamado",
+        "pedidoId": 12
+      },
+      "priority": "high",
+      "channelId": "chamados",
+      "ttl": 1800
+    },
+    "urlEcabecalhos": {
+      "url": "https://exp.host/--/api/v2/push/send",
+      "headers": {
+        "accept": "application/json",
+        "content-type": "application/json",
+        "authorization": "Bearer ***"
+      }
+    }
+  },
+  "dinheiroPendenteNaLista": {
+    "podeAceitar": false,
+    "motivo": "Leve o dinheiro do pedido entregue à loja antes de aceitar outro pedido."
+  },
+  "pushRemocao": {
+    "para": [
+      "ExponentPushToken[aparelho-2]"
+    ],
+    "exemplo": {
+      "to": "ExponentPushToken[aparelho-2]",
+      "data": {
+        "tipo": "chamado-removido",
+        "pedidoId": 13
+      },
+      "priority": "high",
+      "_contentAvailable": true,
+      "ttl": 1800
+    }
+  },
+  "pushRefacao": [
+    {
+      "to": "ExponentPushToken[aparelho-1]",
+      "title": "SEU PEDIDO REFEITO ESTÁ PRONTO",
+      "body": "Buscar na loja loja-a",
+      "data": {
+        "tipo": "refacao-pronta",
+        "pedidoId": 13,
+        "numeroDia": 12,
+        "loja": "loja-a"
+      },
+      "priority": "high",
+      "channelId": "chamados",
+      "ttl": 1800
+    }
+  ],
+  "pushCancelado": {
+    "to": "ExponentPushToken[aparelho-1]",
+    "title": "Pedido cancelado",
+    "body": "Pedido nº 12 cancelado, não precisa ir à loja.",
+    "data": {
+      "tipo": "pedido-cancelado",
+      "pedidoId": 13
+    },
+    "priority": "high",
+    "channelId": "chamados",
+    "ttl": 1800
+  },
+  "desmarcarContaOriginal": {
+    "desmarcar": "200",
+    "outraContaDepois": "201"
+  },
+  "estornoEnviado": {
+    "url": "https://api.mercadopago.com/v1/payments/50002/refunds",
+    "metodo": "POST",
+    "headers": {
+      "authorization": "Bearer ***",
+      "accept": "application/json",
+      "content-type": "application/json",
+      "x-idempotency-key": "e7537cd0-ca29-4fa8-b7bb-fb250b20f9de"
+    },
+    "corpo": {}
+  },
+  "dinheiroPendenteDepoisDoCancelamento": {
+    "dinheiroPendente": false,
+    "aceitos": []
+  },
+  "erros5xx": [],
+  "resumo": {
+    "total": 57,
+    "falhas": [
+      "C: push do chamado novo NÃO vai para quem está com dinheiro pendente (aparelho-2)",
+      "C: único livre recusou (o outro online está com dinheiro pendente): alerta na hora",
+      "C: push \"Pedido cancelado\" (sem alarme) não usa o canal de alarme do Android"
+    ]
+  }
+}

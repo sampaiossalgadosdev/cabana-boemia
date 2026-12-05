@@ -1,0 +1,107 @@
+{
+  "chromePid": 12840,
+  "passos": [
+    {
+      "nome": "entregador: lista com bônus, contador de recusas e o mais antigo pulsando",
+      "ok": true,
+      "ms": 4019,
+      "visto": {
+        "contador": "Você ainda pode recusar 2 pedidos hoje.",
+        "bonus": [
+          "Inclui bônus de R$ 1,00"
+        ]
+      }
+    },
+    {
+      "nome": "entregador: recusar o chamado novo (confirmação) e o contador baixa",
+      "ok": true,
+      "ms": 531,
+      "visto": {
+        "antes": "Você ainda pode recusar 2 pedidos hoje.",
+        "depois": "Você ainda pode recusar 1 pedido hoje.",
+        "dialogos": [
+          "Recusar este pedido?\nCabana Boemia → Centro. Restam 2 recusas hoje."
+        ]
+      }
+    },
+    {
+      "nome": "entregador: no limite do dia o botão Recusar some",
+      "ok": true,
+      "ms": 885,
+      "visto": {
+        "aviso": "Você já usou as 4 recusas de hoje. Deixe o pedido tocar ou fique offline.",
+        "botoesRecusar": 0
+      }
+    },
+    {
+      "nome": "entregador: aceitar o chamado reaberto (bônus de R$ 1,00 no pedido aceito)",
+      "ok": true,
+      "ms": 998,
+      "visto": {
+        "textos": [
+          "Você recebe R$ 6,00",
+          "Você recebe R$ 6,00",
+          "Você recebe R$ 7,00 (inclui bônus de R$ 1,00)"
+        ]
+      }
+    },
+    {
+      "nome": "entregador: Retirei e Entregue (com a confirmação)",
+      "ok": true,
+      "ms": 4332,
+      "visto": {
+        "dialogos": [
+          "Entregou o pedido?\nConfirme que recebeu R$ 28,23 em dinheiro do cliente (pedido nº 7).",
+          "Leve o dinheiro à loja\nLeve R$ 28,23 à loja antes de pegar outro pedido."
+        ]
+      }
+    },
+    {
+      "nome": "entregador: extrato com o bônus",
+      "ok": true,
+      "ms": 1019,
+      "visto": {
+        "linhas": [
+          "Pedido #7 (Cabana Boemia) entregue",
+          "Pedido #1 (Cabana Boemia) entregue (inclui bônus de R$ 0,50)"
+        ]
+      }
+    },
+    {
+      "nome": "entregador 2: dinheiro pendente (faixa vermelha, nada para aceitar)",
+      "ok": true,
+      "ms": 2675,
+      "visto": {
+        "faixa": "Leve R$ 28,23 à loja (pedido nº 2) antes de pegar outro pedido."
+      }
+    },
+    {
+      "nome": "cliente verificado: sacola e checkout com o cupom",
+      "ok": true,
+      "ms": 8118,
+      "visto": {
+        "cupomNaSacola": "Cupom de lançamento: 7% de desconto, até R$ 3",
+        "cupomNoPagamento": "Cupom de lançamento: 7% de desconto, até R$ 3",
+        "faixaVerificar": null,
+        "total": "Total R$ 28,23"
+      }
+    },
+    {
+      "nome": "cliente não verificado: faixa \"verifique seu telefone\"",
+      "ok": true,
+      "ms": 8229,
+      "visto": {
+        "cupomNaSacola": null,
+        "cupomNoPagamento": null,
+        "faixaVerificar": "Verifique seu telefone para ganhar o cupom de lançamento Verificar Itens R$ 23,90 Taxa de entrega (Centro) R$ 6,00 Total R$ 29,90 Rua 11, 1 - Casa verde · (43) 99100-0011 Alterar Enviar pedido · R$ 29,90",
+        "total": "Total R$ 29,90"
+      }
+    }
+  ],
+  "errosNoConsole": [],
+  "dialogos": [
+    "Recusar este pedido?\nCabana Boemia → Centro. Restam 2 recusas hoje.",
+    "Entregou o pedido?\nConfirme que recebeu R$ 28,23 em dinheiro do cliente (pedido nº 7).",
+    "Leve o dinheiro à loja\nLeve R$ 28,23 à loja antes de pegar outro pedido."
+  ]
+}

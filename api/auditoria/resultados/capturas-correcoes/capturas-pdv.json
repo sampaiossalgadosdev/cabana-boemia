@@ -1,0 +1,133 @@
+{
+  "electronPid": 5320,
+  "appData": "C:\\Users\\sampa\\AppData\\Local\\Temp\\pdv-correcoes-NvfMgO",
+  "passos": [
+    {
+      "nome": "login do dono",
+      "ok": true,
+      "visto": true
+    },
+    {
+      "nome": "painel de delivery com as situações",
+      "ok": true,
+      "visto": {
+        "situacoes": [
+          "Chamando entregador",
+          "reaberto",
+          "motoboy da loja",
+          "saiu para entrega",
+          "Cliente não atendeu",
+          "REFAÇÃO",
+          "Dinheiro pendente"
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: chamado disponível com o botão \"Entregar com motoboy da loja\"",
+      "ok": true,
+      "visto": {
+        "botaoSumiu": true
+      }
+    },
+    {
+      "nome": "detalhe: reaberto (chamando, bônus)",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": true,
+        "trecho": [
+          "Chamando entregador há 15 min · reaberto 2 vezes",
+          "Entregar com motoboy da loja",
+          "Dinheiro · na entrega"
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: saiu para entrega (sem o botão)",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "Saiu para entrega · App",
+          "Entregador 1 saiu para entrega",
+          "Ligar para o entregador",
+          "WhatsApp do entregador",
+          "Dinheiro · na entrega",
+          "Quem finaliza a entrega é o entregador do Taaki."
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: cliente não atendeu",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "Saiu para entrega · App",
+          "Cliente não atendeu: Entregador 3 voltando para a loja",
+          "Ligar para o entregador",
+          "WhatsApp do entregador",
+          "Dinheiro · na entrega",
+          "Quem finaliza a entrega é o entregador do Taaki.",
+          "Pedido devolvido: cliente não atendeu"
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: refação",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "REFAÇÃO: pedido perdido por Entregador 3. Refaça e marque \"Refação pronta\".",
+          "Refação pronta (avisar o entregador)",
+          "Ligar para o entregador",
+          "WhatsApp do entregador",
+          "Dinheiro · na entrega",
+          "Quem finaliza a entrega é o entregador do Taaki."
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: dinheiro pendente",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "Saiu para entrega · App",
+          "Dinheiro pendente com Entregador 2: R$ 28,23 (dar baixa ao receber)",
+          "Ligar para o entregador",
+          "WhatsApp do entregador",
+          "Dinheiro · na entrega",
+          "Recebi o dinheiro do entregador"
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: entregue pela loja (Saiu para entrega no menu)",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "Entrega pelo motoboy da loja (a taxa fica com a loja)",
+          "Dinheiro · na entrega",
+          "Saiu para entrega",
+          "Pedido devolvido: cliente não atendeu",
+          "Finalizar"
+        ]
+      }
+    },
+    {
+      "nome": "detalhe: em preparo (Pronto)",
+      "ok": true,
+      "visto": {
+        "temBotaoMotoboy": false,
+        "trecho": [
+          "Pronto (chamar entregador)",
+          "Dinheiro · na entrega",
+          "Finalizar"
+        ]
+      }
+    }
+  ],
+  "errosNoConsole": []
+}

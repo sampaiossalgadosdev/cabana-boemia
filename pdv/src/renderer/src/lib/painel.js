@@ -261,7 +261,12 @@ export const seloEstorno = (p) => (pagoOnline(p) ? (SELOS_ESTORNO[p.pagamentoOnl
  * entrega, com os entregadores do Taaki (`entregaPlataforma`). Os outros: "Finalizar".
  */
 export const recebeDinheiro = (p) =>
-  !pagoOnline(p) && Boolean(p?.entregaPlataforma) && !p.entregaPelaLojaEm && p.formaPagamento === 'DINHEIRO' && !p.pagoEm;
+  !pagoOnline(p) &&
+  Boolean(p?.entregaPlataforma) &&
+  !p.entregaPelaLojaEm &&
+  p.chamado?.status === 'ACEITO' &&
+  p.formaPagamento === 'DINHEIRO' &&
+  !p.pagoEm;
 export const rotuloFinalizar = (p) =>
   dinheiroPendente(p?.chamado) ? 'Recebi o dinheiro do entregador' : recebeDinheiro(p) ? 'Recebi o dinheiro' : 'Finalizar';
 
@@ -295,8 +300,12 @@ const aceito = (p) => (p?.chamado?.status === 'ACEITO' ? p.chamado : null);
 /** Entregador do Taaki com o pedido e ainda sem "Entregue": quem finaliza é ele (a API recusa). */
 export const entregaEmAndamento = (p) => Boolean(aceito(p) && !aceito(p).entregueEm);
 
-/** A loja pode finalizar (ou dar a baixa do dinheiro)? */
-export const podeFinalizar = (p) => estaAberto(p) && !entregaEmAndamento(p);
+/**
+ * A loja pode finalizar (ou dar a baixa do dinheiro)? Não com o entregador do Taaki levando, nem
+ * com o chamado ainda chamando (auditoria: o caminho é "Entregar com motoboy da loja", que tira o
+ * pedido dos entregadores; finalizar direto seria uma entrega da loja sem ela perceber).
+ */
+export const podeFinalizar = (p) => estaAberto(p) && !entregaEmAndamento(p) && p?.chamado?.status !== 'DISPONIVEL';
 
 /** Refação (pedido perdido pelo entregador): o "Pronto" avisa só o entregador dele. */
 export const podeMarcarRefacaoPronta = (p) => estaAberto(p) && Boolean(aceito(p)?.refacaoDesde && !aceito(p).refacaoProntaEm);

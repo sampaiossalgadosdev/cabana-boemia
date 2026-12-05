@@ -137,14 +137,17 @@ export default {
       },
     ],
     // Push do chamado do entregador: som de alarme próprio (o canal "chamados" do Android é
-    // criado pelo app com esse som, no volume de alarme). iOS: só notificações visíveis
-    // (sem segundo plano: o "já aceito" aparece ao tocar).
+    // criado pelo app com esse som, no volume de alarme, só para chamado e refação). Os outros
+    // avisos vão no canal "avisos" (normal, som padrão, respeita o Não perturbe), que é também o
+    // padrão: uma notificação sem canal (ou antes de o app criar os canais) nunca toca como alarme
+    // nem cria o "chamados" sem o som. iOS: só notificações visíveis (sem segundo plano: o "já
+    // aceito" aparece ao tocar).
     [
       'expo-notifications',
       {
         sounds: ['./assets/sons/alarme_chamado.wav'],
         color: '#F26B1D',
-        defaultChannel: 'chamados',
+        defaultChannel: 'avisos',
         mode: 'production',
         enableBackgroundRemoteNotifications: false,
       },

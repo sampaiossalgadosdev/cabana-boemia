@@ -9,8 +9,11 @@ import {
   NOME_SITUACAO,
   podeFinalizarPeloEntregador,
   podeLiberar,
+  textoEsperando,
   textoFinalizar,
+  textoFinalizarPelaLoja,
   textoLiberar,
+  textoReabrir,
 } from '../lib/entregas.js';
 
 /**
@@ -18,17 +21,20 @@ import {
  * pendente: "Liberar entregador"; celular sem bateria: "Finalizar pelo entregador"), as
  * ocorrências (cliente não atendeu, cancelado depois do aceite, pedido perdido) e os clientes
  * marcados (só pagamento online; "Desmarcar"). Tudo que o ADMIN faz fica registrado no nome dele.
+ * Auditoria: chamados esperando entregador, com "Reabrir chamado" (sem bônus) e "Finalizar (entrega
+ * pela loja)" (a taxa fica com a loja).
  */
 export function TelaEntregas() {
   const [tipo, setTipo] = useState('');
   const entregas = useCarregar(() => api.plataforma.entregas.emAndamento());
+  const esperando = useCarregar(() => api.plataforma.entregas.esperando());
   const ocorrencias = useCarregar(() => api.plataforma.entregas.ocorrencias(tipo || undefined), [tipo]);
   const clientes = useCarregar(() => api.plataforma.entregas.clientesMarcados());
   const [confirmar, setConfirmar] = useState(null);
   const avisar = useAvisar();
 
   const recarregar = async () => {
-    await Promise.all([entregas.recarregar(), ocorrencias.recarregar(), clientes.recarregar()]);
+    await Promise.all([entregas.recarregar(), esperando.recarregar(), ocorrencias.recarregar(), clientes.recarregar()]);
   };
 
   return (
@@ -41,6 +47,88 @@ export function TelaEntregas() {
       </div>
 
       <section className="cartao tabela-rolagem">
+        <div className="cartao__topo">
+          <h2 className="cartao__titulo">Esperando entregador</h2>
+        </div>
+        <EstadoCarga carga={esperando}>
+          {({ chamados }) =>
+            chamados.length === 0 ? (
+              <p className="estado">Nenhum chamado esperando entregador.</p>
+            ) : (
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Pedido</th>
+                    <th>Loja</th>
+                    <th>Desde</th>
+                    <th>Situação</th>
+                    <th className="fim">
+                      <span className="visualmente-oculto">Ações</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {chamados.map((c) => (
+                    <tr key={c.pedidoId}>
+                      <td>
+                        nº {c.numeroDia ?? '—'} <span className="suave">· {c.cliente} · {c.bairroNome}</span>
+                      </td>
+                      <td>{c.loja.nome}</td>
+                      <td>{formatarDataHora(c.disponivelDesde)}</td>
+                      <td style={{ whiteSpace: 'normal' }}>
+                        Entregador recebe {formatarReais(c.valorEntregadorCentavos)}
+                        {textoEsperando(c, formatarReais) && <span className="suave"> · {textoEsperando(c, formatarReais)}</span>}
+                      </td>
+                      <td className="fim">
+                        <div className="acoes">
+                          <button
+                            type="button"
+                            className="botao botao--pequeno"
+                            onClick={() =>
+                              setConfirmar({
+                                titulo: 'Reabrir o chamado?',
+                                texto: textoReabrir(c),
+                                confirmar: 'Reabrir chamado',
+                                acao: async () => {
+                                  await api.plataforma.entregas.reabrir(c.pedidoId);
+                                  avisar('Chamado reaberto.');
+                                  await recarregar();
+                                },
+                              })
+                            }
+                          >
+                            Reabrir chamado
+                          </button>
+                          <button
+                            type="button"
+                            className="botao botao--pequeno"
+                            onClick={() =>
+                              setConfirmar({
+                                titulo: 'Finalizar como entrega da loja?',
+                                texto: textoFinalizarPelaLoja(c),
+                                confirmar: 'Finalizar',
+                                acao: async () => {
+                                  await api.plataforma.entregas.finalizar(c.pedidoId);
+                                  avisar('Pedido finalizado: entregue pela loja.');
+                                  await recarregar();
+                                },
+                              })
+                            }
+                          >
+                            Finalizar (entrega da loja)
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          }
+        </EstadoCarga>
+      </section>
+
+      <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
         <div className="cartao__topo">
           <h2 className="cartao__titulo">Em andamento</h2>
         </div>

@@ -529,6 +529,8 @@ export function pedidoDaEquipe(p) {
     // Etapa 3: "Não entregue: cliente não atendeu" e "Cancelado pelo cliente" (o PDV destaca).
     naoEntregueEm: p.naoEntregueEm ?? null,
     canceladoPeloCliente: Boolean(p.canceladoPeloCliente),
+    // Auditoria: a loja entregou com o motoboy dela (a taxa fica com ela).
+    entregaPelaLojaEm: p.entregaPelaLojaEm ?? null,
     // Chamado do entregador do Taaki: situação e, depois do aceite, o nome e o telefone dele.
     chamado: p.chamado
       ? {
@@ -546,6 +548,8 @@ export function pedidoDaEquipe(p) {
           dinheiroCentavos: p.chamado.dinheiroCentavos ?? null,
           dinheiroRecebidoEm: p.chamado.dinheiroRecebidoEm ?? null,
           dinheiroLiberadoEm: p.chamado.dinheiroLiberadoEm ?? null,
+          reaberturas: p.chamado.reaberturas ?? 0,
+          bonusCentavos: p.chamado.bonusCentavos ?? 0,
           entregador: p.chamado.entregador ? { nome: p.chamado.entregador.usuario.nome, telefone: p.chamado.entregador.telefone } : null,
         }
       : null,
@@ -1357,8 +1361,9 @@ export async function alterarStatus(lojaId, id, status, agora = new Date()) {
       throw new ErroHttp(409, 'O pedido já está com o entregador do Taaki: a loja não muda mais o status.', { codigo: 'PEDIDO_COM_ENTREGADOR' });
     }
     if (status === 'SAIU_ENTREGA') {
-      const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true, enderecoTexto: true, retirarNoBalcao: true } });
-      if (entregaPeloTaaki(p)) {
+      const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true, enderecoTexto: true, retirarNoBalcao: true, entregaPelaLojaEm: true } });
+      // Entrega pela loja (o motoboy dela leva): a loja marca a saída normalmente.
+      if (entregaPeloTaaki(p) && !p.entregaPelaLojaEm) {
         throw new ErroHttp(409, 'Com entregador do Taaki, quem marca a saída é o entregador ("Retirei").', { codigo: 'SAIU_PELO_ENTREGADOR' });
       }
     }
@@ -1478,9 +1483,13 @@ export async function cancelarNaTransacao(
     throw pedidoEncerrado(atual.status);
   }
   if (peloCliente) await tx.pedido.update({ where: { id }, data: { canceladoPeloCliente: true } });
+  // Trava a linha do chamado ANTES de ler (ordem pedido → chamado, a mesma da entrega): um aceite ao
+  // mesmo tempo ou termina antes (e este cancelamento o vê: ocorrência + aviso ao entregador) ou
+  // espera e encontra o chamado encerrado (409 CHAMADO_ENCERRADO). Auditoria de 05/12/2026.
+  await tx.$queryRaw`SELECT "pedidoId" FROM "ChamadoEntrega" WHERE "pedidoId" = ${id} FOR UPDATE`;
   const chamado = await tx.chamadoEntrega.findUnique({
     where: { pedidoId: id },
-    select: { status: true, entregadorId: true, entregueEm: true, retiradoEm: true, naoAtendidoEm: true, dinheiroCentavos: true, dinheiroRecebidoEm: true, ganhoEntregadorCentavos: true },
+    select: { status: true, entregadorId: true, entregueEm: true, retiradoEm: true, naoAtendidoEm: true, dinheiroCentavos: true, dinheiroRecebidoEm: true, ganhoEntregadorCentavos: true, bonusCentavos: true },
   });
   const aceito = chamado?.status === 'ACEITO' ? chamado : null;
   // Entregadores, Etapa 4: entregue em dinheiro e sem a baixa da loja = o dinheiro está com o
@@ -1497,7 +1506,8 @@ export async function cancelarNaTransacao(
   // - já entregue em dinheiro (só o ADMIN chega aqui): a taxa dele fica, o Taaki banca e o ADMIN resolve.
   if (aceito && !devolucao) {
     const p = await tx.pedido.findUnique({ where: { id }, select: { valorEntregadorCentavos: true } });
-    const taxa = p?.valorEntregadorCentavos ?? 0;
+    // A taxa dele + o bônus das reaberturas (pago pelo Taaki).
+    const taxa = (p?.valorEntregadorCentavos ?? 0) + (aceito.bonusCentavos ?? 0);
     let tipo = 'CANCELADO_APOS_ACEITE';
     let detalhe = peloCliente ? 'Cancelado pelo cliente' : usuarioId ? 'Cancelado pela loja ou pelo Taaki' : 'Cancelado';
     if (aceito.entregueEm) {

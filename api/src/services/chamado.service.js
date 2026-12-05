@@ -7,11 +7,17 @@
  *   mesmo tempo não furam o agrupamento), confere online, a regra dos 10 minutos e o mesmo
  *   bairro, e faz o UPDATE condicionado ao chamado ainda DISPONIVEL (só um vence; o outro leva
  *   409 CHAMADO_JA_ACEITO "Pedido já aceito por outro entregador").
- * - Recusa (`recusar`): o pedido some só para quem recusou; conta nas recusas seguidas (offline
- *   no limite). Todos os online recusaram = alerta CHAMADO_SEM_ACEITE na hora.
- * - Rotina de 1 minuto (`iniciarRotinaChamados`): "chamado disponível" de cada online (base do
- *   offline por falta de aceite), o offline em si e o alerta do tempo máximo (`esperaChamadoMin`).
- *   O pedido nunca é cancelado sozinho.
+ * - Recusa (`recusar`): o pedido some só para quem recusou; no máximo `recusasPorDiaMax` por dia
+ *   (409 LIMITE_RECUSAS). Todos os elegíveis (online, sem dinheiro pendente) recusaram = o chamado
+ *   REABRE na hora (`reabrirSeTodosRecusaram`: as recusas são apagadas, todos recebem de novo, o
+ *   entregador ganha um bônus pago pelo Taaki até o teto; o ADMIN recebe o alerta uma vez). O
+ *   ADMIN também reabre pela tela Entregas (`reabrirPeloAdmin`, sem bônus).
+ * - Rotina de 1 minuto (`iniciarRotinaChamados`): "chamado disponível" de cada online livre (base do
+ *   offline por falta de aceite; quem está no meio de uma entrega não conta), o offline em si, a
+ *   reabertura dos recusados por todos e o alerta do tempo máximo (`esperaChamadoMin`). O pedido
+ *   nunca é cancelado sozinho.
+ * - "Entregar com motoboy da loja" (`entregarPelaLoja`, PDV, só com o chamado disponível): o chamado
+ *   encerra, sai dos entregadores e a taxa fica com a loja.
  * - Pedido finalizado ou cancelado: o chamado encerra (`encerrarNaTransacao`) e sai de todos.
  */
 import { prisma } from '../lib/prisma.js';
@@ -20,7 +26,6 @@ import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
 import { enviadorPush, tokenExpoValido } from '../lib/push.js';
 import { avaliarChamados, dinheiroPendente, situacaoDaEntrega, partesDoEndereco, valorDaPerda } from '@restaurante/shared/chamado';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
-import { paraCampoData } from '../lib/fuso.js';
 import * as repo from '../repositories/chamado.repository.js';
 import * as entregadorRepo from '../repositories/entregador.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
@@ -29,8 +34,10 @@ import * as entregadorService from './entregador.service.js';
 import { criarAlerta } from './alerta.service.js';
 import { OPCOES_TRANSACAO, STATUS_ABERTOS, ehDaLoja, pedidoDaEquipe } from './pedido.service.js';
 
-/** Canal do Android (criado no app com o som de alarme): o nome é o mesmo dos dois lados. */
+/** Canal do Android (criado no app com o som de alarme): o nome é o mesmo dos dois lados. Só chamado e refação. */
 export const CANAL_ANDROID_CHAMADOS = 'chamados';
+/** Canal dos avisos sem alarme (importância normal, som padrão, respeita o Não perturbe). */
+export const CANAL_ANDROID_AVISOS = 'avisos';
 /** Som próprio do chamado (arquivo incluído no build do app). */
 export const SOM_CHAMADO = 'alarme_chamado.wav';
 
@@ -63,6 +70,9 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
     }
     // Refação (Etapa 3): o pedido perdido foi refeito; o "Pronto" avisa só o entregador dele.
     const existente = await repo.buscar(pedidoId, tx);
+    if (atual.entregaPelaLojaEm) {
+      throw new ErroHttp(409, 'Este pedido está com o motoboy da loja.', { codigo: 'ENTREGA_PELA_LOJA' });
+    }
     if (existente?.status === 'ACEITO' && existente.refacaoDesde) {
       if (!existente.refacaoProntaEm) {
         await repo.atualizar(pedidoId, { refacaoProntaEm: agora }, tx);
@@ -93,6 +103,12 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
 
 // ───────── App do entregador ─────────
 
+/**
+ * O que o entregador recebe neste pedido: a taxa dele + o bônus das reaberturas (pago pelo Taaki).
+ * É o valor do card, do pedido aceito e do ganho no fechamento.
+ */
+export const ganhoDoChamado = (c) => (c.pedido?.valorEntregadorCentavos ?? 0) + (c.bonusCentavos ?? 0);
+
 /** Card de um chamado disponível (antes do aceite: nada do cliente). */
 function cardDoChamado(c) {
   const p = c.pedido;
@@ -100,7 +116,10 @@ function cardDoChamado(c) {
     pedidoId: c.pedidoId,
     loja: { nome: p.loja.nome, logoUrl: p.loja.logoUrl ?? null },
     bairroNome: c.bairroNome,
-    valorEntregadorCentavos: p.valorEntregadorCentavos ?? 0,
+    // Já com o bônus (o app mostra "inclui bônus de R$ 0,50").
+    valorEntregadorCentavos: ganhoDoChamado(c),
+    bonusCentavos: c.bonusCentavos ?? 0,
+    reaberturas: c.reaberturas ?? 0,
     formaPagamento: p.formaPagamento,
     pagoOnline: Boolean(p.meioOnline),
     disponivelDesde: c.disponivelDesde,
@@ -135,7 +154,8 @@ export function pedidoAceito(c, esperaMin = null) {
     // "Perdi/derrubei": o desconto que a tela mostra antes de confirmar (produtos sem a taxa).
     valorPerdaCentavos: valorDaPerda(p),
     bairroNome: c.bairroNome,
-    valorEntregadorCentavos: p.valorEntregadorCentavos ?? 0,
+    valorEntregadorCentavos: ganhoDoChamado(c),
+    bonusCentavos: c.bonusCentavos ?? 0,
     formaPagamento: p.formaPagamento,
     pagoOnline: Boolean(p.meioOnline),
     pagoAgora: Boolean(p.pagoEm),
@@ -170,6 +190,9 @@ async function avaliadosPara(usuarioId, agora, db = prisma) {
   return { avaliados, visiveis, bairrosEmAndamento, pendentes };
 }
 
+/** Recusas do dia para a tela (o app tira o "Recusar" quando acabam). */
+const paraAppRecusas = (e) => ({ recusasHoje: e.recusasHoje, recusasMax: e.recusasMax, recusasRestantes: e.recusasRestantes });
+
 const MOTIVO_DINHEIRO = 'Leve o dinheiro do pedido entregue à loja antes de aceitar outro pedido.';
 
 /**
@@ -182,7 +205,8 @@ export async function listarParaEntregador(usuarioId, agora = new Date()) {
   const { esperaClienteNaoAtendeuMin } = await configuracao.obter();
   const aceitos = (await repo.aceitosDo(usuarioId)).map((c) => pedidoAceito(c, esperaClienteNaoAtendeuMin));
   const pendente = aceitos.some((a) => a.dinheiroPendente);
-  const base = { aceitos, dinheiroPendente: pendente, esperaClienteNaoAtendeuMin };
+  const estado = paraAppRecusas(await entregadorService.meuEstado(usuarioId, agora));
+  const base = { aceitos, dinheiroPendente: pendente, esperaClienteNaoAtendeuMin, ...estado };
   if (!eu.online) return { online: false, chamados: [], bairrosEmAndamento: [], ...base };
   const { avaliados, visiveis, bairrosEmAndamento } = await avaliadosPara(usuarioId, agora);
   const porId = new Map(visiveis.map((c) => [c.pedidoId, c]));
@@ -245,12 +269,8 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
       if (depois?.status === 'ENCERRADO') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
       throw jaAceito();
     }
-    // Aceitar zera as recusas seguidas e o "chamado disponível" (o tempo sem aceite recomeça).
-    await entregadorRepo.atualizar(
-      usuarioId,
-      { recusasSeguidas: 0, recusasDia: paraCampoData(entregadorService.diaDosEntregadores(agora)), chamadoDisponivelDesde: null },
-      tx,
-    );
+    // Aceitar zera o "chamado disponível" (o tempo sem aceite recomeça). As recusas do dia continuam.
+    await entregadorRepo.atualizar(usuarioId, { chamadoDisponivelDesde: null }, tx);
     return repo.buscar(pedidoId, tx);
   }, OPCOES_TRANSACAO);
 
@@ -265,28 +285,95 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
 const jaAceito = () => new ErroHttp(409, 'Pedido já aceito por outro entregador.', { codigo: 'CHAMADO_JA_ACEITO' });
 
 /**
- * Recusa: o pedido some só para ele e conta nas recusas seguidas (no limite, offline). Se
- * nenhum entregador online ficou sem recusar, alerta o ADMIN na hora (CHAMADO_SEM_ACEITE).
+ * Recusa: o pedido some só para ele e conta nas recusas do dia (no limite, 409 LIMITE_RECUSAS).
+ * Se todos os elegíveis recusaram, o chamado reabre na hora (com o bônus).
  */
 export async function recusar(usuarioId, pedidoId, agora = new Date()) {
   const atual = await repo.buscar(pedidoId);
   if (!atual) throw naoEncontrado();
   if (atual.status !== 'DISPONIVEL') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
-  const novo = await repo.registrarRecusa(pedidoId, usuarioId);
-  let resultado = { entregador: await entregadorService.meuEstado(usuarioId, agora), ficouOffline: false };
-  if (novo) resultado = await entregadorService.registrarRecusa(usuarioId, agora);
+  const { entregador } = await entregadorService.registrarRecusa(usuarioId, pedidoId, agora);
   emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'recusado' }, usuarioId);
-  if (resultado.ficouOffline) emitirParaEntregadores('entregador:estado', resultado.entregador, usuarioId);
   await recalcularDisponiveis(agora);
-  await alertarSeTodosRecusaram(pedidoId, agora);
-  return resultado;
+  const reaberto = await reabrirSeTodosRecusaram(pedidoId, agora);
+  // `ficouOffline` fica pela compatibilidade com o app anterior (recusa não deixa mais offline).
+  return { entregador, ficouOffline: false, reaberto: Boolean(reaberto) };
 }
 
-/** Todos os online (ativos) recusaram (ou não sobrou ninguém online): alerta na hora, uma vez. */
-async function alertarSeTodosRecusaram(pedidoId, agora) {
-  const [online, recusas] = await Promise.all([repo.onlineAtivos(), repo.recusasDoChamado(pedidoId)]);
-  if (online.some((e) => !recusas.has(e.usuarioId))) return false;
-  return alertarChamado(pedidoId, agora, 'Todos os entregadores online recusaram');
+/** Bônus depois de mais uma reabertura automática: soma, sem passar do teto (ou mantém, se já passou). */
+export function bonusDepoisDaReabertura(atual, { bonusReaberturaCentavos, bonusReaberturaTetoCentavos }) {
+  if (atual >= bonusReaberturaTetoCentavos) return atual;
+  return Math.min(atual + bonusReaberturaCentavos, bonusReaberturaTetoCentavos);
+}
+
+/**
+ * Todos os entregadores elegíveis (online, ativos, sem dinheiro pendente) recusaram o chamado?
+ * Reabre NA HORA: apaga as recusas, soma o bônus (até o teto; depois continua reabrindo sem
+ * aumentar), avisa todos (socket + alarme) e, na primeira vez do chamado, alerta o ADMIN. Sem
+ * nenhum elegível online: só o alerta (ninguém para reabrir). Com a linha do chamado travada:
+ * duas recusas ao mesmo tempo reabrem uma vez só. Devolve o chamado reaberto ou null. Nunca lança.
+ */
+export async function reabrirSeTodosRecusaram(pedidoId, agora = new Date()) {
+  try {
+    const config = await configuracao.obter();
+    const r = await prisma.$transaction(async (tx) => {
+      const c = await repo.travar(pedidoId, tx);
+      if (!c || c.status !== 'DISPONIVEL') return null;
+      const [ids, recusas] = await Promise.all([entregadorService.elegiveis(tx), repo.recusasDoChamado(pedidoId, tx)]);
+      if (!recusas.size) return null;
+      if (!ids.length) return { semNinguem: true };
+      if (ids.some((id) => !recusas.has(id))) return null;
+      await repo.apagarRecusas(pedidoId, tx);
+      const bonusCentavos = bonusDepoisDaReabertura(c.bonusCentavos ?? 0, config);
+      await repo.atualizar(pedidoId, { reaberturas: { increment: 1 }, reabertoEm: agora, bonusCentavos }, tx);
+      return { chamado: await repo.buscar(pedidoId, tx) };
+    }, OPCOES_TRANSACAO);
+    if (!r) return null;
+    if (r.semNinguem) {
+      await alertarChamado(pedidoId, agora, 'Nenhum entregador disponível online para o pedido');
+      return null;
+    }
+    await depoisDeReabrir(r.chamado, agora);
+    const bonus = r.chamado.bonusCentavos ? ` (bônus do entregador agora ${formatarDinheiro(r.chamado.bonusCentavos)})` : '';
+    await alertarChamado(pedidoId, agora, `Todos os entregadores recusaram: o chamado reabriu sozinho${bonus}`);
+    return r.chamado;
+  } catch (err) {
+    console.warn(`[chamados] reabertura falhou: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * ADMIN (tela Entregas): reabre o chamado disponível (apaga as recusas e avisa todos de novo),
+ * sem bônus e sem alerta. Encerrado ou já aceito = 409.
+ */
+export async function reabrirPeloAdmin(pedidoId, agora = new Date()) {
+  const c = await prisma.$transaction(async (tx) => {
+    const atual = await repo.travar(pedidoId, tx);
+    if (!atual) throw naoEncontrado();
+    if (atual.status !== 'DISPONIVEL') {
+      throw new ErroHttp(409, atual.status === 'ACEITO' ? 'Um entregador já aceitou este pedido.' : 'Este chamado já foi encerrado.', {
+        codigo: atual.status === 'ACEITO' ? 'CHAMADO_JA_ACEITO' : 'CHAMADO_ENCERRADO',
+      });
+    }
+    await repo.apagarRecusas(pedidoId, tx);
+    await repo.atualizar(pedidoId, { reaberturas: { increment: 1 }, reabertoEm: agora }, tx);
+    return repo.buscar(pedidoId, tx);
+  }, OPCOES_TRANSACAO);
+  await depoisDeReabrir(c, agora);
+  return { pedidoId, reaberturas: c.reaberturas, bonusCentavos: c.bonusCentavos };
+}
+
+/** Depois de reabrir: o pedido volta para todos (tela + alarme) e o PDV vê o bônus. */
+async function depoisDeReabrir(c, agora) {
+  emitirParaEntregadores('chamados:mudou', { pedidoId: c.pedidoId, motivo: 'reaberto' });
+  try {
+    emitirParaEquipe(c.lojaId, 'pedido:atualizado', pedidoDaEquipe(await pedidoRepo.buscarPorId(c.pedidoId)));
+  } catch (err) {
+    console.warn(`[chamados] aviso da reabertura ao PDV falhou: ${err.message}`);
+  }
+  await recalcularDisponiveis(agora);
+  await notificarNovo(c.pedidoId);
 }
 
 async function alertarChamado(pedidoId, agora, motivo) {
@@ -299,6 +386,41 @@ async function alertarChamado(pedidoId, agora, motivo) {
     mensagem: `${motivo}: pedido nº ${c.pedido.numeroDia ?? pedidoId} de ${c.pedido.loja.nome} para ${c.bairroNome}, esperando entregador desde ${c.disponivelDesde.toISOString()}. O pedido continua disponível.`,
   });
   return true;
+}
+
+// ───────── Entrega pela loja (PDV) ─────────
+
+/**
+ * "Entregar com motoboy da loja" (PDV): só enquanto o chamado está disponível (ninguém aceitou;
+ * aceito = 409 ENTREGA_EM_ANDAMENTO). O chamado encerra e sai dos entregadores, a ocorrência fica
+ * registrada e o pedido segue como entrega própria (a loja marca "Saiu para entrega" e finaliza
+ * normalmente; a taxa fica com ela no livro-razão).
+ */
+export async function entregarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date() } = {}) {
+  const pedido = await prisma.$transaction(async (tx) => {
+    const c = await repo.travarParaEntrega(pedidoId, tx);
+    const p = await pedidoRepo.buscarPorId(pedidoId, tx);
+    if (!ehDaLoja(p, lojaId) || p.canal === 'SALAO') throw naoEncontrado();
+    if (!STATUS_ABERTOS.includes(p.status)) {
+      throw new ErroHttp(409, `Pedido já está ${p.status === 'CANCELADO' ? 'cancelado' : 'finalizado'}`, { codigo: 'PEDIDO_ENCERRADO' });
+    }
+    if (c?.status === 'ACEITO') {
+      throw new ErroHttp(409, 'Um entregador do Taaki já aceitou este pedido. Quem finaliza é o entregador.', { codigo: 'ENTREGA_EM_ANDAMENTO' });
+    }
+    if (c?.status !== 'DISPONIVEL') {
+      throw new ErroHttp(409, 'Este pedido não está chamando entregador do Taaki.', { codigo: 'SEM_CHAMADO' });
+    }
+    await repo.encerrar(pedidoId, agora, tx);
+    await tx.pedido.update({ where: { id: pedidoId }, data: { entregaPelaLojaEm: agora } });
+    await tx.ocorrenciaEntrega.create({
+      data: { tipo: 'ENTREGA_PELA_LOJA', pedidoId, lojaId, detalhe: 'A loja entregou com o motoboy dela: a taxa fica com a loja', registradoPorId: usuarioId, criadoEm: agora },
+    });
+    return pedidoRepo.buscarPorId(pedidoId, tx);
+  }, OPCOES_TRANSACAO);
+  const equipe = pedidoDaEquipe(pedido);
+  emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
+  await avisarEncerrado(pedidoId, agora);
+  return equipe;
 }
 
 // ───────── Encerramento (finalizar / cancelar) ─────────
@@ -331,7 +453,13 @@ export async function recalcularDisponiveis(agora = new Date()) {
   try {
     const online = await repo.onlineAtivos();
     if (!online.length) return;
+    // Quem está no meio de uma entrega não conta (nunca cai por SEM_ACEITE; vai ficar livre logo).
+    const ocupados = await repo.ocupados();
     for (const e of online) {
+      if (ocupados.has(e.usuarioId)) {
+        if (e.chamadoDisponivelDesde) await entregadorService.marcarChamadoDisponivel(e.usuarioId, null);
+        continue;
+      }
       const { avaliados } = await avaliadosPara(e.usuarioId, agora);
       const aceitaveis = avaliados.filter((a) => a.podeAceitar);
       if (!aceitaveis.length) {
@@ -346,9 +474,13 @@ export async function recalcularDisponiveis(agora = new Date()) {
   }
 }
 
-/** Rotina de 1 minuto: alerta do tempo máximo, "chamado disponível" e o offline por falta de aceite. */
+/**
+ * Rotina de 1 minuto: reabre os recusados por todos (ex.: alguém ficou offline ou levou o dinheiro à
+ * loja), alerta do tempo máximo, "chamado disponível" e o offline por falta de aceite.
+ */
 export async function rodarRotina(agora = new Date()) {
   const { esperaChamadoMin } = await configuracao.obter();
+  for (const pedidoId of await repo.disponiveisComRecusa()) await reabrirSeTodosRecusaram(pedidoId, agora);
   for (const c of await repo.semAceiteHaMuito(new Date(agora.getTime() - esperaChamadoMin * 60_000))) {
     await alertarChamado(c.pedidoId, agora, `Sem aceite há mais de ${esperaChamadoMin} minutos`);
   }
@@ -368,9 +500,17 @@ export function iniciarRotinaChamados({ intervaloMs = 60_000 } = {}) {
   return () => clearInterval(timer);
 }
 
-/** Ficou online: talvez já haja chamado para ele. Nunca lança. */
+/**
+ * Ficou online ou offline: talvez já haja chamado para ele; e, se quem não tinha recusado saiu, os
+ * recusados pelos que ficaram reabrem. Nunca lança.
+ */
 export async function aoMudarOnline(agora = new Date()) {
   await recalcularDisponiveis(agora);
+  try {
+    for (const pedidoId of await repo.disponiveisComRecusa()) await reabrirSeTodosRecusaram(pedidoId, agora);
+  } catch (err) {
+    console.warn(`[chamados] reabertura ao mudar online falhou: ${err.message}`);
+  }
 }
 
 // ───────── Push ─────────
@@ -393,7 +533,8 @@ async function enviar(mensagens) {
 
 /**
  * Notificação para um entregador só (Etapa 3: refação pronta e pedido cancelado). `alarme`: no canal
- * de alarme (Android) e com o som próprio (iOS). Nunca lança.
+ * de alarme (Android) e com o som próprio (iOS); sem alarme, no canal `avisos` (som padrão, respeita
+ * o Não perturbe). Nunca lança.
  */
 export async function notificarEntregador(usuarioId, { title, body, data, alarme = false }) {
   try {
@@ -403,8 +544,8 @@ export async function notificarEntregador(usuarioId, { title, body, data, alarme
       title,
       body,
       data,
-      priority: 'high',
-      channelId: CANAL_ANDROID_CHAMADOS,
+      priority: alarme ? 'high' : 'normal',
+      channelId: alarme ? CANAL_ANDROID_CHAMADOS : CANAL_ANDROID_AVISOS,
       ...(d.plataforma === 'ios' ? { sound: alarme ? SOM_CHAMADO : 'default', ...(alarme && { interruptionLevel: 'time-sensitive' }) } : {}),
       ttl: 60 * 30,
     }));
@@ -415,16 +556,17 @@ export async function notificarEntregador(usuarioId, { title, body, data, alarme
 }
 
 /**
- * Chamado novo: notificação com o alarme para os online que não recusaram. Android: canal
+ * Chamado novo (ou reaberto): notificação com o alarme para os elegíveis (online, ativos, sem
+ * dinheiro pendente: a mesma regra da contagem de disponíveis) que não recusaram. Android: canal
  * `chamados` (o som e a importância são do canal, criado pelo app). iOS: o som próprio.
  */
 async function notificarNovo(pedidoId) {
   try {
     const c = await repo.buscar(pedidoId);
     if (!c || c.status !== 'DISPONIVEL') return;
-    const [online, recusas] = await Promise.all([repo.onlineAtivos(), repo.recusasDoChamado(pedidoId)]);
-    const ids = online.map((e) => e.usuarioId).filter((id) => !recusas.has(id));
-    const valor = formatarDinheiro(c.pedido.valorEntregadorCentavos ?? 0);
+    const [elegiveis, recusas] = await Promise.all([entregadorService.elegiveis(), repo.recusasDoChamado(pedidoId)]);
+    const ids = elegiveis.filter((id) => !recusas.has(id));
+    const valor = formatarDinheiro(ganhoDoChamado(c));
     const mensagens = (await repo.tokensDe(ids)).map((d) => ({
       to: d.token,
       title: 'Novo pedido para entregar',

@@ -50,7 +50,9 @@ const configSchema = z
   .object({
     esperaChamadoMin: inteiro(1, 120, 'os minutos').optional(),
     offlineSemAceiteMin: inteiro(1, 120, 'os minutos').optional(),
-    recusasSeguidasMax: inteiro(1, 50, 'o número de recusas').optional(),
+    recusasPorDiaMax: inteiro(1, 50, 'o número de recusas').optional(),
+    bonusReaberturaCentavos: inteiro(0, 1000, 'o bônus').optional(),
+    bonusReaberturaTetoCentavos: inteiro(0, 5000, 'o teto do bônus').optional(),
     esperaClienteNaoAtendeuMin: inteiro(1, 60, 'os minutos').optional(),
     percentualEntregador: inteiro(0, 100, 'o percentual').optional(),
     exigirTelefoneVerificado: z.boolean({ error: 'Use verdadeiro ou falso' }).optional(),

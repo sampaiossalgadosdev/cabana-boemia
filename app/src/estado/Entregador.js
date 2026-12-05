@@ -23,7 +23,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { io } from 'socket.io-client';
 import * as api from '../lib/api.js';
-import { semOPedido } from '../logica/chamados.js';
+import { MOTIVOS_QUE_TRAZEM, semOPedido } from '../logica/chamados.js';
 import {
   apagarNotificacoesDoPedido,
   aoReceberNotificacao,
@@ -128,7 +128,8 @@ export function EntregadorProvider({ children }) {
     });
     socket.on('chamados:mudou', ({ pedidoId, motivo } = {}) => {
       // Aceito por outro, encerrado ou recusado: some na hora; depois a lista certa do servidor.
-      if (motivo && motivo !== 'novo') {
+      // Novo ou reaberto (recusado por todos, volta com bônus): só recarrega (o alarme fica).
+      if (motivo && !MOTIVOS_QUE_TRAZEM.includes(motivo)) {
         setLista((l) => semOPedido(l, pedidoId));
         apagarNotificacoesDoPedido(pedidoId);
       }
@@ -221,7 +222,7 @@ export function EntregadorProvider({ children }) {
     [chamar, atualizarChamados],
   );
 
-  /** Recusar: some só para ele; pode deixá-lo offline (recusas seguidas). */
+  /** Recusar: some só para ele; conta nas recusas do dia (no limite, a API responde 409 LIMITE_RECUSAS). */
   const recusar = useCallback(
     async (pedidoId) => {
       setLista((l) => semOPedido(l, pedidoId));

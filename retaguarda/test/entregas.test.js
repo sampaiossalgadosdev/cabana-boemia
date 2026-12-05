@@ -26,3 +26,14 @@ test('entregas: textos das confirmações e nomes', () => {
   assert.equal(NOME_OCORRENCIA.PEDIDO_PERDIDO, 'Pedido perdido/refeito');
   for (const s of ['IR_PARA_LOJA', 'REFAZENDO', 'REFACAO_PRONTA', 'A_CAMINHO', 'NO_CLIENTE', 'VOLTANDO', 'DINHEIRO_PENDENTE', 'CONCLUIDO']) assert.ok(NOME_SITUACAO[s]);
 });
+
+test('auditoria: chamado esperando entregador (reaberturas, bônus, recusas), reabrir e finalizar como entrega da loja', async () => {
+  const { textoEsperando, textoReabrir, textoFinalizarPelaLoja, NOME_OCORRENCIA: nomes } = await import('../src/lib/entregas.js');
+  const { formatarReais } = await import('../src/lib/dinheiro.js');
+  const c = { numeroDia: 7, loja: { nome: 'Cabana' }, reaberturas: 2, bonusCentavos: 100, recusas: 1 };
+  assert.equal(textoEsperando(c, formatarReais), `reaberto 2 vezes · bônus de ${formatarReais(100)} · 1 recusa agora`);
+  assert.equal(textoEsperando({ reaberturas: 0, bonusCentavos: 0, recusas: 0 }, formatarReais), '');
+  assert.match(textoReabrir(c), /nº 7 \(Cabana\).*Sem bônus/);
+  assert.match(textoFinalizarPelaLoja(c), /taxa de entrega fica com a loja/);
+  assert.equal(nomes.ENTREGA_PELA_LOJA, 'Entregue pela loja (motoboy dela)');
+});

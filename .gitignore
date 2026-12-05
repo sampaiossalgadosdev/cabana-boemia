@@ -17,3 +17,7 @@ prints-teste/
 
 # Ícones do PWA gerados da logo pelo dev/build do site (site/scripts/gerar-icones.mjs).
 site/public/icones/
+
+# Resultados gerados pelos testes e roteiros da auditoria (JSONs, comandas em .txt e capturas de
+# tela), só locais. Os testes, os roteiros e o RELATORIO.md são versionados.
+api/auditoria/resultados/

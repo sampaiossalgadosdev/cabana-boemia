@@ -158,7 +158,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     enviados.length = 0;
     eventos.length = 0;
     await prisma.chamadoEntrega.updateMany({ where: { status: { not: 'ENCERRADO' } }, data: { status: 'ENCERRADO', encerradoEm: new Date() } });
-    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasSeguidas: 0 } });
+    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasNoDia: 0 } });
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA', aceitaRetirada: true } });
   });
 
@@ -406,7 +406,10 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
     const aviso = eventos.find((x) => x.evento === 'entrega:cancelada');
     assert.equal(aviso.usuarioId, e.id);
     assert.match(aviso.dados.mensagem, /não precisa ir à loja/);
-    assert.ok(enviados.some((m) => m.to === e.push && m.data?.tipo === 'pedido-cancelado'));
+    const pushCancelado = enviados.find((m) => m.to === e.push && m.data?.tipo === 'pedido-cancelado');
+    assert.ok(pushCancelado);
+    // Auditoria: aviso sem alarme vai no canal "avisos" (o "chamados" é só chamado e refação).
+    assert.equal(pushCancelado.channelId, 'avisos');
     const ch = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: a.id } });
     assert.equal(ch.ganhoEntregadorCentavos, 0);
     assert.equal(await prisma.ocorrenciaEntrega.count({ where: { pedidoId: a.id, tipo: 'CANCELADO_APOS_ACEITE' } }), 1);

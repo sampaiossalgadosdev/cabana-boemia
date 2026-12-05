@@ -19,6 +19,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { HORA_VIRADA_ENTREGADORES } from '@restaurante/shared/entregador';
+import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { diaOperacional, intervaloDoDia, paraCampoData } from '../lib/fuso.js';
@@ -70,25 +71,31 @@ export function motivoDoLancamento(l) {
   const loja = l.pedido?.loja?.nome ? ` (${l.pedido.loja.nome})` : '';
   if (l.tipo === 'PERDA') return `Pedido ${numero}${loja} perdido/derrubado: desconto dos produtos`;
   const c = l.chamado ?? {};
-  if (c.entregueEm) return `Pedido ${numero}${loja} entregue`;
-  if (c.naoAtendidoEm) return `Pedido ${numero}${loja}: cliente não atendeu`;
-  return `Pedido ${numero}${loja} cancelado depois da retirada`;
+  // Bônus das reaberturas (pago pelo Taaki), já dentro do valor.
+  const bonus = c.bonusCentavos > 0 ? ` (inclui bônus de ${formatarDinheiro(c.bonusCentavos)})` : '';
+  if (c.entregueEm) return `Pedido ${numero}${loja} entregue${bonus}`;
+  if (c.naoAtendidoEm) return `Pedido ${numero}${loja}: cliente não atendeu${bonus}`;
+  return `Pedido ${numero}${loja} cancelado depois da retirada${bonus}`;
 }
 
 /**
  * Visão do Taaki das entregas de um dia (pura). Cada entrega: a taxa cheia, o ganho do
  * entregador, o que o Taaki bancou e a situação do pedido. Taxa recebida = a taxa cheia do pedido
  * que não foi cancelado e não teve o frete grátis da campanha (essa o Taaki paga; inclui a que a
- * loja ainda vai acertar no fechamento semanal). Resultado = recebidas − repassado.
+ * loja ainda vai acertar no fechamento semanal). Resultado = recebidas − repassado. O bônus das
+ * reaberturas (pago pelo Taaki) está dentro do repassado e das bancadas, e sai à parte em `bonusCentavos`.
+ * Entrega pela loja não tem GANHO: não entra (a taxa ficou com a loja).
  */
 export function visaoDoTaaki(entregas, perdasCentavos = 0) {
   let recebidas = 0;
   let campanha = 0;
   let repassado = 0;
   let bancadas = 0;
+  let bonus = 0;
   for (const e of entregas) {
     repassado += e.ganhoCentavos;
     bancadas += e.taxaPagaPeloTaakiCentavos ?? 0;
+    bonus += e.bonusCentavos ?? 0;
     if (e.status === 'CANCELADO') continue;
     if (e.origemFreteGratis === 'CAMPANHA') campanha += e.taxaCheiaCentavos;
     else recebidas += e.taxaCheiaCentavos;
@@ -98,6 +105,7 @@ export function visaoDoTaaki(entregas, perdasCentavos = 0) {
     taxasRecebidasCentavos: recebidas,
     repassadoCentavos: repassado,
     taxasBancadasCentavos: bancadas,
+    bonusCentavos: bonus,
     campanhaCentavos: campanha,
     perdasCentavos: perdasCentavos,
     resultadoCentavos: recebidas - repassado,
@@ -233,7 +241,7 @@ const SELECT_LANCAMENTO = {
       origemFreteGratis: true,
       naoEntregueEm: true,
       loja: { select: { id: true, nome: true } },
-      chamado: { select: { entregueEm: true, naoAtendidoEm: true, retiradoEm: true, taxaPagaPeloTaakiCentavos: true } },
+      chamado: { select: { entregueEm: true, naoAtendidoEm: true, retiradoEm: true, taxaPagaPeloTaakiCentavos: true, bonusCentavos: true } },
     },
   },
 };
@@ -254,6 +262,7 @@ const lancamentoPublico = (l) => ({
     formaPagamento: l.pedido.formaPagamento,
     percentualEntregador: l.pedido.percentualEntregador,
   },
+  bonusCentavos: l.tipo === 'GANHO' ? (l.pedido.chamado?.bonusCentavos ?? 0) : 0,
 });
 
 const SELECT_FECHAMENTO = {
@@ -306,6 +315,7 @@ export async function visaoDoDia(dia) {
       ganhoCentavos: g.valorCentavos,
       taxaCheiaCentavos: (g.pedido.valorEntregadorCentavos ?? 0) + (g.pedido.valorPlataformaEntregaCentavos ?? 0),
       taxaPagaPeloTaakiCentavos: g.pedido.chamado?.taxaPagaPeloTaakiCentavos ?? 0,
+      bonusCentavos: g.pedido.chamado?.bonusCentavos ?? 0,
       status: g.pedido.status,
       origemFreteGratis: g.pedido.origemFreteGratis,
     })),

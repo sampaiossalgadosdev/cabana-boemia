@@ -10,6 +10,9 @@
  * - TAXA_ENTREGA_COMPLEMENTO: aprovação do Pix, a parte do devido que não coube no split (trava de 50%).
  * - CREDITO_CAMPANHA: finalização de pedido de loja com motoboy próprio com o frete grátis da
  *   campanha (qualquer forma). Valor = −(taxa da área que a loja cobraria).
+ * - CREDITO_TAXA_ENTREGA_LOJA: finalização de pedido com entrega pelo Taaki PAGO ONLINE que a loja
+ *   entregou com o motoboy dela (`entregaPelaLojaEm`): a taxa foi para o Taaki no split e volta para
+ *   a loja. Valor = −(o devido). Em dinheiro, entregue pela loja: nada (a taxa já está com ela).
  * - ESTORNO: cancelamento (qualquer caminho) desfaz cada lançamento automático do pedido.
  * O modo de entrega que vale é o do pedido na criação: `origemTaxaEntrega` preenchida = entregador
  * do Taaki (a loja pode mudar de modo depois).
@@ -26,7 +29,7 @@ import { diaOperacional, intervaloDoDia, localParaUtc, paraCampoData, diaLocal }
 import { horaViradaDe } from './diaOperacional.service.js';
 import { criarAlerta } from './alerta.service.js';
 
-export const TIPOS_AUTOMATICOS = ['TAXA_ENTREGA_DINHEIRO', 'TAXA_ENTREGA_COMPLEMENTO', 'CREDITO_CAMPANHA'];
+export const TIPOS_AUTOMATICOS = ['TAXA_ENTREGA_DINHEIRO', 'TAXA_ENTREGA_COMPLEMENTO', 'CREDITO_CAMPANHA', 'CREDITO_TAXA_ENTREGA_LOJA'];
 /** A semana só é fechada 10 min depois de acabar: uma transação começada antes ainda pode gravar. */
 export const FOLGA_FECHAMENTO_MS = 10 * 60 * 1000;
 export const INTERVALO_ROTINA_FECHAMENTO_MS = 60 * 60 * 1000;
@@ -39,6 +42,7 @@ export const DESCRICAO_LANCAMENTO = {
   TAXA_ENTREGA_COMPLEMENTO: 'Taxa de entrega do Taaki (parte que não coube no Pix)',
   CREDITO_CAMPANHA: 'Frete grátis da primeira compra (pago pelo Taaki)',
   CREDITO_PERDA_ENTREGA: 'Pedido perdido pelo entregador do Taaki (produtos)',
+  CREDITO_TAXA_ENTREGA_LOJA: 'Taxa de entrega paga online: a loja entregou com o motoboy dela',
   AJUSTE_MANUAL: 'Ajuste do Taaki',
   ESTORNO: 'Pedido cancelado: desfaz um lançamento',
 };
@@ -60,10 +64,18 @@ export function devidoPelaLoja(p) {
   return taxaCheiaDoPedido(p);
 }
 
-/** Lançamentos da finalização do pedido: `[{ tipo, valorCentavos }]`. */
+/**
+ * Lançamentos da finalização do pedido: `[{ tipo, valorCentavos }]`. A taxa do Taaki só é devida
+ * quando um entregador do Taaki entregou: entregue pela loja (`entregaPelaLojaEm`), a taxa fica com
+ * ela (em dinheiro: nada; pago online: o crédito do que foi no split).
+ */
 export function lancamentosDaFinalizacao(p) {
   const lista = [];
   const devido = devidoPelaLoja(p);
+  if (p.entregaPelaLojaEm) {
+    if (devido > 0 && p.meioOnline) lista.push({ tipo: 'CREDITO_TAXA_ENTREGA_LOJA', valorCentavos: -devido });
+    return lista;
+  }
   if (devido > 0 && !p.meioOnline) lista.push({ tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: devido });
   const cheia = taxaCheiaDoPedido(p);
   if (!entregaPeloTaaki(p) && p.origemFreteGratis === 'CAMPANHA' && cheia > 0) {
@@ -131,6 +143,7 @@ const CAMPOS_PEDIDO = {
   valorEntregadorCentavos: true,
   valorPlataformaEntregaCentavos: true,
   taxaEntregaCheiaCentavos: true,
+  entregaPelaLojaEm: true,
 };
 
 async function inserir(tx, pedido, lista, agora) {

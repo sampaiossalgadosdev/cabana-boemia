@@ -197,6 +197,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     return { status: res.status, corpo: texto ? JSON.parse(texto) : null };
   }
 
+  let tokenEntregador;
   let seq = 0;
   async function novoCliente({ verificado = false } = {}) {
     const { gerarTokenCliente } = await import('../src/lib/tokens.js');
@@ -255,6 +256,19 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     return { id, pagamento };
   }
 
+  /**
+   * Entrega feita por um entregador do Taaki: "Pronto", aceite, "Retirei" e "Entregue" (pago =
+   * finaliza aí; em dinheiro, a loja dá a baixa no `finalizar`). Sem isso, finalizar um pedido do
+   * Taaki é entrega pela loja (auditoria de 05/12/2026: a taxa fica com a loja).
+   */
+  async function entregarPeloTaaki(id) {
+    assert.equal((await api('PATCH', `/equipe/pedidos/${id}/pronto`, { token: tk.ana })).status, 200);
+    for (const passo of ['aceitar', 'retirei', 'entregue']) {
+      const r = await api('POST', `/entregador/chamados/${id}/${passo}`, { token: tokenEntregador });
+      assert.equal(r.status, 200, `${passo}: ${JSON.stringify(r.corpo)}`);
+    }
+  }
+
   const finalizar = (id, formaPagamento = 'DINHEIRO') => api('PATCH', `/equipe/pedidos/${id}/finalizar`, { token: tk.ana, corpo: { formaPagamento } });
   const lancamentos = (pedidoId) => prisma.lancamentoLoja.findMany({ where: { pedidoId }, orderBy: { id: 'asc' } });
   const tipos = async (pedidoId) => (await lancamentos(pedidoId)).map((l) => [l.tipo, l.valorCentavos]);
@@ -268,7 +282,8 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     ({ prisma } = await import('../src/lib/prisma.js'));
     const { seed } = await import('../prisma/seed.js');
     await seed(prisma, { log: () => {} });
-    await entregadorOnline(prisma);
+    const motoboy = await entregadorOnline(prisma);
+    tokenEntregador = (await import('../src/lib/tokens.js')).gerarAccessToken(motoboy);
     const { criarApp } = await import('../src/app.js');
     const usuarios = await import('../src/services/usuario.service.js');
     const { criarServicoPagamentos } = await import('../src/services/pagamento.service.js');
@@ -320,19 +335,23 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     const doApp = await prisma.pedido.findUnique({ where: { id: app } });
     assert.equal(doApp.origemTaxaEntrega, 'TABELA_TAAKI');
     assert.deepEqual(await tipos(app), [], 'nada antes de finalizar');
+    await entregarPeloTaaki(app);
+    assert.deepEqual(await tipos(app), [], 'nada no "Entregue" em dinheiro (só na baixa)');
     assert.equal((await finalizar(app)).status, 200);
     const cheia = doApp.valorEntregadorCentavos + doApp.valorPlataformaEntregaCentavos;
     assert.equal(doApp.taxaEntregaCheiaCentavos, cheia);
     assert.deepEqual(await tipos(app), [['TAXA_ENTREGA_DINHEIRO', cheia]]);
 
     const pdv = await pedirPeloPdv(await novoCliente());
+    await entregarPeloTaaki(pdv);
     assert.equal((await finalizar(pdv)).status, 200);
     assert.deepEqual(await tipos(pdv), [['TAXA_ENTREGA_DINHEIRO', 500]], 'PDV: taxa da área (Decisão 14)');
   });
 
   test('"pago agora" no balcão com Pix e entrega pelo Taaki também deve a taxa', async () => {
     const id = await pedirPeloPdv(await novoCliente(), { formaPagamento: 'PIX', pagoAgora: true });
-    assert.equal((await finalizar(id, 'DINHEIRO')).status, 200);
+    await entregarPeloTaaki(id); // pago: o "Entregue" finaliza
+    assert.equal((await prisma.pedido.findUnique({ where: { id } })).status, 'FINALIZADO');
     assert.deepEqual(await tipos(id), [['TAXA_ENTREGA_DINHEIRO', 500]]);
   });
 
@@ -342,6 +361,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     const p = await prisma.pedido.findUnique({ where: { id } });
     assert.equal(p.origemFreteGratis, 'LOJA');
     assert.equal(p.taxaEntregaCentavos, 0);
+    await entregarPeloTaaki(id);
     assert.equal((await finalizar(id)).status, 200);
     assert.deepEqual(await tipos(id), [['TAXA_ENTREGA_DINHEIRO', 500]]);
   });
@@ -380,7 +400,8 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     const { id, pagamento } = await pagarPix(await novoCliente());
     const p = await prisma.pedido.findUnique({ where: { id } });
     assert.equal(pagamento.valorPlataformaCentavos, p.valorEntregadorCentavos + p.valorPlataformaEntregaCentavos, 'a taxa inteira no split');
-    assert.equal((await api('PATCH', `/equipe/pedidos/${id}/finalizar`, { token: tk.ana, corpo: {} })).status, 200);
+    await entregarPeloTaaki(id); // pago online: o "Entregue" finaliza
+    assert.equal((await prisma.pedido.findUnique({ where: { id } })).status, 'FINALIZADO');
     assert.deepEqual(await tipos(id), []);
   });
 
@@ -404,6 +425,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
 
   test('nunca duplica: lançar de novo não grava; o banco recusa outro do mesmo tipo e o segundo estorno', async () => {
     const id = await pedirPeloPdv(await novoCliente());
+    await entregarPeloTaaki(id);
     assert.equal((await finalizar(id)).status, 200);
     const n = await prisma.$transaction((tx) => livro.lancarNaFinalizacao(tx, id, agora));
     assert.equal(n, 0);
@@ -414,6 +436,57 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     await prisma.lancamentoLoja.create({ data: { lojaId: 1, pedidoId: id, tipo: 'ESTORNO', valorCentavos: -500, estornaId: orig.id } });
     await assert.rejects(() => prisma.lancamentoLoja.create({ data: { lojaId: 1, pedidoId: id, tipo: 'ESTORNO', valorCentavos: -500, estornaId: orig.id } }));
     assert.equal(await prisma.$transaction((tx) => livro.estornarDoPedido(tx, id, { agora })), 0, 'já desfeito');
+  });
+
+  test('entrega pela loja (auditoria): em dinheiro nada; pago online = crédito da taxa (único); finalizar sem entregador do Taaki também', async () => {
+    // Dinheiro, pelo botão "Entregar com motoboy da loja" (chamado disponível).
+    const din = await pedirPeloPdv(await novoCliente());
+    assert.equal((await api('PATCH', `/equipe/pedidos/${din}/pronto`, { token: tk.ana })).status, 200);
+    const r = await api('PATCH', `/equipe/pedidos/${din}/entrega-loja`, { token: tk.ana });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.ok(r.corpo.pedido.entregaPelaLojaEm);
+    assert.equal(r.corpo.pedido.chamado.status, 'ENCERRADO');
+    // Segue como entrega própria: a loja marca a saída e finaliza.
+    assert.equal((await api('PATCH', `/equipe/pedidos/${din}/status`, { token: tk.ana, corpo: { status: 'SAIU_ENTREGA' } })).status, 200);
+    assert.equal((await finalizar(din)).status, 200);
+    assert.deepEqual(await tipos(din), [], 'a taxa fica com a loja');
+    assert.equal(await prisma.ocorrenciaEntrega.count({ where: { pedidoId: din, tipo: 'ENTREGA_PELA_LOJA' } }), 1);
+
+    // Pix aprovado, finalizado pela loja sem chamar o entregador: crédito da taxa que foi no split.
+    const { id: online } = await pagarPix(await novoCliente());
+    const p = await prisma.pedido.findUnique({ where: { id: online } });
+    const devido = p.valorEntregadorCentavos + p.valorPlataformaEntregaCentavos;
+    assert.equal((await api('PATCH', `/equipe/pedidos/${online}/aceitar`, { token: tk.ana })).status, 200);
+    assert.equal((await api('PATCH', `/equipe/pedidos/${online}/finalizar`, { token: tk.ana, corpo: {} })).status, 200);
+    assert.deepEqual(await tipos(online), [['CREDITO_TAXA_ENTREGA_LOJA', -devido]]);
+    assert.ok((await prisma.pedido.findUnique({ where: { id: online } })).entregaPelaLojaEm);
+    assert.equal(await prisma.ocorrenciaEntrega.count({ where: { pedidoId: online, tipo: 'ENTREGA_PELA_LOJA' } }), 1);
+    // Único por pedido.
+    assert.equal(await prisma.$transaction((tx) => livro.lancarNaFinalizacao(tx, online, agora)), 0);
+    await assert.rejects(() => prisma.lancamentoLoja.create({ data: { lojaId: 1, pedidoId: online, tipo: 'CREDITO_TAXA_ENTREGA_LOJA', valorCentavos: -1 } }));
+
+    // Depois do aceite de um entregador do Taaki, a loja não usa o botão.
+    const aceito = await pedirPeloPdv(await novoCliente());
+    assert.equal((await api('PATCH', `/equipe/pedidos/${aceito}/pronto`, { token: tk.ana })).status, 200);
+    assert.equal((await api('POST', `/entregador/chamados/${aceito}/aceitar`, { token: tokenEntregador })).status, 200);
+    const tarde = await api('PATCH', `/equipe/pedidos/${aceito}/entrega-loja`, { token: tk.ana });
+    assert.equal(tarde.status, 409);
+    assert.equal(tarde.corpo.erro.codigo, 'ENTREGA_EM_ANDAMENTO');
+    assert.equal((await api('PATCH', `/equipe/pedidos/${aceito}/cancelar`, { token: tk.ana })).status, 200);
+
+    // Sem chamado disponível (nunca chamou): o botão não vale.
+    const semChamado = await pedirPeloPdv(await novoCliente());
+    assert.equal((await api('PATCH', `/equipe/pedidos/${semChamado}/entrega-loja`, { token: tk.ana })).corpo.erro.codigo, 'SEM_CHAMADO');
+
+    // ADMIN finalizando pela tela Entregas um pedido sem entregador do Taaki: entrega pela loja.
+    assert.equal((await api('PATCH', `/equipe/pedidos/${semChamado}/pronto`, { token: tk.ana })).status, 200);
+    const adm = await api('POST', `/plataforma/entregas/${semChamado}/finalizar`, { token: tk.admin });
+    assert.equal(adm.status, 200, JSON.stringify(adm.corpo));
+    assert.equal(adm.corpo.pedido.status, 'FINALIZADO');
+    assert.deepEqual(await tipos(semChamado), []);
+    const oc = await prisma.ocorrenciaEntrega.findFirst({ where: { pedidoId: semChamado, tipo: 'ENTREGA_PELA_LOJA' } });
+    assert.match(oc.detalhe, /pelo Taaki/);
+    assert.equal((await prisma.chamadoEntrega.findUnique({ where: { pedidoId: semChamado } })).status, 'ENCERRADO');
   });
 
   test('livro-razão imutável: não apaga nem altera; ajuste sem observação recusado pelo banco', async () => {

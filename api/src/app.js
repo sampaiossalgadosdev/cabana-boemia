@@ -27,12 +27,37 @@ export function lerOrigensCors(valor = '') {
 export const PREFIXO_API = '/api';
 
 /**
+ * Parâmetros de query que nunca vão inteiros para o log de acesso: a busca de cliente do PDV
+ * (`/equipe/clientes?busca=`) e do ADMIN (`/plataforma/clientes?busca=`) leva telefone ou nome;
+ * os outros ficam por segurança (hoje nenhuma rota lê telefone, código, e-mail ou chave Pix da
+ * query: vão no corpo). Auditoria de 05/12/2026.
+ */
+const QUERY_SENSIVEL = new Set(['busca', 'telefone', 'codigo', 'code', 'state', 'email', 'chavepix', 'token', 'refreshtoken']);
+
+/**
  * Caminho para o log de acesso: o retorno do OAuth do Mercado Pago traz o `code` (e o state)
- * na query, que nunca vai para o log.
+ * na query, que nunca vai para o log; nas outras rotas, o valor dos parâmetros sensíveis vira `***`.
  */
 export function urlParaLog(url) {
   const texto = String(url ?? '');
-  return texto.startsWith(`${PREFIXO_API}/mercadopago/`) ? texto.split('?')[0] : texto;
+  if (texto.startsWith(`${PREFIXO_API}/mercadopago/`)) return texto.split('?')[0];
+  const i = texto.indexOf('?');
+  if (i < 0) return texto;
+  const partes = texto
+    .slice(i + 1)
+    .split('&')
+    .map((par) => {
+      const igual = par.indexOf('=');
+      const chave = igual < 0 ? par : par.slice(0, igual);
+      let nome = chave;
+      try {
+        nome = decodeURIComponent(chave);
+      } catch {
+        // chave malformada: compara como veio
+      }
+      return QUERY_SENSIVEL.has(nome.toLowerCase()) ? `${chave}=***` : par;
+    });
+  return `${texto.slice(0, i)}?${partes.join('&')}`;
 }
 
 /**

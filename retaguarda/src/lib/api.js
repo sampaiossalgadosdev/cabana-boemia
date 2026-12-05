@@ -179,6 +179,8 @@ export const api = {
     // Entregadores do Taaki, Etapa 3: entregas em andamento, dinheiro pendente, ocorrências e clientes marcados.
     entregas: {
       emAndamento: () => get('/plataforma/entregas/em-andamento'),
+      esperando: () => get('/plataforma/entregas/esperando'),
+      reabrir: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/reabrir`),
       liberarDinheiro: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/liberar-dinheiro`),
       finalizar: (pedidoId) => post(`/plataforma/entregas/${pedidoId}/finalizar`),
       ocorrencias: (tipo) => get(`/plataforma/entregas/ocorrencias${consulta({ tipo })}`),

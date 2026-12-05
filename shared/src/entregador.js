@@ -5,7 +5,7 @@
 
 /**
  * Hora em que vira o "dia dos entregadores" (America/Sao_Paulo): 03:00. Vale para as recusas
- * seguidas (Etapa 1) e para o fechamento diário dos entregadores (Etapa 4). Constante única:
+ * do dia e para o fechamento diário dos entregadores (Etapa 4). Constante única:
  * não repetir este número em outro lugar.
  */
 export const HORA_VIRADA_ENTREGADORES = 3;
@@ -47,22 +47,29 @@ export function avisosDaLei(e, hoje) {
 }
 
 /**
- * Recusa de um chamado: soma às recusas seguidas do dia (dia novo começa do zero) e diz se
- * chegou ao limite (o entregador fica offline com o motivo RECUSAS e a contagem zera).
- * @param {{ recusasSeguidas: number, recusasDia: string | null }} atual
+ * Recusas por dia (auditoria de 05/12/2026): no máximo `maximo` recusas no dia dos entregadores
+ * (vira às 03:00). Recusar não deixa mais offline e aceitar não zera a contagem.
+ * @param {{ recusasNoDia: number, recusasDia: string | null }} atual
  * @param {string} dia dia dos entregadores de agora
- * @param {number} maximo recusas seguidas até ficar offline
  */
-export function aposRecusa(atual, dia, maximo) {
-  const antes = atual.recusasDia === dia ? atual.recusasSeguidas : 0;
-  const recusasSeguidas = antes + 1;
-  const ficaOffline = recusasSeguidas >= maximo;
-  return { recusasSeguidas: ficaOffline ? 0 : recusasSeguidas, recusasDia: dia, ficaOffline };
+export function recusasDoDia(atual, dia) {
+  return atual.recusasDia === dia ? (atual.recusasNoDia ?? 0) : 0;
 }
 
-/** Recusas seguidas valendo agora (as de outro dia não contam). */
-export function recusasDoDia(atual, dia) {
-  return atual.recusasDia === dia ? atual.recusasSeguidas : 0;
+/** Quantas recusas ainda restam hoje (nunca negativo). */
+export function recusasRestantes(atual, dia, maximo) {
+  return Math.max(0, maximo - recusasDoDia(atual, dia));
+}
+
+/**
+ * Mais uma recusa: soma às do dia (dia novo começa do zero). `permitida` = ainda havia recusa
+ * sobrando (senão a API responde 409 LIMITE_RECUSAS e nada muda).
+ */
+export function aposRecusa(atual, dia, maximo) {
+  const antes = recusasDoDia(atual, dia);
+  if (antes >= maximo) return { permitida: false, recusasNoDia: antes, recusasDia: dia, restantes: 0 };
+  const recusasNoDia = antes + 1;
+  return { permitida: true, recusasNoDia, recusasDia: dia, restantes: Math.max(0, maximo - recusasNoDia) };
 }
 
 /**
@@ -79,8 +86,7 @@ export function textoDoMotivoOffline(motivo, config = {}) {
   if (motivo === 'SEM_ACEITE') {
     return `Você ficou offline porque passou ${config.offlineSemAceiteMin ?? 15} minutos sem aceitar nenhum pedido.`;
   }
-  if (motivo === 'RECUSAS') {
-    return `Você ficou offline porque recusou ${config.recusasSeguidasMax ?? 5} pedidos seguidos.`;
-  }
+  // Regra antiga (até 05/12/2026): recusas seguidas deixavam offline. Fica para o histórico.
+  if (motivo === 'RECUSAS') return 'Você ficou offline porque recusou muitos pedidos seguidos.';
   return null;
 }

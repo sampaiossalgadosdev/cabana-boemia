@@ -90,8 +90,12 @@ function exigirForma(pedido, formaPagamento) {
  *   ADMIN, o próprio "Entregue");
  * - entregue em dinheiro: a finalização é a baixa ("Recebi o dinheiro do entregador"): grava quem
  *   deu a baixa e quando, e libera o entregador.
+ * Auditoria (05/12/2026): pedido com entrega pelo Taaki finalizado SEM entregador do Taaki (o
+ * chamado esperando, nunca chamado ou o "Entregar com motoboy da loja") = entrega pela loja: marca
+ * `entregaPelaLojaEm` (com a ocorrência, se ainda não havia) e a taxa fica com a loja no livro-razão.
+ * `entregaPelaLoja`: o ADMIN finalizando pela tela Entregas (só muda o texto da ocorrência).
  */
-export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = null, agora = new Date(), usuarioId = null, entregaJaResolvida = false } = {}) {
+export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = null, agora = new Date(), usuarioId = null, entregaJaResolvida = false, entregaPelaLoja = false } = {}) {
   const inicial = await pedidoRepo.buscarStatus(id, tx);
   if (!ehDaLoja(inicial, lojaId)) throw new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
   // Pago online (Decisão 9): sem caixa e sem escolher forma; o dinheiro não passa pela gaveta.
@@ -138,6 +142,20 @@ export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = nu
     const s = await pedidoRepo.buscarStatus(id, tx);
     const situacao = s?.status === 'CANCELADO' ? 'cancelado' : 'finalizado';
     throw new ErroHttp(409, `Pedido já está ${situacao}`, { codigo: 'PEDIDO_ENCERRADO' });
+  }
+  // Entrega pelo Taaki sem entregador do Taaki: quem entregou foi a loja (a taxa fica com ela).
+  if (atual.valorEntregadorCentavos != null && atual.enderecoTexto && !atual.retirarNoBalcao && atual.chamado?.entregadorId == null && !atual.entregaPelaLojaEm) {
+    await tx.pedido.update({ where: { id }, data: { entregaPelaLojaEm: agora } });
+    await tx.ocorrenciaEntrega.create({
+      data: {
+        tipo: 'ENTREGA_PELA_LOJA',
+        pedidoId: id,
+        lojaId,
+        detalhe: entregaPelaLoja ? 'Finalizado pelo Taaki sem entregador do Taaki: a taxa fica com a loja' : 'Finalizado pela loja sem entregador do Taaki: a taxa fica com a loja',
+        registradoPorId: usuarioId,
+        criadoEm: agora,
+      },
+    });
   }
   // Pago na entrega: a reserva do frete grátis da primeira compra vira uso.
   await usarCampanha(tx, id, agora);

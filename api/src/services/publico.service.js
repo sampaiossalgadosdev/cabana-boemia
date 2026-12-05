@@ -121,7 +121,7 @@ export async function bairrosDaCidade() {
   return (await bairroService.listarCidade()).filter((b) => b.ativo).map((b) => ({ id: b.id, nome: b.nome }));
 }
 
-export async function config(lojaId) {
+export async function config(lojaId, agora = new Date()) {
   const c = await lojaService.buscar(lojaId);
   return {
     nome: c.nome,
@@ -152,6 +152,6 @@ export async function config(lojaId) {
     // código antes de enviar (a API recusa com 422 TELEFONE_NAO_VERIFICADO de qualquer jeito).
     exigeTelefoneVerificado: (await configuracaoPlataforma.obter()).exigirTelefoneVerificado,
     // Agora (story) no ar: o anel na logo da página da loja (aditivo).
-    temAgora: (await lojasComAgora([lojaId])).has(lojaId),
+    temAgora: (await lojasComAgora([lojaId], agora)).has(lojaId),
   };
 }

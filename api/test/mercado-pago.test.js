@@ -172,6 +172,11 @@ describe('state do OAuth e retorno', () => {
   test('o log de acesso nunca leva a query do retorno (code e state)', () => {
     assert.equal(urlParaLog('/api/mercadopago/oauth/retorno?code=TG-1&state=a.b'), '/api/mercadopago/oauth/retorno');
     assert.equal(urlParaLog('/api/publico/cardapio?x=1'), '/api/publico/cardapio?x=1');
+    // Auditoria: telefone/nome da busca de cliente (PDV e ADMIN) não vão para o log.
+    assert.equal(urlParaLog('/api/equipe/clientes?busca=43999990001'), '/api/equipe/clientes?busca=***');
+    assert.equal(urlParaLog('/api/plataforma/clientes?busca=%2B5543999990001&x=1'), '/api/plataforma/clientes?busca=***&x=1');
+    assert.equal(urlParaLog('/api/x?Telefone=1&codigo=123456&chavePix=a@b'), '/api/x?Telefone=***&codigo=***&chavePix=***');
+    assert.equal(urlParaLog('/api/equipe/pedidos?dataRef=hoje&status=todos'), '/api/equipe/pedidos?dataRef=hoje&status=todos');
   });
 });
 

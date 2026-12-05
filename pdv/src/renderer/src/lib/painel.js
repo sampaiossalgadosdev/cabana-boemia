@@ -260,7 +260,13 @@ export const seloEstorno = (p) => (pagoOnline(p) ? (SELOS_ESTORNO[p.pagamentoOnl
  * "Recebi o dinheiro" (Decisão 22): é o próprio Finalizar nos pedidos em dinheiro, pagos na
  * entrega, com os entregadores do Taaki (`entregaPlataforma`). Os outros: "Finalizar".
  */
-export const recebeDinheiro = (p) => !pagoOnline(p) && Boolean(p?.entregaPlataforma) && p.formaPagamento === 'DINHEIRO' && !p.pagoEm;
+export const recebeDinheiro = (p) =>
+  !pagoOnline(p) &&
+  Boolean(p?.entregaPlataforma) &&
+  !p.entregaPelaLojaEm &&
+  p.chamado?.status === 'ACEITO' &&
+  p.formaPagamento === 'DINHEIRO' &&
+  !p.pagoEm;
 export const rotuloFinalizar = (p) =>
   dinheiroPendente(p?.chamado) ? 'Recebi o dinheiro do entregador' : recebeDinheiro(p) ? 'Recebi o dinheiro' : 'Finalizar';
 
@@ -281,6 +287,12 @@ export const pedidosParaRealertar = (pedidos, jaAlertados, agora = new Date()) =
 export const podeChamarEntregador = (p) =>
   estaAberto(p) && Boolean(p?.entregaPlataforma) && !p.retirarNoBalcao && Boolean(p.enderecoTexto) && !p.chamado;
 
+/**
+ * "Entregar com motoboy da loja" (auditoria): só enquanto o chamado está disponível (ninguém do
+ * Taaki aceitou). Depois do aceite, quem finaliza é o entregador (ENTREGA_EM_ANDAMENTO).
+ */
+export const podeEntregarPelaLoja = (p) => estaAberto(p) && Boolean(p?.entregaPlataforma) && p.chamado?.status === 'DISPONIVEL';
+
 // ───────── Entrega e exceções (Etapa 3) ─────────
 
 const aceito = (p) => (p?.chamado?.status === 'ACEITO' ? p.chamado : null);
@@ -288,8 +300,12 @@ const aceito = (p) => (p?.chamado?.status === 'ACEITO' ? p.chamado : null);
 /** Entregador do Taaki com o pedido e ainda sem "Entregue": quem finaliza é ele (a API recusa). */
 export const entregaEmAndamento = (p) => Boolean(aceito(p) && !aceito(p).entregueEm);
 
-/** A loja pode finalizar (ou dar a baixa do dinheiro)? */
-export const podeFinalizar = (p) => estaAberto(p) && !entregaEmAndamento(p);
+/**
+ * A loja pode finalizar (ou dar a baixa do dinheiro)? Não com o entregador do Taaki levando, nem
+ * com o chamado ainda chamando (auditoria: o caminho é "Entregar com motoboy da loja", que tira o
+ * pedido dos entregadores; finalizar direto seria uma entrega da loja sem ela perceber).
+ */
+export const podeFinalizar = (p) => estaAberto(p) && !entregaEmAndamento(p) && p?.chamado?.status !== 'DISPONIVEL';
 
 /** Refação (pedido perdido pelo entregador): o "Pronto" avisa só o entregador dele. */
 export const podeMarcarRefacaoPronta = (p) => estaAberto(p) && Boolean(aceito(p)?.refacaoDesde && !aceito(p).refacaoProntaEm);
@@ -299,7 +315,11 @@ export const podeMarcarRefacaoPronta = (p) => estaAberto(p) && Boolean(aceito(p)
  * depois de ele marcar "Cliente não atendeu"; com motoboy próprio, a loja decide.
  */
 export const podeDevolver = (p) =>
-  estaAberto(p) && p.canal !== 'SALAO' && Boolean(p.enderecoTexto) && !p.retirarNoBalcao && (p.entregaPlataforma ? Boolean(aceito(p)?.naoAtendidoEm) : true);
+  estaAberto(p) &&
+  p.canal !== 'SALAO' &&
+  Boolean(p.enderecoTexto) &&
+  !p.retirarNoBalcao &&
+  (p.entregaPlataforma && !p.entregaPelaLojaEm ? Boolean(aceito(p)?.naoAtendidoEm) : true);
 
 /**
  * Status do menu: com entregador do Taaki, "Saiu para entrega" é o "Retirei" dele; depois que ele
@@ -308,7 +328,8 @@ export const podeDevolver = (p) =>
 export function statusDoMenu(p) {
   const c = aceito(p);
   if (c && (c.retiradoEm || c.entregueEm || c.naoAtendidoEm)) return [];
-  return STATUS_ANDAMENTO.filter((s) => s !== 'SAIU_ENTREGA' || !(p?.entregaPlataforma && !p.retirarNoBalcao && p.enderecoTexto));
+  // Entrega pela loja: o motoboy dela leva, a loja marca a saída.
+  return STATUS_ANDAMENTO.filter((s) => s !== 'SAIU_ENTREGA' || p?.entregaPelaLojaEm || !(p?.entregaPlataforma && !p.retirarNoBalcao && p.enderecoTexto));
 }
 
 /** Aviso do pedido encerrado: não entregue (cliente não atendeu) ou cancelado pelo cliente. */
@@ -330,10 +351,14 @@ const minutosDesde = (d, agora) => Math.max(0, Math.floor((new Date(agora).getTi
  */
 export function textoDoChamado(p, agora = new Date()) {
   const c = p?.chamado;
+  if (p?.entregaPelaLojaEm) return { classe: 'aceito', texto: 'Entrega pelo motoboy da loja (a taxa fica com a loja)' };
   if (!c || c.status === 'ENCERRADO') return null;
   if (c.status === 'DISPONIVEL') {
     const min = minutosDesde(c.disponivelDesde, agora);
-    return { classe: 'chamando', texto: min < 1 ? 'Chamando entregador agora' : `Chamando entregador há ${min} min` };
+    const base = min < 1 ? 'Chamando entregador agora' : `Chamando entregador há ${min} min`;
+    // Recusado por todos e reaberto sozinho (o Taaki paga um bônus ao entregador).
+    const reaberto = c.reaberturas ? ` · reaberto ${c.reaberturas === 1 ? '1 vez' : `${c.reaberturas} vezes`}` : '';
+    return { classe: 'chamando', texto: `${base}${reaberto}` };
   }
   const e = c.entregador;
   const nome = e?.nome ?? '—';

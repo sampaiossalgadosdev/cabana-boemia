@@ -28,7 +28,7 @@ import { desmarcarNumero, marcarNumero } from './marcaTelefone.service.js';
 import { OPCOES_TRANSACAO, STATUS_ABERTOS, ehDaLoja, pedidoDaEquipe, cancelarNaTransacao, avisarCancelamento } from './pedido.service.js';
 import { finalizarNaTransacao, avisarFinalizado } from './equipe.service.js';
 import * as ilhaService from './ilha.service.js';
-import { pedidoAceito, recalcularDisponiveis, notificarEntregador } from './chamado.service.js';
+import { pedidoAceito, recalcularDisponiveis, notificarEntregador, ganhoDoChamado } from './chamado.service.js';
 import { lancarGanho, lancarPerda } from './fechamentoEntregador.service.js';
 
 const naoEncontrado = () => new ErroHttp(404, 'Pedido não encontrado', { codigo: 'NAO_ENCONTRADO' });
@@ -109,8 +109,9 @@ export async function clienteNaoAtendeu(usuarioId, pedidoId, agora = new Date())
         detalhes: { segundos: Math.ceil(faltaMs / 1000) },
       });
     }
-    const ganho = atual.pedido.valorEntregadorCentavos ?? 0;
-    await repo.atualizar(pedidoId, { naoAtendidoEm: agora, ganhoEntregadorCentavos: ganho }, tx);
+    // A taxa dele + o bônus das reaberturas (o bônus é sempre do Taaki).
+    const ganho = ganhoDoChamado(atual);
+    await repo.atualizar(pedidoId, { naoAtendidoEm: agora, ganhoEntregadorCentavos: ganho, taxaPagaPeloTaakiCentavos: atual.bonusCentavos ?? 0 }, tx);
     // Etapa 4: a taxa dele entra no dia de hoje (o fechamento diário).
     await lancarGanho(tx, { entregadorId: usuarioId, pedidoId, lojaId: atual.lojaId, valorCentavos: ganho, agora });
     return repo.buscar(pedidoId, tx);
@@ -139,6 +140,8 @@ export async function entregue(usuarioId, pedidoId, agora = new Date()) {
 async function marcarEntregue(tx, atual, { quem, agora, formaPagamento = null }) {
   const p = atual.pedido;
   const pago = pedidoPago(p);
+  // A taxa dele + o bônus das reaberturas (pago pelo Taaki).
+  const ganho = ganhoDoChamado(atual);
   await repo.atualizar(
     atual.pedidoId,
     {
@@ -147,13 +150,14 @@ async function marcarEntregue(tx, atual, { quem, agora, formaPagamento = null })
       retiradoEm: atual.retiradoEm ?? agora,
       refacaoDesde: null,
       refacaoProntaEm: null,
-      ganhoEntregadorCentavos: p.valorEntregadorCentavos ?? 0,
+      ganhoEntregadorCentavos: ganho,
+      taxaPagaPeloTaakiCentavos: atual.bonusCentavos ?? 0,
       ...(!pago && { dinheiroCentavos: p.totalCentavos }),
     },
     tx,
   );
-  // Etapa 4: a taxa do entregador que aceitou (também quando o ADMIN marca por ele).
-  await lancarGanho(tx, { entregadorId: atual.entregadorId, pedidoId: atual.pedidoId, lojaId: atual.lojaId, valorCentavos: p.valorEntregadorCentavos ?? 0, agora });
+  // Etapa 4: a taxa do entregador que aceitou (também quando o ADMIN marca por ele), com o bônus.
+  await lancarGanho(tx, { entregadorId: atual.entregadorId, pedidoId: atual.pedidoId, lojaId: atual.lojaId, valorCentavos: ganho, agora });
   let finalizado = null;
   if (pago) {
     finalizado = await finalizarNaTransacao(tx, atual.lojaId, atual.pedidoId, { agora, entregaJaResolvida: true });
@@ -270,7 +274,7 @@ export async function pedidoDevolvido(lojaId, pedidoId, { usuarioId = null, agor
     const pago = pedidoPago(p);
     if (aceito && !pago) {
       // Em dinheiro: o cliente não pagou; o Taaki banca a taxa do entregador.
-      await repo.atualizar(pedidoId, { taxaPagaPeloTaakiCentavos: aceito.ganhoEntregadorCentavos ?? p.valorEntregadorCentavos ?? 0 }, tx);
+      await repo.atualizar(pedidoId, { taxaPagaPeloTaakiCentavos: aceito.ganhoEntregadorCentavos ?? ganhoDoChamado(aceito) }, tx);
     }
     let resultado;
     if (pago) {
@@ -358,6 +362,30 @@ export async function listarEmAndamento() {
   }));
 }
 
+/**
+ * Chamados esperando entregador (disponíveis), para o ADMIN: há quanto tempo, quantas reaberturas,
+ * o bônus e quantas recusas agora. Base do "Reabrir chamado" e do "Finalizar (entrega pela loja)".
+ */
+export async function listarEsperando() {
+  const linhas = await prisma.chamadoEntrega.findMany({
+    where: { status: 'DISPONIVEL' },
+    orderBy: { disponivelDesde: 'asc' },
+    select: { ...repo.SELECT_CHAMADO, _count: { select: { recusas: true } } },
+  });
+  return linhas.map((c) => ({
+    pedidoId: c.pedidoId,
+    numeroDia: c.pedido.numeroDia,
+    loja: { id: c.lojaId, nome: c.pedido.loja.nome },
+    cliente: c.pedido.nomeCliente,
+    bairroNome: c.bairroNome,
+    disponivelDesde: c.disponivelDesde,
+    reaberturas: c.reaberturas ?? 0,
+    bonusCentavos: c.bonusCentavos ?? 0,
+    valorEntregadorCentavos: ganhoDoChamado(c),
+    recusas: c._count.recusas,
+  }));
+}
+
 /** ADMIN libera o entregador (fica registrado quem); o pedido continua aberto até a baixa da loja. */
 export async function liberarDinheiro(pedidoId, usuarioId, agora = new Date()) {
   const c = await repo.buscar(pedidoId);
@@ -375,10 +403,24 @@ export async function liberarDinheiro(pedidoId, usuarioId, agora = new Date()) {
  * ADMIN finaliza o pedido de um entregador que não consegue marcar (celular sem bateria): marca
  * "Entregue" por ele (registrado como do ADMIN) e finaliza. Em dinheiro, a baixa também fica no
  * nome do ADMIN (caixa da loja aberto, como sempre). Cliente não atendeu = use "Pedido devolvido".
+ * Sem entregador do Taaki (chamado esperando ou nunca chamado): é entrega pela loja (a taxa fica
+ * com ela; o chamado, se havia, encerra e sai dos entregadores).
  */
 export async function finalizarPeloAdmin(pedidoId, { usuarioId, agora = new Date() }) {
   const inicial = await pedidoRepo.buscarStatus(pedidoId);
   if (!inicial) throw naoEncontrado();
+  const semEntregador = await prisma.$transaction(async (tx) => {
+    const ch = await repo.travarParaEntrega(pedidoId, tx);
+    if (ch?.status === 'ACEITO') return null;
+    const p = await pedidoRepo.buscarPorId(pedidoId, tx);
+    if (!STATUS_ABERTOS.includes(p.status)) throw passo('Este pedido já foi encerrado.', 'PEDIDO_ENCERRADO');
+    if (p.valorEntregadorCentavos == null || p.retirarNoBalcao || !p.enderecoTexto) {
+      throw passo('Este pedido não é entregue pelos entregadores do Taaki.', 'SEM_ENTREGA_EM_ANDAMENTO');
+    }
+    return finalizarNaTransacao(tx, p.lojaId, pedidoId, { formaPagamento: pedidoPago(p) ? null : 'DINHEIRO', agora, usuarioId, entregaPelaLoja: true });
+  }, OPCOES_TRANSACAO);
+  // avisarFinalizado também tira o chamado (se havia) dos entregadores.
+  if (semEntregador) return avisarFinalizado(semEntregador.lojaId, semEntregador, agora);
   const { c, finalizado } = await prisma.$transaction(async (tx) => {
     const ch = await repo.travarParaEntrega(pedidoId, tx);
     if (!ch || ch.status !== 'ACEITO') throw passo('Este pedido não está com um entregador do Taaki.', 'SEM_ENTREGA_EM_ANDAMENTO');

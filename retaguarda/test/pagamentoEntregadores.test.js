@@ -35,3 +35,8 @@ test('pagamento dos entregadores: dia das 03:00 às 03:00 (virada de mês) e a v
   assert.match(textoDoResultado(-600), /^−R\$\s6,00$/);
   assert.match(textoDoResultado(300), /^R\$\s3,00$/);
 });
+
+test('auditoria: visão do Taaki mostra o bônus das reaberturas quando houver', () => {
+  const lista = linhasDaVisao({ taxasRecebidasCentavos: 600, repassadoCentavos: 700, taxasBancadasCentavos: 100, bonusCentavos: 100, campanhaCentavos: 0, perdasCentavos: 0, resultadoCentavos: -100 });
+  assert.ok(lista.some((l) => l.rotulo === 'Bônus das reaberturas' && l.valor === 100));
+});

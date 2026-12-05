@@ -125,11 +125,12 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     enviados.length = 0;
     // Cada teste começa sem chamados abertos e sem ninguém online.
     await prisma.chamadoEntrega.updateMany({ where: { status: { not: 'ENCERRADO' } }, data: { status: 'ENCERRADO', encerradoEm: new Date() } });
-    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasSeguidas: 0 } });
+    await prisma.entregador.updateMany({ data: { online: false, motivoOffline: 'MANUAL', chamadoDisponivelDesde: null, recusasNoDia: 0 } });
+    await prisma.dispositivoPush.deleteMany();
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA', aceitaRetirada: false } });
     await prisma.configuracaoPlataforma.update({
       where: { id: 1 },
-      data: { recusasSeguidasMax: 5, offlineSemAceiteMin: 15, esperaChamadoMin: 15 },
+      data: { recusasPorDiaMax: 5, offlineSemAceiteMin: 15, esperaChamadoMin: 15, bonusReaberturaCentavos: 50, bonusReaberturaTetoCentavos: 100 },
     });
   });
 
@@ -249,6 +250,10 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
       assert.equal(cancel.status, 200);
       assert.ok(aceite.status === 200 || aceite.corpo.erro.codigo === 'CHAMADO_ENCERRADO', JSON.stringify(aceite.corpo));
       assert.equal((await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } })).status, 'ENCERRADO');
+      // Auditoria: com a trava do chamado no cancelamento, aceite que venceu é visto pelo
+      // cancelamento (ocorrência e aviso ao entregador), nunca os dois 200 sem o registro.
+      const ocorrencias = await prisma.ocorrenciaEntrega.count({ where: { pedidoId: id, tipo: 'CANCELADO_APOS_ACEITE' } });
+      assert.equal(ocorrencias, aceite.status === 200 ? 1 : 0);
     }
   });
 
@@ -309,39 +314,185 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     assert.equal((await api('POST', `/entregador/chamados/${outro.id}/aceitar`, { token: e2.token })).status, 200);
   });
 
-  test('recusar: some só para quem recusou; recusas seguidas levam a offline (RECUSAS)', async () => {
-    await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { recusasSeguidasMax: 2 } });
+  test('recusar: some só para quem recusou; no máximo N por dia (409 LIMITE_RECUSAS) sem ficar offline; aceitar não zera; o dia vira às 03:00', async () => {
+    await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { recusasPorDiaMax: 2 } });
     const e = await novoEntregador();
-    const outro = await novoEntregador();
+    const outro = await novoEntregador(); // não recusa: o chamado não reabre
     const a = await chamadoPronto();
     const r1 = await api('POST', `/entregador/chamados/${a.id}/recusar`, { token: e.token });
     assert.equal(r1.status, 200);
     assert.equal(r1.corpo.ficouOffline, false);
+    assert.equal(r1.corpo.entregador.recusasRestantes, 1);
     assert.equal((await api('GET', '/entregador/chamados', { token: e.token })).corpo.chamados.length, 0);
     assert.equal((await api('GET', '/entregador/chamados', { token: outro.token })).corpo.chamados.length, 1);
     // Recusar de novo o mesmo não conta de novo.
     await api('POST', `/entregador/chamados/${a.id}/recusar`, { token: e.token });
-    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: e.id } })).recusasSeguidas, 1);
+    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: e.id } })).recusasNoDia, 1);
     const b = await chamadoPronto();
     const r2 = await api('POST', `/entregador/chamados/${b.id}/recusar`, { token: e.token });
-    assert.equal(r2.corpo.ficouOffline, true);
-    const banco = await prisma.entregador.findUnique({ where: { usuarioId: e.id } });
-    assert.equal(banco.online, false);
-    assert.equal(banco.motivoOffline, 'RECUSAS');
+    assert.equal(r2.status, 200);
+    assert.equal(r2.corpo.entregador.recusasRestantes, 0);
+    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: e.id } })).online, true, 'recusar não deixa offline');
+    // A 3ª: 409, nada gravado; a lista diz que não restam recusas (o app tira o botão).
+    const c = await chamadoPronto();
+    const r3 = await api('POST', `/entregador/chamados/${c.id}/recusar`, { token: e.token });
+    assert.equal(r3.status, 409);
+    assert.equal(r3.corpo.erro.codigo, 'LIMITE_RECUSAS');
+    assert.equal(await prisma.recusaChamado.count({ where: { pedidoId: c.id } }), 0);
+    const lista = (await api('GET', '/entregador/chamados', { token: e.token })).corpo;
+    assert.equal(lista.recusasRestantes, 0);
+    assert.equal(lista.recusasMax, 2);
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasHoje, 2);
+    // Aceitar não zera.
+    assert.equal((await api('POST', `/entregador/chamados/${c.id}/aceitar`, { token: e.token })).status, 200);
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasRestantes, 0);
+    // Domingo 02:59 ainda é sábado; 03:00 é dia novo.
+    agora = new Date('2026-11-15T02:59-03:00');
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasRestantes, 0);
+    agora = new Date('2026-11-15T03:00-03:00');
+    assert.equal((await api('GET', '/entregador/eu', { token: e.token })).corpo.entregador.recusasRestantes, 2);
   });
 
-  test('todos os online recusaram: alerta CHAMADO_SEM_ACEITE na hora (uma vez); o pedido continua disponível', async () => {
+  test('todos os elegíveis recusaram: o chamado reabre na hora (recusas apagadas, alarme de novo), bônus de R$ 0,50 até R$ 1,00, alerta só na 1ª', async () => {
     const e1 = await novoEntregador();
     const e2 = await novoEntregador();
+    for (const e of [e1, e2]) await api('PUT', '/entregador/aparelho', { token: e.token, corpo: { token: `ExponentPushToken[r${e.id}]`, plataforma: 'android' } });
     const { id } = await chamadoPronto();
-    await api('POST', `/entregador/chamados/${id}/recusar`, { token: e1.token });
-    assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: id } }), 0);
-    await api('POST', `/entregador/chamados/${id}/recusar`, { token: e2.token });
+    const alertas = () => prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: id } });
+    const chamado = () => prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } });
+    const visivel = async (e) => (await api('GET', '/entregador/chamados', { token: e.token })).corpo.chamados.find((c) => c.pedidoId === id);
+    const recusarTodos = async () => {
+      enviados.length = 0;
+      assert.equal((await api('POST', `/entregador/chamados/${id}/recusar`, { token: e1.token })).corpo.reaberto, false);
+      assert.equal((await api('POST', `/entregador/chamados/${id}/recusar`, { token: e2.token })).corpo.reaberto, true);
+      await new Promise((r) => setTimeout(r, 50));
+    };
+    assert.equal((await api('POST', `/entregador/chamados/${id}/recusar`, { token: e1.token })).status, 200);
+    assert.equal(await alertas(), 0, 'um recusou: nada');
+    assert.equal(await visivel(e1), undefined);
+    enviados.length = 0;
+    assert.equal((await api('POST', `/entregador/chamados/${id}/recusar`, { token: e2.token })).corpo.reaberto, true);
+    await new Promise((r) => setTimeout(r, 50));
+    // 1ª reabertura: recusas apagadas, os dois veem de novo com o bônus no valor, alarme para os dois, alerta.
+    let c = await chamado();
+    assert.equal(c.status, 'DISPONIVEL');
+    assert.equal(c.reaberturas, 1);
+    assert.equal(c.bonusCentavos, 50);
+    assert.equal(await prisma.recusaChamado.count({ where: { pedidoId: id } }), 0);
+    const card = await visivel(e1);
+    assert.equal(card.valorEntregadorCentavos, 600 + 50);
+    assert.equal(card.bonusCentavos, 50);
+    assert.ok(await visivel(e2));
+    const alarmes = enviados.filter((m) => m.data?.tipo === 'chamado' && m.data.pedidoId === id);
+    assert.deepEqual(alarmes.map((m) => m.to).sort(), [`ExponentPushToken[r${e1.id}]`, `ExponentPushToken[r${e2.id}]`].sort());
+    assert.match(alarmes[0].body, /R\$ 6,50/);
+    assert.equal(await alertas(), 1);
+    // 2ª: R$ 1,00 (teto). 3ª: continua reabrindo sem aumentar. O alerta não repete.
+    await recusarTodos();
+    c = await chamado();
+    assert.deepEqual([c.reaberturas, c.bonusCentavos], [2, 100]);
+    await recusarTodos();
+    c = await chamado();
+    assert.deepEqual([c.reaberturas, c.bonusCentavos], [3, 100]);
+    assert.equal(await alertas(), 1, 'alerta só na primeira reabertura');
+    // O PDV vê o bônus.
+    const doPdv = (await api('GET', '/equipe/pedidos?status=todos', { token: tk.ana })).corpo.pedidos.find((p) => p.id === id);
+    assert.equal(doPdv.chamado.bonusCentavos, 100);
+    // Aceito e entregue: ganho = taxa + bônus (Taaki banca o bônus), no extrato e na visão do Taaki.
+    const dia = (await import('../src/services/fechamentoEntregador.service.js')).diaDosEntregadores(agora);
+    const visaoDoDia = async () => (await api('GET', `/plataforma/pagamentos-entregadores?dia=${dia}`, { token: tk.admin })).corpo.visaoTaaki;
+    const antes = await visaoDoDia();
+    assert.equal((await api('POST', `/entregador/chamados/${id}/aceitar`, { token: e1.token })).corpo.pedido.valorEntregadorCentavos, 700);
+    await api('POST', `/entregador/chamados/${id}/retirei`, { token: e1.token });
+    await api('POST', `/entregador/chamados/${id}/entregue`, { token: e1.token });
+    c = await chamado();
+    assert.equal(c.ganhoEntregadorCentavos, 700);
+    assert.equal(c.taxaPagaPeloTaakiCentavos, 100);
+    const ganho = await prisma.lancamentoEntregador.findFirst({ where: { pedidoId: id, tipo: 'GANHO' } });
+    assert.equal(ganho.valorCentavos, 700);
+    const extrato = (await api('GET', '/entregador/extrato', { token: e1.token })).corpo;
+    const linha = extrato.emAndamento.lancamentos.find((l) => l.pedido.id === id);
+    assert.match(linha.motivo, /inclui bônus de R\$ 1,00/);
+    assert.equal(linha.bonusCentavos, 100);
+    const depois = await visaoDoDia();
+    assert.equal(depois.bonusCentavos - antes.bonusCentavos, 100);
+    assert.equal(depois.repassadoCentavos - antes.repassadoCentavos, 700);
+    assert.equal(depois.taxasRecebidasCentavos - antes.taxasRecebidasCentavos, 600, 'a taxa recebida não muda com o bônus');
+    assert.equal(depois.resultadoCentavos - antes.resultadoCentavos, -100);
+  });
+
+  test('reabertura: quem tem dinheiro pendente não conta nem recebe o alarme; duas recusas juntas reabrem uma vez; bônus configurável; ADMIN reabre sem bônus', async () => {
+    const e1 = await novoEntregador();
+    const e2 = await novoEntregador();
+    const comDinheiro = await novoEntregador();
+    await api('PUT', '/entregador/aparelho', { token: comDinheiro.token, corpo: { token: 'ExponentPushToken[din]', plataforma: 'android' } });
+    await api('PUT', '/entregador/aparelho', { token: e1.token, corpo: { token: 'ExponentPushToken[livre]', plataforma: 'android' } });
+    // Ele entrega um pedido em dinheiro e não leva o dinheiro à loja.
+    const din = await chamadoPronto();
+    for (const passo of ['aceitar', 'retirei', 'entregue']) await api('POST', `/entregador/chamados/${din.id}/${passo}`, { token: comDinheiro.token });
+    enviados.length = 0;
+    const { id } = await chamadoPronto();
+    await new Promise((r) => setTimeout(r, 50));
+    const para = enviados.filter((m) => m.data?.tipo === 'chamado' && m.data.pedidoId === id).map((m) => m.to);
+    assert.deepEqual(para, ['ExponentPushToken[livre]'], 'o alarme não vai para quem não pode aceitar');
+    // Os dois livres recusam ao mesmo tempo: reabre uma vez só (o com dinheiro pendente não conta).
+    const respostas = await Promise.all([e1, e2].map((e) => api('POST', `/entregador/chamados/${id}/recusar`, { token: e.token })));
+    assert.deepEqual(respostas.map((r) => r.status), [200, 200]);
+    const c = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } });
+    assert.deepEqual([c.reaberturas, c.bonusCentavos], [1, 50]);
     assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: id } }), 1);
-    assert.equal((await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } })).status, 'DISPONIVEL');
-    // Um entregador novo ainda vê e aceita.
-    const e3 = await novoEntregador();
-    assert.equal((await api('POST', `/entregador/chamados/${id}/aceitar`, { token: e3.token })).status, 200);
+
+    // Bônus zero na configuração: reabre sem bônus.
+    await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { bonusReaberturaCentavos: 0 } });
+    const sem = await chamadoPronto();
+    for (const e of [e1, e2]) await api('POST', `/entregador/chamados/${sem.id}/recusar`, { token: e.token });
+    const cs = await prisma.chamadoEntrega.findUnique({ where: { pedidoId: sem.id } });
+    assert.deepEqual([cs.reaberturas, cs.bonusCentavos], [1, 0]);
+
+    // ADMIN: "Reabrir chamado" (sem bônus, sem alerta): quem recusou volta a ver.
+    await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { bonusReaberturaCentavos: 50 } });
+    const adm = await chamadoPronto();
+    await api('POST', `/entregador/chamados/${adm.id}/recusar`, { token: e1.token });
+    assert.equal((await api('GET', '/plataforma/entregas/esperando', { token: tk.admin })).corpo.chamados.find((x) => x.pedidoId === adm.id).recusas, 1);
+    const r = await api('POST', `/plataforma/entregas/${adm.id}/reabrir`, { token: tk.admin });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.deepEqual([r.corpo.reaberturas, r.corpo.bonusCentavos], [1, 0]);
+    assert.ok((await api('GET', '/entregador/chamados', { token: e1.token })).corpo.chamados.some((x) => x.pedidoId === adm.id));
+    assert.equal(await prisma.alertaPlataforma.count({ where: { tipo: 'CHAMADO_SEM_ACEITE', pedidoId: adm.id } }), 0);
+    assert.equal((await api('POST', `/plataforma/entregas/${adm.id}/reabrir`, { token: tk.ana })).status, 403);
+    await api('POST', `/entregador/chamados/${adm.id}/aceitar`, { token: e1.token });
+    assert.equal((await api('POST', `/plataforma/entregas/${adm.id}/reabrir`, { token: tk.admin })).corpo.erro.codigo, 'CHAMADO_JA_ACEITO');
+  });
+
+  test('entregador no meio de uma entrega não fica offline por SEM_ACEITE; a vitrine e o app continuam com entregador (era auditoria/offline-ocupado)', async () => {
+    const a = await novoEntregador();
+    const b = await novoEntregador();
+    for (const e of [a, b]) {
+      const { id } = await chamadoPronto(vila);
+      assert.equal((await api('POST', `/entregador/chamados/${id}/aceitar`, { token: e.token })).status, 200);
+      assert.equal((await api('POST', `/entregador/chamados/${id}/retirei`, { token: e.token })).status, 200);
+    }
+    const novo = await chamadoPronto(centro);
+    for (let m = 1; m <= 16; m++) {
+      minutos(1);
+      const { derrubados } = await chamadoService.rodarRotina(agora);
+      assert.deepEqual(derrubados, [], `minuto ${m}`);
+    }
+    const estados = await prisma.entregador.findMany({ where: { usuarioId: { in: [a.id, b.id] } } });
+    assert.ok(estados.every((e) => e.online && !e.chamadoDisponivelDesde), JSON.stringify(estados.map((e) => [e.online, e.motivoOffline])));
+    assert.equal((await api('GET', '/publico/config')).corpo.entregadoresDisponiveis, true);
+    assert.equal((await pedir(await novoCliente())).status, 201, 'o app continua aceitando pedidos com entrega');
+    // Terminou a entrega: começa a contar a partir daí (e cai se continuar sem aceitar).
+    const [primeiro] = await prisma.chamadoEntrega.findMany({ where: { entregadorId: a.id, status: 'ACEITO' } });
+    assert.equal((await api('POST', `/entregador/chamados/${primeiro.pedidoId}/entregue`, { token: a.token })).status, 200);
+    assert.equal((await api('POST', `/plataforma/entregas/${primeiro.pedidoId}/liberar-dinheiro`, { token: tk.admin })).status, 200);
+    await chamadoService.rodarRotina(agora);
+    const livre = await prisma.entregador.findUnique({ where: { usuarioId: a.id } });
+    assert.equal(livre.chamadoDisponivelDesde?.getTime(), agora.getTime());
+    minutos(15);
+    const { derrubados } = await chamadoService.rodarRotina(agora);
+    assert.deepEqual(derrubados, [a.id]);
+    assert.ok(novo.id);
   });
 
   test('tempo máximo do chamado: alerta para o ADMIN pela rotina, sem cancelar; offline por tempo sem aceitar', async () => {

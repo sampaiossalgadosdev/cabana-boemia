@@ -256,7 +256,8 @@ function ticket(l, trabalho, restaurante, { qrMapa }) {
   cabecalho(l, restaurante, salao ? 'Pedido' : pedido.retirarNoBalcao ? 'Ticket de retirada' : 'Ticket de entrega');
   l.grande(identificacao(pedido));
   linhaDaComanda(l, pedido);
-  if (pedido.tempoEstimadoMin) {
+  // Refação: o "tempo previsto" era do pedido original (já passou); não repete (auditoria).
+  if (pedido.tempoEstimadoMin && !trabalho.refacao) {
     const ate = hora(new Date(new Date(pedido.criadoEm).getTime() + pedido.tempoEstimadoMin * 60_000));
     l.pequeno(`Tempo previsto: ${pedido.tempoEstimadoMin} minutos (até ${ate})`);
   }

@@ -180,8 +180,10 @@ describe('pagamento online no painel (Etapa 5)', async () => {
   });
 
   test('"Recebi o dinheiro" só em dinheiro na entrega com os entregadores do Taaki', () => {
-    const dinheiroTaaki = pedido({ formaPagamento: 'DINHEIRO', entregaPlataforma: true });
+    // Auditoria: só com um entregador do Taaki no pedido (antes do aceite, quem entrega é a loja).
+    const dinheiroTaaki = pedido({ formaPagamento: 'DINHEIRO', entregaPlataforma: true, chamado: { status: 'ACEITO', entregueEm: APROVADO } });
     assert.equal(p.rotuloFinalizar(dinheiroTaaki), 'Recebi o dinheiro');
+    assert.equal(p.rotuloFinalizar(pedido({ formaPagamento: 'DINHEIRO', entregaPlataforma: true })), 'Finalizar', 'sem entregador do Taaki');
     assert.equal(p.rotuloFinalizar(pedido({ formaPagamento: 'DINHEIRO', entregaPlataforma: false })), 'Finalizar');
     assert.equal(p.rotuloFinalizar(pedido({ formaPagamento: 'PIX', entregaPlataforma: true, pagoEm: APROVADO })), 'Finalizar');
     assert.equal(p.rotuloFinalizar({ ...dinheiroTaaki, pagoEm: APROVADO }), 'Finalizar', 'já pago no balcão');
@@ -263,7 +265,9 @@ describe('entrega e exceções (Etapa 3)', async () => {
     const entregue = comChamado({ retiradoEm: agora, entregueEm: agora, dinheiroCentavos: 4250 });
     assert.equal(m.podeFinalizar(entregue), true);
     assert.equal(m.rotuloFinalizar(entregue), 'Recebi o dinheiro do entregador');
-    assert.equal(m.podeFinalizar({ ...base, chamado: { status: 'DISPONIVEL' } }), true, 'sem entregador ainda');
+    // Auditoria: chamando entregador, a loja usa "Entregar com motoboy da loja" (sem Finalizar direto).
+    assert.equal(m.podeFinalizar({ ...base, chamado: { status: 'DISPONIVEL' } }), false, 'chamando entregador');
+    assert.equal(m.podeFinalizar({ ...base, chamado: null }), true, 'antes do Pronto');
   });
 
   test('refação pronta, devolvido e "Saiu para entrega" fora do menu com entregador do Taaki', () => {
@@ -295,4 +299,30 @@ test('descontos do pedido: o da loja e o cupom de lançamento separados', () => 
   assert.deepEqual(descontosDoPedido({ descontoCentavos: 700 }), { lojaCentavos: 700, cupomCentavos: 0 });
   assert.deepEqual(descontosDoPedido({ descontoCentavos: 210, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 0, cupomCentavos: 210 });
   assert.deepEqual(descontosDoPedido({ descontoCentavos: 710, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 500, cupomCentavos: 210 });
+});
+
+test('auditoria: "Entregar com motoboy da loja" só com o chamado disponível; depois segue como entrega própria', async () => {
+  const { podeEntregarPelaLoja, statusDoMenu, textoDoChamado, recebeDinheiro, rotuloFinalizar, podeDevolver, podeChamarEntregador } = await import('../src/renderer/src/lib/painel.js');
+  const base = { status: 'EM_PREPARO', canal: 'APP', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', retirarNoBalcao: false, formaPagamento: 'DINHEIRO' };
+  const agora = new Date('2026-12-05T20:10:00Z');
+  const disponivel = { ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: '2026-12-05T20:00:00Z', reaberturas: 2 } };
+  assert.equal(podeEntregarPelaLoja(disponivel), true);
+  assert.equal(podeEntregarPelaLoja({ ...base, chamado: null }), false, 'sem chamado: não');
+  assert.equal(podeEntregarPelaLoja({ ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos' } } }), false, 'aceito: não');
+  assert.equal(podeEntregarPelaLoja({ ...disponivel, status: 'FINALIZADO' }), false);
+  assert.equal(textoDoChamado(disponivel, agora).texto, 'Chamando entregador há 10 min · reaberto 2 vezes');
+  // Entregue pela loja: "Saiu para entrega" volta ao menu, Finalizar (não "Recebi o dinheiro"), devolução liberada.
+  const pelaLoja = { ...base, entregaPelaLojaEm: '2026-12-05T20:11:00Z', chamado: { status: 'ENCERRADO' } };
+  assert.ok(statusDoMenu(pelaLoja).includes('SAIU_ENTREGA'));
+  assert.ok(!statusDoMenu(disponivel).includes('SAIU_ENTREGA'));
+  assert.equal(recebeDinheiro(pelaLoja), false);
+  assert.equal(rotuloFinalizar(pelaLoja), 'Finalizar');
+  assert.equal(podeDevolver(pelaLoja), true);
+  assert.equal(podeChamarEntregador(pelaLoja), false);
+  assert.match(textoDoChamado(pelaLoja, agora).texto, /motoboy da loja/);
+  // Chamando entregador: sem Finalizar (o caminho é o botão); antes do Pronto: "Finalizar", não "Recebi o dinheiro".
+  const { podeFinalizar } = await import('../src/renderer/src/lib/painel.js');
+  assert.equal(podeFinalizar(disponivel), false);
+  assert.equal(rotuloFinalizar({ ...base, chamado: null }), 'Finalizar');
+  assert.equal(rotuloFinalizar({ ...base, chamado: { status: 'ACEITO', entregueEm: '2026-12-05T20:30:00Z', dinheiroCentavos: 3000 } }), 'Recebi o dinheiro do entregador');
 });

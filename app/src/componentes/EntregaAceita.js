@@ -10,7 +10,7 @@ import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { formatarPreco } from '../logica/dinheiro.js';
-import {
+import { textoBonus,
   TITULO_SITUACAO,
   acoesDaEntrega,
   confirmacaoDoPasso,
@@ -80,7 +80,10 @@ export function EntregaAceita({ a, agora, passo }) {
       <Text style={s.linhaForte}>{textoPagamento(a)}</Text>
       <Text style={[s.cobrar, a.cobrarCentavos ? s.cobrarDinheiro : null]}>{textoCobrar(a)}</Text>
       {a.observacao ? <Text style={s.linha}>Obs.: {a.observacao}</Text> : null}
-      <Text style={s.taxa}>Você recebe {formatarPreco(a.valorEntregadorCentavos)}</Text>
+      <Text style={s.taxa}>
+        Você recebe {formatarPreco(a.valorEntregadorCentavos)}
+        {textoBonus(a) ? ` (${textoBonus(a).toLowerCase()})` : ''}
+      </Text>
 
       {ligarEmDestaque && ligarCliente ? (
         <Pressable

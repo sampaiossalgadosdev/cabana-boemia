@@ -73,3 +73,20 @@ test('cliente: texto da etapa, em andamento e juntar a primeira página', async 
     [10, 'ENTREGUE'],
   ]);
 });
+
+test('auditoria: bônus no card, recusas restantes no dia e o "reaberto" do socket traz o pedido', async () => {
+  const { textoBonus, podeRecusar, textoRecusas, MOTIVOS_QUE_TRAZEM, mensagemDoChamado } = await import('../src/logica/chamados.js');
+  assert.match(textoBonus({ bonusCentavos: 50 }), /^Inclui bônus de R\$\s0,50$/);
+  assert.equal(textoBonus({ bonusCentavos: 0 }), null);
+  assert.equal(textoBonus({}), null);
+  assert.equal(podeRecusar({ recusasRestantes: 2 }), true);
+  assert.equal(podeRecusar({ recusasRestantes: 0 }), false);
+  assert.equal(podeRecusar({}), true, 'API antiga: pode');
+  assert.equal(textoRecusas({ recusasRestantes: 3, recusasMax: 5 }), 'Você ainda pode recusar 3 pedidos hoje.');
+  assert.equal(textoRecusas({ recusasRestantes: 1, recusasMax: 5 }), 'Você ainda pode recusar 1 pedido hoje.');
+  assert.equal(textoRecusas({ recusasRestantes: 0, recusasMax: 5 }), 'Você já usou as 5 recusas de hoje. Deixe o pedido tocar ou fique offline.');
+  assert.equal(textoRecusas({}), null);
+  assert.deepEqual(MOTIVOS_QUE_TRAZEM, ['novo', 'reaberto']);
+  const erro = Object.assign(new Error('Você já usou as 5 recusas de hoje. Deixe o pedido tocar ou fique offline.'), { status: 409, codigo: 'LIMITE_RECUSAS' });
+  assert.match(mensagemDoChamado(erro), /5 recusas de hoje/);
+});

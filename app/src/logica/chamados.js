@@ -4,6 +4,7 @@
  * notificação. A regra (10 minutos, mesmo bairro) é da API; a tela só mostra.
  */
 import { linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
+import { formatarPreco } from './dinheiro.js';
 
 /** De quanto em quanto tempo a lista é consultada sem socket (rede ruim) e a espera é redesenhada. */
 export const INTERVALO_CHAMADOS_MS = 30_000;
@@ -50,6 +51,28 @@ export function semOPedido(lista, pedidoId) {
 export function pedidoAindaMeu(lista, pedidoId) {
   const id = Number(pedidoId);
   return Boolean(lista?.chamados?.some((c) => c.pedidoId === id) || lista?.aceitos?.some((a) => a.pedidoId === id));
+}
+
+/** Motivos do `chamados:mudou` que trazem o pedido (não tirar da lista nem apagar o alarme). */
+export const MOTIVOS_QUE_TRAZEM = ['novo', 'reaberto'];
+
+/** Bônus das reaberturas no card ("Inclui bônus de R$ 0,50", pago pelo Taaki) ou null. */
+export function textoBonus(c) {
+  return c?.bonusCentavos > 0 ? `Inclui bônus de ${formatarPreco(c.bonusCentavos)}` : null;
+}
+
+/** Ainda pode recusar hoje? (API antiga, sem o campo: pode.) */
+export const podeRecusar = (lista) => (lista?.recusasRestantes ?? 1) > 0;
+
+/** Quantas recusas restam no dia, para a tela. null sem a informação (API antiga). */
+export function textoRecusas(lista) {
+  const n = lista?.recusasRestantes;
+  if (n == null) return null;
+  if (n <= 0) {
+    const max = lista.recusasMax != null ? ` ${lista.recusasMax}` : '';
+    return `Você já usou as${max} recusas de hoje. Deixe o pedido tocar ou fique offline.`;
+  }
+  return n === 1 ? 'Você ainda pode recusar 1 pedido hoje.' : `Você ainda pode recusar ${n} pedidos hoje.`;
 }
 
 /** Mensagem do erro do aceite/recusa para a tela. */

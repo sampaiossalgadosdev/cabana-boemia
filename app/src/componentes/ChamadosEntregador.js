@@ -17,9 +17,12 @@ import {
   avisoDinheiroPendente,
   esperaAgora,
   mensagemDoChamado,
+  podeRecusar,
   seloDoCard,
+  textoBonus,
   textoEspera,
   textoPagamento,
+  textoRecusas,
 } from '../logica/chamados.js';
 
 /** O "Cliente não atendeu" conta os segundos: o relógio da tela anda de segundo em segundo. */
@@ -75,7 +78,9 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
   }
 
   function tocarRecusar(c) {
-    Alert.alert('Recusar este pedido?', `${c.loja.nome} → ${c.bairroNome}. Recusas seguidas deixam você offline.`, [
+    const restam = lista?.recusasRestantes;
+    const aviso = restam == null ? '' : restam === 1 ? ' Esta é a última recusa de hoje.' : ` Restam ${restam} recusas hoje.`;
+    Alert.alert('Recusar este pedido?', `${c.loja.nome} → ${c.bairroNome}.${aviso}`, [
       { text: 'Voltar', style: 'cancel' },
       {
         text: 'Recusar',
@@ -83,8 +88,7 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
         onPress: async () => {
           setOcupado(c.pedidoId);
           try {
-            const r = await recusar(c.pedidoId);
-            if (r?.ficouOffline) Alert.alert('Você ficou offline', r.entregador?.textoMotivo ?? 'Muitas recusas seguidas.');
+            await recusar(c.pedidoId);
           } catch (err) {
             Alert.alert('Não foi possível recusar', mensagemDoChamado(err));
           } finally {
@@ -124,7 +128,13 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
           <Text style={s.vazioTexto}>Nenhum pedido no momento</Text>
         </View>
       ) : (
-        chamados.map((c) => {
+        <>
+        {textoRecusas(lista) ? (
+          <Text style={[s.recusas, !podeRecusar(lista) && s.recusasFim]} accessibilityRole="text">
+            {textoRecusas(lista)}
+          </Text>
+        ) : null}
+        {chamados.map((c) => {
           const selo = seloDoCard(c);
           const espera = esperaAgora(c, lista.recebidoEm, agora);
           const travado = !c.podeAceitar || ocupado != null;
@@ -144,20 +154,23 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
               <Text style={s.linhaForte}>Entregar em: {c.bairroNome}</Text>
               <Text style={s.linha}>{textoPagamento(c)}</Text>
               <Text style={s.taxa}>Você recebe {formatarPreco(c.valorEntregadorCentavos)}</Text>
+              {textoBonus(c) ? <Text style={s.bonus}>{textoBonus(c)}</Text> : null}
               {c.motivo ? (
                 <Text style={s.motivo} accessibilityRole="text">
                   {c.motivo}
                 </Text>
               ) : null}
               <View style={s.acoes}>
-                <Pressable
-                  onPress={() => tocarRecusar(c)}
-                  disabled={ocupado != null}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [s.recusar, pressed && s.pressionado]}
-                >
-                  <Text style={s.recusarTexto}>Recusar</Text>
-                </Pressable>
+                {podeRecusar(lista) ? (
+                  <Pressable
+                    onPress={() => tocarRecusar(c)}
+                    disabled={ocupado != null}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [s.recusar, pressed && s.pressionado]}
+                  >
+                    <Text style={s.recusarTexto}>Recusar</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   onPress={() => tocarAceitar(c)}
                   disabled={travado}
@@ -170,7 +183,8 @@ export function ChamadosEntregador({ lista, online, aceitar, recusar, passo }) {
               </View>
             </Pulsar>
           );
-        })
+        })}
+        </>
       )}
     </View>
   );
@@ -207,6 +221,9 @@ const criarEstilos = (t) =>
     linha: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, lineHeight: 21 },
     linhaForte: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, fontWeight: t.fontes.peso.forte, lineHeight: 21 },
     taxa: { fontSize: t.fontes.tamanho.medio, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.pesado },
+    bonus: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.sucesso, fontWeight: t.fontes.peso.forte },
+    recusas: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave },
+    recusasFim: { color: t.cores.erro, fontWeight: t.fontes.peso.forte },
     motivo: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.erro, fontWeight: t.fontes.peso.forte },
     selo: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: t.raio.pequeno },
     seloBairro: { backgroundColor: t.cores.sucesso },

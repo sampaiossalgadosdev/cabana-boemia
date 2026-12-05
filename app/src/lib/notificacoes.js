@@ -5,6 +5,9 @@
  *   como ALARME (volume de alarme, mais alto que o de notificação). O som e a importância são do
  *   canal e não mudam depois de criado: para trocar o som, criar outro canal (outro id) e trocar
  *   no servidor (`CANAL_ANDROID_CHAMADOS` em api/src/services/chamado.service.js).
+ * - Android: canal "avisos" (auditoria de 05/12/2026) de importância normal, som padrão, sem furar o
+ *   Não perturbe: pedido cancelado e qualquer outro aviso que não seja chamado ou refação
+ *   (`CANAL_ANDROID_AVISOS` na API). É também o canal padrão do manifesto.
  * - Pedido aceito por outro: a API manda uma mensagem só de dados e a tarefa em segundo plano
  *   (`registrarTarefaDeRemocao`, no topo do app) apaga a notificação daquele pedido. iPhone: a
  *   notificação fica; ao tocar, a tela avisa "Pedido já aceito por outro entregador".
@@ -15,6 +18,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { dadosDaNotificacao } from '../logica/chamados.js';
 
 export const CANAL_CHAMADOS = 'chamados';
+export const CANAL_AVISOS = 'avisos';
 export const SOM_CHAMADO = 'alarme_chamado.wav';
 export const TAREFA_REMOCAO = 'taaki-chamado-removido';
 
@@ -96,6 +100,15 @@ export async function configurarNotificacoes() {
         enableVibrate: true,
         lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
         bypassDnd: true,
+      });
+      await N.setNotificationChannelAsync(CANAL_AVISOS, {
+        name: 'Avisos',
+        description: 'Pedido cancelado e outros avisos (som normal)',
+        importance: N.AndroidImportance.DEFAULT,
+        sound: 'default',
+        enableVibrate: true,
+        lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
+        bypassDnd: false,
       });
     }
     return true;

@@ -6,6 +6,7 @@ import {
   aposRecusa,
   avisosDaLei,
   recusasDoDia,
+  recusasRestantes,
   semAceiteVenceu,
   textoDoMotivoOffline,
 } from '../src/entregador.js';
@@ -33,22 +34,24 @@ test('avisos da lei: tudo certo = nenhum; cada requisito que falta vira um aviso
   ]);
 });
 
-test('recusas seguidas: soma no mesmo dia, zera no dia seguinte, offline no limite', () => {
-  let e = { recusasSeguidas: 0, recusasDia: null };
-  for (let i = 1; i <= 4; i++) {
+test('recusas por dia: até o máximo no dia dos entregadores, a 6ª não é permitida, dia novo zera', () => {
+  let e = { recusasNoDia: 0, recusasDia: null };
+  for (let i = 1; i <= 5; i++) {
     const r = aposRecusa(e, '2026-12-02', 5);
-    assert.equal(r.ficaOffline, false);
-    assert.equal(r.recusasSeguidas, i);
+    assert.equal(r.permitida, true);
+    assert.equal(r.recusasNoDia, i);
+    assert.equal(r.restantes, 5 - i);
     e = r;
   }
-  assert.equal(recusasDoDia(e, '2026-12-02'), 4);
-  assert.equal(recusasDoDia(e, '2026-12-03'), 0);
-  const quinta = aposRecusa(e, '2026-12-02', 5);
-  assert.equal(quinta.ficaOffline, true);
-  assert.equal(quinta.recusasSeguidas, 0);
+  assert.equal(recusasDoDia(e, '2026-12-02'), 5);
+  assert.equal(recusasRestantes(e, '2026-12-02', 5), 0);
+  const sexta = aposRecusa(e, '2026-12-02', 5);
+  assert.deepEqual(sexta, { permitida: false, recusasNoDia: 5, recusasDia: '2026-12-02', restantes: 0 });
   // Dia novo: começa do zero.
-  const outroDia = aposRecusa(e, '2026-12-03', 5);
-  assert.deepEqual(outroDia, { recusasSeguidas: 1, recusasDia: '2026-12-03', ficaOffline: false });
+  assert.equal(recusasRestantes(e, '2026-12-03', 5), 5);
+  assert.deepEqual(aposRecusa(e, '2026-12-03', 5), { permitida: true, recusasNoDia: 1, recusasDia: '2026-12-03', restantes: 4 });
+  // Máximo diminuído no meio do dia: nunca negativo.
+  assert.equal(recusasRestantes(e, '2026-12-02', 3), 0);
 });
 
 test('sem aceite: offline só depois do tempo com chamado disponível', () => {
@@ -60,6 +63,6 @@ test('sem aceite: offline só depois do tempo com chamado disponível', () => {
 
 test('texto do motivo', () => {
   assert.match(textoDoMotivoOffline('SEM_ACEITE', { offlineSemAceiteMin: 15 }), /15 minutos/);
-  assert.match(textoDoMotivoOffline('RECUSAS', { recusasSeguidasMax: 5 }), /5 pedidos seguidos/);
+  assert.match(textoDoMotivoOffline('RECUSAS'), /pedidos seguidos/);
   assert.equal(textoDoMotivoOffline('MANUAL'), null);
 });

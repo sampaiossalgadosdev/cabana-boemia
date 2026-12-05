@@ -508,6 +508,8 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     'pedidos:pronto': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/pronto`),
     // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu".
     'pedidos:devolvido': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/devolvido`),
+    // Auditoria: "Entregar com motoboy da loja" (só com o chamado disponível).
+    'pedidos:entregaLoja': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/entrega-loja`),
 
     'pedidos:cancelar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/cancelar`),
 

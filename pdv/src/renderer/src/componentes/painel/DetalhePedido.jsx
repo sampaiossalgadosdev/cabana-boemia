@@ -23,6 +23,7 @@ import {
   lojaPodeCancelar,
   pagoOnline,
   podeChamarEntregador,
+  podeEntregarPelaLoja,
   precisaAceite,
   problemaNaChaveNfce,
   recebeDinheiro,
@@ -218,6 +219,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
                 Pronto (chamar entregador)
               </button>
             )}
+            {podeEntregarPelaLoja(pedido) && !acao && (
+              <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => { setErro(''); setAcao('entregaLoja'); }}>
+                Entregar com motoboy da loja
+              </button>
+            )}
             {podeMarcarRefacaoPronta(pedido) && (
               <button
                 type="button"
@@ -403,6 +409,21 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
               )}
               <button type="button" className="botao" onClick={() => salvarNfce()} disabled={enviando}>
                 {enviando ? 'Salvando…' : 'Salvar chave'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {acao === 'entregaLoja' && (
+          <div className="detalhe-pedido__acao cancelar">
+            <p className="cancelar__pergunta">
+              {`Entregar o pedido #${pedido.numeroDia} com o motoboy da loja? O chamado sai dos entregadores do Taaki, a taxa de entrega fica com a loja e vocês finalizam o pedido normalmente.`}
+            </p>
+            <div className="finalizar__acoes">
+              <button type="button" className="botao botao--contorno" onClick={() => setAcao(null)} disabled={enviando} autoFocus>Não</button>
+              <button type="button" className="botao" disabled={enviando}
+                onClick={() => executar(pdv.pedidos.entregaLoja(pedido.id), { mensagem: 'Pedido com o motoboy da loja. Os entregadores do Taaki foram avisados.' })}>
+                {enviando ? 'Registrando…' : 'Sim, motoboy da loja'}
               </button>
             </div>
           </div>

@@ -296,3 +296,24 @@ test('descontos do pedido: o da loja e o cupom de lançamento separados', () => 
   assert.deepEqual(descontosDoPedido({ descontoCentavos: 210, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 0, cupomCentavos: 210 });
   assert.deepEqual(descontosDoPedido({ descontoCentavos: 710, cupomLancamento: { descontoCentavos: 210 } }), { lojaCentavos: 500, cupomCentavos: 210 });
 });
+
+test('auditoria: "Entregar com motoboy da loja" só com o chamado disponível; depois segue como entrega própria', async () => {
+  const { podeEntregarPelaLoja, statusDoMenu, textoDoChamado, recebeDinheiro, rotuloFinalizar, podeDevolver, podeChamarEntregador } = await import('../src/renderer/src/lib/painel.js');
+  const base = { status: 'EM_PREPARO', canal: 'APP', entregaPlataforma: true, enderecoTexto: 'Rua A, 1', retirarNoBalcao: false, formaPagamento: 'DINHEIRO' };
+  const agora = new Date('2026-12-05T20:10:00Z');
+  const disponivel = { ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: '2026-12-05T20:00:00Z', reaberturas: 2 } };
+  assert.equal(podeEntregarPelaLoja(disponivel), true);
+  assert.equal(podeEntregarPelaLoja({ ...base, chamado: null }), false, 'sem chamado: não');
+  assert.equal(podeEntregarPelaLoja({ ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos' } } }), false, 'aceito: não');
+  assert.equal(podeEntregarPelaLoja({ ...disponivel, status: 'FINALIZADO' }), false);
+  assert.equal(textoDoChamado(disponivel, agora).texto, 'Chamando entregador há 10 min · reaberto 2 vezes');
+  // Entregue pela loja: "Saiu para entrega" volta ao menu, Finalizar (não "Recebi o dinheiro"), devolução liberada.
+  const pelaLoja = { ...base, entregaPelaLojaEm: '2026-12-05T20:11:00Z', chamado: { status: 'ENCERRADO' } };
+  assert.ok(statusDoMenu(pelaLoja).includes('SAIU_ENTREGA'));
+  assert.ok(!statusDoMenu(disponivel).includes('SAIU_ENTREGA'));
+  assert.equal(recebeDinheiro(pelaLoja), false);
+  assert.equal(rotuloFinalizar(pelaLoja), 'Finalizar');
+  assert.equal(podeDevolver(pelaLoja), true);
+  assert.equal(podeChamarEntregador(pelaLoja), false);
+  assert.match(textoDoChamado(pelaLoja, agora).texto, /motoboy da loja/);
+});

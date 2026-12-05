@@ -17,6 +17,7 @@ export async function montarAmbiente({
   agoraInicial = new Date('2026-12-11T12:00:00-03:00'),
   env = {},
   appOpcoes = {},
+  porta = 0,
 } = {}) {
   const restaurarEnv = aplicarEnv({ ...ENV_PRODUCAO_SIMULADA, ...env });
   resetarBancoDeTeste();
@@ -98,7 +99,7 @@ export async function montarAmbiente({
   const mapas = { async distanciaDoPedido() { return { latitudeLoja: null, longitudeLoja: null, latitudeEntrega: null, longitudeEntrega: null, distanciaMetros: null, distanciaOrigem: null }; } };
   const servidor = http.createServer(criarApp({ log: false, relogio: () => relogio.agora, mapas, pagamentos, conexaoMp, ...appOpcoes }));
   const io = criarTempoReal(servidor);
-  await new Promise((res) => servidor.listen(0, res));
+  await new Promise((res) => servidor.listen(porta, res));
   const origem = `http://127.0.0.1:${servidor.address().port}`;
   baseRef.base = `${origem}/api`;
 

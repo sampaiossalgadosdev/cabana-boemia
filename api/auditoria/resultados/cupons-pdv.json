@@ -1,0 +1,199 @@
+{
+  "verificacoes": [
+    {
+      "nome": "dinheiro com cupom (0318-48): \"COBRAR: R$ 57,30\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos                       R$ 54,30",
+        "Cupom de lançamento                     -R$ 3,00",
+        "Total geral                             R$ 57,30",
+        "                COBRAR: R$ 57,30"
+      ]
+    },
+    {
+      "nome": "dinheiro com cupom (0318-32): \"COBRAR: R$ 57,30\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos       R$ 54,30",
+        "Cupom de lançamento     -R$ 3,00",
+        "Total geral             R$ 57,30",
+        "        COBRAR: R$ 57,30"
+      ]
+    },
+    {
+      "nome": "dinheiro com cupom (0317-48): \"COBRAR: R$ 57,30\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos                       R$ 54,30",
+        "Desconto                                -R$ 3,00",
+        "Total geral                             R$ 57,30",
+        "                COBRAR: R$ 57,30"
+      ]
+    },
+    {
+      "nome": "dinheiro com cupom (0317-32): \"COBRAR: R$ 57,30\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos       R$ 54,30",
+        "Desconto                -R$ 3,00",
+        "Total geral             R$ 57,30",
+        "        COBRAR: R$ 57,30"
+      ]
+    },
+    {
+      "nome": "Pix com cupom (0318-48): \"PAGO ONLINE - NÃO COBRAR\" e sem \"COBRAR: R$\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos                       R$ 23,90",
+        "Cupom de lançamento                     -R$ 1,67",
+        "Total geral                             R$ 28,23",
+        "            PAGO ONLINE - NÃO COBRAR"
+      ]
+    },
+    {
+      "nome": "Pix com cupom (0318-32): \"PAGO ONLINE - NÃO COBRAR\" e sem \"COBRAR: R$\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos       R$ 23,90",
+        "Cupom de lançamento     -R$ 1,67",
+        "Total geral             R$ 28,23",
+        "    PAGO ONLINE - NÃO COBRAR"
+      ]
+    },
+    {
+      "nome": "Pix com cupom (0317-48): \"PAGO ONLINE - NÃO COBRAR\" e sem \"COBRAR: R$\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos                       R$ 23,90",
+        "Desconto                                -R$ 1,67",
+        "Total geral                             R$ 28,23",
+        "            PAGO ONLINE - NÃO COBRAR"
+      ]
+    },
+    {
+      "nome": "Pix com cupom (0317-32): \"PAGO ONLINE - NÃO COBRAR\" e sem \"COBRAR: R$\"",
+      "ok": true,
+      "visto": [
+        "Total de produtos       R$ 23,90",
+        "Desconto                -R$ 1,67",
+        "Total geral             R$ 28,23",
+        "    PAGO ONLINE - NÃO COBRAR"
+      ]
+    },
+    {
+      "nome": "0.3.18 mostra \"Cupom de lançamento\" em linha própria",
+      "ok": true,
+      "visto": [
+        "Cupom de lançamento                     -R$ 3,00"
+      ]
+    },
+    {
+      "nome": "0.3.17 mostra o cupom como \"Desconto\" (sem a linha do cupom)",
+      "ok": true,
+      "visto": [
+        "Desconto                                -R$ 3,00"
+      ]
+    },
+    {
+      "nome": "refação (0318-48): aviso \"REFAÇÃO\" e o entregador",
+      "ok": true,
+      "visto": [
+        "                    REFAÇÃO",
+        "         Pedido perdido pelo entregador",
+        "Pedido original: #1",
+        "Entregador: ENTREGADOR 1",
+        "************************************************",
+        "                     loja-a",
+        "               Ticket de entrega",
+        "------------------------------------------------"
+      ]
+    },
+    {
+      "nome": "refação (0318-32): aviso \"REFAÇÃO\" e o entregador",
+      "ok": true,
+      "visto": [
+        "            REFAÇÃO",
+        " Pedido perdido pelo entregador",
+        "Pedido original: #1",
+        "Entregador: ENTREGADOR 1",
+        "********************************",
+        "             loja-a",
+        "       Ticket de entrega",
+        "--------------------------------"
+      ]
+    },
+    {
+      "nome": "refação (0317-48): aviso \"REFAÇÃO\" e o entregador",
+      "ok": true,
+      "visto": [
+        "                    REFAÇÃO",
+        "         Pedido perdido pelo entregador",
+        "Pedido original: #1",
+        "Entregador: ENTREGADOR 1",
+        "************************************************",
+        "                     loja-a",
+        "               Ticket de entrega",
+        "------------------------------------------------"
+      ]
+    },
+    {
+      "nome": "refação (0317-32): aviso \"REFAÇÃO\" e o entregador",
+      "ok": true,
+      "visto": [
+        "            REFAÇÃO",
+        " Pedido perdido pelo entregador",
+        "Pedido original: #1",
+        "Entregador: ENTREGADOR 1",
+        "********************************",
+        "             loja-a",
+        "       Ticket de entrega",
+        "--------------------------------"
+      ]
+    },
+    {
+      "nome": "largura (0318-48): nenhuma linha acima de 64 caracteres (fonte pequena)",
+      "ok": true,
+      "visto": []
+    },
+    {
+      "nome": "largura (0318-32): nenhuma linha acima de 43 caracteres (fonte pequena)",
+      "ok": true,
+      "visto": []
+    },
+    {
+      "nome": "largura (0317-48): nenhuma linha acima de 64 caracteres (fonte pequena)",
+      "ok": true,
+      "visto": []
+    },
+    {
+      "nome": "largura (0317-32): nenhuma linha acima de 43 caracteres (fonte pequena)",
+      "ok": true,
+      "visto": []
+    }
+  ],
+  "filaBruta": {
+    "chaves": [
+      "restaurante",
+      "limite",
+      "reservaMs",
+      "trabalhos"
+    ],
+    "n": 2,
+    "tipos": [
+      "PEDIDO p1 ilha:-",
+      "PEDIDO p2 ilha:-"
+    ]
+  },
+  "pedidoDinheiro": {
+    "subtotal": 5430,
+    "taxa": 600,
+    "desconto": 300,
+    "cupom": 300,
+    "total": 5730
+  },
+  "resumo": {
+    "total": 18,
+    "falhas": []
+  },
+  "erros5xx": []
+}

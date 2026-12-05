@@ -1,0 +1,45 @@
+{
+  "linha": [
+    {
+      "minuto": 14,
+      "entregadores": [
+        {
+          "online": true,
+          "motivoOffline": null
+        },
+        {
+          "online": true,
+          "motivoOffline": null
+        }
+      ]
+    },
+    {
+      "minuto": 15,
+      "entregadores": [
+        {
+          "online": false,
+          "motivoOffline": "SEM_ACEITE"
+        },
+        {
+          "online": false,
+          "motivoOffline": "SEM_ACEITE"
+        }
+      ]
+    },
+    {
+      "minuto": 16,
+      "entregadores": [
+        {
+          "online": false,
+          "motivoOffline": "SEM_ACEITE"
+        },
+        {
+          "online": false,
+          "motivoOffline": "SEM_ACEITE"
+        }
+      ]
+    }
+  ],
+  "entregadoresDisponiveisNaVitrine": false,
+  "proximoPedidoDoApp": "422 SEM_ENTREGADORES"
+}

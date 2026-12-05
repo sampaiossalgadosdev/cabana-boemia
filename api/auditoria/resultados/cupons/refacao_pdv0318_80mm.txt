@@ -1,0 +1,32 @@
+                    REFAÇÃO
+         Pedido perdido pelo entregador
+Pedido original: #1
+Entregador: ENTREGADOR 1
+************************************************
+                     loja-a
+               Ticket de entrega
+------------------------------------------------
+DELIVERY #1
+Tempo previsto: 40 minutos (até 00:41)
+------------------------------------------------
+Cliente: CLIENTE 1
+Telefone: (43) 99100-0001
+Endereço: RUA 1, 1 - CASA VERDE (REF.: PERTO DA
+IGREJA) - Centro
+Produto                      Vlr. unit     Valor
+------------------------------------------------
+2 x X-TUDO                       23,90     47,80
+1 x REFRI                         6,50      6,50
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                                R$ 57,30
+------------------------------------------------
+Total de produtos                       R$ 54,30
+Taxa de entrega                          R$ 6,00
+Cupom de lançamento                     -R$ 3,00
+Total geral                             R$ 57,30
+------------------------------------------------
+                COBRAR: R$ 57,30
+------------------------------------------------
+Origem: Aplicativo · 05/12/2026 00:01
+     Taaki Delivery - taakidelivery.com.br

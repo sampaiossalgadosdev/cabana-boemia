@@ -82,7 +82,7 @@ export function EntregaAceita({ a, agora, passo }) {
       {a.observacao ? <Text style={s.linha}>Obs.: {a.observacao}</Text> : null}
       <Text style={s.taxa}>
         Você recebe {formatarPreco(a.valorEntregadorCentavos)}
-        {textoBonus(a) ? ` (${textoBonus(a).toLowerCase()})` : ''}
+        {textoBonus(a) ? ` (${textoBonus(a).replace(/^I/, 'i')})` : ''}
       </Text>
 
       {ligarEmDestaque && ligarCliente ? (

@@ -16,11 +16,25 @@ export const CAMPOS_CONFIG = Object.freeze([
     max: 120,
   },
   {
-    nome: 'recusasSeguidasMax',
-    rotulo: 'Recusas seguidas para ficar offline',
-    ajuda: 'No mesmo dia (o dia dos entregadores vira às 03:00).',
+    nome: 'recusasPorDiaMax',
+    rotulo: 'Recusas por dia (máximo)',
+    ajuda: 'Depois disso o botão Recusar some no app até virar o dia (o dia dos entregadores vira às 03:00). Recusar não deixa offline.',
     min: 1,
     max: 50,
+  },
+  {
+    nome: 'bonusReaberturaCentavos',
+    rotulo: 'Bônus por reabertura do chamado (centavos)',
+    ajuda: 'Quando todos os entregadores recusam, o chamado reabre sozinho e o entregador ganha este bônus a mais, pago pelo Taaki. 50 = R$ 0,50.',
+    min: 0,
+    max: 1000,
+  },
+  {
+    nome: 'bonusReaberturaTetoCentavos',
+    rotulo: 'Teto do bônus por pedido (centavos)',
+    ajuda: 'Depois do teto o chamado continua reabrindo, sem aumentar o bônus. 100 = R$ 1,00.',
+    min: 0,
+    max: 5000,
   },
   {
     nome: 'esperaClienteNaoAtendeuMin',

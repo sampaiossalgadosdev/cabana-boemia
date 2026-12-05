@@ -44,7 +44,8 @@ export function linhasDaVisao(v) {
   return [
     { rotulo: 'Taxas recebidas', valor: v.taxasRecebidasCentavos, ajuda: 'Taxas dos pedidos entregues (pagas online ou a acertar com as lojas na semana).' },
     { rotulo: 'Repassado aos entregadores', valor: v.repassadoCentavos, ajuda: 'Soma do que os entregadores ganharam no dia (antes dos descontos).' },
-    { rotulo: 'Taxas bancadas pelo Taaki', valor: v.taxasBancadasCentavos, ajuda: 'Cliente não atendeu em dinheiro e pedido cancelado depois da retirada (já dentro do repassado).' },
+    { rotulo: 'Taxas bancadas pelo Taaki', valor: v.taxasBancadasCentavos, ajuda: 'Cliente não atendeu em dinheiro, pedido cancelado depois da retirada e o bônus das reaberturas (já dentro do repassado).' },
+    ...(v.bonusCentavos > 0 ? [{ rotulo: 'Bônus das reaberturas', valor: v.bonusCentavos, ajuda: 'Chamados recusados por todos que reabriram com bônus para o entregador (já dentro do repassado e das bancadas).' }] : []),
     ...(v.campanhaCentavos > 0 ? [{ rotulo: 'Frete grátis da campanha', valor: v.campanhaCentavos, ajuda: 'Taxas que o Taaki pagou na primeira compra.' }] : []),
     ...(v.perdasCentavos > 0 ? [{ rotulo: 'Pedidos perdidos', valor: v.perdasCentavos, ajuda: 'Descontados dos entregadores e creditados às lojas (não muda o resultado).' }] : []),
   ];

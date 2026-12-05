@@ -646,6 +646,9 @@ model Pedido {
   devolvidoPorId                 Int?
   /// Cancelado pelo cliente no app (o PDV mostra com destaque).
   canceladoPeloCliente           Boolean                @default(false)
+  /// Entrega pelo Taaki que a loja entregou com o motoboy dela (botão do PDV, ADMIN ou finalizado
+  /// sem entregador do Taaki): a taxa fica com a loja.
+  entregaPelaLojaEm              DateTime?
   /// Cupom de lançamento (Etapa 5): a parte do cupom dentro de `descontoCentavos` e a regra que
   /// valia na criação (percentual e teto por pedido). CHECK: os três juntos, cupom > 0 e <= desconto.
   cupomLancamentoCentavos        Int?
@@ -1269,6 +1272,7 @@ enum TipoLancamentoLoja {
   TAXA_ENTREGA_COMPLEMENTO // parte da taxa que não coube no split (trava de 50%)
   CREDITO_CAMPANHA // crédito da loja: taxa da área na campanha em loja PROPRIO
   CREDITO_PERDA_ENTREGA // crédito da loja: produtos perdidos/derrubados pelo entregador do Taaki (negativo)
+  CREDITO_TAXA_ENTREGA_LOJA // crédito da loja: taxa paga online de pedido que a loja entregou (negativo)
   AJUSTE_MANUAL
   ESTORNO // desfaz um lançamento (lançamento nunca se apaga nem se altera)
 }
@@ -1598,8 +1602,9 @@ model Entregador {
   /// Quando o estado (online/offline) mudou por último.
   estadoEm               DateTime                 @default(now())
   motivoOffline          MotivoOfflineEntregador?
-  /// Recusas seguidas no dia dos entregadores `recusasDia` (aceitar ou virar o dia zera).
-  recusasSeguidas        Int                      @default(0)
+  /// Recusas no dia dos entregadores `recusasDia` (virar o dia zera; desde a auditoria de 05/12/2026
+  /// é o total do dia, limite `recusasPorDiaMax`, e aceitar não zera). Coluna antiga "recusasSeguidas".
+  recusasNoDia           Int                      @default(0) @map("recusasSeguidas")
   recusasDia             DateTime?                @db.Date
   /// Desde quando há chamado disponível para ele sem aceite (preenchido pela Etapa 2).
   chamadoDisponivelDesde DateTime?
@@ -1630,34 +1635,39 @@ model HistoricoEstadoEntregador {
 
 /// Configurações globais da plataforma (uma linha só, id = 1; CHECKs de faixa).
 model ConfiguracaoPlataforma {
-  id                         Int       @id @default(1)
+  id                          Int       @id @default(1)
   /// Tempo máximo de espera do chamado (Etapa 2).
-  esperaChamadoMin           Int       @default(15)
+  esperaChamadoMin            Int       @default(15)
   /// Minutos com chamado disponível sem aceitar nenhum até ficar offline sozinho.
-  offlineSemAceiteMin        Int       @default(15)
-  /// Recusas seguidas no mesmo dia até ficar offline sozinho.
-  recusasSeguidasMax         Int       @default(5)
+  offlineSemAceiteMin         Int       @default(15)
+  /// Máximo de recusas por dia dos entregadores (depois, 409 LIMITE_RECUSAS; recusa não deixa mais
+  /// offline). Coluna antiga "recusasSeguidasMax".
+  recusasPorDiaMax            Int       @default(5) @map("recusasSeguidasMax")
+  /// Chamado recusado por todos reabre sozinho: bônus do entregador por reabertura e o teto por
+  /// pedido (centavos, pagos pelo Taaki). CHECK na migration.
+  bonusReaberturaCentavos     Int       @default(50)
+  bonusReaberturaTetoCentavos Int       @default(100)
   /// Espera mínima para "cliente não atendeu" (Etapa 3).
-  esperaClienteNaoAtendeuMin Int       @default(5)
+  esperaClienteNaoAtendeuMin  Int       @default(5)
   /// Parte da taxa de entrega do Taaki que é do entregador (%); vale para pedidos novos.
-  percentualEntregador       Int       @default(100)
+  percentualEntregador        Int       @default(100)
   /// Cupom de lançamento (Etapa 5): ligado, período [início, fim), percentual (1 a 50) sobre os
   /// produtos, teto por pedido (1 a 5000 centavos), exigir telefone verificado e o teto total
   /// opcional de gasto (nulo = sem teto). CHECKs na migration.
-  cupomAtivo                 Boolean   @default(false)
-  cupomInicio                DateTime?
-  cupomFim                   DateTime?
-  cupomPercentual            Int       @default(7)
-  cupomTetoCentavos          Int       @default(300)
-  cupomExigirVerificado      Boolean   @default(true)
-  cupomOrcamentoCentavos     Int?
+  cupomAtivo                  Boolean   @default(false)
+  cupomInicio                 DateTime?
+  cupomFim                    DateTime?
+  cupomPercentual             Int       @default(7)
+  cupomTetoCentavos           Int       @default(300)
+  cupomExigirVerificado       Boolean   @default(true)
+  cupomOrcamentoCentavos      Int?
   /// Pedido do app e do site só com telefone verificado por código (o PDV não muda). Nasce
   /// DESLIGADO (decisão do dono: liga depois de configurar o SMS); desligar = interruptor de
   /// emergência se o SMS cair.
-  exigirTelefoneVerificado   Boolean   @default(false)
+  exigirTelefoneVerificado    Boolean   @default(false)
   /// Anúncio em tela cheia depois do pedido: segundos até o X ficar clicável (1 a 15, CHECK).
-  anuncioTelaCheiaSegundos   Int       @default(3)
-  atualizadoEm               DateTime  @updatedAt
+  anuncioTelaCheiaSegundos    Int       @default(3)
+  atualizadoEm                DateTime  @updatedAt
 }
 
 /// Tabela de bairros do Taaki: a taxa de TODAS as lojas com entregador do Taaki (modoEntrega
@@ -1724,6 +1734,11 @@ model ChamadoEntrega {
   ganhoEntregadorCentavos   Int?
   taxaPagaPeloTaakiCentavos Int           @default(0)
   descontoPerdaCentavos     Int           @default(0)
+  /// Recusado por todos os entregadores elegíveis: reabre sozinho (as recusas são apagadas); o
+  /// ADMIN também reabre. `bonusCentavos`: o bônus acumulado (Taaki paga; soma no ganho).
+  reaberturas               Int           @default(0)
+  reabertoEm                DateTime?
+  bonusCentavos             Int           @default(0)
 
   pedido              Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
   loja                Loja            @relation(fields: [lojaId], references: [id], onDelete: Restrict)
@@ -1774,6 +1789,8 @@ enum TipoOcorrenciaEntrega {
   PEDIDO_PERDIDO
   /// Cancelado pelo ADMIN com o dinheiro do pedido com o entregador (sem a baixa da loja): o ADMIN resolve.
   CANCELADO_COM_DINHEIRO
+  /// Entregue pela própria loja (o chamado saiu dos entregadores; a taxa fica com a loja).
+  ENTREGA_PELA_LOJA
 }
 
 model OcorrenciaEntrega {

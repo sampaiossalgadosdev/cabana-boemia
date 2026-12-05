@@ -13,6 +13,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from '../lib/api.js';
 import { precisaRenovarAcesso } from '../logica/entregador.js';
 import { apagarSessaoParceiro, carregarSessaoParceiro, recusaDoPapel, salvarSessaoParceiro } from '../logica/parceiro.js';
+import { criarTravaDeRenovacao } from '../logica/tempoReal.js';
 import { useCliente } from './Cliente.js';
 
 const Contexto = createContext(null);
@@ -24,7 +25,8 @@ export function ParceiroProvider({ children }) {
   const [loja, setLoja] = useState(null); // ADMIN: a loja escolhida { slug, nome }
   const [usuario, setUsuario] = useState(null); // { id, nome, email, papel, loja } do login ou do /auth/me
   const sessao = useRef(null);
-  const renovando = useRef(null);
+  const trava = useRef(null);
+  if (!trava.current) trava.current = criarTravaDeRenovacao();
   const ouvintesSaida = useRef(new Set());
 
   const esquecer = useCallback(async () => {
@@ -42,20 +44,19 @@ export function ParceiroProvider({ children }) {
     await salvarSessaoParceiro(sessao.current);
   }, []);
 
-  /** Renova o access (uma renovação por vez: o refresh gira e não pode ser usado duas vezes). */
-  const renovar = useCallback(() => {
-    if (!renovando.current) {
-      renovando.current = (async () => {
-        try {
-          const r = await api.renovarParceiro(sessao.current.refreshToken);
-          await guardar({ accessToken: r.accessToken, refreshToken: r.refreshToken });
-        } finally {
-          renovando.current = null;
-        }
-      })();
-    }
-    return renovando.current;
-  }, [guardar]);
+  /**
+   * Renova o access (uma renovação por vez: o refresh gira e não pode ser usado duas vezes;
+   * durante a troca de senha deste aparelho, espera a sessão nova em vez de renovar).
+   */
+  const renovar = useCallback(
+    () =>
+      trava.current.renovar(async () => {
+        if (!sessao.current) throw Object.assign(new Error('Entre de novo'), { status: 401 });
+        const r = await api.renovarParceiro(sessao.current.refreshToken);
+        await guardar({ accessToken: r.accessToken, refreshToken: r.refreshToken });
+      }),
+    [guardar],
+  );
 
   /** Access válido agora (renova antes se estiver vencendo); sem sessão = null. */
   const tokenValido = useCallback(async () => {
@@ -162,14 +163,29 @@ export function ParceiroProvider({ children }) {
     await esquecer();
   }, [chamar, esquecer]);
 
-  /** Trocar a própria senha: os outros aparelhos saem; este recebe a sessão nova. */
+  /**
+   * Trocar a própria senha: os outros aparelhos saem; este recebe a sessão nova. A API derruba
+   * também o socket deste aparelho: a trava faz a conferência da sessão (logica/tempoReal.js)
+   * esperar a sessão nova em vez de renovar com o refresh antigo.
+   */
   const trocarSenha = useCallback(
     async (senhaAtual, senhaNova) => {
-      const r = await chamar((t) => api.trocarSenhaParceiro(t, { senhaAtual, senhaNova }));
-      await guardar({ accessToken: r.accessToken, refreshToken: r.refreshToken });
+      const token = await tokenValido();
+      if (!token) throw Object.assign(new Error('Entre de novo'), { status: 401 });
+      let r;
+      try {
+        r = await trava.current.segurar(async () => {
+          const resposta = await api.trocarSenhaParceiro(token, { senhaAtual, senhaNova });
+          await guardar({ accessToken: resposta.accessToken, refreshToken: resposta.refreshToken });
+          return resposta;
+        });
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) await esquecer();
+        throw err;
+      }
       if (r.usuario) setUsuario(r.usuario);
     },
-    [chamar, guardar],
+    [tokenValido, guardar, esquecer],
   );
 
   /** Avisa quando a sessão acaba (sair, recusada): a área do entregador limpa o estado dela. */

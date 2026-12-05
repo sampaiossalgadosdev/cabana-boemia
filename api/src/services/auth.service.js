@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { compararSenha, obterHashFicticio } from '../lib/senha.js';
-import { gerarAccessToken, gerarRefreshToken, hashRefreshToken } from '../lib/tokens.js';
+import { gerarAccessToken, gerarRefreshToken, hashRefreshToken, revogadoPeloCorte } from '../lib/tokens.js';
 import * as usuarioRepo from '../repositories/usuario.repository.js';
 import * as refreshRepo from '../repositories/refreshToken.repository.js';
 import { identidadeDaLoja } from './identidade.service.js';
@@ -67,6 +67,9 @@ export async function login({ email, senha }) {
 
 const sessaoEncerrada = () =>
   new ErroHttp(401, 'Sessão encerrada por segurança. Faça login novamente.', { codigo: 'REFRESH_REUTILIZADO' });
+// Refresh revogado pelo "sair de todos" ou pela troca/redefinição da senha: o mesmo 401 do access
+// cortado (o PDV mostra a mensagem na tela de login; "por segurança" seria alarme falso).
+const encerradaPeloCorte = () => new ErroHttp(401, 'Sessão encerrada. Faça login novamente.', { codigo: 'SESSAO_ENCERRADA' });
 
 /**
  * Renova a sessão: troca o refresh por outro da mesma família (o antigo aponta para o novo).
@@ -96,6 +99,9 @@ export async function renovar({ refreshToken }, agora = new Date()) {
       await refreshRepo.anotarSucessor(atual.id, nova.id, tx);
       return { sessao: nova };
     }
+
+    // Revogado pelo corte das sessões: só sessão encerrada (todas já caíram; nada a revogar).
+    if (revogadoPeloCorte(atual, registro.usuario.sessoesValidasDesde)) return { erro: encerradaPeloCorte() };
 
     // Já trocado: resposta perdida (tolerância) ou roubo.
     const recente = atual.substituidoPorId && agora.getTime() - atual.revogadoEm.getTime() <= TOLERANCIA_REUSO_MS;

@@ -3,11 +3,14 @@
  * o ADMIN manda a loja escolhida em `auth.loja`). Só leitura: cada `pedido:novo`/`pedido:atualizado`
  * aumenta a `versao` e as telas recarregam (com a lista do servidor, nunca montada pelo evento).
  * Reserva: consulta a cada 60 s com o app na frente e ao voltar para ele.
+ * Socket derrubado pelo servidor (sessão encerrada, senha trocada): confere a sessão na hora
+ * (`logica/tempoReal.js`): recusada = sai da área; ainda vale = conecta de novo.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { io } from 'socket.io-client';
 import * as api from '../lib/api.js';
+import { aoSocketCair } from '../logica/tempoReal.js';
 import { useParceiro } from './Parceiro.js';
 
 const Contexto = createContext({ versao: 0, conectado: false });
@@ -21,6 +24,7 @@ export function TempoRealDaLojaProvider({ children }) {
   const slug = papel === 'ADMIN' ? loja?.slug ?? null : null;
 
   useEffect(() => {
+    let vivo = true;
     let timer = null;
     // Vários eventos seguidos (lançamento, impressão) viram um recarregamento só.
     const avisar = () => {
@@ -44,7 +48,13 @@ export function TempoRealDaLojaProvider({ children }) {
       setConectado(true);
       avisar(); // pode ter perdido eventos enquanto estava fora
     });
-    socket.on('disconnect', () => setConectado(false));
+    socket.on('disconnect', (motivo) => {
+      setConectado(false);
+      aoSocketCair(motivo, {
+        conferirSessao: () => chamar((t, l) => api.buscarLojaDaEquipe(t, l)),
+        reconectar: () => vivo && socket.connect(),
+      });
+    });
     socket.on('connect_error', async (err) => {
       setConectado(false);
       // Token recusado: renova pelo `chamar` (recusado de novo = sai da área) e tenta outra vez.
@@ -67,6 +77,7 @@ export function TempoRealDaLojaProvider({ children }) {
       }
     });
     return () => {
+      vivo = false;
       clearTimeout(timer);
       clearInterval(reserva);
       sub.remove();

@@ -1,6 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp, ehDuplicado } from '../lib/erros.js';
-import { gerarTokenCliente, gerarRefreshTokenCliente, hashRefreshTokenCliente } from '../lib/tokens.js';
+import { gerarTokenCliente, gerarRefreshTokenCliente, hashRefreshTokenCliente, revogadoPeloCorte } from '../lib/tokens.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as refreshRepo from '../repositories/refreshTokenCliente.repository.js';
 import { DOCUMENTOS_APP, precisaAceite } from '../lib/controlador.js';
@@ -159,6 +159,11 @@ const refreshReutilizado = () =>
 export async function renovarSessao(refreshToken, agora = new Date()) {
   const registro = await refreshRepo.buscarPorHash(hashRefreshTokenCliente(refreshToken));
   if (!registro) throw refreshInvalido();
+  // Revogado pelo "sair de todos" (ou desvínculo do telefone): só sessão encerrada. Não revoga mais
+  // nada (senão derrubaria a sessão nova aberta depois do corte) e não fala em "segurança".
+  if (registro.revogadoEm && revogadoPeloCorte(registro, registro.cliente?.sessoesValidasDesde)) {
+    throw new ErroHttp(401, 'Sessão encerrada. Entre de novo.', { codigo: 'SESSAO_ENCERRADA' });
+  }
   if (registro.revogadoEm) {
     await refreshRepo.revogarTodosDoCliente(registro.clienteId);
     throw refreshReutilizado();

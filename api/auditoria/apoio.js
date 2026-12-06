@@ -61,6 +61,7 @@ const mascarar = (headers = {}) => {
   const h = { ...headers };
   if (h.authorization) h.authorization = h.authorization.replace(/(Bearer\s+).+/, '$1***');
   if (h['auth-key']) h['auth-key'] = '***';
+  if (h['x-api-key']) h['x-api-key'] = '***';
   return h;
 };
 
@@ -199,8 +200,8 @@ export function criarExpoFalso() {
   return { fetch, envios, mensagens: () => envios.flatMap((e) => e.corpo) };
 }
 
-/** Comtele falsa: guarda cada envio como iria para sms.comtele.com.br. */
-export function criarComteleFalsa({ status = 200, corpo = { Success: true, Object: { requestUniqueId: 'x' }, Message: 'ok' } } = {}) {
+/** Comtele falsa (API GatewayV4): guarda cada envio como iria para api.comtele.com.br. */
+export function criarComteleFalsa({ status = 200, corpo = { hasError: false, message: null, totalRecords: 1, errors: null, object: { requestId: 'x', status: 'queued' } } } = {}) {
   const envios = [];
   const estado = { status, corpo, atraso: 0 };
   async function fetch(url, opcoes = {}) {

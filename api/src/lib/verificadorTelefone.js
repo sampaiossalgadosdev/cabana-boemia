@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { normalizarTelefone } from '@restaurante/shared/telefone';
 import { ErroHttp } from './erros.js';
-import { chaveComteleValida, criarEnviadorComtele } from './comtele.js';
+import { chaveComteleValida, criarEnviadorComtele, lerRotaComtele } from './comtele.js';
 import { problemaNoSegredo } from './pagamentoOnline.js';
 import { LIMITE_DIA_PADRAO, LIMITE_HORA_PADRAO, criarVerificadorSms } from '../services/verificacaoSms.service.js';
 
@@ -21,7 +21,9 @@ import { LIMITE_DIA_PADRAO, LIMITE_HORA_PADRAO, criarVerificadorSms } from '../s
  *                   antes de abrir o app ao público).
  *   "comtele"     → SMS de verdade pela Comtele (rota nacional); a API gera e confere o código
  *                   (services/verificacaoSms.service.js). Exige COMTELE_API_KEY e SMS_CODIGO_SECRET;
- *                   SMS_LIMITE_HORA/SMS_LIMITE_DIA opcionais (60/300).
+ *                   SMS_LIMITE_HORA/SMS_LIMITE_DIA opcionais (60/300). COMTELE_ROTA (id da rota no
+ *                   painel novo) não tem padrão: sem ela a API sobe com um aviso no log e o SMS
+ *                   fica desligado (o PHONE_REVISOR continua valendo).
  *
  * PHONE_REVISOR ("+55DDD9XXXXXXXX:123456", um número só) vale com QUALQUER verificador (inclusive
  * desligado): o revisor do Google Play e da Apple entra com esse número e esse código, sem SMS.
@@ -192,9 +194,12 @@ export function comRevisor(verificador, revisor) {
   };
 }
 
+/** PHONE_VERIFIER=comtele sem COMTELE_ROTA válida: o SMS fica desligado (aviso no log de início). */
+export const comteleSemRota = (env = process.env) => (env.PHONE_VERIFIER ?? '').trim() === 'comtele' && !lerRotaComtele(env.COMTELE_ROTA);
+
 /** Qual modo está valendo (para /publico/app e os avisos do server.js): 'test' | 'comtele' | null. */
 export function modoDoVerificador(env = process.env) {
-  if (problemasNoVerificador(env).length) return null;
+  if (problemasNoVerificador(env).length || comteleSemRota(env)) return null;
   const qual = (env.PHONE_VERIFIER ?? '').trim();
   return VERIFICADORES.includes(qual) ? qual : null;
 }
@@ -210,11 +215,11 @@ export function criarVerificadorTelefone(env = process.env, { fetch } = {}) {
   const qual = (env.PHONE_VERIFIER ?? '').trim();
   let base = verificadorDesligado;
   if (qual === 'test') base = criarVerificadorTeste(lerNumerosDeTeste(env.PHONE_TEST_NUMBERS).numeros);
-  if (qual === 'comtele') {
+  if (qual === 'comtele' && !comteleSemRota(env)) {
     const limites = limitesSms(env);
     base = criarVerificadorSms({
       segredo: env.SMS_CODIGO_SECRET,
-      enviarSms: criarEnviadorComtele({ apiKey: env.COMTELE_API_KEY.trim(), ...(fetch && { fetch }) }),
+      enviarSms: criarEnviadorComtele({ apiKey: env.COMTELE_API_KEY.trim(), rota: lerRotaComtele(env.COMTELE_ROTA), ...(fetch && { fetch }) }),
       limiteHora: limites.hora,
       limiteDia: limites.dia,
     });

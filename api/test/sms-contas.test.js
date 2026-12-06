@@ -13,25 +13,30 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, raizApi } from './helpers/banco.js';
 import { comRevisor, criarVerificadorTelefone, lerRevisor, problemasNoVerificador } from '../src/lib/verificadorTelefone.js';
-import { URL_ENVIO_COMTELE, criarEnviadorComtele } from '../src/lib/comtele.js';
+import { URL_ENVIO_COMTELE, criarEnviadorComtele, lerRotaComtele } from '../src/lib/comtele.js';
+import { comteleSemRota } from '../src/lib/verificadorTelefone.js';
 
 const CHAVE = '0f8e6a3c-1b2d-4e5f-9a8b-7c6d5e4f3a2b';
 const SEGREDO = 'segredo-dos-codigos-sms-com-mais-de-32-caracteres';
 const CAMPANHA = 'campanha-de-teste-com-mais-de-32-caracteres!';
 const SABADO_20H = new Date('2026-11-14T20:00:00-03:00');
-const COMTELE = { PHONE_VERIFIER: 'comtele', COMTELE_API_KEY: CHAVE, SMS_CODIGO_SECRET: SEGREDO };
+const ROTA = 17;
+const COMTELE = { PHONE_VERIFIER: 'comtele', COMTELE_API_KEY: CHAVE, COMTELE_ROTA: String(ROTA), SMS_CODIGO_SECRET: SEGREDO };
+/** Resposta de sucesso da API GatewayV4 (CoreResult com o pedido na fila). */
+const OK_COMTELE = { hasError: false, message: null, totalRecords: 1, errors: null, object: { requestId: '9b2f6c1e-0d4a-4c3b-8e7f-1a2b3c4d5e6f', status: 'queued' } };
+const erroComtele = (message) => JSON.stringify({ hasError: true, message, object: null, totalRecords: 0, errors: [] });
 
 /** Comtele falsa: guarda cada SMS; `responder` decide a resposta. */
 function comteleFalsa() {
   const f = {
     enviados: [],
-    responder: () => new Response(JSON.stringify({ Success: true, Object: null, Message: 'ok' }), { status: 200 }),
+    responder: () => new Response(JSON.stringify(OK_COMTELE), { status: 200 }),
     async fetch(url, opcoes) {
       f.enviados.push({ url, opcoes, corpo: JSON.parse(opcoes.body) });
       return f.responder(url, opcoes);
     },
     ultimoCodigo() {
-      return f.enviados.at(-1)?.corpo.Content.match(/\d{6}/)?.[0] ?? null;
+      return f.enviados.at(-1)?.corpo.message.match(/\d{6}/)?.[0] ?? null;
     },
   };
   return f;
@@ -69,6 +74,17 @@ test('configuração: comtele exige a chave e o segredo; limites e revisor confe
   assert.deepEqual(problemasNoVerificador({ ...COMTELE, NODE_ENV: 'production' }), []);
   assert.equal(criarVerificadorTelefone({ ...COMTELE, COMTELE_API_KEY: '' }).nome, 'desligado');
   assert.equal(criarVerificadorTelefone(COMTELE).nome, 'comtele');
+  // COMTELE_ROTA sem padrão: ausente ou inválida = a API sobe (aviso no log) e o SMS fica desligado.
+  assert.equal(lerRotaComtele('17'), 17);
+  for (const ruim of ['', ' ', '0', '-3', '1.5', 'abc', '17a']) assert.equal(lerRotaComtele(ruim), null, ruim);
+  assert.equal(comteleSemRota(COMTELE), false);
+  for (const rota of [undefined, '', 'abc', '0']) {
+    const env = { ...COMTELE, COMTELE_ROTA: rota };
+    assert.equal(comteleSemRota(env), true);
+    assert.deepEqual(problemasNoVerificador(env), [], 'sem rota a API sobe');
+    assert.equal(criarVerificadorTelefone(env).nome, 'desligado');
+  }
+  assert.equal(comteleSemRota({ PHONE_VERIFIER: 'test' }), false);
 
   assert.deepEqual(lerRevisor('+5543999990009:123456').revisor, { telefone: '+5543999990009', codigo: '123456' });
   assert.match(lerRevisor('+5543999990009:123456,+5543999990008:111111').problema, /um número só/);
@@ -76,34 +92,51 @@ test('configuração: comtele exige a chave e o segredo; limites e revisor confe
   assert.deepEqual(problemasNoVerificador({ PHONE_REVISOR: '+5543999990009:123456' }), []);
 });
 
-test('Comtele: corpo e cabeçalhos do envio; 429, 401, 400, rede e tempo esgotado; log sem número', async () => {
+test('Comtele (API GatewayV4): corpo e cabeçalhos do envio; saldo, chave, 400, 429, 5xx, rede e tempo esgotado; log sem chave nem número', async () => {
   const f = comteleFalsa();
-  const enviar = criarEnviadorComtele({ apiKey: CHAVE, fetch: f.fetch, tempoLimiteMs: 50 });
-  await enviar('43999990001', 'Taaki: seu código é 123456. Não compartilhe com ninguém.');
-  assert.equal(f.enviados[0].url, URL_ENVIO_COMTELE);
-  assert.equal(f.enviados[0].opcoes.method, 'POST');
-  assert.equal(f.enviados[0].opcoes.headers['auth-key'], CHAVE);
-  assert.equal(f.enviados[0].corpo.Receivers, '43999990001', 'DDD + número, sem o 55');
-  assert.match(f.enviados[0].corpo.Content, /^Taaki: seu código é 123456/);
+  const enviar = criarEnviadorComtele({ apiKey: CHAVE, rota: ROTA, fetch: f.fetch, tempoLimiteMs: 50 });
+  const log0 = await comLog(() => enviar('43999990001', 'Taaki: seu código é 123456. Não compartilhe com ninguém.'));
+  assert.equal(log0, '', 'sucesso não escreve nada (o serviço já registra as contagens)');
+  const e = f.enviados[0];
+  assert.equal(e.url, URL_ENVIO_COMTELE);
+  assert.equal(URL_ENVIO_COMTELE, 'https://api.comtele.com.br/messages/sms/send');
+  assert.equal(e.opcoes.method, 'POST');
+  assert.equal(e.opcoes.headers['x-api-key'], CHAVE);
+  assert.equal(e.opcoes.headers['content-type'], 'application/json');
+  assert.equal(e.opcoes.headers['auth-key'], undefined, 'cabeçalho da API antiga não vai');
+  assert.deepEqual(e.corpo.receivers, ['5543999990001'], '55 + DDD + número, como no exemplo da documentação');
+  assert.equal(e.corpo.route, ROTA);
+  assert.deepEqual(e.corpo.contactGroups, []);
+  assert.equal(e.corpo.scheduleDate, null, 'envio imediato');
+  assert.equal(typeof e.corpo.tag, 'string');
+  assert.equal(typeof e.corpo.custom, 'string');
+  assert.match(e.corpo.message, /^Taaki: seu código é 123456/);
 
   const casos = [
-    [() => new Response('{}', { status: 429 }), 429, 'MUITOS_ENVIOS'],
-    [() => new Response(JSON.stringify({ Success: false, Message: 'chave inválida' }), { status: 401 }), 503, 'SMS_INDISPONIVEL'],
-    [() => new Response(JSON.stringify({ Success: false, Message: 'créditos' }), { status: 400 }), 503, 'SMS_INDISPONIVEL'],
-    [() => new Response('<html>', { status: 500 }), 503, 'SMS_INDISPONIVEL'],
-    [() => new Response(JSON.stringify({ Success: false }), { status: 200 }), 503, 'SMS_INDISPONIVEL'],
-    [() => Promise.reject(new TypeError('fetch failed')), 503, 'SMS_INDISPONIVEL'],
-    [(url, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason))), 503, 'SMS_INDISPONIVEL'],
+    // [resposta, status do erro, código, trecho esperado no log]
+    [() => new Response(erroComtele('Saldo insuficiente para o envio.'), { status: 400 }), 503, 'SMS_INDISPONIVEL', /saldo insuficiente/],
+    [() => new Response(erroComtele('Créditos insuficientes'), { status: 422 }), 503, 'SMS_INDISPONIVEL', /saldo insuficiente.*HTTP 422/],
+    [() => new Response(erroComtele(null), { status: 402 }), 503, 'SMS_INDISPONIVEL', /saldo insuficiente.*HTTP 402/],
+    [() => new Response(erroComtele('A chave de API informada parece ser inválida.'), { status: 401 }), 503, 'SMS_INDISPONIVEL', /chave de API inválida.*COMTELE_API_KEY.*HTTP 401.*parece ser inválida/],
+    [() => new Response(erroComtele('A chave de API não foi informada.'), { status: 401 }), 503, 'SMS_INDISPONIVEL', /chave de API inválida ou não informada/],
+    [() => new Response(erroComtele('O campo route é obrigatório e deve ser um número inteiro positivo.'), { status: 400 }), 503, 'SMS_INDISPONIVEL', /HTTP 400: confira COMTELE_ROTA.*campo route/],
+    [() => new Response(erroComtele('Destinatário 5543999990001 inválido'), { status: 400 }), 503, 'SMS_INDISPONIVEL', /Destinatário \*\*\* inválido/],
+    [() => new Response('{}', { status: 429 }), 429, 'MUITOS_ENVIOS', /requisições demais \(429\)/],
+    [() => new Response('<html>', { status: 500 }), 503, 'SMS_INDISPONIVEL', /HTTP 500/],
+    [() => new Response(erroComtele('falhou'), { status: 200 }), 503, 'SMS_INDISPONIVEL', /resposta sem sucesso \(HTTP 200\)/],
+    [() => new Response(JSON.stringify({ Success: true }), { status: 200 }), 503, 'SMS_INDISPONIVEL', /resposta sem sucesso/],
+    [() => Promise.reject(new TypeError('fetch failed')), 503, 'SMS_INDISPONIVEL', /não respondeu \(erro de rede\)/],
+    [(url, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason))), 503, 'SMS_INDISPONIVEL', /não respondeu \(tempo esgotado\)/],
   ];
-  const log = await comLog(async () => {
-    for (const [responder, status, codigo] of casos) {
-      f.responder = responder;
-      await assert.rejects(enviar('43999990001', 'Taaki: seu código é 654321.'), { status, codigo });
-    }
-  });
-  assert.match(log, /tempo esgotado/);
-  assert.match(log, /401/);
-  assert.doesNotMatch(log, /43999990001|654321/, 'nem o número nem o código no log');
+  let log = '';
+  for (const [responder, status, codigo, noLog] of casos) {
+    f.responder = responder;
+    const linha = await comLog(() => assert.rejects(enviar('43999990001', 'Taaki: seu código é 654321.'), { status, codigo }));
+    assert.match(linha, noLog);
+    log += linha;
+  }
+  assert.doesNotMatch(log, /43999990001|5543999990001|654321/, 'nem o número nem o código no log');
+  assert.ok(!log.includes(CHAVE), 'a chave nunca vai ao log');
 });
 
 /** Roda o server.js até ouvir (ou sair) e devolve o código de saída e a saída. */
@@ -214,7 +247,7 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     verificador = comRevisor(
       criarVerificadorSms({
         segredo: SEGREDO,
-        enviarSms: criarEnviadorComtele({ apiKey: CHAVE, fetch: comtele.fetch }),
+        enviarSms: criarEnviadorComtele({ apiKey: CHAVE, rota: ROTA, fetch: comtele.fetch }),
         limiteHora: 1000,
         limiteDia: 1000,
         relogio: () => agora,
@@ -255,7 +288,7 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     await verificador.enviarCodigo(tel);
     const codigo = comtele.ultimoCodigo();
     assert.match(codigo, /^\d{6}$/);
-    assert.match(comtele.enviados.at(-1).corpo.Content, /^Taaki: seu código é \d{6}\. Não compartilhe com ninguém\.$/);
+    assert.match(comtele.enviados.at(-1).corpo.message, /^Taaki: seu código é \d{6}\. Não compartilhe com ninguém\.$/);
     const linha = await prisma.codigoTelefone.findFirstOrThrow({ orderBy: { criadoEm: 'desc' } });
     assert.doesNotMatch(JSON.stringify(linha), new RegExp(`43991110001|${codigo}`), 'nem o número nem o código em texto');
     const errado = codigo === '000000' ? '111111' : '000000';
@@ -298,7 +331,7 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     const { criarVerificadorSms, periodosDeBrasilia } = await import('../src/services/verificacaoSms.service.js');
     const fora = comteleFalsa();
     fora.responder = () => Promise.reject(new TypeError('fetch failed'));
-    const v = criarVerificadorSms({ segredo: SEGREDO, enviarSms: criarEnviadorComtele({ apiKey: CHAVE, fetch: fora.fetch }), relogio: () => agora });
+    const v = criarVerificadorSms({ segredo: SEGREDO, enviarSms: criarEnviadorComtele({ apiKey: CHAVE, rota: ROTA, fetch: fora.fetch }), relogio: () => agora });
     const { hora } = periodosDeBrasilia(agora);
     const antes = (await prisma.usoSms.findUnique({ where: { periodo: hora } }))?.envios ?? 0;
     const codigos = await prisma.codigoTelefone.count();
@@ -313,7 +346,7 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     await prisma.alertaPlataforma.deleteMany({ where: { tipo: 'SMS_LIMITE' } });
     const f = comteleFalsa();
     const criar = (limiteHora, limiteDia, quando) =>
-      criarVerificadorSms({ segredo: SEGREDO, enviarSms: criarEnviadorComtele({ apiKey: CHAVE, fetch: f.fetch }), limiteHora, limiteDia, relogio: () => quando });
+      criarVerificadorSms({ segredo: SEGREDO, enviarSms: criarEnviadorComtele({ apiKey: CHAVE, rota: ROTA, fetch: f.fetch }), limiteHora, limiteDia, relogio: () => quando });
 
     const v = criar(3, 100, new Date('2026-11-20T10:10:00-03:00'));
     const log = await comLog(async () => {

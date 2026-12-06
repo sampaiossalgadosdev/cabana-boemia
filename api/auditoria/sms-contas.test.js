@@ -41,7 +41,7 @@ describe('AUDITORIA G: SMS e contas', { skip: semBancoDeTeste }, () => {
     const { criarVerificadorSms } = await import('../src/services/verificacaoSms.service.js');
     const { criarEnviadorComtele } = await import('../src/lib/comtele.js');
     const { comRevisor, lerRevisor } = await import('../src/lib/verificadorTelefone.js');
-    const enviarSms = criarEnviadorComtele({ apiKey: CHAVE_COMTELE, fetch: comtele.fetch });
+    const enviarSms = criarEnviadorComtele({ apiKey: CHAVE_COMTELE, rota: 17, fetch: comtele.fetch });
     let ultimo = null;
     verificadorSms = criarVerificadorSms({
       segredo: SEGREDO_SMS,
@@ -80,16 +80,16 @@ describe('AUDITORIA G: SMS e contas', { skip: semBancoDeTeste }, () => {
     await A?.encerrar();
   });
 
-  test('G1 requisição à Comtele como na documentação (painel antigo, API REST v2)', async () => {
+  test('G1 requisição à Comtele como na documentação (painel novo, API GatewayV4)', async () => {
     comtele.envios.length = 0;
     await verificadorSms.enviarCodigo('+5543999990001');
     const e = comtele.envios[0];
     R.requisicaoComtele = e;
-    conferir('G', 'POST https://sms.comtele.com.br/api/v2/send, auth-key, JSON', e.url === 'https://sms.comtele.com.br/api/v2/send' && e.metodo === 'POST' && e.headers['auth-key'] === '***' && e.headers['content-type'] === 'application/json', e);
-    conferir('G', 'Receivers = DDD + número, sem o 55; Content até 160 caracteres', e.corpo.Receivers === '43999990001' && e.corpo.Content.length <= 160 && /^Taaki: seu código é \d{6}\./.test(e.corpo.Content), e.corpo);
+    conferir('G', 'POST https://api.comtele.com.br/messages/sms/send, x-api-key, JSON', e.url === 'https://api.comtele.com.br/messages/sms/send' && e.metodo === 'POST' && e.headers['x-api-key'] === '***' && e.headers['content-type'] === 'application/json', e);
+    conferir('G', 'receivers = [55 + DDD + número], route da COMTELE_ROTA; message até 160 caracteres', JSON.stringify(e.corpo.receivers) === '["5543999990001"]' && e.corpo.route === 17 && e.corpo.message.length <= 160 && /^Taaki: seu código é \d{6}\./.test(e.corpo.message), e.corpo);
     // Respostas de erro da Comtele.
     const res = {};
-    for (const [status, corpo] of [[401, { Success: false }], [400, { Success: false, Message: 'creditos' }], [429, {}], [500, {}], [503, {}], [200, { Success: false }]]) {
+    for (const [status, corpo] of [[401, { hasError: true, message: 'A chave de API informada parece ser inválida.' }], [400, { hasError: true, message: 'Saldo insuficiente' }], [429, {}], [500, {}], [503, {}], [200, { hasError: true }]]) {
       comtele.estado.status = status;
       comtele.estado.corpo = corpo;
       ref.agora = new Date(ref.agora.getTime() + 61_000);
@@ -101,9 +101,9 @@ describe('AUDITORIA G: SMS e contas', { skip: semBancoDeTeste }, () => {
       }
     }
     comtele.estado.status = 200;
-    comtele.estado.corpo = { Success: true };
+    comtele.estado.corpo = { hasError: false, message: null, totalRecords: 1, object: { requestId: 'x', status: 'queued' } };
     R.errosComtele = res;
-    conferir('G', '401/400/500/503/200 sem Success = 503 SMS_INDISPONIVEL; 429 = 429 MUITOS_ENVIOS', res[401] === '503 SMS_INDISPONIVEL' && res[400] === '503 SMS_INDISPONIVEL' && res[429] === '429 MUITOS_ENVIOS' && res[500] === '503 SMS_INDISPONIVEL' && res[503] === '503 SMS_INDISPONIVEL' && res[200] === '503 SMS_INDISPONIVEL', res);
+    conferir('G', '401/400/500/503/200 com hasError =503 SMS_INDISPONIVEL; 429 = 429 MUITOS_ENVIOS', res[401] === '503 SMS_INDISPONIVEL' && res[400] === '503 SMS_INDISPONIVEL' && res[429] === '429 MUITOS_ENVIOS' && res[500] === '503 SMS_INDISPONIVEL' && res[503] === '503 SMS_INDISPONIVEL' && res[200] === '503 SMS_INDISPONIVEL', res);
     const usoAntes = await A.prisma.usoSms.findMany();
     R.usoDepoisDosErros = usoAntes;
   });

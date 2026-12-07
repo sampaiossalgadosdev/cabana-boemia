@@ -10,6 +10,7 @@ import './estilos/caixa.css';
 import './estilos/painel.css';
 import './estilos/insumos.css';
 import './estilos/novo-pedido.css';
+import './estilos/pizza.css';
 
 createRoot(document.getElementById('raiz')).render(
   <StrictMode>

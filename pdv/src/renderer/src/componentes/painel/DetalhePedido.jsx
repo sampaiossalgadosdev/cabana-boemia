@@ -260,7 +260,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
                 <span className="item__nome">{i.nome}</span>
                 <span className="item__total">{formatarPreco(i.totalCentavos)}</span>
               </div>
-              <ListaAdicionais adicionais={i.adicionais} />
+              <ListaAdicionais adicionais={i.adicionais} pizza={i.pizza} />
               {i.observacao && <p className="item__obs">{i.observacao}</p>}
             </li>
           ))}

@@ -26,6 +26,18 @@ import { TelaReceber } from './TelaReceber.jsx';
 import { DialogoDividir } from './DialogosReceber.jsx';
 import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade, DialogoReimprimir } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
+import { DialogoPizza } from '../DialogoPizza.jsx';
+import { precoNoBotao } from '../../lib/pizza.js';
+
+/** Erros em que o cardápio mudou (recarrega a grade): estoque, produto, adicional, insumo, tamanho e borda da pizza. */
+const CARDAPIO_MUDOU = [
+  'ESTOQUE_INSUFICIENTE',
+  'PRODUTO_INDISPONIVEL',
+  'ADICIONAL_INDISPONIVEL',
+  'INSUMO_PENDENTE',
+  'TAMANHO_INDISPONIVEL',
+  'BORDA_INDISPONIVEL',
+];
 import { MenuContexto } from '../MenuContexto.jsx';
 
 /**
@@ -49,6 +61,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   const [categoriaId, setCategoriaId] = useState(null);
   const [erroCardapio, setErroCardapio] = useState('');
   const [teclado, setTeclado] = useState(null); // produto por kg
+  const [pizzaDe, setPizzaDe] = useState(null); // sabor ou "Monte sua pizza" (diálogo)
   const [fechando, setFechando] = useState(false);
   const [pendentes, setPendentes] = useState(0);
   const [erro, setErro] = useState('');
@@ -197,7 +210,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
 
   function tratarErro(err) {
     setErro(err.message);
-    if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
+    if (CARDAPIO_MUDOU.includes(err.codigo)) carregarCardapio(turnoId);
     // Outra atendente fechou/cancelou: a comanda some da grade.
     if (err.codigo === 'PEDIDO_ENCERRADO' || err.status === 404) aoFechada(null, err.message);
   }
@@ -219,7 +232,8 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     return tarefa;
   }
 
-  const lancarProduto = (p) => lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
+  // Pizza: abre o diálogo (tamanho, sabores, borda); o resto lança 1.
+  const lancarProduto = (p) => (p.pizza ? setPizzaDe(p) : lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro));
   /** Resultado da busca: prato por kg abre o teclado de peso; o resto lança 1. */
   const escolherResultado = (p) => (p.porKg ? setTeclado(p) : lancarProduto(p));
 
@@ -272,7 +286,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
       carregarCardapio(turnoId);
     } catch (err) {
       if (err.codigo === 'PEDIDO_ENCERRADO') tratarErro(err);
-      else if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
+      else if (CARDAPIO_MUDOU.includes(err.codigo)) carregarCardapio(turnoId);
       else if (['ITEM_JA_REMOVIDO', 'ITEM_PAGO', 'ITEM_DIVIDIDO'].includes(err.codigo) || err.status === 404) recarregarComanda();
       throw err;
     }
@@ -436,7 +450,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
           <div className="grade__botoes" role="group" aria-label={`Produtos com "${busca.trim()}"`}>
             {resultados.length === 0 && <p className="texto-suave">Nenhum produto com "{busca.trim()}" neste turno.</p>}
             {resultados.map((p) => (
-              <BotaoProduto key={`${p.porKg ? 'kg' : 'un'}-${p.id}`} produto={p} aoEscolher={escolherResultado} />
+              <BotaoProduto key={`${p.porKg ? 'kg' : 'un'}-${p.id}`} produto={p} pizzaria={cardapio?.pizzaria} aoEscolher={escolherResultado} />
             ))}
           </div>
         ) : (
@@ -471,7 +485,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
             ) : (
               <div className="grade__botoes" role="tabpanel">
                 {categoria?.produtos.map((p) => (
-                  <BotaoProduto key={p.id} produto={p} aoEscolher={lancarProduto} />
+                  <BotaoProduto key={p.id} produto={p} pizzaria={cardapio?.pizzaria} aoEscolher={lancarProduto} />
                 ))}
               </div>
             )}
@@ -561,7 +575,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
                     )}
                   </div>
                 )}
-                <ListaAdicionais adicionais={l.adicionais} />
+                <ListaAdicionais adicionais={l.adicionais} pizza={l.pizza} />
                 {l.observacao && <p className="item__obs">{l.observacao}</p>}
               </li>
             ))}
@@ -635,6 +649,15 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
       {editando?.tipo === 'quantidade' && (
         <DialogoQuantidade linha={editando.linha} aoSalvar={salvarQuantidade} aoFechar={() => setEditando(null)} />
       )}
+      {pizzaDe && (
+        <DialogoPizza produto={pizzaDe} cardapio={cardapio}
+          aoConfirmar={async ({ escolha, quantidade, observacao }) => {
+            // Uma unidade por item, como o toque no PDV (o balcão remove e divide por unidade).
+            const item = { produtoId: pizzaDe.id, quantidade: 1, observacao: observacao || undefined, pizza: escolha.pizza };
+            for (let i = 0; i < quantidade; i += 1) await lancar(item);
+          }}
+          aoFechar={() => setPizzaDe(null)} />
+      )}
       {documentos && (
         <DialogoReimprimir documentos={documentos} aoEscolher={reimprimirDocumento} aoFechar={() => setDocumentos(null)} />
       )}
@@ -653,8 +676,8 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
  * Botão de produto da grade (e da busca): esgotado ou bloqueado por insumo do dia desabilitado
  * (o bloqueado com o motivo), "restam N", prato por kg com o preço do quilo.
  */
-function BotaoProduto({ produto: p, aoEscolher }) {
-  const preco = p.porKg ? `${formatarPreco(p.precoCentavos)}/kg` : formatarPreco(p.precoCentavos);
+function BotaoProduto({ produto: p, pizzaria, aoEscolher }) {
+  const preco = p.porKg ? `${formatarPreco(p.precoCentavos)}/kg` : precoNoBotao(p, pizzaria, formatarPreco);
   const e = estadoNaComanda(p);
   return (
     <button type="button" className={`produto-botao ${e.desabilitado ? 'produto-botao--esgotado' : ''}`}

@@ -100,7 +100,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
       setCardapio(c);
       setErroCardapio('');
       const porId = new Map(c.categorias.flatMap((cat) => cat.produtos).map((p) => [p.id, p]));
-      setLinhas((ls) => atualizarPrecos(ls, porId));
+      setLinhas((ls) => atualizarPrecos(ls, porId, c.pizzaria ?? null));
     } catch (err) {
       setErroCardapio(err.message);
     } finally {
@@ -345,7 +345,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
       setEnviando(false);
       setErroEnvio(err.message);
       // Nada foi criado: estoque/produto mudou. Recarrega para a grade mostrar.
-      if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'INSUMO_PENDENTE'].includes(err.codigo)) carregarCardapio(turnoId);
+      if (['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'INSUMO_PENDENTE', 'TAMANHO_INDISPONIVEL', 'BORDA_INDISPONIVEL'].includes(err.codigo)) carregarCardapio(turnoId);
     }
   }
 

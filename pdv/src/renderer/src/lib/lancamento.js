@@ -4,8 +4,10 @@
  * só para mostrar: o preço e o total oficiais saem da API.
  */
 import { taxaDeEntrega } from '@restaurante/shared/frete';
-import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
+import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha, valorDaUnidade } from '@restaurante/shared/adicionais';
 import { motivoDoBloqueio } from './insumos.js';
+import { chaveDaPizza } from '@restaurante/shared/pizza';
+import { pizzaParaApi, valorDaUnidadeDaPizza } from './pizza.js';
 
 /** Limite da API por linha (itemPedidoSchema). */
 export const MAX_POR_LINHA = 20;
@@ -37,7 +39,7 @@ export function estadoDoProduto(produto, linhas = []) {
   return { desabilitado: false, motivo: null, foraDeHoje: !produto.disponivelHoje, restam };
 }
 
-const semAdicionais = (l) => !l.adicionais?.length;
+const semAdicionais = (l) => !l.adicionais?.length && !l.pizza;
 
 /**
  * Toque no produto: +1 na linha sem observação e sem adicionais daquele
@@ -72,8 +74,29 @@ export function definirAdicionais(linhas, chave, adicionais) {
   return consolidar(linhas.map((l) => (l.chave === chave ? { ...l, adicionais: lista } : l)));
 }
 
-/** (preço + adicionais de uma unidade) × quantidade. */
-export const valorDaLinhaPdv = (l) => valorDaLinha(l.precoCentavos, l.quantidade, l.adicionais);
+/**
+ * Pizza escolhida no diálogo (`pizzaDaEscolha`) como uma linha nova do pedido (junta com uma
+ * pizza igual). `produtoId` = o sabor tocado ou o "Monte sua pizza".
+ */
+export function adicionarPizza(linhas, produtoId, escolha, quantidade = 1, observacao = '') {
+  const linha = {
+    chave: novaChave(),
+    produtoId,
+    nome: escolha.nome,
+    precoCentavos: escolha.precoCentavos,
+    quantidade: Math.min(MAX_POR_LINHA, Math.max(1, quantidade)),
+    observacao: normalizarObs(observacao),
+    adicionais: [],
+    pizza: escolha.pizza,
+  };
+  return consolidar([...linhas, linha]);
+}
+
+/** Valor de UMA unidade da linha: produto + adicionais; pizza = tamanho + borda. */
+export const valorDaUnidadeDaLinha = (l) => (l.pizza ? valorDaUnidadeDaPizza(l) : valorDaUnidade(l.precoCentavos, l.adicionais));
+
+/** (preço + adicionais de uma unidade) × quantidade. Pizza: (tamanho + borda) × quantidade. */
+export const valorDaLinhaPdv = (l) => (l.pizza ? valorDaUnidadeDaPizza(l) * l.quantidade : valorDaLinha(l.precoCentavos, l.quantidade, l.adicionais));
 
 /** +1/−1 numa linha; chegar a 0 remove. O +1 respeita saldo e limite. */
 export function alterarQuantidade(linhas, chave, delta, produto) {
@@ -108,6 +131,7 @@ export function consolidar(linhas) {
         s.produtoId === l.produtoId &&
         s.observacao === obs &&
         chaveDosAdicionais(s.adicionais) === chaveDosAdicionais(l.adicionais) &&
+        chaveDaPizza(s.pizza) === chaveDaPizza(l.pizza) &&
         s.quantidade + l.quantidade <= MAX_POR_LINHA,
     );
     if (igual) igual.quantidade += l.quantidade;
@@ -120,9 +144,17 @@ export function consolidar(linhas) {
  * Atualiza nome/preço com o cardápio recarregado. Não remove o que não veio:
  * o cardápio é de um turno só (trocar de turno não pode esvaziar o carrinho);
  * produto que saiu de fato é recusado pela API (PRODUTO_INDISPONIVEL, com o nome).
+ * Pizza: o preço de agora do tamanho e da borda nele (`pizzaria` do cardápio); o que saiu fica
+ * (a API recusa com TAMANHO_INDISPONIVEL / BORDA_INDISPONIVEL).
  */
-export function atualizarPrecos(linhas, produtosPorId) {
+export function atualizarPrecos(linhas, produtosPorId, pizzaria = null) {
   return linhas.map((l) => {
+    if (l.pizza) {
+      const t = pizzaria?.tamanhos?.find((x) => x.id === l.pizza.tamanhoId);
+      if (!t) return l;
+      const bordaPrecoCentavos = l.pizza.bordaId != null ? t.bordaPrecoCentavos : null;
+      return { ...l, precoCentavos: t.precoCentavos, pizza: { ...l.pizza, bordaPrecoCentavos } };
+    }
     const p = produtosPorId.get(l.produtoId);
     if (!p) return l;
     // Preço de agora dos adicionais; o que saiu do produto fica (a API recusa com ADICIONAL_INDISPONIVEL, com o nome).
@@ -154,6 +186,7 @@ export const itensParaApi = (linhas) =>
     quantidade: l.quantidade,
     observacao: l.observacao || null,
     ...(l.adicionais?.length && { adicionais: l.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }),
+    ...(l.pizza && { pizza: pizzaParaApi(l.pizza) }),
   }));
 
 /** "50" / "50,00" / "R$ 50,5" → centavos (Int) ou null se vazio/ inválido. */

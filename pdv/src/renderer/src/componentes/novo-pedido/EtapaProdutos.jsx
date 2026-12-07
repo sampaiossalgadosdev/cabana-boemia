@@ -10,8 +10,10 @@ import {
   removerLinha,
   valorDaLinhaPdv,
 } from '../../lib/lancamento.js';
-import { valorDaUnidade } from '@restaurante/shared/adicionais';
 import { opcoesDoItem } from '../../lib/salao.js';
+import { adicionarPizza, valorDaUnidadeDaLinha } from '../../lib/lancamento.js';
+import { precoNoBotao } from '../../lib/pizza.js';
+import { DialogoPizza } from '../DialogoPizza.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoAdicionais } from '../salao/DialogosItem.jsx';
@@ -34,6 +36,8 @@ export function EtapaProdutos(props) {
   const produtosPorId = useMemo(() => new Map(categorias.flatMap((c) => c.produtos).map((p) => [p.id, p])), [categorias]);
   const [categoriaId, setCategoriaId] = useState(null);
   const [aviso, setAviso] = useState('');
+  // Pizza tocada (sabor ou "Monte sua pizza"): abre o diálogo de tamanho, sabores e borda.
+  const [pizzaDe, setPizzaDe] = useState(null);
   const grade = useRef(null);
 
   useEffect(() => {
@@ -41,6 +45,11 @@ export function EtapaProdutos(props) {
   }, [categorias, categoriaId]);
 
   function adicionar(produto, quantidade = 1) {
+    if (produto.pizza) {
+      setAviso('');
+      setPizzaDe(produto);
+      return quantidade;
+    }
     const r = adicionarQuantidade(linhas, produto, quantidade);
     aoMudarLinhas(r.linhas);
     if (r.adicionadas < quantidade) {
@@ -55,7 +64,7 @@ export function EtapaProdutos(props) {
   return (
     <div className="etapa-produtos">
       <section className="etapa-produtos__esquerda" aria-label="Produtos">
-        <EntradaProduto categorias={categorias} aoAdicionar={adicionar} />
+        <EntradaProduto categorias={categorias} pizzaria={cardapio?.pizzaria} aoAdicionar={adicionar} />
         {aviso && <p className="aviso" role="status">{aviso}</p>}
 
         <div className="grade__topo">
@@ -107,10 +116,10 @@ export function EtapaProdutos(props) {
                     return (
                       <button key={p.id} type="button" className={`produto-botao ${e.desabilitado ? 'produto-botao--esgotado' : ''}`}
                         disabled={e.desabilitado} onClick={() => adicionar(p)}
-                        aria-label={`${p.nome}, ${formatarPreco(p.precoCentavos)}${e.motivo ? `, ${e.bloqueio ?? e.motivo}` : ''}`}>
+                        aria-label={`${p.nome}, ${precoNoBotao(p, cardapio?.pizzaria, formatarPreco)}${e.motivo ? `, ${e.bloqueio ?? e.motivo}` : ''}`}>
                         <span className="produto-botao__codigo">{p.id}</span>
                         <span className="produto-botao__nome">{p.nome}</span>
-                        <span className="produto-botao__preco">{formatarPreco(p.precoCentavos)}</span>
+                        <span className="produto-botao__preco">{precoNoBotao(p, cardapio?.pizzaria, formatarPreco)}</span>
                         {e.motivo && <span className="produto-botao__selo">{e.motivo}</span>}
                         {e.bloqueio && <span className="produto-botao__bloqueio">{e.bloqueio}</span>}
                         {!e.motivo && e.restam != null && e.restam <= 5 && <span className="produto-botao__restam">restam {e.restam}</span>}
@@ -130,12 +139,20 @@ export function EtapaProdutos(props) {
       </section>
 
       <ResumoPedido {...props} produtosPorId={produtosPorId} />
+      {pizzaDe && (
+        <DialogoPizza produto={pizzaDe} cardapio={cardapio}
+          aoConfirmar={({ escolha, quantidade, observacao }) => {
+            const novas = adicionarPizza(linhas, pizzaDe.id, escolha, quantidade, observacao);
+            aoMudarLinhas(novas);
+          }}
+          aoFechar={() => setPizzaDe(null)} />
+      )}
     </div>
   );
 }
 
 /** "PRODUTO (CÓD. REF OU NOME)" com autocomplete + "QTD." + "+". Enter no produto vai para a quantidade; Enter na quantidade adiciona. */
-function EntradaProduto({ categorias, aoAdicionar }) {
+function EntradaProduto({ categorias, pizzaria, aoAdicionar }) {
   const [texto, setTexto] = useState('');
   const [escolhido, setEscolhido] = useState(null);
   const [destaque, setDestaque] = useState(0);
@@ -237,7 +254,7 @@ function EntradaProduto({ categorias, aoAdicionar }) {
                       className={`autocomplete__item ${i === destaque ? 'autocomplete__item--destaque' : ''} ${e.desabilitado ? 'autocomplete__item--esgotado' : ''}`}
                       onMouseEnter={() => setDestaque(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => escolher(p)}>
                       <Destaque texto={String(p.id)} busca={texto} /> - <Destaque texto={p.nome} busca={texto} /> -{' '}
-                      {formatarPreco(p.precoCentavos)}
+                      {precoNoBotao(p, pizzaria, formatarPreco)}
                       {e.motivo && <span className="produto-botao__selo">{e.motivo}</span>}
                       {e.bloqueio && <span className="produto-botao__bloqueio"> · {e.bloqueio}</span>}
                     </li>
@@ -422,9 +439,9 @@ function ResumoPedido({
                 }}>
                 <span className="item-resumo__codigo">{l.produtoId}</span>
                 <span className="item-resumo__nome">{l.nome}</span>
-                <span className="item-resumo__qtd">Qtd. {l.quantidade} UND x {formatarPreco(valorDaUnidade(l.precoCentavos, l.adicionais))}</span>
+                <span className="item-resumo__qtd">Qtd. {l.quantidade} UND x {formatarPreco(valorDaUnidadeDaLinha(l))}</span>
                 <span className="item-resumo__total">{formatarPreco(valorDaLinhaPdv(l))}</span>
-                <ListaAdicionais adicionais={l.adicionais} dentroDeBotao />
+                <ListaAdicionais adicionais={l.adicionais} pizza={l.pizza} dentroDeBotao />
                 {l.observacao && <span className="item__obs item-resumo__obs">{l.observacao}</span>}
                 {bloqueadas.has(l.chave) && <span className="item-resumo__bloqueio">{bloqueadas.get(l.chave)}</span>}
               </button>

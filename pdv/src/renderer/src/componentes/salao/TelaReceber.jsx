@@ -216,7 +216,7 @@ const nomeDaLinha = (l) => `${l.pesoGramas ? formatarPeso(l.pesoGramas) : `${l.q
 function LinhaReceber({ linha: l, sel, ocupado, setSel, aoDividir, aoDesfazerDivisao }) {
   const detalhes = (
     <>
-      <ListaAdicionais adicionais={l.adicionais} />
+      <ListaAdicionais adicionais={l.adicionais} pizza={l.pizza} />
       {l.observacao && <p className="item__obs">{l.observacao}</p>}
     </>
   );

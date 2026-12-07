@@ -62,29 +62,30 @@ export function DialogoPizza({ produto, cardapio, aoConfirmar, aoFechar }) {
           <h2 id="titulo-pizza">{montar ? 'Monte a pizza' : `Pizza · ${produto.nome}`}</h2>
         </div>
 
+        {/* Tamanho: faixa com a largura toda (cabe na tela do balcão, 1366×768, sem rolar). */}
+        <fieldset className="dialogo-pizza__grupo">
+          <legend>Tamanho (obrigatório)</legend>
+          <div className="dialogo-pizza__tamanhos">
+            {tamanhos.map((t, i) => {
+              const cabe = sabores.length <= t.maxSabores;
+              return (
+                <button key={t.id} type="button" className={`opcao-pizza ${tamanho?.id === t.id ? 'opcao-pizza--marcada' : ''}`}
+                  aria-pressed={tamanho?.id === t.id} disabled={enviando || !cabe} data-foco={i === 0 || undefined}
+                  title={cabe ? undefined : 'Tire sabores para escolher este tamanho'}
+                  onClick={() => setTamanho(t)}>
+                  <span className="opcao-pizza__nome">{t.nome}</span>
+                  <span className="opcao-pizza__detalhe">
+                    {t.fatias} fatias{montar ? ` · ${textoDosSabores(t.maxSabores).toLowerCase()}` : ''}
+                  </span>
+                  <span className="opcao-pizza__preco">{formatarPreco(t.precoCentavos)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
         <div className={`dialogo-pizza__colunas ${montar ? '' : 'dialogo-pizza__colunas--uma'}`}>
           <div className="dialogo-pizza__coluna">
-            <fieldset className="dialogo-pizza__grupo">
-              <legend>Tamanho (obrigatório)</legend>
-              <div className="dialogo-pizza__opcoes">
-                {tamanhos.map((t, i) => {
-                  const cabe = sabores.length <= t.maxSabores;
-                  return (
-                    <button key={t.id} type="button" className={`opcao-pizza ${tamanho?.id === t.id ? 'opcao-pizza--marcada' : ''}`}
-                      aria-pressed={tamanho?.id === t.id} disabled={enviando || !cabe} data-foco={i === 0 || undefined}
-                      title={cabe ? undefined : 'Tire sabores para escolher este tamanho'}
-                      onClick={() => setTamanho(t)}>
-                      <span className="opcao-pizza__nome">{t.nome}</span>
-                      <span className="opcao-pizza__detalhe">
-                        {t.fatias} fatias{montar ? ` · ${textoDosSabores(t.maxSabores).toLowerCase()}` : ''}
-                      </span>
-                      <span className="opcao-pizza__preco">{formatarPreco(t.precoCentavos)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
             {bordas.length > 0 && (
               <fieldset className="dialogo-pizza__grupo">
                 <legend>Borda (opcional){tamanho ? ` · ${tamanho.bordaPrecoCentavos ? `+ ${formatarPreco(tamanho.bordaPrecoCentavos)}` : 'grátis'}` : ''}</legend>
@@ -159,6 +160,12 @@ export function DialogoPizza({ produto, cardapio, aoConfirmar, aoFechar }) {
           )}
         </div>
 
+        {(situacao.falta || erro) && (
+          <p className={erro ? 'erro' : 'texto-suave'} role={erro ? 'alert' : 'status'}>
+            {erro || situacao.falta}
+          </p>
+        )}
+        {/* Rodapé numa linha só (quantidade, observação, preço e os botões): cabe em 1366×768. */}
         <div className="dialogo-pizza__rodape">
           <div className="campo-numero" role="group" aria-label="Quantidade">
             <button type="button" className="botao botao--contorno botao--pequeno" aria-label="Menos uma"
@@ -172,15 +179,10 @@ export function DialogoPizza({ produto, cardapio, aoConfirmar, aoFechar }) {
           <span className="dialogo-pizza__preco">
             {situacao.precoCentavos != null ? formatarPreco(situacao.precoCentavos * quantidade) : '—'}
           </span>
-        </div>
-        {situacao.falta && <p className="texto-suave" role="status">{situacao.falta}</p>}
-        {erro && <p className="erro" role="alert">{erro}</p>}
-
-        <div className="painel__acoes">
           <button type="button" className="botao botao--contorno" disabled={enviando} onClick={() => dialogo.current?.close()}>
             Voltar
           </button>
-          <button type="submit" className="botao botao--grande" disabled={!situacao.pronta || enviando}>
+          <button type="submit" className="botao" disabled={!situacao.pronta || enviando}>
             {enviando ? 'Lançando…' : 'Confirmar pizza'}
           </button>
         </div>

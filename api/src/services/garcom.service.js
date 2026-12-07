@@ -35,6 +35,7 @@ import { cardapioDaEquipe } from './equipe.service.js';
 import { identidadeDaLoja } from './identidade.service.js';
 import * as ilhaService from './ilha.service.js';
 import { saldoDisponivel } from './publico.service.js';
+import { ehPizza } from '@restaurante/shared/pizza';
 import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 import { NAO_IMPRIMIU_MS, naoImprimiu, situacaoDoPdv, usaImpressao } from './presencaPdv.service.js';
 
@@ -77,7 +78,11 @@ export async function definirAtivo(lojaId, ativo) {
 /** Cardápio do PDV sem o prato por peso (só no balcão) e sem dados do delivery. */
 export async function cardapio(lojaId, { turnoId } = {}, agora = new Date()) {
   const { turno, turnoAtivo, turnos, categorias } = await cardapioDaEquipe(lojaId, { turnoId }, agora);
-  return { turno, turnoAtivo, turnos, categorias };
+  // Sem pizzas por enquanto (tamanho, sabores e borda só pelo PDV): categoria que fica vazia some.
+  const semPizza = categorias
+    .map((c) => ({ ...c, produtos: c.produtos.filter((p) => !p.pizza) }))
+    .filter((c) => c.produtos.length);
+  return { turno, turnoAtivo, turnos, categorias: semPizza };
 }
 
 // ───────── O que o garçom vê ─────────
@@ -194,6 +199,8 @@ function recusaDaLinha(produto, linha, pendentes = []) {
   const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
   if (motivo) return { codigo: 'PRODUTO_INDISPONIVEL', motivo: `Indisponível: ${motivo}` };
   if (produto.tipoPreco === 'POR_KG') return { codigo: 'POR_KG_SO_NO_BALCAO', motivo: 'Vendido por peso: só no balcão' };
+  // Pizza (tamanho, sabores, borda): por enquanto só pelo PDV.
+  if (ehPizza(produto) || linha.pizza) return { codigo: 'PIZZA_SO_NO_PDV', motivo: 'Pizza: lance pelo PDV' };
   const insumos = bloqueioDoProduto(produto, pendentes);
   if (insumos.length) {
     return {

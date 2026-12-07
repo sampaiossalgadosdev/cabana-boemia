@@ -400,6 +400,8 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
         // Cupom de lançamento (Etapa 5; o site nunca tem).
         descontoCentavos: 0,
         cupom: null,
+        // Pizza: preço de agora de cada tamanho do pedido (nenhuma pizza aqui).
+        tamanhosPizza: [],
         itens: [
           // `adicionais`: preço de agora dos adicionais do produto (nenhum ligado aqui).
           { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [] },

@@ -65,6 +65,19 @@ export const adicionaisSchema = z
   .refine((l) => new Set(l.map((a) => a.adicionalId)).size === l.length, 'Adicional repetido no mesmo item');
 
 /**
+ * Pizza do item: tamanho, sabores (ids dos produtos, na ordem; sem eles, o sabor do card) e a
+ * borda. Repetição, máximo do tamanho e mistura doce/salgado são conferidos no service (422).
+ */
+export const pizzaSchema = z.object(
+  {
+    tamanhoId: z.number({ error: 'Escolha o tamanho da pizza' }).int().positive(),
+    sabores: z.array(z.number({ error: 'Sabor inválido' }).int().positive(), { error: 'Sabores inválidos' }).max(6, 'No máximo 6 sabores').optional(),
+    bordaId: z.number({ error: 'Borda inválida' }).int().positive().nullable().optional(),
+  },
+  { error: 'Pizza inválida' },
+);
+
+/**
  * Item de pedido. Só produtoId, quantidade, observação e adicionais (id e
  * quantidade): qualquer outro campo (ex.: precoCentavos) é descartado pelo zod
  * e o preço sai do banco.
@@ -74,6 +87,7 @@ export const itemPedidoSchema = z.object({
   quantidade: z.number({ error: 'Quantidade inválida' }).int().min(1).max(20),
   observacao: opcional(140),
   adicionais: adicionaisSchema.optional(),
+  pizza: pizzaSchema.optional(),
 });
 
 /** Troco só faz sentido em dinheiro (o "maior que o total" é conferido no service). */

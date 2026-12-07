@@ -18,6 +18,7 @@ export const SELECT_PRODUTO = {
   estoqueMinimo: true,
   ordem: true,
   ilhaId: true,
+  pizza: true,
   categoria: { select: { id: true, nome: true, ativo: true, ilhaId: true } },
   turnos: { select: { turno: { select: { id: true, nome: true } } }, orderBy: { turnoId: 'asc' } },
   insumos: {
@@ -43,7 +44,12 @@ export function buscarPorId(lojaId, id, db = prisma) {
 
 /** Só o necessário para decidir a transição de controle de estoque. */
 export function buscarEstado(lojaId, id, db = prisma) {
-  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true } });
+  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true, pizza: true } });
+}
+
+/** Outro "Monte sua pizza" na loja (só pode haver um). */
+export function outroMontar(lojaId, id = null, db = prisma) {
+  return db.produto.findFirst({ where: { lojaId, pizza: 'MONTAR', ...(id && { id: { not: id } }) }, select: { id: true, nome: true } });
 }
 
 export function criar(lojaId, dados, db = prisma) {
@@ -125,7 +131,7 @@ export async function liberarTudo(lojaId, turnoId, db = prisma) {
  */
 export function travarParaLote(lojaId, ids, tx) {
   return tx.$queryRaw`
-    SELECT "id", "nome", "precoCentavos", "tipoPreco", "ativo", "disponivelHoje", "categoriaId", "ilhaId"
+    SELECT "id", "nome", "precoCentavos", "tipoPreco", "ativo", "disponivelHoje", "categoriaId", "ilhaId", "pizza"
     FROM "Produto" WHERE "lojaId" = ${lojaId} AND "id" = ANY(${ids}::int[])
     ORDER BY "id" FOR UPDATE`;
 }

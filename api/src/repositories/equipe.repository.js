@@ -84,6 +84,7 @@ export function listarProdutosDoTurno(lojaId, turnoId, db = prisma) {
       nome: true,
       descricao: true,
       precoCentavos: true,
+      pizza: true,
       disponivelHoje: true,
       controlaEstoque: true,
       estoque: true,

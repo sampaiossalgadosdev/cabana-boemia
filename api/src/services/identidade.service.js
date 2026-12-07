@@ -89,13 +89,18 @@ export function exigirCorLegivel(valor, campo = 'corPrimaria') {
   return a.cor;
 }
 
-/** Apaga as imagens da loja que não são nem a logo atual nem a padrão. */
+/** Apaga as imagens da loja que não são nem a logo atual, nem a padrão, nem foto de algum produto. */
 export async function limparImagensDaLoja(loja, db) {
   return limparImagens(loja, db);
 }
 
 async function limparImagens(loja, db) {
-  const manter = [idDaImagem(loja.logoUrl), idDaImagem(loja.logoUrlPadrao)].filter((x) => x != null);
+  const manter = [
+    idDaImagem(loja.logoUrl),
+    idDaImagem(loja.logoUrlPadrao),
+    // Foto de produto guardada no banco (ex.: a tampa da caixa nos sabores de pizza).
+    ...(await imagemRepo.idsUsadosEmProdutos(loja.id, PREFIXO_IMAGEM, db)),
+  ].filter((x) => x != null);
   await imagemRepo.apagarOutras(loja.id, manter, db);
 }
 

@@ -135,7 +135,8 @@ async function comResumo(lojaId, t, agora, contexto) {
  *   documento de ilha na impressora do balcão. `documentos` >= 2 (PDV 0.3.9+): entende o
  *   CANCELAMENTO_ITEM; sem isso, ele fica na fila esperando o PDV novo. `documentos` >= 3 (PDV 0.3.10+):
  *   entende a PRE_CONTA (pré-conta do salão). `documentos` >= 4 (PDV 0.3.17+): entende a comanda de
- *   refação (pedido perdido pelo entregador do Taaki).
+ *   refação (pedido perdido pelo entregador do Taaki). `documentos` >= 5 (PDV 0.3.20+): entende a
+ *   pizza (tamanho, sabores e borda); pedido com pizza espera o PDV novo.
  */
 export async function reservarPendentes(lojaId, agente, agora = new Date(), { limite = LIMITE_PENDENTES, ilhas = false, documentos = 1 } = {}) {
   const loja = await lojaService.buscar(lojaId);

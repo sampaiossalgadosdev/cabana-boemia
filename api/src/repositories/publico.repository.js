@@ -22,6 +22,7 @@ export function listarProdutosDoSite(lojaId, turnoId, { somenteDisponiveisHoje =
       descricao: true,
       tipoPreco: true,
       precoCentavos: true,
+      pizza: true,
       sugerirNaSacola: true,
       imagemUrl: true,
       controlaEstoque: true,

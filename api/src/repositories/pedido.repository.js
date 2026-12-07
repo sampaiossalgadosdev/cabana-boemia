@@ -41,6 +41,14 @@ export const SELECT_ITEM = {
   origemLancamento: true,
   lancadoPor: { select: { nome: true } },
   envioGarcomId: true,
+  // Pizza: tamanho, borda (snapshots) e os sabores na ordem escolhida.
+  tamanhoPizzaId: true,
+  tamanhoNomeSnapshot: true,
+  fatiasSnapshot: true,
+  bordaPizzaId: true,
+  bordaNomeSnapshot: true,
+  bordaPrecoCentavos: true,
+  sabores: { select: { produtoId: true, nomeSnapshot: true }, orderBy: { ordem: 'asc' } },
 };
 
 export const SELECT_PEDIDO = {
@@ -136,6 +144,8 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       nome: true,
       tipoPreco: true,
       precoCentavos: true,
+      // Pizza (sabor ou "Monte sua pizza"): o preço sai do tamanho.
+      pizza: true,
       ativo: true,
       disponivelHoje: true,
       vendidoNoSite: true,

@@ -45,6 +45,8 @@ import { cupomDoPedido, cupomPublico, direitoAoCupom, liberarCupom, reservarCupo
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
+import { ehPizza, ehSabor, idsDosSabores, problemaNaPizza, tituloDaPizza, valorDaPizza } from '@restaurante/shared/pizza';
+import * as pizzaService from './pizza.service.js';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
@@ -186,7 +188,11 @@ export function conferirTotalEsperado(
       // Cupom de lançamento de agora (null = acabou o período, já usado ou sem direito).
       descontoCentavos: valores.descontoCentavos ?? 0,
       cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null,
-      itens: [...new Map(valores.linhas.map((l) => [l.produto.id, l])).values()].map((l) => ({
+      // Pizza: o preço de agora de cada tamanho e da borda nele (o app refaz a linha da pizza).
+      tamanhosPizza: [...new Map(valores.linhas.filter((l) => l.pizza).map((l) => [l.pizza.tamanho.id, l.pizza.tamanho])).values()].map(
+        (t) => ({ id: t.id, precoCentavos: t.precoCentavos, bordaPrecoCentavos: t.bordaPrecoCentavos }),
+      ),
+      itens: [...new Map(valores.linhas.filter((l) => !l.pizza).map((l) => [l.produto.id, l])).values()].map((l) => ({
         produtoId: l.produto.id,
         nome: l.produto.nome,
         precoUnitarioCentavos: l.precoUnitarioCentavos,
@@ -221,7 +227,7 @@ export function adicionaisDoProduto(produto) {
 export function resolverAdicionais(produto, escolhidos, indisponiveis = []) {
   const lista = normalizarAdicionais(escolhidos);
   if (!lista.length) return [];
-  if (produto.tipoPreco === 'POR_KG') {
+  if (produto.tipoPreco === 'POR_KG' || ehPizza(produto)) {
     throw new ErroHttp(422, `"${produto.nome}" não tem adicionais`, { codigo: 'ADICIONAL_INVALIDO' });
   }
   const validos = adicionaisDoProduto(produto);
@@ -247,14 +253,66 @@ export function erroAdicionalIndisponivel(indisponiveis) {
 }
 
 /**
+ * Ids de todos os produtos que o pedido usa: os dos itens e os sabores das pizzas (todos são
+ * lidos do banco e conferidos: um sabor que saiu do cardápio = 409 PRODUTO_INDISPONIVEL).
+ */
+export function idsDosItens(itens) {
+  return [...new Set(itens.flatMap((i) => [i.produtoId, ...idsDosSabores(i.pizza)]))];
+}
+
+/**
+ * Produtos dos itens e dos sabores (da loja) e, se houver pizza, os tamanhos e as bordas da
+ * loja. É o que `calcularValores` precisa.
+ */
+export async function carregarParaValores(tx, lojaId, itens) {
+  const ids = idsDosItens(itens);
+  const produtosPorId = new Map((await pedidoRepo.buscarProdutosParaPedido(lojaId, ids, tx)).map((p) => [p.id, p]));
+  const temPizza = itens.some((i) => i.pizza) || [...produtosPorId.values()].some(ehPizza);
+  const pizzaria = temPizza ? await pizzaService.paraPedido(lojaId, tx) : null;
+  return { ids, produtosPorId, pizzaria };
+}
+
+/**
+ * Pizza do item conferida com o banco (`problemaNaPizza`: tamanho ativo, sabores dentro do
+ * máximo, sem repetir, sem doce com salgado, borda ativa) ou null se o item não é pizza.
+ * Sem `sabores` no corpo, o produto do sabor é o único sabor. 409 ou 422 com o código.
+ */
+export function resolverPizza(produto, item, produtosPorId, pizzaria) {
+  const corpo = item.pizza ?? null;
+  const pizza = corpo && { ...corpo, sabores: corpo.sabores?.length ? corpo.sabores : ehSabor(produto) ? [produto.id] : [] };
+  const tamanho = pizza?.tamanhoId != null ? (pizzaria?.tamanhos.get(pizza.tamanhoId) ?? undefined) : null;
+  const sabores = (pizza?.sabores ?? []).map((id) => produtosPorId.get(id));
+  const borda = pizza?.bordaId != null ? (pizzaria?.bordas.get(pizza.bordaId) ?? undefined) : null;
+  const p = problemaNaPizza({ produto, pizza, tamanho, sabores, borda });
+  if (p) throw new ErroHttp(p.status, p.mensagem, { codigo: p.codigo });
+  return pizza ? { tamanho, sabores, borda } : null;
+}
+
+/**
  * Preço de cada linha e totais, só com dados do banco.
  * UNIDADE: (preço + adicionais de uma unidade) × quantidade. POR_KG: preço do quilo ×
  * gramas / 1000 (arredondado), sem adicionais. Adicional que não vale = 409 ADICIONAL_INDISPONIVEL.
+ * PIZZA: (preço do tamanho + borda no tamanho) × quantidade (`precoDaPizza`), sem adicionais;
+ * `pizzaria` = tamanhos e bordas da loja (`carregarParaValores`).
  */
-export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0) {
+export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, pizzaria = null) {
   const indisponiveis = [];
   const linhas = itens.map((item) => {
     const produto = produtosPorId.get(item.produtoId);
+    const pizza = resolverPizza(produto, item, produtosPorId, pizzaria);
+    if (pizza) {
+      resolverAdicionais(produto, item.adicionais, indisponiveis); // pizza com adicional = 422
+      return {
+        produto,
+        quantidade: item.quantidade,
+        pesoGramas: null,
+        observacao: item.observacao ?? null,
+        precoUnitarioCentavos: pizza.tamanho.precoCentavos,
+        adicionais: [],
+        pizza,
+        totalCentavos: valorDaPizza(pizza.tamanho, pizza.borda, item.quantidade),
+      };
+    }
     const adicionais = resolverAdicionais(produto, item.adicionais, indisponiveis);
     if (produto.tipoPreco === 'POR_KG') {
       if (!Number.isInteger(item.pesoGramas) || item.pesoGramas <= 0) {
@@ -413,6 +471,20 @@ export function formatarEndereco(e) {
 }
 
 /** Pedido devolvido ao site e enviado à equipe. */
+/** Pizza do item no formato público (null = não é pizza). */
+export function pizzaDoItem(i) {
+  if (i.tamanhoPizzaId == null) return null;
+  return {
+    tamanhoId: i.tamanhoPizzaId,
+    tamanho: i.tamanhoNomeSnapshot,
+    fatias: i.fatiasSnapshot,
+    sabores: (i.sabores ?? []).map((s) => ({ produtoId: s.produtoId, nome: s.nomeSnapshot })),
+    bordaId: i.bordaPizzaId ?? null,
+    borda: i.bordaNomeSnapshot ?? null,
+    bordaPrecoCentavos: i.bordaPrecoCentavos ?? null,
+  };
+}
+
 export function pedidoPublico(p) {
   return {
     id: p.id,
@@ -474,6 +546,8 @@ export function pedidoPublico(p) {
         precoUnitarioCentavos: a.precoUnitarioCentavos,
         quantidade: a.quantidade,
       })),
+      // Pizza: tamanho, sabores (na ordem; fração 1/N) e borda, do momento da compra.
+      pizza: pizzaDoItem(i),
       // Comanda do salão: pago inteiro (recebimentoId) ou dividido em partes pagas à parte.
       recebimentoId: i.recebimentoId ?? null,
       partes: (i.partes ?? []).map((pt) => ({
@@ -573,7 +647,7 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null, { orig
       {
         pedidoId,
         produtoId: l.produto.id,
-        nomeSnapshot: l.produto.nome,
+        nomeSnapshot: l.pizza ? tituloDaPizza(l.pizza.tamanho.nome, l.pizza.tamanho.fatias) : l.produto.nome,
         precoUnitarioCentavos: l.precoUnitarioCentavos,
         quantidade: l.quantidade,
         pesoGramas: l.pesoGramas,
@@ -594,6 +668,18 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null, { orig
               quantidade: a.quantidade,
             })),
           },
+        }),
+        // Pizza: snapshot do tamanho, da borda (preço no tamanho) e dos sabores na ordem.
+        ...(l.pizza && {
+          tamanhoPizzaId: l.pizza.tamanho.id,
+          tamanhoNomeSnapshot: l.pizza.tamanho.nome,
+          fatiasSnapshot: l.pizza.tamanho.fatias,
+          ...(l.pizza.borda && {
+            bordaPizzaId: l.pizza.borda.id,
+            bordaNomeSnapshot: l.pizza.borda.nome,
+            bordaPrecoCentavos: l.pizza.tamanho.bordaPrecoCentavos,
+          }),
+          sabores: { create: l.pizza.sabores.map((s, ordem) => ({ produtoId: s.id, nomeSnapshot: s.nome, ordem })) },
         }),
       },
       tx,
@@ -863,9 +949,8 @@ async function calcularCobranca(tx, d) {
     throw new ErroHttp(409, 'Estamos fechados agora. Os pedidos voltam quando abrirmos.', { codigo: 'LOJA_FECHADA' });
   }
 
-  // 2. Produtos ainda vendáveis (lidos do banco, nunca do front).
-  const ids = [...new Set(d.itens.map((i) => i.produtoId))];
-  const produtosPorId = new Map((await pedidoRepo.buscarProdutosParaPedido(d.lojaId, ids, tx)).map((p) => [p.id, p]));
+  // 2. Produtos ainda vendáveis (lidos do banco, nunca do front), com os sabores das pizzas.
+  const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, d.lojaId, d.itens);
   const indisponiveis = [];
   for (const id of ids) {
     const motivo = motivoIndisponivel(produtosPorId.get(id), { canal: d.canal, turnoId: turno?.id });
@@ -897,7 +982,7 @@ async function calcularCobranca(tx, d) {
   // 4. Preços, taxa e frete grátis recalculados. Frete grátis da loja: site e app sempre;
   //    WhatsApp só com `freteGratisWhatsapp`. Taxa digitada no PDV substitui a do bairro e o
   //    frete grátis da loja. Campanha da primeira compra: só no app (Decisão 3 da Etapa 2).
-  const doItens = calcularValores(d.itens, produtosPorId);
+  const doItens = calcularValores(d.itens, produtosPorId, 0, pizzaria);
   if (d.ajustes.descontoCentavos > doItens.subtotalCentavos) aplicarAjustes(doItens, { descontoCentavos: d.ajustes.descontoCentavos });
   const modoEntrega = config?.modoEntrega ?? 'PROPRIO';
   const comEntrega = Boolean(d.endereco);

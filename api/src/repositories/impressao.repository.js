@@ -59,6 +59,8 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
   const semPreConta = documentos < 3;
   // Agente anterior à Etapa 3 dos entregadores (PDV 0.3.16): imprimiria a refação sem o aviso.
   const semRefacao = documentos < 4;
+  // Agente anterior à pizza (PDV 0.3.19): imprimiria a pizza sem os sabores nem a borda.
+  const semPizza = documentos < 5;
   const linhas = await db.$queryRaw`
     UPDATE "TrabalhoImpressao" SET "reservadoPor" = ${agente}, "reservadoAte" = ${utc(ate)}::timestamp
     WHERE "id" IN (
@@ -68,6 +70,9 @@ export async function reservarPendentes({ lojaId, agente, desde, agora, ate, lim
         AND (${semAvisoDeItem} = false OR "tipo"::text <> 'CANCELAMENTO_ITEM')
         AND (${semPreConta} = false OR "tipo"::text <> 'PRE_CONTA')
         AND (${semRefacao} = false OR "refacao" = false)
+        AND (${semPizza} = false OR "pedidoId" IS NULL OR NOT EXISTS (
+          SELECT 1 FROM "ItemPedido" ip WHERE ip."pedidoId" = "TrabalhoImpressao"."pedidoId" AND ip."tamanhoPizzaId" IS NOT NULL
+        ))
         AND ("reservadoAte" IS NULL OR "reservadoAte" < ${utc(agora)}::timestamp OR "reservadoPor" = ${agente})
       ORDER BY "id"
       LIMIT ${limite}

@@ -11,7 +11,7 @@ import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as ilhaService from '../services/ilha.service.js';
 import * as chamadoService from '../services/chamado.service.js';
-import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, telefone, trocoSoEmDinheiro } from './esquemas.js';
+import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, pizzaSchema, telefone, trocoSoEmDinheiro } from './esquemas.js';
 import * as insumoDiarioService from '../services/insumoDiario.service.js';
 
 const buscaSchema = z.object({
@@ -182,6 +182,8 @@ const itemComandaSchema = z.object({
   observacao: opcional(140),
   // Por unidade; preço do banco. Prato por kg não tem adicionais (422).
   adicionais: adicionaisSchema.optional(),
+  // Pizza: tamanho, sabores e borda (preço do tamanho, conferido no service).
+  pizza: pizzaSchema.optional(),
 });
 
 const itemIdSchema = z.object({

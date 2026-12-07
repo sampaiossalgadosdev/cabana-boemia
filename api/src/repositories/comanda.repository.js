@@ -64,6 +64,11 @@ export function buscarItens(pedidoId, ids, tx) {
       recebimentoId: true,
       partes: { select: { id: true, valorCentavos: true, recebimentoId: true }, orderBy: { numero: 'asc' } },
       adicionais: { select: { adicionalId: true, quantidade: true }, orderBy: { adicionalId: 'asc' } },
+      // Pizza da linha (as unidades novas copiam tamanho, sabores e borda).
+      tamanhoPizzaId: true,
+      bordaPizzaId: true,
+      bordaPrecoCentavos: true,
+      sabores: { select: { produtoId: true }, orderBy: { ordem: 'asc' } },
     },
     orderBy: { id: 'asc' },
   });

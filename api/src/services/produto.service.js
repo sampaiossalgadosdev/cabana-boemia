@@ -19,6 +19,8 @@ import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js'
 import { temSaldo } from './publico.service.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
 import { conferirIlhaDoProduto } from './ilha.service.js';
+import { ehImagemPropria } from './identidade.service.js';
+import * as imagemRepo from '../repositories/imagem.repository.js';
 
 const naoEncontrado = () => new ErroHttp(404, 'Produto não encontrado', { codigo: 'NAO_ENCONTRADO' });
 const invalido = (mensagem, codigo) => new ErroHttp(422, mensagem, { codigo });
@@ -39,6 +41,8 @@ export function produtoPublico(p) {
     imagemUrl: p.imagemUrl,
     // Ilha de impressão própria (null = segue a da categoria, ou a padrão).
     ilhaId: p.ilhaId ?? null,
+    // Pizza: SALGADA | DOCE (sabor) | MONTAR ("Monte sua pizza"); null = produto comum.
+    pizza: p.pizza ?? null,
     controlaEstoque: p.controlaEstoque,
     estoque: p.estoque,
     estoqueMinimo: p.estoqueMinimo,
@@ -59,6 +63,15 @@ export function produtoPublico(p) {
  * @returns {ErroHttp | null}
  */
 export function conferirRegras(d) {
+  // Pizza: o preço é o do tamanho; sem estoque, insumos nem adicionais (por enquanto).
+  if (d.pizza) {
+    if (d.tipoPreco !== 'UNIDADE') return invalido('Pizza é vendida por unidade, não por quilo.', 'PIZZA_POR_UNIDADE');
+    if (d.controlaEstoque || d.insumos.length) {
+      return invalido('Pizza não controla estoque nem consome insumos (por enquanto).', 'PIZZA_SEM_ESTOQUE');
+    }
+    if (d.adicionalIds?.length) return invalido('Pizza não tem adicionais: a borda é escolhida na própria pizza.', 'PIZZA_SEM_ADICIONAIS');
+    return null;
+  }
   if (d.tipoPreco === 'POR_KG' && (d.controlaEstoque || d.insumos.length)) {
     return invalido('Produto por quilo não controla estoque nem consome insumos.', 'POR_KG_SEM_ESTOQUE');
   }
@@ -88,6 +101,15 @@ async function conferirReferencias(lojaId, d, tx) {
     throw invalido('Adicional não encontrado.', 'ADICIONAL_INVALIDO');
   }
   if (d.ilhaId != null) await conferirIlhaDoProduto(lojaId, d.ilhaId, tx);
+  // Foto guardada no banco ("/api/publico/imagens/12"): precisa ser uma imagem desta loja.
+  if (ehImagemPropria(d.imagemUrl)) {
+    const imagem = await imagemRepo.buscarDados(Number(d.imagemUrl.split('/').pop()), tx);
+    if (imagem?.lojaId !== lojaId) throw invalido('Imagem não encontrada nesta loja.', 'IMAGEM_INVALIDA');
+  }
+  if (d.pizza === 'MONTAR') {
+    const outro = await produtoRepo.outroMontar(lojaId, d.id ?? null, tx);
+    if (outro) throw new ErroHttp(409, `A loja já tem o "Monte sua pizza" (${outro.nome}).`, { codigo: 'MONTAR_EM_USO' });
+  }
 }
 
 const camposDoProduto = (d) => ({
@@ -95,7 +117,8 @@ const camposDoProduto = (d) => ({
   descricao: d.descricao,
   categoriaId: d.categoriaId,
   tipoPreco: d.tipoPreco,
-  precoCentavos: d.precoCentavos,
+  // Pizza: o preço é o do tamanho (o do produto fica zero e não é usado).
+  precoCentavos: d.pizza ? 0 : d.precoCentavos,
   ativo: d.ativo,
   vendidoNoSite: d.vendidoNoSite,
   sugerirNaSacola: d.sugerirNaSacola,
@@ -105,6 +128,7 @@ const camposDoProduto = (d) => ({
   ordem: d.ordem,
   // Ausente = não mexe (formulário antigo não apaga a ilha).
   ...(d.ilhaId !== undefined && { ilhaId: d.ilhaId }),
+  ...(d.pizza !== undefined && { pizza: d.pizza }),
 });
 
 async function gravar(lojaId, fn) {
@@ -129,7 +153,8 @@ export async function obter(lojaId, id) {
 }
 
 /** Produto novo nasce disponível hoje (como no seed) e, se controla estoque, com saldo 0. */
-export function criar(lojaId, d) {
+export function criar(lojaId, dados) {
+  const d = { ...dados, pizza: dados.pizza ?? null };
   const erro = conferirRegras(d);
   if (erro) throw erro;
   return gravar(lojaId, async (tx) => {
@@ -147,19 +172,21 @@ export function criar(lojaId, d) {
 }
 
 /** Edição completa (o formulário manda tudo). `disponivelHoje` e `estoque` não mudam aqui. */
-export function atualizar(lojaId, id, d) {
-  const erro = conferirRegras(d);
-  if (erro) throw erro;
+export function atualizar(lojaId, id, dados) {
   return gravar(lojaId, async (tx) => {
     const atual = await produtoRepo.buscarEstado(lojaId, id, tx);
     if (!atual) throw naoEncontrado();
+    // Pizza ausente no PUT = não mexe (formulário antigo); as regras valem pelo valor que fica.
+    const d = { ...dados, id, pizza: dados.pizza !== undefined ? dados.pizza : atual.pizza };
+    const erro = conferirRegras(d);
+    if (erro) throw erro;
     await conferirReferencias(lojaId, d, tx);
     const ligouControle = d.controlaEstoque && atual.estoque == null;
     await produtoRepo.atualizar(lojaId, id, { ...camposDoProduto(d), ...(ligouControle && { estoque: 0 }) }, tx);
     await produtoRepo.definirTurnos(id, d.turnoIds, tx);
     await produtoRepo.definirInsumos(id, d.insumos, tx);
     // Produto virou por quilo: perde os adicionais (sem a lista no PUT).
-    if (d.adicionalIds !== undefined || d.tipoPreco === 'POR_KG') {
+    if (d.adicionalIds !== undefined || d.tipoPreco === 'POR_KG' || d.pizza) {
       await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
     }
     return id;

@@ -7,6 +7,7 @@ export const TELAS_LOJA = [
   { caminho: 'produtos', titulo: 'Produtos' },
   { caminho: 'lote', titulo: 'Alterar em lote' },
   { caminho: 'categorias', titulo: 'Categorias' },
+  { caminho: 'pizza', titulo: 'Tamanhos de pizza' },
   { caminho: 'adicionais', titulo: 'Adicionais' },
   { caminho: 'ilhas', titulo: 'Ilhas de impressão' },
   { caminho: 'estoque', titulo: 'Estoque' },

@@ -4,18 +4,20 @@ import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo, paraBusca } from '../lib/formatar.js';
 import { ilhaDoProduto } from '../lib/ilhas.js';
 import { adicionaisEscolhidos, adicionaisFora, incluirAdicional, tirarAdicional, todosOsAdicionais } from '../lib/adicionais.js';
+import { NOME_TIPO_PIZZA, TIPOS_PIZZA, fotoValida, precoDaPizzaNaLista } from '../lib/pizza.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
-  const [{ produtos }, { categorias }, { turnos }, { insumos }, { adicionais }, { ilhas }] = await Promise.all([
+  const [{ produtos }, { categorias }, { turnos }, { insumos }, { adicionais }, { ilhas }, pizza] = await Promise.all([
     api.produtos.listar(),
     api.categorias.listar(),
     api.turnos.listar(),
     api.estoque.obter(),
     api.adicionais.listar(),
     api.ilhas.listar(),
+    api.pizza.listar(),
   ]);
-  return { produtos, categorias, turnos, insumos, adicionais, ilhas };
+  return { produtos, categorias, turnos, insumos, adicionais, ilhas, pizza };
 }
 
 export function TelaProdutos({ ir }) {
@@ -121,13 +123,20 @@ function ListaProdutos({ dados, aoEditar }) {
                     {!p.ativo && <span className="etiqueta">Inativo</span>}
                     {!p.vendidoNoSite && <span className="etiqueta">Só no PDV</span>}
                     {p.sugerirNaSacola && <span className="etiqueta">Sugerido na sacola</span>}
+                    {p.pizza && <span className="etiqueta etiqueta--ouro">{NOME_TIPO_PIZZA[p.pizza]}</span>}
                     {!p.categoria.ativo && <span className="etiqueta etiqueta--aviso">Categoria inativa</span>}
                   </div>
                 </td>
                 <td>{p.categoria.nome}</td>
                 <td className="num">
-                  {formatarReais(p.precoCentavos)}
-                  {p.tipoPreco === 'POR_KG' && <span className="suave">/kg</span>}
+                  {p.pizza ? (
+                    <span className="suave">{precoDaPizzaNaLista(dados.pizza.tamanhos)}</span>
+                  ) : (
+                    <>
+                      {formatarReais(p.precoCentavos)}
+                      {p.tipoPreco === 'POR_KG' && <span className="suave">/kg</span>}
+                    </>
+                  )}
                 </td>
                 <td>
                   <div className="etiquetas">
@@ -182,6 +191,7 @@ const vazio = (dados) => ({
   insumos: [],
   adicionalIds: [],
   ilhaId: '',
+  pizza: '',
 });
 
 const doProduto = (p) => ({
@@ -201,6 +211,7 @@ const doProduto = (p) => ({
   insumos: p.insumos.map((i) => ({ insumoId: i.insumoId, quantidade: i.quantidade })),
   adicionalIds: (p.adicionais ?? []).map((a) => a.id),
   ilhaId: p.ilhaId ?? '',
+  pizza: p.pizza ?? '',
 });
 
 /** "Segue a categoria (Pastel)" ou "Segue a categoria (Cozinha, a padrão)". */
@@ -232,17 +243,21 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     setF((x) => ({ ...x, [campo]: valor }));
     setErros((e) => (e[campo] ? { ...e, [campo]: undefined } : e));
   };
-  const porKg = f?.tipoPreco === 'POR_KG';
+  // Pizza: o preço é o do tamanho (Tamanhos de pizza); sem estoque, insumos nem adicionais.
+  const pizza = Boolean(f?.pizza);
+  const porKg = !pizza && f?.tipoPreco === 'POR_KG';
 
   function validar() {
     const e = {};
     if (!f.nome.trim()) e.nome = 'Informe o nome';
     if (!f.categoriaId) e.categoriaId = 'Escolha a categoria';
-    if (f.precoCentavos == null) e.precoCentavos = 'Preço inválido';
+    if (pizza) {
+      // sem preço próprio
+    } else if (f.precoCentavos == null) e.precoCentavos = 'Preço inválido';
     else if (f.ativo && f.precoCentavos <= 0) e.precoCentavos = 'Defina o preço antes de ativar';
     if (f.estoqueMinimo !== '' && !/^\d+$/.test(String(f.estoqueMinimo))) e.estoqueMinimo = 'Use um número inteiro';
     if (!/^\d+$/.test(String(f.ordem))) e.ordem = 'Use um número inteiro';
-    if (f.imagemUrl.trim() && !/^https:\/\/\S+$/.test(f.imagemUrl.trim())) e.imagemUrl = 'Use um link que comece com https://';
+    if (!fotoValida(f.imagemUrl)) e.imagemUrl = 'Use um link que comece com https://';
     if (f.insumos.some((i) => !i.insumoId || !(i.quantidade >= 1))) e.insumos = 'Escolha o insumo e a quantidade';
     if (new Set(f.insumos.map((i) => i.insumoId)).size !== f.insumos.length) e.insumos = 'Insumo repetido';
     return e;
@@ -256,18 +271,19 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       nome: f.nome.trim(),
       descricao: f.descricao.trim(),
       categoriaId: Number(f.categoriaId),
-      tipoPreco: f.tipoPreco,
-      precoCentavos: f.precoCentavos,
+      tipoPreco: pizza ? 'UNIDADE' : f.tipoPreco,
+      precoCentavos: pizza ? 0 : f.precoCentavos,
       ativo: f.ativo,
       vendidoNoSite: f.vendidoNoSite,
       sugerirNaSacola: f.sugerirNaSacola,
       imagemUrl: f.imagemUrl.trim(),
-      controlaEstoque: porKg ? false : f.controlaEstoque,
-      estoqueMinimo: !porKg && f.controlaEstoque && f.estoqueMinimo !== '' ? Number(f.estoqueMinimo) : null,
+      controlaEstoque: porKg || pizza ? false : f.controlaEstoque,
+      estoqueMinimo: !porKg && !pizza && f.controlaEstoque && f.estoqueMinimo !== '' ? Number(f.estoqueMinimo) : null,
       ordem: Number(f.ordem),
       turnoIds: f.turnoIds,
-      insumos: porKg ? [] : f.insumos.map((i) => ({ insumoId: Number(i.insumoId), quantidade: Number(i.quantidade) })),
-      adicionalIds: porKg ? [] : f.adicionalIds,
+      insumos: porKg || pizza ? [] : f.insumos.map((i) => ({ insumoId: Number(i.insumoId), quantidade: Number(i.quantidade) })),
+      adicionalIds: porKg || pizza ? [] : f.adicionalIds,
+      pizza: f.pizza || null,
       // Vazio = segue a ilha da categoria (ou a padrão).
       ilhaId: f.ilhaId ? Number(f.ilhaId) : null,
     };
@@ -336,7 +352,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
               rotulo="Foto (link)"
               erro={erros.imagemUrl}
               className="inteiro"
-              ajuda="Link https:// da imagem. Vazio: o site mostra um quadro neutro no lugar da foto."
+              ajuda="Link https:// da imagem (ou /api/publico/imagens/N, uma imagem guardada no sistema). Vazio: um quadro neutro no lugar da foto."
             >
               {(id, d) => (
                 <input
@@ -385,36 +401,61 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                 </select>
               )}
             </Campo>
-            <div className="campo">
-              <span className="campo__rotulo">Tipo de preço</span>
-              <div className="opcoes" role="radiogroup" aria-label="Tipo de preço">
-                {[
-                  ['UNIDADE', 'Por unidade'],
-                  ['POR_KG', 'Por quilo'],
-                ].map(([valor, rotulo]) => (
-                  <label key={valor} className="opcao">
-                    <input
-                      type="radio"
-                      name="tipoPreco"
-                      checked={f.tipoPreco === valor}
-                      onChange={() => mudar('tipoPreco', valor)}
-                    />
-                    {rotulo}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <Campo rotulo={porKg ? 'Preço do quilo (R$)' : 'Preço (R$)'} erro={erros.precoCentavos}>
+            <Campo
+              rotulo="Pizza"
+              erro={erros.pizza}
+              className="inteiro"
+              ajuda="Sabor de pizza: o preço é o do tamanho escolhido (Tamanhos de pizza). “Monte sua pizza”: o cliente escolhe o tamanho e os sabores (só um por loja)."
+            >
               {(id, d) => (
-                <CampoDinheiro
-                  id={id}
-                  valor={f.precoCentavos}
-                  invalido={Boolean(erros.precoCentavos)}
-                  descritoPor={d}
-                  aoMudar={(c) => mudar('precoCentavos', c)}
-                />
+                <select id={id} className="entrada" value={f.pizza} aria-describedby={d} onChange={(e) => mudar('pizza', e.target.value)}>
+                  {TIPOS_PIZZA.map(([valor, rotulo]) => (
+                    <option key={valor} value={valor}>
+                      {rotulo}
+                    </option>
+                  ))}
+                </select>
               )}
             </Campo>
+            {pizza ? (
+              <div className="campo">
+                <span className="campo__rotulo">Preço</span>
+                <span>{precoDaPizzaNaLista(dados.pizza.tamanhos)} · pelo tamanho</span>
+              </div>
+            ) : (
+              <>
+              <div className="campo">
+                <span className="campo__rotulo">Tipo de preço</span>
+                <div className="opcoes" role="radiogroup" aria-label="Tipo de preço">
+                  {[
+                    ['UNIDADE', 'Por unidade'],
+                    ['POR_KG', 'Por quilo'],
+                  ].map(([valor, rotulo]) => (
+                    <label key={valor} className="opcao">
+                      <input
+                        type="radio"
+                        name="tipoPreco"
+                        checked={f.tipoPreco === valor}
+                        onChange={() => mudar('tipoPreco', valor)}
+                      />
+                      {rotulo}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <Campo rotulo={porKg ? 'Preço do quilo (R$)' : 'Preço (R$)'} erro={erros.precoCentavos}>
+                {(id, d) => (
+                  <CampoDinheiro
+                    id={id}
+                    valor={f.precoCentavos}
+                    invalido={Boolean(erros.precoCentavos)}
+                    descritoPor={d}
+                    aoMudar={(c) => mudar('precoCentavos', c)}
+                  />
+                )}
+              </Campo>
+              </>
+            )}
             <Campo rotulo="Ordem na categoria" erro={erros.ordem} ajuda="Menor aparece primeiro">
               {(id, d) => (
                 <input
@@ -467,7 +508,11 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
             <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
               Estoque
             </legend>
-            {porKg ? (
+            {pizza ? (
+              <p className="suave" style={{ marginTop: 0 }}>
+                Pizza não controla estoque nem consome insumos (por enquanto).
+              </p>
+            ) : porKg ? (
               <p className="suave" style={{ marginTop: 0 }}>
                 Produto por quilo não controla estoque nem consome insumos.
               </p>
@@ -571,6 +616,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
 
           <SecaoAdicionais
             porKg={porKg}
+            pizza={pizza}
             cadastro={dados.adicionais}
             ids={f.adicionalIds}
             aoMudar={(ids) => mudar('adicionalIds', ids)}
@@ -587,7 +633,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
  * Adicionais oferecidos no produto: "Disponibilizar todos" (os cadastrados
  * agora; um criado depois não entra sozinho), um por um, e × para tirar.
  */
-function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais }) {
+function SecaoAdicionais({ porKg, pizza, cadastro, ids, aoMudar, erro, irParaAdicionais }) {
   const escolhidos = adicionaisEscolhidos(cadastro, ids);
   const fora = adicionaisFora(cadastro, ids);
   return (
@@ -595,7 +641,11 @@ function SecaoAdicionais({ porKg, cadastro, ids, aoMudar, erro, irParaAdicionais
       <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
         Adicionais
       </legend>
-      {porKg ? (
+      {pizza ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Pizza não tem adicionais: o cliente escolhe a borda na própria pizza (Tamanhos de pizza).
+        </p>
+      ) : porKg ? (
         <p className="suave" style={{ marginTop: 0 }}>
           Produto por quilo não tem adicionais.
         </p>

@@ -124,7 +124,7 @@ export function CardapioProvider({ children }) {
   useEffect(() => {
     const c = carrinhoRef.current;
     if (!estado.atualizadoEm || !c.carregado || c.loja?.slug !== slug) return;
-    const r = conciliar(c.itens, estado.dados.categorias);
+    const r = conciliar(c.itens, estado.dados.categorias, estado.dados.pizzaria ?? null);
     if (!r.mudou) return;
     c.substituir(r.itens);
     mensagensDaConciliacao(r).forEach(avisar);
@@ -145,6 +145,8 @@ export function CardapioProvider({ children }) {
       abrirLoja,
       categorias,
       produtosPorId: new Map(estado.dados?.categorias.flatMap((c) => c.produtos).map((p) => [p.id, p]) ?? []),
+      // Pizzaria: tamanhos (preço, fatias, sabores, borda), bordas e a faixa de preço; null = não é pizzaria.
+      pizzaria: estado.dados?.pizzaria ?? null,
       aberto: Boolean(estado.dados?.aberto),
       podePedir: podePedir(estado),
       semConexao,

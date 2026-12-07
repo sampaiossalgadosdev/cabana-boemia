@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEstilos, useTema } from '../tema/tema.js';
+import { BASE } from '../lib/api.js';
+import { urlDaImagem } from '../logica/lojas.js';
 
 /**
  * @param {{ titulo: string, onPress: () => void, variante?: 'primario' | 'secundario' | 'texto',
@@ -43,10 +45,12 @@ export function Botao({ titulo, onPress, variante = 'primario', desabilitado, ca
  * (aparece sem internet depois de vista uma vez). Sem link ou com erro:
  * placeholder neutro (prato e talheres), como no site.
  */
-export function ImagemProduto({ url, estilo, tamanhoIcone = 30 }) {
+export function ImagemProduto({ url: link, estilo, tamanhoIcone = 30 }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const [falhou, setFalhou] = useState(false);
+  // Link https colado na retaguarda ou a imagem guardada no sistema ("/api/publico/imagens/12").
+  const url = urlDaImagem(link, BASE);
   if (!url || falhou) {
     return (
       <View style={[s.semFoto, estilo]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

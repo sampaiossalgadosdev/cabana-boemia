@@ -55,7 +55,7 @@ export function UltimoPedidoProvider({ children }) {
       }
       if (!(await carrinho.confirmarLoja(loja))) return;
       const base = carrinho.loja?.slug === loja.slug ? carrinho.itens : [];
-      const r = repetirComSaldo(base, pedido, cardapio.categorias);
+      const r = repetirComSaldo(base, pedido, cardapio.categorias, cardapio.pizzaria ?? null);
       const { mensagens, abrirSacola } = avisosDaRepeticaoComSaldo(r);
       if (r.adicionados) carrinho.substituir(r.itens, loja);
       mensagens.forEach(avisar);

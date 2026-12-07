@@ -15,7 +15,16 @@ export const ERRO_GENERICO = 'Não foi possível concluir agora. Confira sua con
 /** Erros da API que significam "o cardápio mudou": recarregar e conciliar a sacola. */
 // ADICIONAL_INDISPONIVEL: um adicional foi desativado/tirado do produto; o cardápio novo o tira da sacola com aviso.
 // INSUMO_PENDENTE: a loja ainda não informou um insumo do dia (ex.: pão); o produto sumiu do cardápio novo.
-export const CARDAPIO_MUDOU = new Set(['ESTOQUE_INSUFICIENTE', 'PRODUTO_INDISPONIVEL', 'LOJA_FECHADA', 'ADICIONAL_INDISPONIVEL', 'INSUMO_PENDENTE']);
+export const CARDAPIO_MUDOU = new Set([
+  'ESTOQUE_INSUFICIENTE',
+  'PRODUTO_INDISPONIVEL',
+  'LOJA_FECHADA',
+  'ADICIONAL_INDISPONIVEL',
+  'INSUMO_PENDENTE',
+  // Pizza: o tamanho ou a borda saiu do ar (a conciliação tira a pizza da sacola com aviso).
+  'TAMANHO_INDISPONIVEL',
+  'BORDA_INDISPONIVEL',
+]);
 
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;
@@ -84,7 +93,7 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.status === 401) return { acao: 'sair' };
   if (erro?.codigo === 'PRECO_ALTERADO') {
     const d = erro.detalhes ?? {};
-    const r = aplicarPrecosNovos(itens, d.itens);
+    const r = aplicarPrecosNovos(itens, d.itens, d.tamanhosPizza);
     const linhas = mensagensDaConciliacao({ removidos: [], precosAlterados: r.alterados });
     const taxa = d.taxaEntregaCentavos;
     if (Number.isInteger(taxa) && taxa !== taxaEntregaCentavos) {

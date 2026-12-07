@@ -73,6 +73,7 @@ function Navegacao() {
         <Stack.Screen name="(abas)" options={{ headerShown: false }} />
         <Stack.Screen name="loja/[slug]" options={{ headerShown: false }} />
         <Stack.Screen name="produto" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="pizza" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sacola" options={{ presentation: 'modal', headerShown: false }} />
         <Stack.Screen name="sobre" options={{ title: 'Sobre' }} />
         <Stack.Screen name="parceiro" options={{ title: 'Parceiro Taaki' }} />

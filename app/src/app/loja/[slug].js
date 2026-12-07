@@ -54,7 +54,11 @@ function Cardapio({ slug }) {
     if (!buscando) setPuxou(false);
   }, [buscando]);
 
-  const abrirProduto = useCallback((produto) => router.push({ pathname: '/produto', params: { id: produto.id } }), []);
+  // Pizza (sabor ou "Monte sua pizza"): a tela de tamanho, sabores e borda.
+  const abrirProduto = useCallback(
+    (produto) => router.push({ pathname: produto.pizza ? '/pizza' : '/produto', params: { id: produto.id } }),
+    [],
+  );
   const voltar = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const irPara = (id) => {
     setAtiva(id);
@@ -88,6 +92,7 @@ function Cardapio({ slug }) {
         categorias={categorias}
         desabilitado={!podePedir}
         onAbrir={abrirProduto}
+        pizzaria={cardapio.pizzaria}
         onCategoriaVisivel={setAtiva}
         atualizando={puxou && buscando}
         onAtualizar={() => {

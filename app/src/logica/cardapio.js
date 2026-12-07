@@ -5,7 +5,7 @@
  */
 import { QUANTIDADE_MAX, adicionaisQueValem, adicionar } from './carrinho.js';
 import { lerTexto, gravarTexto } from './armazenamento.js';
-import { avisosDaRepeticao } from './pedido.js';
+import { avisosDaRepeticao, linhaDoPedido } from './pedido.js';
 
 export const CHAVE_CARDAPIO = 'delivery-abatia:cardapio:v1';
 
@@ -48,7 +48,7 @@ export function limiteParaAdicionar(itens, produto) {
  * coube só em parte vai em `limitados`; o que não coube nada, em `indisponiveis`.
  * @returns {{ itens: any[], adicionados: number, indisponiveis: string[], limitados: string[] }}
  */
-export function repetirComSaldo(itensCarrinho, pedido, categorias) {
+export function repetirComSaldo(itensCarrinho, pedido, categorias, pizzaria = null) {
   const porId = new Map((categorias ?? []).flatMap((c) => c.produtos).map((p) => [p.id, p]));
   let itens = itensCarrinho;
   let adicionados = 0;
@@ -57,14 +57,16 @@ export function repetirComSaldo(itensCarrinho, pedido, categorias) {
   const anotar = (lista, nome) => !lista.includes(nome) && lista.push(nome);
   for (const item of pedido?.itens ?? []) {
     const produto = porId.get(item.produtoId);
-    const cabe = produto ? limiteParaAdicionar(itens, produto) : 0;
+    // Pizza: tamanho, borda e sabores do cardápio de agora; senão, indisponível.
+    const linha = produto ? linhaDoPedido(item, produto, porId, pizzaria) : null;
+    const cabe = linha ? limiteParaAdicionar(itens, produto) : 0;
     if (!cabe) {
-      anotar(indisponiveis, produto?.nome ?? item.nome);
+      anotar(indisponiveis, linha ? produto.nome : item.nome);
       continue;
     }
     const quantidade = Math.min(item.quantidade, cabe);
     if (quantidade < item.quantidade) anotar(limitados, produto.nome);
-    itens = adicionar(itens, produto, quantidade, item.observacao ?? '', adicionaisQueValem(item.adicionais, produto).adicionais);
+    itens = adicionar(itens, linha.produto, quantidade, item.observacao ?? '', linha.adicionais, linha.pizza);
     adicionados += quantidade;
   }
   return { itens, adicionados, indisponiveis, limitados };

@@ -1,0 +1,171 @@
+/**
+ * Cadastro das lojas novas no deploy (roda no `start:producao`, depois do `migrate deploy`).
+ *
+ * Para cada `prisma/lojas-novas/*.json`, identificado pelo SLUG:
+ * - a loja já existe: não lê nem altera nada dela (o dono pode ter editado tudo), só registra no log;
+ * - não existe: cria tudo numa transação só (tudo ou nada): a loja INATIVA, a logo e a foto das
+ *   pizzas (ImagemLoja), a ilha padrão, o turno (sem horários), os tamanhos, as bordas, as
+ *   categorias, o "Monte sua pizza" e os sabores (nome com o número do cardápio de papel na frente,
+ *   "01 · Americana"; o número nunca é chave: doces e salgadas repetem números).
+ * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
+ * (advisory lock pelo slug) e o slug único garantem uma loja só.
+ *
+ * Erro: desfaz tudo (nada gravado), registra no log com destaque e sai com código 0 para a API
+ * subir assim mesmo; o próximo deploy tenta de novo.
+ *
+ * Uso manual: npm run semear-lojas-novas -w api
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { avaliarCor } from '@restaurante/shared/cores';
+import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
+import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
+
+const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
+export const PASTA_LOJAS_NOVAS = path.resolve(DIRETORIO, '../prisma/lojas-novas');
+const MAX_IMAGEM_BYTES = 500 * 1024;
+
+/** Nome do sabor no cardápio: "01 · Americana" (os clientes pedem pelo número). */
+export const nomeDoSabor = (s) => `${s.numero} · ${s.nome}`;
+
+/** Confere o JSON antes de gravar (mensagem clara no log em vez de um erro do banco). */
+export function conferirDados(d) {
+  const erros = [];
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d?.loja?.slug ?? '')) erros.push('slug inválido');
+  if (!d?.loja?.nome?.trim()) erros.push('nome da loja vazio');
+  if (d?.loja?.corPrimaria && !avaliarCor(d.loja.corPrimaria).ok) erros.push(`cor ${d.loja.corPrimaria} não passa na regra de contraste`);
+  if (!d?.tamanhos?.length) erros.push('nenhum tamanho');
+  for (const t of d?.tamanhos ?? []) {
+    if (!(t.precoCentavos > 0) || !(t.fatias >= 1) || !(t.maxSabores >= 1 && t.maxSabores <= 6) || !(t.bordaPrecoCentavos >= 0)) {
+      erros.push(`tamanho ${t.nome} com valores inválidos`);
+    }
+  }
+  const nomes = [...(d?.salgadas ?? []), ...(d?.doces ?? [])].map(nomeDoSabor);
+  if (d?.monteSuaPizza) nomes.push(d.monteSuaPizza.nome);
+  const repetidos = nomes.filter((n, i) => nomes.indexOf(n) !== i);
+  if (repetidos.length) erros.push(`produtos com o mesmo nome: ${[...new Set(repetidos)].join(', ')}`);
+  if (erros.length) throw new Error(`dados inválidos: ${erros.join('; ')}`);
+}
+
+/** Imagem do JSON (PNG/JPEG/WebP até 500 KB, tipo pelos bytes, como a logo enviada pela retaguarda). */
+function lerImagem(pasta, arquivo) {
+  const dados = fs.readFileSync(path.join(pasta, arquivo));
+  const mime = tipoDaImagem(dados);
+  if (!mime) throw new Error(`imagem ${arquivo} não é PNG, JPEG nem WebP`);
+  if (dados.length > MAX_IMAGEM_BYTES) throw new Error(`imagem ${arquivo} passa de 500 KB`);
+  return { mime, dados };
+}
+
+/**
+ * Cria a loja do JSON se o slug ainda não existe.
+ * @returns {Promise<{ slug: string, resultado: 'CRIADA' | 'JA_EXISTE', produtos?: number }>}
+ */
+export async function semearLoja(prisma, dados, pasta) {
+  conferirDados(dados);
+  const { slug } = dados.loja;
+  // Lidas antes da transação (erro de arquivo não abre transação).
+  const logo = dados.loja.logo ? lerImagem(pasta, dados.loja.logo) : null;
+  const foto = dados.fotoDasPizzas ? lerImagem(pasta, dados.fotoDasPizzas) : null;
+
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`lojas-novas:${slug}`}, 0))`;
+      if (await tx.loja.findUnique({ where: { slug }, select: { id: true } })) return { slug, resultado: 'JA_EXISTE' };
+
+      const cor = dados.loja.corPrimaria ?? null;
+      const loja = await tx.loja.create({
+        data: { slug, nome: dados.loja.nome.trim(), ativa: false, corPrimaria: cor, corPrimariaPadrao: cor },
+        select: { id: true },
+      });
+      const lojaId = loja.id;
+      if (logo) {
+        const img = await tx.imagemLoja.create({ data: { lojaId, ...logo }, select: { id: true } });
+        const url = `${PREFIXO_IMAGEM}${img.id}`;
+        await tx.loja.update({ where: { id: lojaId }, data: { logoUrl: url, logoUrlPadrao: url } });
+      }
+      const imagemUrl = foto ? `${PREFIXO_IMAGEM}${(await tx.imagemLoja.create({ data: { lojaId, ...foto }, select: { id: true } })).id}` : null;
+
+      await garantirIlhaPadrao(lojaId, tx);
+      const turno = await tx.turno.create({ data: { lojaId, nome: dados.turno ?? 'Pizzaria' }, select: { id: true } });
+
+      await tx.tamanhoPizza.createMany({
+        data: dados.tamanhos.map((t, i) => ({
+          lojaId,
+          nome: t.nome,
+          precoCentavos: t.precoCentavos,
+          fatias: t.fatias,
+          maxSabores: t.maxSabores,
+          bordaPrecoCentavos: t.bordaPrecoCentavos,
+          ordem: (i + 1) * 10,
+        })),
+      });
+      await tx.bordaPizza.createMany({ data: (dados.bordas ?? []).map((nome, i) => ({ lojaId, nome, ordem: (i + 1) * 10 })) });
+
+      const categoria = async (nome, ordem) => (await tx.categoria.create({ data: { lojaId, nome, ordem }, select: { id: true } })).id;
+      const produtos = [];
+      const base = { lojaId, tipoPreco: 'UNIDADE', precoCentavos: 0, ativo: true, disponivelHoje: true, imagemUrl };
+      if (dados.monteSuaPizza) {
+        const categoriaId = await categoria(dados.monteSuaPizza.categoria ?? dados.monteSuaPizza.nome, 0);
+        produtos.push({ ...base, categoriaId, nome: dados.monteSuaPizza.nome, descricao: dados.monteSuaPizza.descricao ?? '', pizza: 'MONTAR', ordem: 0 });
+      }
+      for (const [tipo, lista, ordemCategoria] of [
+        ['SALGADA', dados.salgadas ?? [], 10],
+        ['DOCE', dados.doces ?? [], 20],
+      ]) {
+        if (!lista.length) continue;
+        const categoriaId = await categoria(tipo === 'SALGADA' ? dados.categorias.salgadas : dados.categorias.doces, ordemCategoria);
+        lista.forEach((s, i) =>
+          produtos.push({ ...base, categoriaId, nome: nomeDoSabor(s), descricao: s.descricao ?? '', pizza: tipo, ordem: (i + 1) * 10 }),
+        );
+      }
+      const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true } });
+      await tx.produtoTurno.createMany({ data: criados.map((p) => ({ produtoId: p.id, turnoId: turno.id })) });
+      return { slug, resultado: 'CRIADA', produtos: criados.length };
+    },
+    { maxWait: 10_000, timeout: 60_000 },
+  );
+}
+
+/**
+ * Todas as lojas novas da pasta. Um erro numa loja não impede as outras.
+ * @returns {Promise<Array<{ slug: string, resultado: 'CRIADA' | 'JA_EXISTE' | 'ERRO', erro?: string }>>}
+ */
+export async function semearLojasNovas({ prisma, pasta = PASTA_LOJAS_NOVAS, log = console.log, avisar = console.error } = {}) {
+  const arquivos = fs.existsSync(pasta) ? fs.readdirSync(pasta).filter((a) => a.endsWith('.json')).sort() : [];
+  const resultados = [];
+  for (const arquivo of arquivos) {
+    let slug = arquivo.replace(/\.json$/, '');
+    try {
+      const dados = JSON.parse(fs.readFileSync(path.join(pasta, arquivo), 'utf8'));
+      slug = dados?.loja?.slug ?? slug;
+      const r = await semearLoja(prisma, dados, pasta);
+      if (r.resultado === 'JA_EXISTE') log(`[lojas-novas] ${slug} já existe: nada a fazer.`);
+      else log(`[lojas-novas] ${slug} criada (inativa) com ${r.produtos} produtos.`);
+      resultados.push(r);
+    } catch (err) {
+      // Numa linha só: fácil de achar no log do Railway (busque "lojas-novas").
+      const motivo = String(err?.message ?? err).replace(/\s+/g, ' ').trim();
+      avisar(
+        `\n*** [lojas-novas] ERRO NO CADASTRO DA LOJA NOVA ${slug}: ${motivo} ***\n` +
+          '*** Nada desta loja foi gravado. A API sobe normalmente e o próximo deploy tenta de novo. ***\n',
+      );
+      resultados.push({ slug, resultado: 'ERRO', erro: motivo });
+    }
+  }
+  return resultados;
+}
+
+// Execução direta (deploy): nunca derruba a API (sai com 0 mesmo com erro).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let prisma;
+  try {
+    ({ prisma } = await import('../src/lib/prisma.js'));
+    await semearLojasNovas({ prisma });
+  } catch (err) {
+    console.error(`\n*** [lojas-novas] ERRO NO CADASTRO DAS LOJAS NOVAS: ${err.message} ***\n`);
+  } finally {
+    await prisma?.$disconnect().catch(() => {});
+  }
+  process.exit(0);
+}

@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node --env-file-if-exists=.env src/server.js",
-    "start:producao": "prisma migrate deploy && node src/server.js",
+    "start:producao": "prisma migrate deploy && node scripts/semear-lojas-novas.js && node src/server.js",
+    "semear-lojas-novas": "node --env-file-if-exists=.env scripts/semear-lojas-novas.js",
     "test": "node --env-file-if-exists=.env --import ./test/setup.js --test --test-concurrency=1 \"test/**/*.test.js\"",
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",

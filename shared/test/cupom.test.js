@@ -63,6 +63,9 @@ describe('cupom.js', () => {
       ['CANCELADO com nome comprido', canceladoLongo],
       ['Ticket de refação (pedido perdido)', fixtures.ticketRefacao],
       ['OP de refação', fixtures.opRefacao],
+      ['Ticket com pizza (meio a meio com borda e inteira)', fixtures.ticketPizza],
+      ['OP de pizza', fixtures.opPizza],
+      ['OP de pizza com 4 sabores e nomes longos', fixtures.opPizzaLonga],
     ]) {
       test(`snapshot ${nome} em ${colunas} colunas`, (t) => {
         const linhas = montarCupom(trabalho, { colunas, restaurante: 'Cabana Boemia' });

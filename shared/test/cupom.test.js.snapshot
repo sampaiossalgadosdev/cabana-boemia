@@ -401,6 +401,86 @@ Atendente: Ana · Enviado em 15/11/2026 12:20
 
 `;
 
+exports[`cupom.js > snapshot OP de pizza com 4 sabores e nomes longos em 32 colunas 1`] = `
+   Ordem de produção - Pizza
+--------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+1 x PIZZA BIG (16 FATIAS)
+  - 1/4 53 · Salpicão de frango
+    ao molho rosé
+  - 1/4 47 · Mignon ao molho
+    madeira
+  - 1/4 44 · Bolonhesa especial
+  - 1/4 08 · Escarola
+  - Borda: Romeu e Julieta
+    (catupiry e goiabada)
+  - Obs: metade da massa bem
+    assada e a outra metade
+    normal, por favor
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP de pizza com 4 sabores e nomes longos em 48 colunas 1`] = `
+           Ordem de produção - Pizza
+------------------------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+1 x PIZZA BIG (16 FATIAS)
+  - 1/4 53 · Salpicão de frango ao molho rosé
+  - 1/4 47 · Mignon ao molho madeira
+  - 1/4 44 · Bolonhesa especial
+  - 1/4 08 · Escarola
+  - Borda: Romeu e Julieta (catupiry e goiabada)
+  - Obs: metade da massa bem assada e a outra
+    metade normal, por favor
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP de pizza em 32 colunas 1`] = `
+   Ordem de produção - Pizza
+--------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+--------------------------------
+1 x PIZZA GRANDE (8 FATIAS)
+  - 1/2 06 · Calabresa
+  - 1/2 17 · Portuguesa
+  - Borda: Catupiry
+  - Obs: sem cebola
+2 x PIZZA BROTO (4 FATIAS)
+  - 62 · Brigadeiro
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+
+`;
+
+exports[`cupom.js > snapshot OP de pizza em 48 colunas 1`] = `
+           Ordem de produção - Pizza
+------------------------------------------------
+DELIVERY #12
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+------------------------------------------------
+1 x PIZZA GRANDE (8 FATIAS)
+  - 1/2 06 · Calabresa
+  - 1/2 17 · Portuguesa
+  - Borda: Catupiry
+  - Obs: sem cebola
+2 x PIZZA BROTO (4 FATIAS)
+  - 62 · Brigadeiro
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+
+`;
+
 exports[`cupom.js > snapshot OP de refação em 32 colunas 1`] = `
             REFAÇÃO
  Pedido perdido pelo entregador
@@ -860,6 +940,85 @@ Pedidos cancelados (1)                  R$ 55,00
 Itens removidos (1)                      R$ 5,00
 ------------------------------------------------
 Emitido em 14/11/2026 10:05
+
+`;
+
+exports[`cupom.js > snapshot Ticket com pizza (meio a meio com borda e inteira) em 32 colunas 1`] = `
+         Cabana Boemia
+       Ticket de entrega
+--------------------------------
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
+--------------------------------
+Cliente: MARIA APARECIDA DOS
+SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM
+PEDRO DE OLIVEIRA, 1234 - CASA
+DOS FUNDOS (REF.: EM FRENTE À
+PRAÇA DA MATRIZ) - Centro
+Produto                    Valor
+--------------------------------
+1 x PIZZA GRANDE (8        75,00
+  FATIAS)
+  - 1/2 06 · Calabresa
+  - 1/2 17 · Portuguesa
+  - Borda: Catupiry        10,00
+  - Obs: sem cebola
+2 x PIZZA BROTO (4         70,00
+  FATIAS)
+  - 62 · Brigadeiro
+--------------------------------
+Formas de pagamento
+DINHEIRO               R$ 150,00
+Troco para: R$ 200,00
+Troco: R$ 50,00
+--------------------------------
+Total de produtos      R$ 145,00
+Taxa de entrega          R$ 5,00
+Total geral            R$ 150,00
+--------------------------------
+       COBRAR: R$ 150,00
+--------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+Taaki Delivery - taakidelivery.com.br
+
+`;
+
+exports[`cupom.js > snapshot Ticket com pizza (meio a meio com borda e inteira) em 48 colunas 1`] = `
+                 Cabana Boemia
+               Ticket de entrega
+------------------------------------------------
+DELIVERY #12
+Tempo previsto: 40 minutos (até 20:55)
+------------------------------------------------
+Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA
+Telefone: (43) 99999-0000
+Endereço: RUA CORONEL JOAQUIM PEDRO DE OLIVEIRA,
+1234 - CASA DOS FUNDOS (REF.: EM FRENTE À PRAÇA
+DA MATRIZ) - Centro
+Produto                      Vlr. unit     Valor
+------------------------------------------------
+1 x PIZZA GRANDE (8 FATIAS)      65,00     75,00
+  - 1/2 06 · Calabresa
+  - 1/2 17 · Portuguesa
+  - Borda: Catupiry              10,00
+  - Obs: sem cebola
+2 x PIZZA BROTO (4 FATIAS)       35,00     70,00
+  - 62 · Brigadeiro
+------------------------------------------------
+Formas de pagamento
+DINHEIRO                               R$ 150,00
+Troco para: R$ 200,00 | Troco: R$ 50,00
+------------------------------------------------
+Total de produtos                      R$ 145,00
+Taxa de entrega                          R$ 5,00
+Total geral                            R$ 150,00
+------------------------------------------------
+               COBRAR: R$ 150,00
+------------------------------------------------
+Origem: Aplicativo · 14/11/2026 20:15
+     Taaki Delivery - taakidelivery.com.br
 
 `;
 

@@ -27,7 +27,7 @@ import { DialogoDividir } from './DialogosReceber.jsx';
 import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade, DialogoReimprimir } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoPizza } from '../DialogoPizza.jsx';
-import { precoNoBotao } from '../../lib/pizza.js';
+import { pizzaParaApi, precoNoBotao } from '../../lib/pizza.js';
 
 /** Erros em que o cardápio mudou (recarrega a grade): estoque, produto, adicional, insumo, tamanho e borda da pizza. */
 const CARDAPIO_MUDOU = [
@@ -653,7 +653,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
         <DialogoPizza produto={pizzaDe} cardapio={cardapio}
           aoConfirmar={async ({ escolha, quantidade, observacao }) => {
             // Uma unidade por item, como o toque no PDV (o balcão remove e divide por unidade).
-            const item = { produtoId: pizzaDe.id, quantidade: 1, observacao: observacao || undefined, pizza: escolha.pizza };
+            const item = { produtoId: pizzaDe.id, quantidade: 1, observacao: observacao || undefined, pizza: pizzaParaApi(escolha.pizza) };
             for (let i = 0; i < quantidade; i += 1) await lancar(item);
           }}
           aoFechar={() => setPizzaDe(null)} />

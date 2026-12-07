@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { alternarSabor, filtrarSabores, pizzaDaEscolha, precoNoBotao, saboresDoCardapio, situacaoDaEscolha } from '../src/renderer/src/lib/pizza.js';
+import { alternarSabor, filtrarSabores, pizzaDaEscolha, pizzaParaApi as pizzaDaLinhaParaApi, precoNoBotao, saboresDoCardapio, situacaoDaEscolha } from '../src/renderer/src/lib/pizza.js';
 import { adicionarPizza, atualizarPrecos, itensParaApi, totais, valorDaLinhaPdv, valorDaUnidadeDaLinha } from '../src/renderer/src/lib/lancamento.js';
 import { itemComandaParaApi, pedidoParaApi, pizzaParaApi } from '../src/main/ipc.js';
 
@@ -72,6 +72,16 @@ describe('pizza no novo pedido do PDV', () => {
 });
 
 describe('main: a pizza vai à API só com ids', () => {
+  test('comanda: a pizza da linha (sabores com nome) precisa ser convertida antes de ir ao main', () => {
+    const { pizza } = pizzaDaEscolha({ tamanho: grande, sabores: [calabresa, portuguesa], borda: catupiry });
+    assert.throws(() => itemComandaParaApi({ produtoId: 30, quantidade: 1, pizza }), /sabor/);
+    assert.deepEqual(itemComandaParaApi({ produtoId: 30, quantidade: 1, pizza: pizzaDaLinhaParaApi(pizza) }).pizza, {
+      tamanhoId: 3,
+      sabores: [10, 11],
+      bordaId: 1,
+    });
+  });
+
   test('pizzaParaApi, pedido e comanda', () => {
     assert.deepEqual(pizzaParaApi({ tamanhoId: 3, sabores: [10, 11], bordaId: null, preco: 1 }), { tamanhoId: 3, sabores: [10, 11], bordaId: null });
     assert.throws(() => pizzaParaApi({ tamanhoId: 3, sabores: [10, 10] }), /repetido/);

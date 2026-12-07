@@ -133,15 +133,17 @@ export function TelaPizza() {
 
             <section className="cartao">
               <div className="cartao__topo">
-                <h2 className="cartao__titulo">Bordas recheadas</h2>
+                <div>
+                  <h2 className="cartao__titulo">Bordas recheadas</h2>
+                  <p className="pagina__sub">
+                    Opcional para o cliente. Toda borda vale em qualquer pizza (salgada ou doce); o preço é o da coluna “Borda” do
+                    tamanho escolhido.
+                  </p>
+                </div>
                 <button type="button" className="botao" onClick={() => setBorda('nova')}>
                   + Nova borda
                 </button>
               </div>
-              <p className="suave" style={{ marginTop: 0 }}>
-                Opcional para o cliente. Toda borda vale em qualquer pizza (salgada ou doce); o preço é o da coluna “Borda” do
-                tamanho escolhido.
-              </p>
               <div className="tabela-rolagem">
                 <table className="tabela">
                   <thead>

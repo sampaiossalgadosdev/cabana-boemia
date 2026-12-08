@@ -109,6 +109,20 @@ export function adicionaisParaApi(lista) {
 }
 
 /**
+ * Pizza de um item: tamanho, sabores (ids, 1 a 6, sem repetir) e borda (id ou null). Nunca preço
+ * nem nome: a API usa os do banco e confere o máximo do tamanho e a mistura doce/salgado.
+ */
+export function pizzaParaApi(p) {
+  if (p == null) return null;
+  if (typeof p !== 'object' || !Array.isArray(p.sabores) || p.sabores.length < 1 || p.sabores.length > 6) {
+    throw new ErroEntrada('Pizza inválida (escolha de 1 a 6 sabores)');
+  }
+  const sabores = p.sabores.map((s) => idValido(s, 'o sabor'));
+  if (new Set(sabores).size !== sabores.length) throw new ErroEntrada('Sabor repetido na pizza');
+  return { tamanhoId: idValido(p.tamanhoId, 'o tamanho'), sabores, bordaId: p.bordaId == null ? null : idValido(p.bordaId, 'a borda') };
+}
+
+/**
  * Só os campos do pedido da equipe (delivery do WhatsApp ou encomenda); itens
  * só com produto, quantidade, observação e adicionais (id e quantidade). Nunca preço: o total sai da API.
  */
@@ -125,11 +139,13 @@ export function pedidoParaApi(d) {
     enderecoId: retirarNoBalcao ? null : idValido(d.enderecoId, 'endereço'),
     itens: d.itens.slice(0, 50).map((i) => {
       const adicionais = adicionaisParaApi(i?.adicionais);
+      const pizza = pizzaParaApi(i?.pizza);
       return {
         produtoId: Number(i?.produtoId),
         quantidade: Number(i?.quantidade),
         observacao: opcional(i?.observacao, 140),
         ...(adicionais.length && { adicionais }),
+        ...(pizza && { pizza }),
       };
     }),
     formaPagamento: d.formaPagamento,
@@ -181,6 +197,8 @@ export function itemComandaParaApi(d) {
   if (observacao) item.observacao = observacao;
   const adicionais = adicionaisParaApi(d.adicionais);
   if (adicionais.length) item.adicionais = adicionais;
+  const pizza = pizzaParaApi(d.pizza);
+  if (pizza) item.pizza = pizza;
   return item;
 }
 

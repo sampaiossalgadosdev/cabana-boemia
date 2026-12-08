@@ -1,6 +1,7 @@
 /**
  * Área do dono da loja no app (login de parceiro): regras puras, sem React Native (testadas).
  */
+import { linhasDaPizza } from '@restaurante/shared/pizza';
 import { paraBusca } from './lojas.js';
 import { agruparItens } from '@restaurante/shared/itens';
 import { nomeDaOrigem, NOME_ORIGEM } from '@restaurante/shared/origem';
@@ -167,7 +168,8 @@ export function itensParaMostrar(itens) {
     chave: i.ids.join('-'),
     texto: i.pesoGramas ? `${i.nome} (${peso(i.pesoGramas)})` : `${i.quantidade}× ${i.nome}`,
     total: formatarPreco(i.totalCentavos),
-    adicionais: (i.adicionais ?? []).map((a) => `+ ${a.quantidade}× ${a.nome}`),
+    // Pizza: sabores (com a fração) e a borda, antes dos adicionais.
+    adicionais: [...(i.pizza ? linhasDaPizza(i.pizza) : []), ...(i.adicionais ?? []).map((a) => `+ ${a.quantidade}× ${a.nome}`)],
     observacao: i.observacao || null,
   }));
 }

@@ -167,7 +167,14 @@ export default {
       {
         // Exigência atual do Google Play: target API 36 (já é o padrão do RN 0.88;
         // fica explícito para não mudar sozinho numa atualização). compileSdk: o padrão (37).
-        android: { targetSdkVersion: 36 },
+        //
+        // R8 DESLIGADO (todos os perfis). O modelo nativo do SDK 58 liga o R8 por padrão, e a
+        // regra do Room 2.6.1 (que vem com o WorkManager 2.9.1 do react-native-maps) não segura
+        // o construtor do WorkDatabase_Impl no modo completo do R8: o app fechava ao abrir
+        // ("Failed to create an instance of class androidx.work.impl.WorkDatabase").
+        // Religar só com a regra abaixo em extraProguardRules e um teste completo das telas:
+        //   -keep class * extends androidx.room.RoomDatabase { void <init>(); }
+        android: { targetSdkVersion: 36, enableMinifyInReleaseBuilds: false },
       },
     ],
     comRecursosOpcionais,

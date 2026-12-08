@@ -10,6 +10,7 @@ import {
   IconeCategorias,
   IconeLote,
   IconeAdicionais,
+  IconePizza,
   IconeImpressora,
   IconeConfig,
   IconeEquipe,
@@ -38,6 +39,7 @@ import { TelaLote } from './telas/TelaLote.jsx';
 import { TelaRelatorio } from './telas/TelaRelatorio.jsx';
 import { TelaCategorias } from './telas/TelaCategorias.jsx';
 import { TelaAdicionais } from './telas/TelaAdicionais.jsx';
+import { TelaPizza } from './telas/TelaPizza.jsx';
 import { TelaIlhas } from './telas/TelaIlhas.jsx';
 import { TelaEstoque } from './telas/TelaEstoque.jsx';
 import { TelaTurnos } from './telas/TelaTurnos.jsx';
@@ -69,6 +71,7 @@ const ICONES = {
   lote: IconeLote,
   categorias: IconeCategorias,
   adicionais: IconeAdicionais,
+  pizza: IconePizza,
   ilhas: IconeImpressora,
   estoque: IconeEstoque,
   turnos: IconeRelogio,
@@ -102,6 +105,7 @@ const COMPONENTES = {
   lote: TelaLote,
   categorias: TelaCategorias,
   adicionais: TelaAdicionais,
+  pizza: TelaPizza,
   ilhas: TelaIlhas,
   estoque: TelaEstoque,
   turnos: TelaTurnos,

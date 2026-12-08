@@ -50,6 +50,8 @@ async function alterarAdicionais(tx, lojaId, linhas, { acao, adicionalIds }) {
   }
   const porKg = linhas.filter((p) => p.tipoPreco === 'POR_KG');
   if (porKg.length) throw bloqueio('Produto por quilo não tem adicionais', 'POR_KG_SEM_ADICIONAIS', resumo(porKg));
+  const pizzas = linhas.filter((p) => p.pizza);
+  if (pizzas.length) throw bloqueio('Pizza não tem adicionais (a borda é escolhida na pizza)', 'PIZZA_SEM_ADICIONAIS', resumo(pizzas));
   const novos = linhas.flatMap((p) =>
     adicionalIds.filter((a) => !tem.has(`${p.id}:${a}`)).map((adicionalId) => ({ produtoId: p.id, adicionalId })),
   );
@@ -58,6 +60,10 @@ async function alterarAdicionais(tx, lojaId, linhas, { acao, adicionalIds }) {
 }
 
 async function reajustarPrecos(tx, lojaId, linhas, { modo, direcao, valor, precosNovos }) {
+  const pizzas = linhas.filter((p) => p.pizza);
+  if (pizzas.length) {
+    throw bloqueio('O preço da pizza é o do tamanho (ajuste em Tamanhos de pizza)', 'PIZZA_SEM_PRECO', resumo(pizzas));
+  }
   const { linhas: conta, zerados, acimaDoMaximo } = conferirReajuste(linhas, { modo, direcao, valor });
   const mostrados = new Map(precosNovos.map((p) => [p.produtoId, p.precoCentavos]));
   const diferentes = conta.filter((l) => mostrados.get(l.id) !== l.novo);
@@ -97,7 +103,7 @@ export async function alterarEmLote(lojaId, { produtoIds, alteracao }) {
         return definirCampo(tx, lojaId, linhas, 'categoriaId', alteracao.categoriaId);
       case 'ATIVO': {
         // Mesma regra do cadastro: ativo exige preço.
-        const semPreco = linhas.filter((p) => alteracao.valor && !p.ativo && p.precoCentavos <= 0);
+        const semPreco = linhas.filter((p) => alteracao.valor && !p.ativo && !p.pizza && p.precoCentavos <= 0);
         if (semPreco.length) throw bloqueio('Defina o preço antes de ativar estes produtos', 'PRECO_OBRIGATORIO', resumo(semPreco));
         return definirCampo(tx, lojaId, linhas, 'ativo', alteracao.valor);
       }

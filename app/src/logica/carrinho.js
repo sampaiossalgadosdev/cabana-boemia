@@ -8,8 +8,12 @@
  * quantidade POR UNIDADE do item (3 lanches com 2x bacon = 6 bacons). O id da
  * linha = produto + observação normalizada + adicionais: igual soma na mesma
  * linha; diferente vira outra linha. Sem adicionais o id é o de antes.
+ * Pizza: a linha tem também `pizza` (tamanho, sabores, borda; ver logica/pizza.js), o
+ * `precoCentavos` é o do tamanho e o id leva a chave da pizza (pizzas diferentes, linhas diferentes).
  */
 import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
+import { chaveDaPizza } from '@restaurante/shared/pizza';
+import { pizzaDeAgora, valorDaUnidadeDaPizza } from './pizza.js';
 import { formatarPreco } from './dinheiro.js';
 import { lerTexto, gravarTexto } from './armazenamento.js';
 
@@ -22,9 +26,11 @@ export function normalizarObservacao(texto = '') {
   return String(texto).replace(/\s+/g, ' ').trim().slice(0, OBSERVACAO_MAX);
 }
 
-export function idLinha(produtoId, observacao, adicionais = []) {
+export function idLinha(produtoId, observacao, adicionais = [], pizza = null) {
   const chave = chaveDosAdicionais(adicionais);
-  return `${produtoId}:${normalizarObservacao(observacao).toLocaleLowerCase('pt-BR')}${chave ? `|${chave}` : ''}`;
+  return `${produtoId}:${normalizarObservacao(observacao).toLocaleLowerCase('pt-BR')}${chave ? `|${chave}` : ''}${
+    pizza ? `#${chaveDaPizza(pizza)}` : ''
+  }`;
 }
 
 export function limitarQuantidade(q) {
@@ -61,11 +67,15 @@ export function adicionaisQueValem(escolhidos = [], produto) {
   return { adicionais, fora };
 }
 
-/** @param {{ id: number, nome: string, precoCentavos: number }} produto */
-export function adicionar(itens, produto, quantidade = 1, observacao = '', adicionais = []) {
+/**
+ * @param {{ id: number, nome: string, precoCentavos: number }} produto na pizza, `nome` e `precoCentavos`
+ *   são os da pizza montada ("Pizza Grande (8 fatias)", preço do tamanho; `pizzaDaEscolha`)
+ * @param {object | null} pizza tamanho, sabores e borda (null = produto comum)
+ */
+export function adicionar(itens, produto, quantidade = 1, observacao = '', adicionais = [], pizza = null) {
   const obs = normalizarObservacao(observacao);
-  const ads = adicionaisDaLinha(adicionais);
-  const id = idLinha(produto.id, obs, ads);
+  const ads = pizza ? [] : adicionaisDaLinha(adicionais);
+  const id = idLinha(produto.id, obs, ads, pizza);
   if (itens.some((i) => i.id === id)) {
     return itens.map((i) =>
       i.id === id
@@ -74,6 +84,7 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
             nome: produto.nome,
             precoCentavos: produto.precoCentavos,
             adicionais: ads,
+            ...(pizza && { pizza }),
             quantidade: limitarQuantidade(i.quantidade + quantidade),
           }
         : i,
@@ -89,6 +100,7 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
       quantidade: limitarQuantidade(quantidade),
       observacao: obs,
       adicionais: ads,
+      ...(pizza && { pizza }),
     },
   ];
 }
@@ -96,30 +108,34 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
 /**
  * Muda quantidade, observação e (se vierem) os adicionais de uma linha. Se a
  * linha nova coincidir com outra do mesmo produto, as duas se juntam.
- * `adicionais` ausente = mantém os da linha.
+ * `adicionais` ausente = mantém os da linha. Pizza: `pizza` (com `nome` e `precoCentavos` da pizza
+ * nova, de `pizzaDaEscolha`) troca tamanho, sabores e borda; ausente = mantém.
  */
-export function editar(itens, id, { quantidade, observacao, adicionais }) {
+export function editar(itens, id, { quantidade, observacao, adicionais, pizza, nome, precoCentavos }) {
   const atual = itens.find((i) => i.id === id);
   if (!atual) return itens;
   const obs = normalizarObservacao(observacao);
-  const ads = adicionais === undefined ? (atual.adicionais ?? []) : adicionaisDaLinha(adicionais);
-  const novoId = idLinha(atual.produtoId, obs, ads);
+  const pz = pizza === undefined ? (atual.pizza ?? null) : pizza;
+  const ads = pz ? [] : adicionais === undefined ? (atual.adicionais ?? []) : adicionaisDaLinha(adicionais);
+  const novoId = idLinha(atual.produtoId, obs, ads, pz);
   const qtd = limitarQuantidade(quantidade);
+  const daPizza = pizza ? { pizza, nome: nome ?? atual.nome, precoCentavos: precoCentavos ?? atual.precoCentavos } : {};
 
   if (novoId !== id && itens.some((i) => i.id === novoId)) {
     return itens
       .filter((i) => i.id !== id)
       .map((i) => (i.id === novoId ? { ...i, quantidade: limitarQuantidade(i.quantidade + qtd) } : i));
   }
-  return itens.map((i) => (i.id === id ? { ...i, id: novoId, observacao: obs, adicionais: ads, quantidade: qtd } : i));
+  return itens.map((i) => (i.id === id ? { ...i, ...daPizza, id: novoId, observacao: obs, adicionais: ads, quantidade: qtd } : i));
 }
 
 export function remover(itens, id) {
   return itens.filter((i) => i.id !== id);
 }
 
-/** (preço + adicionais de uma unidade) × quantidade. */
-export const subtotal = (item) => valorDaLinha(item.precoCentavos, item.quantidade, item.adicionais);
+/** (preço + adicionais de uma unidade) × quantidade. Pizza: (tamanho + borda) × quantidade. */
+export const subtotal = (item) =>
+  item.pizza ? valorDaUnidadeDaPizza(item) * item.quantidade : valorDaLinha(item.precoCentavos, item.quantidade, item.adicionais);
 export const totalCentavos = (itens) => itens.reduce((s, i) => s + subtotal(i), 0);
 export const totalItens = (itens) => itens.reduce((s, i) => s + i.quantidade, 0);
 
@@ -127,19 +143,30 @@ export const totalItens = (itens) => itens.reduce((s, i) => s + i.quantidade, 0)
 function juntarRepetidas(itens) {
   return itens.reduce(
     (acc, i) =>
-      adicionar(acc, { id: i.produtoId, nome: i.nome, precoCentavos: i.precoCentavos }, i.quantidade, i.observacao, i.adicionais),
+      adicionar(
+        acc,
+        { id: i.produtoId, nome: i.nome, precoCentavos: i.precoCentavos },
+        i.quantidade,
+        i.observacao,
+        i.adicionais,
+        i.pizza ?? null,
+      ),
     [],
   );
 }
+
+/** Mesma pizza (tamanho, sabores, borda e nomes)? */
+const mesmaPizza = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Confronta o carrinho com o cardápio recém-buscado: tira o que sumiu e
  * atualiza nome/preço do produto e dos adicionais (adicional desativado ou
  * tirado do produto sai da linha). Só chamar com uma resposta bem-sucedida da API.
+ * Pizza: tamanho, borda e sabores do cardápio de agora (`pizzaria`); um que saiu tira a linha.
  * @returns {{ itens: any[], removidos: string[], precosAlterados: { nome: string, de: number, para: number }[],
  *   adicionaisRemovidos: { nome: string, produto: string }[], mudou: boolean }}
  */
-export function conciliar(itens, categorias) {
+export function conciliar(itens, categorias, pizzaria = null) {
   const porId = new Map(categorias.flatMap((c) => c.produtos).map((p) => [p.id, p]));
   const removidos = new Set();
   const precos = new Map();
@@ -151,6 +178,24 @@ export function conciliar(itens, categorias) {
     const p = porId.get(item.produtoId);
     if (!p) {
       removidos.add(item.nome);
+      continue;
+    }
+    if (item.pizza) {
+      const agora = pizzaDeAgora(item, porId, pizzaria);
+      if (!agora) {
+        removidos.add(item.nome);
+        continue;
+      }
+      const de = valorDaUnidadeDaPizza(item);
+      const para = valorDaUnidadeDaPizza(agora);
+      if (de !== para) precos.set(`pizza:${item.id}`, { nome: agora.nome, de, para });
+      const igual = agora.nome === item.nome && agora.precoCentavos === item.precoCentavos && mesmaPizza(agora.pizza, item.pizza);
+      if (!igual) mudouAdicional = true;
+      novos.push(
+        igual
+          ? item
+          : { ...item, ...agora, id: idLinha(item.produtoId, item.observacao, [], agora.pizza) },
+      );
       continue;
     }
     if (p.precoCentavos !== item.precoCentavos) {
@@ -223,6 +268,30 @@ export function adicionaisSalvos(lista) {
   );
 }
 
+/** Pizza salva válida (formato de `pizzaDaEscolha`) ou null. */
+export function pizzaSalva(p) {
+  if (!p || typeof p !== 'object') return null;
+  const okSabores =
+    Array.isArray(p.sabores) &&
+    p.sabores.length >= 1 &&
+    p.sabores.length <= 6 &&
+    p.sabores.every((s) => s && ehInteiroPositivo(s.produtoId) && typeof s.nome === 'string');
+  const okBorda =
+    p.bordaId == null
+      ? p.borda == null && p.bordaPrecoCentavos == null
+      : ehInteiroPositivo(p.bordaId) && typeof p.borda === 'string' && Number.isInteger(p.bordaPrecoCentavos) && p.bordaPrecoCentavos >= 0;
+  if (!ehInteiroPositivo(p.tamanhoId) || typeof p.tamanho !== 'string' || !ehInteiroPositivo(p.fatias) || !okSabores || !okBorda) return null;
+  return {
+    tamanhoId: p.tamanhoId,
+    tamanho: p.tamanho,
+    fatias: p.fatias,
+    sabores: p.sabores.map((s) => ({ produtoId: s.produtoId, nome: s.nome })),
+    bordaId: p.bordaId ?? null,
+    borda: p.borda ?? null,
+    bordaPrecoCentavos: p.bordaPrecoCentavos ?? null,
+  };
+}
+
 /** Lê o carrinho salvo (AsyncStorage). Qualquer coisa inválida vira carrinho vazio (ou some a linha ruim). */
 export async function carregarCarrinho(storage) {
   const texto = await lerTexto(CHAVE_STORAGE, storage);
@@ -244,6 +313,9 @@ export async function carregarCarrinho(storage) {
       Number.isInteger(i.precoCentavos) &&
       i.precoCentavos >= 0
     ) {
+      // Pizza com o formato errado: a linha some (não dá para pedir sem tamanho e sabores).
+      const pizza = i.pizza != null ? pizzaSalva(i.pizza) : null;
+      if (i.pizza != null && !pizza) continue;
       // Reconstrói pela mesma regra de adicionar(): normaliza e junta duplicatas.
       itens = adicionar(
         itens,
@@ -251,6 +323,7 @@ export async function carregarCarrinho(storage) {
         limitarQuantidade(i.quantidade),
         typeof i.observacao === 'string' ? i.observacao : '',
         adicionaisSalvos(i.adicionais),
+        pizza,
       );
     }
   }

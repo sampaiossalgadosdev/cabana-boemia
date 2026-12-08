@@ -87,7 +87,7 @@ Build de produção local (o mesmo que o Railway roda):
 
 ```bash
 npm run build            # site + retaguarda → api/public/{site,admin} + prisma generate
-NODE_ENV=production npm start   # prisma migrate deploy && node src/server.js
+NODE_ENV=production npm start   # prisma migrate deploy && node scripts/semear-lojas-novas.js && node src/server.js
 ```
 
 ## Deploy no Railway
@@ -99,7 +99,7 @@ O Railway usa o **Railpack**, que reconhece os workspaces pelo `package.json` da
 - **Node:** `engines.node = "24.x"`.
 - **Instalação:** só `api`, `site`, `retaguarda`, `shared` e `garcom`, pela variável `RAILPACK_NODE_NPM_INSTALL` (tabela abaixo). Sem ela o Railpack roda `npm install` na raiz e instala também o `app` (Expo/React Native) e o `pdv` (Electron), que o servidor não usa. No seu computador nada muda: `npm install` continua instalando todos.
 - **Build:** `npm run build` (raiz).
-- **Start:** `npm start` (raiz) → `prisma migrate deploy && node src/server.js` no workspace `api`. As migrations rodam a cada deploy; o **seed não roda sozinho**.
+- **Start:** `npm start` (raiz) → `prisma migrate deploy && node scripts/semear-lojas-novas.js && node src/server.js` no workspace `api`. As migrations rodam a cada deploy; o **seed do cardápio não roda sozinho**. As **lojas novas** de `api/prisma/lojas-novas/*.json` são cadastradas no deploy se o slug ainda não existe (loja já existente não é tocada); um erro ali é registrado no log com `*** [lojas-novas] ERRO ... ***`, nada é gravado e a API sobe assim mesmo.
 - **Root Directory do serviço: vazio** (raiz do repositório). Apontar para `api/` quebra os workspaces.
 
 ### Variáveis de ambiente do serviço `api`

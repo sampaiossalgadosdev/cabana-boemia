@@ -24,7 +24,8 @@
     "./endereco": "./src/endereco.js",
     "./chamado": "./src/chamado.js",
     "./cupomLancamento": "./src/cupomLancamento.js",
-    "./anuncios": "./src/anuncios.js"
+    "./anuncios": "./src/anuncios.js",
+    "./pizza": "./src/pizza.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

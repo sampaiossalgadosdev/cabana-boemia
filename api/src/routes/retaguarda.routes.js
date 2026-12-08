@@ -44,6 +44,11 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/adicionais', assincrono(c.listarAdicionais));
   r.post('/adicionais', assincrono(c.criarAdicional));
   r.patch('/adicionais/:id', assincrono(c.alterarAdicional));
+  r.get('/pizza', assincrono(c.listarPizza));
+  r.post('/pizza/tamanhos', assincrono(c.criarTamanhoPizza));
+  r.patch('/pizza/tamanhos/:id', assincrono(c.alterarTamanhoPizza));
+  r.post('/pizza/bordas', assincrono(c.criarBordaPizza));
+  r.patch('/pizza/bordas/:id', assincrono(c.alterarBordaPizza));
 
   r.get('/produtos', assincrono(c.listarProdutos));
   r.post('/produtos', assincrono(c.criarProduto));

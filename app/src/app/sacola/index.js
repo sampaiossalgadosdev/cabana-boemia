@@ -25,12 +25,14 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 import { LogoLoja } from '../../componentes/Loja.js';
 import { taxaNaLoja } from '../../logica/lojas.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
+import { TextoPizza } from '../../componentes/Pizza.js';
 
 function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const noLimite = item.quantidade >= limite;
-  const detalhe = item.observacao || produto?.descricao || '';
+  // Pizza: a descrição do sabor não ajuda (os sabores já aparecem); só a observação.
+  const detalhe = item.observacao || (item.pizza ? '' : produto?.descricao) || '';
   return (
     <View style={s.item}>
       <Pressable onPress={onEditar} accessibilityRole="button" accessibilityLabel={`Editar ${item.nome}`} style={s.miniatura}>
@@ -44,6 +46,7 @@ function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
           {item.nome}
         </Text>
         <TextoAdicionais adicionais={item.adicionais} />
+        <TextoPizza pizza={item.pizza} />
         {detalhe ? (
           <Text style={[s.itemDetalhe, item.observacao && s.itemObs]} numberOfLines={2}>
             {detalhe}
@@ -243,7 +246,7 @@ export default function TelaSacola() {
                 item={item}
                 produto={produtos.get(item.produtoId)}
                 limite={limiteDaLinha(item, itens, produtos.get(item.produtoId))}
-                onEditar={() => router.push({ pathname: '/produto', params: { id: item.produtoId, linha: item.id } })}
+                onEditar={() => router.push({ pathname: item.pizza ? '/pizza' : '/produto', params: { id: item.produtoId, linha: item.id } })}
                 onMudar={(quantidade) => editar(item.id, { quantidade, observacao: item.observacao })}
                 onRemover={() => remover(item.id)}
               />

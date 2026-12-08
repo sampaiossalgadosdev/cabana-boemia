@@ -5,6 +5,7 @@
  * adicionais (sem peso) viram uma linha "4x Refrigerante Lata". Puro, testado com node:test.
  */
 import { normalizarAdicionais } from './adicionais.js';
+import { chaveDaPizza } from './pizza.js';
 
 /**
  * Partes da chave de agrupamento. Dois itens só se juntam se TODAS forem
@@ -20,6 +21,8 @@ export const PARTES_DA_CHAVE = [
     normalizarAdicionais(i.adicionais)
       .map((a) => `${a.adicionalId}:${a.quantidade}:${a.precoUnitarioCentavos}`)
       .join(','),
+  // Pizza (tamanho, sabores na ordem e borda): pizzas diferentes não se juntam.
+  (i) => chaveDaPizza(i.pizza),
 ];
 
 /**

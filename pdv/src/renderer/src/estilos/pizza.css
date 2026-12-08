@@ -1,0 +1,176 @@
+/* Diálogo da pizza (novo pedido e comanda): tamanho, sabores, borda. Cabe em 1366×768. */
+.dialogo-pizza {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100vh - 24px);
+}
+.dialogo-pizza .painel__corpo {
+  gap: 10px;
+  padding: 16px 20px;
+}
+.dialogo-pizza .painel__corpo > p {
+  margin: 0;
+}
+.dialogo-pizza__tamanhos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.dialogo-pizza__colunas {
+  display: grid;
+  grid-template-columns: minmax(240px, 2fr) 5fr;
+  gap: 16px;
+  min-height: 0;
+}
+.dialogo-pizza__colunas--uma {
+  grid-template-columns: 1fr;
+}
+.dialogo-pizza__coluna {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.dialogo-pizza__grupo {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.dialogo-pizza__grupo legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+.dialogo-pizza__opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.dialogo-pizza__opcoes--bordas {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dialogo-pizza__colunas--uma .dialogo-pizza__opcoes--bordas {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.opcao-pizza {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 2px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.opcao-pizza:hover:not(:disabled) {
+  border-color: var(--cor-primaria);
+}
+.opcao-pizza:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 1px;
+}
+.opcao-pizza:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.opcao-pizza--marcada {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+}
+.opcao-pizza--curta {
+  align-content: center;
+  min-height: 38px;
+  padding: 5px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.opcao-pizza__nome {
+  font-weight: 700;
+}
+.opcao-pizza__detalhe {
+  font-size: 13px;
+  color: var(--cor-texto-suave);
+}
+.opcao-pizza__preco {
+  font-weight: 700;
+  color: var(--cor-primaria-na-base);
+}
+.dialogo-pizza__escolhidos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dialogo-pizza__chip {
+  border: 0;
+  cursor: pointer;
+  background: var(--cor-primaria);
+  color: var(--cor-primaria-texto);
+  font: inherit;
+  font-weight: 700;
+}
+.dialogo-pizza__abas {
+  display: flex;
+  gap: 8px;
+}
+.dialogo-pizza__abas .aba:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dialogo-pizza__entrada {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  font: inherit;
+}
+.dialogo-pizza__entrada:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 1px;
+}
+.dialogo-pizza__sabores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  max-height: max(140px, calc(100vh - 500px));
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.opcao-pizza--sabor {
+  min-height: 38px;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.dialogo-pizza__rodape {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dialogo-pizza__obs {
+  flex: 1;
+  min-width: 220px;
+}
+.dialogo-pizza__preco {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--cor-primaria-na-base);
+}
+/* Sabores e borda da pizza embaixo do item (comanda, resumo, detalhe). */
+.item__pizza {
+  display: block;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 600;
+}

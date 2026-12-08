@@ -24,6 +24,7 @@ import { NOME_TIPO_CARTAO_ONLINE, linhasPorTipo, nomeDoPagamentoOnline } from '.
 import { NOME_ORIGEM_CURTO } from './origem.js';
 import { pagamentosPorForma, recebimentosValidos, resumoDoPagamento } from './recebimento.js';
 import { criarLayout, layoutParaTexto, limparTexto, quebrar } from './layoutCupom.js';
+import { fracao } from './pizza.js';
 
 export { limparTexto, quebrar };
 
@@ -150,7 +151,8 @@ function cabecalhoDosItens(l) {
  * Itens com valores: "2 x X-BACON  25,00  62,00" (em 58 mm só o valor da linha). Adicionais
  * (valor por unidade do item) e OBS em negrito logo abaixo, recuados.
  * `Vlr. unit` = preço do produto (por quilo no prato por kg); `Valor` = total da linha, já com
- * os adicionais.
+ * os adicionais. Pizza: "1 x PIZZA GRANDE (8 FATIAS)" (unitário = preço do tamanho), os sabores
+ * ("- 1/2 06 · Calabresa"), a borda com o preço dela no tamanho e "- Obs:".
  */
 function itensComValor(l, itens, { observacoes = true } = {}) {
   const larguras = colunasDeValor(l.colunas);
@@ -165,10 +167,23 @@ function itensComValor(l, itens, { observacoes = true } = {}) {
       const valor = a.precoUnitarioCentavos ? valorDeItem(a.precoUnitarioCentavos * a.quantidade) : 'grátis';
       l.tabela('  + ', `${a.quantidade}x ${a.nome}`, duas ? [valor, ''] : [valor], { larguras, recuo: 4, negrito: true });
     }
+    if (item.pizza) {
+      for (const sabor of saboresDaPizza(item.pizza)) l.tabela('  - ', sabor, [], { larguras: [], recuo: 4, negrito: true });
+      if (item.pizza.borda) {
+        const valor = item.pizza.bordaPrecoCentavos ? valorDeItem(item.pizza.bordaPrecoCentavos) : 'grátis';
+        l.tabela('  - ', `Borda: ${item.pizza.borda}`, duas ? [valor, ''] : [valor], { larguras, recuo: 4, negrito: true });
+      }
+    }
     // Nota da conta (ex.: "Dividido em 3 partes"): não é observação do cliente.
     if (item.nota) l.texto(item.nota, { recuo: 2 });
-    if (observacoes && item.observacao) l.rotulo('  OBS:', item.observacao, { negrito: true, recuo: 2 });
+    if (observacoes && item.observacao) l.rotulo(item.pizza ? '  - Obs:' : '  OBS:', item.observacao, { negrito: true, recuo: item.pizza ? 4 : 2 });
   }
+}
+
+/** Sabores da pizza com a fração ("1/2 06 · Calabresa"; um sabor só, sem fração). */
+function saboresDaPizza(pizza) {
+  const f = fracao(pizza.sabores?.length ?? 0);
+  return (pizza.sabores ?? []).map((s) => (f ? `${f} ${s.nome}` : s.nome));
 }
 
 function obsDoPedido(l, pedido) {
@@ -305,13 +320,21 @@ function cancelamentoCompleto(l, trabalho, restaurante) {
   return l.linhas;
 }
 
-/** Itens a produzir: quantidade e nome em altura dupla e negrito; adicionais e OBS em negrito. */
+/**
+ * Itens a produzir: quantidade e nome em altura dupla e negrito; adicionais e OBS em negrito.
+ * Pizza: os sabores (com a fração) e a borda também em altura dupla (a cozinha lê de longe).
+ */
 function itensDeProducao(l, itens, { observacoes = true } = {}) {
   for (const item of agruparItens(itens)) {
     const qtd = item.pesoGramas ? `${formatarPeso(item.pesoGramas)} x ` : `${item.quantidade} x `;
     l.tabela(qtd, maiusculas(item.nome), [], { larguras: [], negrito: true, alto: true });
     for (const a of item.adicionais ?? []) l.texto(`+ ${a.quantidade}x ${a.nome}`, { negrito: true, recuo: 2 });
-    if (observacoes && item.observacao) l.rotulo('  OBS:', item.observacao, { negrito: true, recuo: 2 });
+    if (item.pizza) {
+      const linha = (t) => l.tabela('  - ', t, [], { larguras: [], recuo: 4, negrito: true, alto: true });
+      for (const sabor of saboresDaPizza(item.pizza)) linha(sabor);
+      if (item.pizza.borda) linha(`Borda: ${item.pizza.borda}`);
+    }
+    if (observacoes && item.observacao) l.rotulo(item.pizza ? '  - Obs:' : '  OBS:', item.observacao, { negrito: true, recuo: item.pizza ? 4 : 2 });
   }
 }
 

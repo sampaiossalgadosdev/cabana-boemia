@@ -406,3 +406,44 @@ export const canceladoLongo = {
 /** Refação (Etapa 3 dos entregadores): ticket e OP do pedido perdido pelo entregador. */
 export const ticketRefacao = { ...pedidoSite, id: 9901, refacao: { entregador: 'Marcos da Silva' } };
 export const opRefacao = { ...opDeliveryPdv, id: 9902, refacao: { entregador: 'Marcos da Silva' } };
+
+/** Pizza: sabor inteiro, meio a meio com borda e observação (formato público da API). */
+const pizzaMeio = {
+  id: 81, produtoId: 30, nome: 'Pizza Grande (8 fatias)', quantidade: 1, pesoGramas: null, precoUnitarioCentavos: 6500,
+  totalCentavos: 7500, observacao: 'sem cebola', adicionais: [],
+  pizza: { tamanhoId: 3, tamanho: 'Grande', fatias: 8, bordaId: 1, borda: 'Catupiry', bordaPrecoCentavos: 1000,
+    sabores: [{ produtoId: 10, nome: '06 · Calabresa' }, { produtoId: 11, nome: '17 · Portuguesa' }] },
+};
+const pizzaInteira = {
+  id: 82, produtoId: 20, nome: 'Pizza Broto (4 fatias)', quantidade: 2, pesoGramas: null, precoUnitarioCentavos: 3500,
+  totalCentavos: 7000, observacao: null, adicionais: [],
+  pizza: { tamanhoId: 1, tamanho: 'Broto', fatias: 4, bordaId: null, borda: null, bordaPrecoCentavos: null,
+    sabores: [{ produtoId: 20, nome: '62 · Brigadeiro' }] },
+};
+export const ticketPizza = {
+  id: 9501,
+  tipo: 'PEDIDO',
+  criadoEm: baseDelivery.criadoEm,
+  pedido: { ...baseDelivery, canal: 'APP', subtotalCentavos: 14500, totalCentavos: 15000, trocoParaCentavos: 20000, itens: [pizzaMeio, pizzaInteira] },
+};
+export const opPizza = { ...ticketPizza, id: 9502, ilha: { id: 5, nome: 'Pizza' } };
+/** Big com 4 sabores de nomes longos e borda de nome longo (largura em 58 mm). */
+export const ticketPizzaLonga = {
+  ...ticketPizza,
+  id: 9503,
+  pedido: {
+    ...ticketPizza.pedido,
+    itens: [{
+      ...pizzaMeio, nome: 'Pizza Big (16 fatias)', precoUnitarioCentavos: 10000, totalCentavos: 11600,
+      observacao: 'metade da massa bem assada e a outra metade normal, por favor',
+      pizza: { ...pizzaMeio.pizza, tamanhoId: 5, tamanho: 'Big', fatias: 16, borda: 'Romeu e Julieta (catupiry e goiabada)', bordaPrecoCentavos: 1600,
+        sabores: [
+          { produtoId: 50, nome: '53 · Salpicão de frango ao molho rosé' },
+          { produtoId: 51, nome: '47 · Mignon ao molho madeira' },
+          { produtoId: 52, nome: '44 · Bolonhesa especial' },
+          { produtoId: 53, nome: '08 · Escarola' },
+        ] },
+    }],
+  },
+};
+export const opPizzaLonga = { ...ticketPizzaLonga, id: 9504, ilha: { id: 5, nome: 'Pizza' } };

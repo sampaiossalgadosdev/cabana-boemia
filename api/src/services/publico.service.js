@@ -15,6 +15,7 @@ import * as bairroService from './bairro.service.js';
 import * as configuracaoPlataforma from './configuracaoPlataforma.service.js';
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
 import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
+import * as pizzaService from './pizza.service.js';
 
 /** Máximo por linha de pedido (itemPedidoSchema) e na sacola do site. */
 export const MAX_POR_ITEM = 20;
@@ -74,11 +75,13 @@ export async function cardapio(lojaId, agora = new Date()) {
   };
 
   const turnoDoCardapio = turno ?? proximaAbertura?.turno;
-  if (!turnoDoCardapio) return { ...base, categorias: [] };
+  if (!turnoDoCardapio) return { ...base, pizzaria: null, categorias: [] };
 
-  const produtos = await publicoRepo.listarProdutosDoSite(lojaId, turnoDoCardapio.id, {
-    somenteDisponiveisHoje: Boolean(turno),
-  });
+  const [produtos, pizzaria] = await Promise.all([
+    publicoRepo.listarProdutosDoSite(lojaId, turnoDoCardapio.id, { somenteDisponiveisHoje: Boolean(turno) }),
+    // Tamanhos (preço, fatias, sabores, borda) e bordas ativos; null = a loja não é pizzaria.
+    pizzaService.doCardapio(lojaId),
+  ]);
 
   // Insumo do dia não informado: os produtos que o usam somem (calculado agora, sem cache).
   const { pendentes } = turno ? await situacaoDaLoja(lojaId, agora) : { pendentes: [] };
@@ -88,6 +91,8 @@ export async function cardapio(lojaId, agora = new Date()) {
   for (const p of produtos) {
     if (turno && !temSaldo(p)) continue;
     if (bloqueioDoProduto(p, pendentes).length) continue;
+    // Pizza sem nenhum tamanho ativo não tem como ser pedida.
+    if (p.pizza && !pizzaria) continue;
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
       cat = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] };
@@ -101,6 +106,9 @@ export async function cardapio(lojaId, agora = new Date()) {
       precoCentavos: p.precoCentavos,
       sugerirNaSacola: p.sugerirNaSacola,
       imagemUrl: p.imagemUrl,
+      // Pizza: SALGADA | DOCE (sabor) | MONTAR ("Monte sua pizza"); null = produto comum. O preço
+      // da pizza é o do tamanho (`pizzaria`), não o `precoCentavos` (aditivo).
+      pizza: p.pizza ?? null,
       // Limite do "+" na sacola: o saldo, mas nunca acima do máximo por item, para
       // não revelar o estoque (prévia; a API confere na baixa). Fechado: null.
       maxSacola: turno ? Math.min(saldoDisponivel(p) ?? MAX_POR_ITEM, MAX_POR_ITEM) : null,
@@ -108,7 +116,7 @@ export async function cardapio(lojaId, agora = new Date()) {
       adicionais: adicionaisDoCardapio(p),
     });
   }
-  return { ...base, categorias };
+  return { ...base, pizzaria, categorias };
 }
 
 /** Onde a loja entrega agora (área ativa, bairro ativo na cidade): `{ id, nome, taxaCentavos }`. */

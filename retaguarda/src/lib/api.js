@@ -83,6 +83,13 @@ const consulta = (params) => {
 };
 
 export const api = {
+  pizza: {
+    listar: () => get('/retaguarda/pizza'),
+    criarTamanho: (dados) => post('/retaguarda/pizza/tamanhos', dados),
+    alterarTamanho: (id, dados) => patch(`/retaguarda/pizza/tamanhos/${id}`, dados),
+    criarBorda: (dados) => post('/retaguarda/pizza/bordas', dados),
+    alterarBorda: (id, dados) => patch(`/retaguarda/pizza/bordas/${id}`, dados),
+  },
   adicionais: {
     listar: () => get('/retaguarda/adicionais'),
     criar: (dados) => post('/retaguarda/adicionais', dados),

@@ -8,6 +8,8 @@ import { TEXTO_ETAPA_CLIENTE } from '@restaurante/shared/chamado';
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
+import { linhasDaPizza } from '@restaurante/shared/pizza';
+import { pizzaDeAgora, pizzaParaCorpo } from './pizza.js';
 import { formatarPreco } from './dinheiro.js';
 import { novoUuid } from './uuid.js';
 
@@ -38,7 +40,12 @@ export const textoTaxa = (centavos) => (centavos === 0 ? 'Grátis' : formatarPre
 export function resumoItens(itens, maximo = 3) {
   const partes = itens
     .slice(0, maximo)
-    .map((i) => `${i.quantidade}× ${i.nome}${i.adicionais?.length ? ` (+ ${resumoDosAdicionais(i.adicionais)})` : ''}`);
+    .map(
+      (i) =>
+        `${i.quantidade}× ${i.nome}${i.adicionais?.length ? ` (+ ${resumoDosAdicionais(i.adicionais)})` : ''}${
+          i.pizza ? ` (${linhasDaPizza(i.pizza).join(', ')})` : ''
+        }`,
+    );
   const resto = itens.length - maximo;
   return resto > 0 ? `${partes.join(', ')} e mais ${resto}` : partes.join(', ');
 }
@@ -69,7 +76,22 @@ export function itensDoCorpo(itens) {
     quantidade: i.quantidade,
     ...(i.observacao ? { observacao: i.observacao } : {}),
     ...(i.adicionais?.length ? { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) } : {}),
+    // Pizza: tamanho, sabores e borda (só ids; o preço é o do tamanho no banco).
+    ...(i.pizza ? { pizza: pizzaParaCorpo(i.pizza) } : {}),
   }));
+}
+
+/**
+ * Uma linha de um pedido antigo de volta na sacola. Pizza: refeita com o cardápio de agora
+ * (tamanho, borda e sabores ainda no cardápio, preço de agora); null = não dá mais.
+ */
+export function linhaDoPedido(item, produto, produtosPorId, pizzaria) {
+  if (item.pizza) {
+    const agora = pizzaDeAgora({ produtoId: item.produtoId, pizza: item.pizza }, produtosPorId, pizzaria);
+    if (!agora) return null;
+    return { produto: { id: item.produtoId, nome: agora.nome, precoCentavos: agora.precoCentavos }, adicionais: [], pizza: agora.pizza };
+  }
+  return { produto, adicionais: adicionaisQueValem(item.adicionais, produto).adicionais, pizza: null };
 }
 
 /**
@@ -134,18 +156,19 @@ export function linkCancelamento(whatsapp, numeroPedido, nome) {
  * `indisponiveis`.
  * @returns {{ itens: any[], adicionados: number, indisponiveis: string[] }}
  */
-export function repetirPedido(itensCarrinho, ultimoPedido, categorias) {
+export function repetirPedido(itensCarrinho, ultimoPedido, categorias, pizzaria = null) {
   const porId = new Map(categorias.flatMap((c) => c.produtos).map((p) => [p.id, p]));
   let itens = itensCarrinho;
   let adicionados = 0;
   const indisponiveis = [];
   for (const item of ultimoPedido?.itens ?? []) {
     const produto = porId.get(item.produtoId);
-    if (!produto) {
+    const linha = produto ? linhaDoPedido(item, produto, porId, pizzaria) : null;
+    if (!linha) {
       if (!indisponiveis.includes(item.nome)) indisponiveis.push(item.nome);
       continue;
     }
-    itens = adicionar(itens, produto, item.quantidade, item.observacao ?? '', adicionaisQueValem(item.adicionais, produto).adicionais);
+    itens = adicionar(itens, linha.produto, item.quantidade, item.observacao ?? '', linha.adicionais, linha.pizza);
     adicionados += item.quantidade;
   }
   return { itens, adicionados, indisponiveis };
@@ -173,13 +196,26 @@ export function novaChavePedido() {
 /**
  * 409 PRECO_ALTERADO: aplica os preços novos que a API devolveu ao carrinho
  * (do produto e dos adicionais, `adicionais: [{ id, nome, precoCentavos }]`).
+ * Pizza: o preço de agora do tamanho e da borda nele (`tamanhosPizza`), pelo tamanho da linha.
  * @param {{ produtoId: number, nome: string, precoUnitarioCentavos: number, adicionais?: object[] }[]} precosNovos
+ * @param {{ id: number, precoCentavos: number, bordaPrecoCentavos: number }[]} [tamanhosPizza]
  * @returns {{ itens: any[], alterados: { nome: string, de: number, para: number }[] }}
  */
-export function aplicarPrecosNovos(itens, precosNovos) {
+export function aplicarPrecosNovos(itens, precosNovos, tamanhosPizza = []) {
   const porId = new Map((precosNovos ?? []).map((p) => [p.produtoId, p]));
+  const tamanhos = new Map((tamanhosPizza ?? []).map((t) => [t.id, t]));
   const alterados = new Map();
   const novos = itens.map((item) => {
+    if (item.pizza) {
+      const t = tamanhos.get(item.pizza.tamanhoId);
+      if (!t) return item;
+      const borda = item.pizza.bordaId != null ? t.bordaPrecoCentavos : null;
+      if (t.precoCentavos === item.precoCentavos && borda === item.pizza.bordaPrecoCentavos) return item;
+      const atualizado = { ...item, precoCentavos: t.precoCentavos, pizza: { ...item.pizza, bordaPrecoCentavos: borda } };
+      const de = item.precoCentavos + (item.pizza.bordaPrecoCentavos ?? 0);
+      alterados.set(`pizza:${item.id}`, { nome: item.nome, de, para: t.precoCentavos + (borda ?? 0) });
+      return atualizado;
+    }
     const novo = porId.get(item.produtoId);
     if (!novo) return item;
     let mudou = false;

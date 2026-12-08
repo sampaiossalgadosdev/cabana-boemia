@@ -26,6 +26,14 @@ enum TipoPreco {
   POR_KG
 }
 
+/// Produto de pizza: sabor salgado, sabor doce ou o "Monte sua pizza" (meio a meio). O preço é o
+/// do tamanho (TamanhoPizza), nunca o do produto. null = produto comum.
+enum TipoPizza {
+  SALGADA
+  DOCE
+  MONTAR
+}
+
 enum CanalPedido {
   SITE
   WHATSAPP
@@ -178,10 +186,13 @@ model Loja {
   ocorrenciasEntrega OcorrenciaEntrega[]
   agoras             Agora[]
   imagensAgora       ImagemAgora[]
+  tamanhosPizza      TamanhoPizza[]
+  bordasPizza        BordaPizza[]
 }
 
-/// Imagem enviada pela retaguarda (logo da loja), servida em /api/publico/imagens/:id.
-/// CHECK: PNG/JPEG/WebP e até 500 KB (migration identidade_loja).
+/// Imagem enviada pela retaguarda (logo da loja) ou pelo seed (foto de produto), servida em
+/// /api/publico/imagens/:id. CHECK: PNG/JPEG/WebP e até 500 KB (migration identidade_loja).
+/// A faxina (identidade.service) guarda a logo atual, a padrão e as usadas como foto de produto.
 model ImagemLoja {
   id       Int      @id @default(autoincrement())
   lojaId   Int
@@ -403,6 +414,9 @@ model Produto {
   ordem           Int       @default(0)
   /// Ilha de impressão própria (vale acima da da categoria; null = segue a categoria).
   ilhaId          Int?
+  /// Pizza (sabor salgado/doce ou "Monte sua pizza"): preço do tamanho, sem estoque (CHECK), sem
+  /// insumos nem adicionais (service). Um só MONTAR por loja (índice parcial, migration `pizza`).
+  pizza           TipoPizza?
   criadoEm        DateTime  @default(now())
   atualizadoEm    DateTime  @updatedAt
 
@@ -414,6 +428,7 @@ model Produto {
   adicionais    ProdutoAdicional[]
   itensPedido   ItemPedido[]
   movimentacoes MovimentacaoEstoque[]
+  saboresPedido ItemPedidoSabor[]
 
   @@unique([lojaId, nome])
   @@index([categoriaId])
@@ -703,6 +718,15 @@ model ItemPedido {
   origemLancamento      OrigemLancamento @default(PDV)
   /// Envio do app do garçom que lançou o item (CHECK: GARCOM sempre com envio).
   envioGarcomId         String?          @db.Uuid
+  /// Pizza: tamanho da compra (snapshot do nome e das fatias; precoUnitarioCentavos = preço do
+  /// tamanho) e a borda (snapshot do nome e do preço no tamanho). Os sabores em ItemPedidoSabor.
+  /// totalCentavos = (tamanho + borda) × quantidade. CHECKs: tudo ou nada, borda só com tamanho.
+  tamanhoPizzaId        Int?
+  tamanhoNomeSnapshot   String?          @db.VarChar(40)
+  fatiasSnapshot        Int?
+  bordaPizzaId          Int?
+  bordaNomeSnapshot     String?          @db.VarChar(60)
+  bordaPrecoCentavos    Int?
 
   pedido        Pedido                  @relation(fields: [pedidoId], references: [id])
   recebimento   Recebimento?            @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
@@ -711,14 +735,73 @@ model ItemPedido {
   partes        ParteItem[]
   produto       Produto                 @relation(fields: [produtoId], references: [id])
   ilha          IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
+  tamanhoPizza  TamanhoPizza?           @relation(fields: [tamanhoPizzaId], references: [id], onDelete: Restrict)
+  bordaPizza    BordaPizza?             @relation(fields: [bordaPizzaId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
   adicionais    ItemPedidoAdicional[]
+  sabores       ItemPedidoSabor[]
   impressoes    ItemTrabalhoImpressao[]
 
   @@index([pedidoId])
   @@index([produtoId])
   @@index([recebimentoId])
   @@index([envioGarcomId])
+  @@index([tamanhoPizzaId])
+  @@index([bordaPizzaId])
+}
+
+/// Tamanho de pizza da loja (Broto, Média…): vale para todos os sabores (salgada e doce têm o
+/// mesmo preço). CHECKs: preço > 0, fatias 1–64, sabores 1–6, borda >= 0.
+model TamanhoPizza {
+  id                 Int      @id @default(autoincrement())
+  lojaId             Int
+  nome               String   @db.VarChar(40)
+  precoCentavos      Int
+  fatias             Int
+  maxSabores         Int
+  bordaPrecoCentavos Int
+  ativo              Boolean  @default(true)
+  ordem              Int      @default(0)
+  criadoEm           DateTime @default(now())
+  atualizadoEm       DateTime @updatedAt
+
+  loja  Loja         @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  itens ItemPedido[]
+
+  @@unique([lojaId, nome])
+}
+
+/// Sabor de borda recheada da loja. O preço é o do tamanho (TamanhoPizza.bordaPrecoCentavos).
+/// Toda borda vale em qualquer pizza (salgada ou doce).
+model BordaPizza {
+  id           Int      @id @default(autoincrement())
+  lojaId       Int
+  nome         String   @db.VarChar(60)
+  ativo        Boolean  @default(true)
+  ordem        Int      @default(0)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  loja  Loja         @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  itens ItemPedido[]
+
+  @@unique([lojaId, nome])
+}
+
+/// Sabor de uma pizza do pedido, na ordem escolhida. A fração é 1/N (N = sabores do item).
+model ItemPedidoSabor {
+  id           Int    @id @default(autoincrement())
+  itemPedidoId Int
+  produtoId    Int
+  nomeSnapshot String
+  ordem        Int
+
+  itemPedido ItemPedido @relation(fields: [itemPedidoId], references: [id], onDelete: Cascade)
+  produto    Produto    @relation(fields: [produtoId], references: [id], onDelete: Restrict)
+
+  @@unique([itemPedidoId, ordem])
+  @@unique([itemPedidoId, produtoId])
+  @@index([produtoId])
 }
 
 /// De onde o item foi lançado na comanda.

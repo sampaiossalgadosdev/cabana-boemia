@@ -27,6 +27,7 @@ import { calcularTempoEstimado, manualDeHoje, saldoDisponivel, temSaldo } from '
 export { saldoDisponivel };
 import { calcularTurnoAtivo, calcularProximaAbertura } from './turno.service.js';
 import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
+import * as pizzaService from './pizza.service.js';
 
 export { STATUS_ABERTOS };
 
@@ -349,12 +350,15 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
     // Entregadores do Taaki: false = o PDV avisa "Sem entregadores disponíveis" (e lança mesmo assim).
     entregadoresDisponiveis: config.modoEntrega !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
   };
-  if (!turno) return { ...base, categorias: [], porKg: [] };
+  if (!turno) return { ...base, pizzaria: null, categorias: [], porKg: [] };
 
   // Insumos do dia ainda não informados (da loja, valem para os produtos de qualquer turno).
   const { pendentes } = await situacaoDaLoja(lojaId, agora);
+  // Tamanhos e bordas ativos (null = a loja não é pizzaria; pizza sem tamanho fica de fora).
+  const pizzaria = await pizzaService.doCardapio(lojaId);
   const categorias = [];
   for (const p of await equipeRepo.listarProdutosDoTurno(lojaId, turno.id)) {
+    if (p.pizza && !pizzaria) continue;
     const bloqueadoPorInsumo = bloqueioDoProduto(p, pendentes);
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
@@ -366,6 +370,8 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
       nome: p.nome,
       descricao: p.descricao,
       precoCentavos: p.precoCentavos,
+      // Pizza: SALGADA | DOCE | MONTAR (o PDV abre o diálogo de tamanho, sabores e borda).
+      pizza: p.pizza ?? null,
       disponivelHoje: p.disponivelHoje,
       esgotado: !temSaldo(p),
       saldo: saldoDisponivel(p),
@@ -378,5 +384,5 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
   }
   // "Prato por kg" do salão: botão próprio com teclado de gramas (a grade é só UNIDADE).
   const porKg = await equipeRepo.listarPorKgDoTurno(lojaId, turno.id);
-  return { ...base, categorias, porKg };
+  return { ...base, pizzaria, categorias, porKg };
 }

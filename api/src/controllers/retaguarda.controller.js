@@ -16,6 +16,7 @@ import * as relatorioService from '../services/relatorio.service.js';
 import * as identidadeService from '../services/identidade.service.js';
 import * as ilhaService from '../services/ilha.service.js';
 import * as produtoLoteService from '../services/produtoLote.service.js';
+import * as pizzaService from '../services/pizza.service.js';
 import { DIRECOES_REAJUSTE, MODOS_REAJUSTE, PERCENTUAL_MAXIMO } from '@restaurante/shared/reajuste';
 
 // ───────── Schemas ─────────
@@ -74,7 +75,11 @@ const produtoSchema = z
       .string({ error: 'Link da foto inválido' })
       .trim()
       .max(500, 'Link da foto muito longo')
-      .refine((v) => v === '' || (/^https:\/\/\S+$/.test(v) && URL.canParse(v)), 'Use um link que comece com https://')
+      // Também a foto guardada no banco ("/api/publico/imagens/12", ex.: a tampa da pizzaria).
+      .refine(
+        (v) => v === '' || /^\/api\/publico\/imagens\/\d+$/.test(v) || (/^https:\/\/\S+$/.test(v) && URL.canParse(v)),
+        'Use um link que comece com https://',
+      )
       .transform((v) => v || null)
       .nullable()
       .optional(),
@@ -93,6 +98,8 @@ const produtoSchema = z
       .default([]),
     // Ilha de impressão própria (vale acima da da categoria); null = segue a categoria; ausente = não mexe.
     ilhaId: z.number({ error: 'Ilha inválida' }).int().positive().nullable().optional(),
+    // Pizza: SALGADA | DOCE (sabor) | MONTAR ("Monte sua pizza"); null = produto comum; ausente = não mexe.
+    pizza: z.enum(['SALGADA', 'DOCE', 'MONTAR'], { error: 'Tipo de pizza inválido' }).nullable().optional(),
     // Adicionais oferecidos no produto (ids da loja); ausente = não mexe (cliente antigo não apaga).
     adicionalIds: z.array(z.number({ error: 'Adicional inválido' }).int().positive(), { error: 'Adicionais inválidos' }).max(200).optional(),
   })
@@ -165,6 +172,22 @@ const loteSchema = z.object({
   produtoIds: listaDeIds('Escolha pelo menos um produto', 500),
   alteracao: alteracaoLoteSchema,
 });
+
+/** Tamanho de pizza: preço (> 0), fatias, máximo de sabores (1 a 6), preço da borda nesse tamanho. */
+const camposTamanho = {
+  nome: nome(40),
+  precoCentavos: centavos('Preço inválido').refine((v) => v > 0, 'Informe o preço do tamanho'),
+  fatias: z.number({ error: 'Fatias inválidas' }).int('Fatias inválidas').min(1, 'Fatias inválidas').max(64, 'No máximo 64 fatias'),
+  maxSabores: z.number({ error: 'Sabores inválidos' }).int('Sabores inválidos').min(1, 'Pelo menos 1 sabor').max(6, 'No máximo 6 sabores'),
+  bordaPrecoCentavos: centavos('Preço da borda inválido'),
+  ativo,
+  ordem,
+};
+const tamanhoCriarSchema = z.object({ ...camposTamanho, ativo: ativo.default(true), ordem: ordem.default(0) });
+const tamanhoAlterarSchema = z.object(Object.fromEntries(Object.entries(camposTamanho).map(([k, v]) => [k, v.optional()]))).superRefine(naoVazio);
+/** Borda (sabor): nome, ativa e ordem; o preço é o do tamanho. */
+const bordaCriarSchema = z.object({ nome: nome(60), ativo: ativo.default(true), ordem: ordem.default(0) });
+const bordaAlterarSchema = z.object({ nome: nome(60).optional(), ativo: ativo.optional(), ordem: ordem.optional() }).superRefine(naoVazio);
 
 /** Adicional da loja: nome, preço (zero = grátis), ativo e ordem. */
 const adicionalCriarSchema = z.object({
@@ -394,6 +417,23 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async ilhaDaCategoria(req, res) {
       const { ilhaId } = validar(ilhaIdOuNulo, req.body);
       res.json(await ilhaService.definirIlhaDaCategoria(req.lojaId, id(req), ilhaId));
+    },
+
+    // Pizza: tamanhos e bordas
+    async listarPizza(req, res) {
+      res.json(await pizzaService.listar(req.lojaId));
+    },
+    async criarTamanhoPizza(req, res) {
+      res.status(201).json({ tamanho: await pizzaService.criarTamanho(req.lojaId, validar(tamanhoCriarSchema, req.body)) });
+    },
+    async alterarTamanhoPizza(req, res) {
+      res.json({ tamanho: await pizzaService.atualizarTamanho(req.lojaId, id(req), validar(tamanhoAlterarSchema, req.body)) });
+    },
+    async criarBordaPizza(req, res) {
+      res.status(201).json({ borda: await pizzaService.criarBorda(req.lojaId, validar(bordaCriarSchema, req.body)) });
+    },
+    async alterarBordaPizza(req, res) {
+      res.json({ borda: await pizzaService.atualizarBorda(req.lojaId, id(req), validar(bordaAlterarSchema, req.body)) });
     },
 
     // Adicionais

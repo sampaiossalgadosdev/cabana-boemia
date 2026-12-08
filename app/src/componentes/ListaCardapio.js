@@ -1,6 +1,7 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { formatarPreco } from '../logica/dinheiro.js';
+import { textoDaFaixa } from '@restaurante/shared/pizza';
 import { useEstilos } from '../tema/tema.js';
 import { ImagemProduto } from './basicos.js';
 
@@ -52,19 +53,26 @@ function Divisoria() {
   return <View style={s.divisoria} />;
 }
 
-/** Card horizontal (texto à esquerda, foto à direita); o card inteiro abre o produto. */
-const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir }) {
+/**
+ * Card horizontal (texto à esquerda, foto à direita); o card inteiro abre o produto.
+ * Pizza: o preço é a faixa dos tamanhos ("R$ 35,00 a R$ 100,00"); o "Monte sua pizza" tem o selo
+ * "Meio a meio" e um destaque.
+ */
+const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, faixaPizza }) {
   const s = useEstilos(criarEstilos);
+  const preco = produto.pizza ? (faixaPizza ?? '') : `${formatarPreco(produto.precoCentavos)}${produto.tipoPreco === 'POR_KG' ? ' /kg' : ''}`;
+  const montar = produto.pizza === 'MONTAR';
   return (
     <Pressable
       onPress={() => onAbrir(produto)}
       disabled={desabilitado}
       accessibilityRole="button"
-      accessibilityLabel={`${produto.nome}, ${formatarPreco(produto.precoCentavos)}${desabilitado ? ', fechado agora' : ''}`}
+      accessibilityLabel={`${produto.nome}${montar ? ', meio a meio' : ''}, ${preco}${desabilitado ? ', fechado agora' : ''}`}
       accessibilityState={{ disabled: Boolean(desabilitado) }}
-      style={({ pressed }) => [s.card, pressed && s.cardPressionado]}
+      style={({ pressed }) => [s.card, montar && s.cardDestaque, pressed && s.cardPressionado]}
     >
       <View style={s.cardTexto}>
+        {montar && <Text style={s.selo}>Meio a meio</Text>}
         <Text style={s.nome} numberOfLines={2}>
           {produto.nome}
         </Text>
@@ -74,10 +82,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir }
           </Text>
         ) : null}
         <View style={s.rodapeCard}>
-          <Text style={s.preco}>
-            {formatarPreco(produto.precoCentavos)}
-            {produto.tipoPreco === 'POR_KG' ? ' /kg' : ''}
-          </Text>
+          <Text style={s.preco}>{preco}</Text>
           {desabilitado && <Text style={s.fechado}>Fechado agora</Text>}
         </View>
       </View>
@@ -91,7 +96,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir }
  * seção; `onCategoriaVisivel` diz qual está no topo (para a aba ativa).
  */
 export const ListaCardapio = forwardRef(function ListaCardapio(
-  { categorias, desabilitado, onAbrir, onCategoriaVisivel, cabecalho, rodape = null, rodapeEspaco = 0, atualizando, onAtualizar },
+  { categorias, desabilitado, onAbrir, onCategoriaVisivel, cabecalho, rodape = null, rodapeEspaco = 0, atualizando, onAtualizar, pizzaria = null },
   ref,
 ) {
   const s = useEstilos(criarEstilos);
@@ -116,9 +121,10 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
     if (primeiro && !indoPara.current) onCategoriaVisivel?.(primeiro.section.id);
   }).current;
 
+  const faixaPizza = textoDaFaixa(pizzaria?.faixa ?? null);
   const renderItem = useCallback(
-    ({ item }) => <CardProduto produto={item} desabilitado={desabilitado} onAbrir={onAbrir} />,
-    [desabilitado, onAbrir],
+    ({ item }) => <CardProduto produto={item} desabilitado={desabilitado} onAbrir={onAbrir} faixaPizza={faixaPizza} />,
+    [desabilitado, onAbrir, faixaPizza],
   );
 
   return (
@@ -185,6 +191,18 @@ const criarEstilos = (t) =>
       minHeight: 120,
     },
     cardPressionado: { backgroundColor: t.cores.placeholder },
+    cardDestaque: { borderLeftWidth: 4, borderLeftColor: t.cores.acao },
+    selo: {
+      alignSelf: 'flex-start',
+      fontSize: t.fontes.tamanho.pequeno,
+      fontWeight: t.fontes.peso.forte,
+      color: t.cores.textoAcao,
+      backgroundColor: t.cores.acao,
+      borderRadius: t.raio.pilula,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      overflow: 'hidden',
+    },
     cardTexto: { flex: 1, justifyContent: 'space-between', gap: 4 },
     nome: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },
     descricao: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, lineHeight: 18 },

@@ -40,6 +40,7 @@ import {
   OPCOES_TRANSACAO,
   baixarEstoque,
   calcularValores,
+  carregarParaValores,
   estornarVendas,
   gravarItens,
   motivoIndisponivel,
@@ -50,6 +51,7 @@ import {
   erroAdicionalIndisponivel,
 } from './pedido.service.js';
 import { valorDaLinha } from '@restaurante/shared/adicionais';
+import { chaveDaPizza, ehPizza } from '@restaurante/shared/pizza';
 import { dividirValor, emAberto, itemComPagamento, PARTES_MAX, PARTES_MIN } from '@restaurante/shared/recebimento';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { exigirCaixaAberto } from './caixa.service.js';
@@ -57,6 +59,31 @@ import * as ilhaService from './ilha.service.js';
 import { conferirSemPendencia } from './insumoDiario.service.js';
 
 const naoEncontrada = () => new ErroHttp(404, 'Comanda não encontrada', { codigo: 'NAO_ENCONTRADO' });
+
+/** Produto (e sabores da pizza) que não pode ser lançado agora = 409 PRODUTO_INDISPONIVEL com o motivo. */
+function conferirDisponiveis(ids, produtosPorId) {
+  for (const produtoId of ids) {
+    const produto = produtosPorId.get(produtoId);
+    const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
+    if (motivo) {
+      throw new ErroHttp(409, `Indisponível agora: ${produto?.nome ?? `produto ${produtoId}`} (${motivo})`, {
+        codigo: 'PRODUTO_INDISPONIVEL',
+        detalhes: [{ produtoId, nome: produto?.nome ?? null, motivo }],
+      });
+    }
+  }
+}
+
+/** Pizza de um item gravado no formato do corpo (`{ tamanhoId, sabores, bordaId }`), ou null. */
+function pizzaDaLinha(item) {
+  if (item.tamanhoPizzaId == null) return null;
+  return {
+    tamanhoId: item.tamanhoPizzaId,
+    sabores: (item.sabores ?? []).map((s) => s.produtoId),
+    bordaId: item.bordaPizzaId ?? null,
+    bordaPrecoCentavos: item.bordaPrecoCentavos ?? null,
+  };
+}
 
 /**
  * Trava a comanda e confere que ainda está aberta.
@@ -152,28 +179,25 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null, agora = n
   const pedido = await prisma.$transaction(async (tx) => {
     await travarAberta(tx, lojaId, id);
 
-    const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [item.produtoId], tx);
-    const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
-    if (motivo) {
-      throw new ErroHttp(409, `Indisponível agora: ${produto?.nome ?? `produto ${item.produtoId}`} (${motivo})`, {
-        codigo: 'PRODUTO_INDISPONIVEL',
-        detalhes: [{ produtoId: item.produtoId, nome: produto?.nome ?? null, motivo }],
-      });
-    }
+    const linha = {
+      produtoId: item.produtoId,
+      quantidade: item.quantidade ?? 1,
+      pesoGramas: item.pesoGramas,
+      observacao: item.observacao,
+      adicionais: item.adicionais,
+      pizza: item.pizza,
+    };
+    // O produto e, na pizza, os sabores (todos conferidos: ativo e de categoria ativa).
+    const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, [linha]);
+    conferirDisponiveis(ids, produtosPorId);
+    const produto = produtosPorId.get(item.produtoId);
     if (produto.tipoPreco !== 'POR_KG' && item.pesoGramas != null) {
       throw new ErroHttp(400, `"${produto.nome}" não é vendido por peso`, { codigo: 'VALIDACAO' });
     }
     // Insumo do dia não informado: 409 INSUMO_PENDENTE (antes de baixar estoque).
     await conferirSemPendencia(tx, lojaId, [produto], agora);
 
-    const linha = {
-      produtoId: produto.id,
-      quantidade: item.quantidade ?? 1,
-      pesoGramas: item.pesoGramas,
-      observacao: item.observacao,
-      adicionais: item.adicionais,
-    };
-    const { linhas } = calcularValores([linha], new Map([[produto.id, produto]]));
+    const { linhas } = calcularValores([linha], produtosPorId, 0, pizzaria);
     await baixarEstoque(tx, necessidadesDeEstoque(linhas));
     await gravarItens(tx, id, linhas, usuarioId);
     await comandaRepo.recalcularTotais(id, tx);
@@ -246,7 +270,11 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
     let trabalhos = [];
     await travarAberta(tx, lojaId, id);
     const itens = await itensAtivos(tx, id, itemIds);
-    if (itens.some((i) => i.pesoGramas != null) || new Set(itens.map((i) => i.produtoId)).size > 1) {
+    if (
+      itens.some((i) => i.pesoGramas != null) ||
+      new Set(itens.map((i) => i.produtoId)).size > 1 ||
+      new Set(itens.map((i) => chaveDaPizza(pizzaDaLinha(i)))).size > 1
+    ) {
       throw new ErroHttp(422, 'Só dá para alterar a quantidade de itens do mesmo produto, vendidos por unidade', {
         codigo: 'LINHA_INVALIDA',
       });
@@ -255,20 +283,16 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
 
     if (quantidade > atual) {
       const produtoId = itens[0].produtoId;
-      const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [produtoId], tx);
-      const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
-      if (motivo) {
-        throw new ErroHttp(409, `Indisponível agora: ${produto?.nome ?? `produto ${produtoId}`} (${motivo})`, {
-          codigo: 'PRODUTO_INDISPONIVEL',
-          detalhes: [{ produtoId, nome: produto?.nome ?? null, motivo }],
-        });
-      }
-      // Unidades novas com a observação e os adicionais da linha (adicionais pelo preço de agora;
-      // um que ficou inativo = 409 ADICIONAL_INDISPONIVEL e nada muda).
-      await conferirSemPendencia(tx, lojaId, [produto], agora);
+      // Unidades novas com a observação, os adicionais e a pizza da linha (preço de agora;
+      // adicional, tamanho, borda ou sabor que saiu do ar = 409 e nada muda).
       const { observacao, adicionais } = itens.at(-1);
-      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais }));
-      const { linhas } = calcularValores(novos, new Map([[produtoId, produto]]));
+      const pizza = pizzaDaLinha(itens.at(-1)) ?? undefined;
+      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais, pizza }));
+      const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, novos);
+      conferirDisponiveis(ids, produtosPorId);
+      const produto = produtosPorId.get(produtoId);
+      await conferirSemPendencia(tx, lojaId, [produto], agora);
+      const { linhas } = calcularValores(novos, produtosPorId, 0, pizzaria);
       await baixarEstoque(tx, necessidadesDeEstoque(linhas));
       await gravarItens(tx, id, linhas, usuarioId);
     } else if (quantidade < atual) {
@@ -327,6 +351,8 @@ export async function alterarAdicionais(lojaId, id, { itemIds, adicionais }) {
     if (itens.some((i) => i.enviadoCozinhaEm)) throw itemJaEnviado();
     const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [itens[0].produtoId], tx);
     if (!produto) throw new ErroHttp(409, 'Este produto não existe mais', { codigo: 'PRODUTO_INDISPONIVEL' });
+    // Pizza não tem adicionais (e o valor dela inclui a borda, que valorDaLinha não conhece).
+    if (ehPizza(produto)) throw new ErroHttp(422, 'Pizza não tem adicionais', { codigo: 'ADICIONAL_INVALIDO' });
     const indisponiveis = [];
     const resolvidos = resolverAdicionais(produto, adicionais, indisponiveis);
     if (indisponiveis.length) throw erroAdicionalIndisponivel(indisponiveis);

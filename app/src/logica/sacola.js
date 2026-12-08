@@ -52,7 +52,8 @@ export function sugestoes(cardapio, itens, manter = new Set(), max = MAX_SUGESTO
   const base = marcados.length ? marcados : produtos.filter((p) => normalizar(p.categoria) === 'bebidas');
   const naSacola = new Set(itens.map((i) => i.produtoId));
   return base
-    .filter((p) => (manter.has(p.id) || !naSacola.has(p.id)) && p.tipoPreco !== 'POR_KG' && (p.maxSacola ?? 1) > 0)
+    // Pizza precisa de tamanho (e sabores): não entra no "+" de um toque.
+    .filter((p) => (manter.has(p.id) || !naSacola.has(p.id)) && p.tipoPreco !== 'POR_KG' && !p.pizza && (p.maxSacola ?? 1) > 0)
     .slice(0, max);
 }
 

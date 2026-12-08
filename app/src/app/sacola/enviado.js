@@ -10,6 +10,7 @@ import { linkCancelamento, rotuloPagamento, textoTaxa } from '../../logica/pedid
 import { Botao } from '../../componentes/basicos.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
+import { TextoPizza } from '../../componentes/Pizza.js';
 import { AnuncioTelaCheia } from '../../componentes/AnuncioTelaCheia.js';
 
 /** Sucesso (como PedidoEnviado.jsx do site): número, previsão, itens, total e cancelamento pelo WhatsApp. */
@@ -66,6 +67,7 @@ export default function TelaPedidoEnviado() {
             <View style={{ flex: 1 }}>
               <Text style={s.texto}>{`${i.quantidade}× ${i.nome}`}</Text>
               <TextoAdicionais adicionais={i.adicionais} />
+              <TextoPizza pizza={i.pizza} />
               {i.observacao ? <Text style={s.obs}>{i.observacao}</Text> : null}
             </View>
             <Text style={s.texto}>{formatarPreco(i.totalCentavos)}</Text>

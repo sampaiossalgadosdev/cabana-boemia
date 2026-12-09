@@ -625,7 +625,11 @@ export async function sairDaSessaoDoEntregador(usuarioId, agora = new Date()) {
  * ele), e os demais seguem a regra de sempre (`aoMudarOnline`). Nunca lança.
  */
 export async function aoFicarOffline(usuarioId, agora = new Date()) {
-  await aoMudarOnline(agora);
+  try {
+    await aoMudarOnline(agora);
+  } catch (err) {
+    console.warn(`[chamados] recálculo ao ficar offline falhou: ${err.message}`);
+  }
   try {
     for (const c of await repo.listarDisponiveis()) await notificarRemovido(c.pedidoId, { apenas: [usuarioId] });
   } catch (err) {

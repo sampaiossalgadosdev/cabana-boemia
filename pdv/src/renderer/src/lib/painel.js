@@ -372,7 +372,21 @@ export function textoDoChamado(p, agora = new Date()) {
   if (c.refacaoDesde) return { classe: 'alerta', texto: `REFAÇÃO: pedido perdido por ${nome}. Refaça e marque "Refação pronta".` };
   if (c.chegouEm) return { classe: 'aceito', texto: `${nome} chegou no endereço do cliente` };
   if (c.retiradoEm) return { classe: 'aceito', texto: `${nome} saiu para entrega` };
-  return { classe: 'aceito', texto: `Entregador: ${nome}${e?.telefone ? ` · ${formatarTelefone(e.telefone)}` : ''}` };
+  // Aceito, ainda sem o "Retirei": quem aceitou e que está indo buscar.
+  return { classe: 'aceito', texto: `Aceito por ${nome} · indo buscar na loja${e?.telefone ? ` · ${formatarTelefone(e.telefone)}` : ''}` };
+}
+
+/**
+ * Situação do chamado numa chave: muda a cada passo (chamado, aceite, retirada, chegada, entrega…).
+ * O aviso de sucesso do detalhe ("Chamando os entregadores do Taaki.") vale só enquanto a chave é a
+ * de depois da ação: com o aceite de um entregador ele some e fica a situação de verdade.
+ */
+export function chaveDoChamado(p) {
+  const c = p?.chamado;
+  if (!c) return p?.entregaPelaLojaEm ? 'loja' : '';
+  return [c.status, c.aceitoEm, c.retiradoEm, c.chegouEm, c.naoAtendidoEm, c.entregueEm, c.refacaoDesde, c.refacaoProntaEm, c.entregador?.nome]
+    .map((v) => v ?? '')
+    .join('|');
 }
 
 const formatarCentavos = (c) => `R$ ${(Number(c ?? 0) / 100).toFixed(2).replace('.', ',')}`;

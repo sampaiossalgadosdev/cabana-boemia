@@ -225,9 +225,21 @@ describe('chamado do entregador do Taaki', () => {
     assert.deepEqual(textoDoChamado(chamando, agora), { classe: 'chamando', texto: 'Chamando entregador há 4 min' });
     assert.equal(textoDoChamado({ ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: agora } }, agora).texto, 'Chamando entregador agora');
     const aceito = { ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos', telefone: '43988887777' } } };
-    assert.deepEqual(textoDoChamado(aceito, agora), { classe: 'aceito', texto: 'Entregador: Marcos · (43) 98888-7777' });
+    assert.deepEqual(textoDoChamado(aceito, agora), { classe: 'aceito', texto: 'Aceito por Marcos · indo buscar na loja · (43) 98888-7777' });
+    assert.equal(textoDoChamado({ ...base, chamado: { status: 'ACEITO', entregador: { nome: 'Marcos' } } }, agora).texto, 'Aceito por Marcos · indo buscar na loja');
     assert.equal(textoDoChamado({ ...base, chamado: { status: 'ENCERRADO' } }, agora), null);
     assert.equal(textoDoChamado(base, agora), null);
+  });
+
+  test('aviso de sucesso do detalhe: vale só enquanto o chamado está como depois da ação (some no aceite)', async () => {
+    const { chaveDoChamado } = await import('../src/renderer/src/lib/painel.js');
+    const chamando = { ...base, chamado: { status: 'DISPONIVEL', disponivelDesde: '2026-12-02T20:06:00Z' } };
+    const aceito = { ...base, chamado: { ...chamando.chamado, status: 'ACEITO', aceitoEm: agora, entregador: { nome: 'Marcos' } } };
+    assert.equal(chaveDoChamado(chamando), chaveDoChamado({ ...chamando, observacao: 'outra coisa' }), 'só o chamado conta');
+    assert.notEqual(chaveDoChamado(chamando), chaveDoChamado(aceito), 'aceito: o "Chamando os entregadores" some');
+    assert.notEqual(chaveDoChamado(aceito), chaveDoChamado({ ...aceito, chamado: { ...aceito.chamado, retiradoEm: agora } }));
+    assert.notEqual(chaveDoChamado(base), chaveDoChamado(chamando), 'o "Pronto" muda a chave (o aviso nasce com a de depois)');
+    assert.equal(chaveDoChamado({ ...base, entregaPelaLojaEm: agora }), 'loja');
   });
 
   test('contatos: cliente sempre; entregador só depois do aceite', () => {

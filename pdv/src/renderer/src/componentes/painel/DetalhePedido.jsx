@@ -30,6 +30,7 @@ import {
   rotuloFinalizar,
   seloEstorno,
   textoDoChamado,
+  chaveDoChamado,
   tituloDoPedido,
 } from '../../lib/painel.js';
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
@@ -60,7 +61,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const [horario, setHorario] = useState(() => (pedido.agendadoPara ? dataHoraLocal(pedido.agendadoPara) : { data: '', hora: '' }));
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
-  const [aviso, setAviso] = useState('');
+  // Aviso de sucesso com a situação do chamado de depois da ação: some quando o chamado muda (ex.: o
+  // "Chamando os entregadores do Taaki." quando um entregador aceita).
+  const [avisoBruto, setAvisoBruto] = useState({ texto: '', chave: '' });
+  const setAviso = (texto, depois = pedido) => setAvisoBruto({ texto, chave: chaveDoChamado(depois) });
+  const aviso = avisoBruto.texto && avisoBruto.chave === chaveDoChamado(pedido) ? avisoBruto.texto : '';
 
   useEffect(() => {
     dialogo.current?.showModal();
@@ -87,7 +92,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
       const r = await chamar(promessa);
       if (r?.pedido) aoAtualizado(r.pedido);
       setAcao(null);
-      if (mensagem) setAviso(mensagem);
+      if (mensagem) setAviso(mensagem, r?.pedido ?? pedido);
       if (fechar) dialogo.current?.close();
     } catch (err) {
       setErro(err.message);

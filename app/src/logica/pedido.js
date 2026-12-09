@@ -247,6 +247,16 @@ export const INTERVALO_PEDIDOS_MS = 30_000;
 
 export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);
 
+/**
+ * Quando a aba Pedidos consulta a primeira página de novo (sem perder as antigas, `juntarPedidos`):
+ * ao focar a aba e ao voltar para o app (o pedido novo aparece sem puxar), desde que a lista já
+ * tenha sido carregada; a cada 30 s só com pedido em andamento (a etapa muda sozinha).
+ */
+export function consultasDaAbaPedidos({ logado, pedidos }) {
+  const carregada = logado && Array.isArray(pedidos);
+  return { aoFocar: carregada, aCada30s: carregada && pedidos.some(etapaEmAndamento) };
+}
+
 /** Texto da etapa ("Pronto, chamando entregador"…); null sem etapa (API antiga, aguardando pagamento) e no cancelado. */
 export function textoDaEtapa(p) {
   if (!p?.etapa || p.etapa === 'CANCELADO') return null;

@@ -6,7 +6,7 @@
  * Etapa 4: "Meu extrato" (entregas do dia, último fechamento e descontos).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEstilos, useTema } from '../tema/tema.js';
@@ -16,8 +16,8 @@ import { MarcaTaaki } from './MarcaTaaki.js';
 import { ChamadosEntregador } from './ChamadosEntregador.js';
 import { AlarmeRefacao } from './AlarmeRefacao.js';
 import { ExtratoEntregador } from './ExtratoEntregador.js';
-import { aoTocarNotificacao } from '../lib/notificacoes.js';
-import { pedidoAindaMeu } from '../logica/chamados.js';
+import { abrirConfiguracoesDeNotificacao, aoTocarNotificacao } from '../lib/notificacoes.js';
+import { TEXTO_NAO_PERTURBE, pedidoAindaMeu } from '../logica/chamados.js';
 import { TextoErro } from './formulario.js';
 
 export function AreaEntregador() {
@@ -124,6 +124,15 @@ export function AreaEntregador() {
           <Ionicons name="wallet-outline" size={22} color={tema.cores.acaoTexto} />
           <Text style={s.extratoTexto}>Meu extrato: entregas, fechamento e descontos</Text>
         </Pressable>
+        {Platform.OS === 'android' ? (
+          <View style={s.naoPerturbe}>
+            <Text style={s.naoPerturbeTexto}>{TEXTO_NAO_PERTURBE}</Text>
+            <Pressable onPress={abrirConfiguracoesDeNotificacao} accessibilityRole="button" style={({ pressed }) => [s.extrato, pressed && s.pressionado]}>
+              <Ionicons name="notifications-outline" size={22} color={tema.cores.acaoTexto} />
+              <Text style={s.extratoTexto}>Abrir configurações de notificação</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {tela.online && !conectado ? (
           <Text style={s.conexao}>Reconectando… a lista é atualizada a cada 30 segundos.</Text>
@@ -190,4 +199,6 @@ const criarEstilos = (t) =>
     },
     extratoTexto: { flex: 1, fontSize: t.fontes.tamanho.normal, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.medio },
     conexao: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, textAlign: 'center' },
+    naoPerturbe: { gap: t.espaco.sm },
+    naoPerturbeTexto: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, lineHeight: 19 },
   });

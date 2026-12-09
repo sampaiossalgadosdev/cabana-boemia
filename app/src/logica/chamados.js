@@ -299,3 +299,18 @@ export function mensagemDoPasso(err) {
   if (!err?.status) return 'Sem conexão. Confira a internet e tente de novo.';
   return err.message || 'Não foi possível. Tente de novo.';
 }
+
+// ───────── Não perturbe (testes no aparelho, 06 a 08/12/2026) ─────────
+
+/**
+ * O canal do chamado não fura o Não perturbe sozinho (o Android só aceita isso de quem tem o acesso
+ * especial ao Não perturbe, que o app não pede, decisão do dono). O entregador põe o Taaki nas
+ * exceções: o botão da área abre as configurações de notificação do app.
+ */
+export const TEXTO_NAO_PERTURBE =
+  'Para o alarme do chamado tocar com o Não perturbe ligado, ponha o Taaki nas exceções do Não perturbe: em "Chamados de entrega", ligue a opção de ignorar o Não perturbe.';
+
+/** Telas a tentar no Android, da mais direta para a mais geral (`Linking.sendIntent`). */
+export function intencoesDasNotificacoes(pacote) {
+  return [{ acao: 'android.settings.APP_NOTIFICATION_SETTINGS', extras: [{ key: 'android.provider.extra.APP_PACKAGE', value: pacote }] }];
+}

@@ -142,3 +142,12 @@ test('tarefa em segundo plano: o RemoteMessage direto e o embrulhado pelo JobSer
   assert.equal(dadosDaTarefa({ data: { outro: 1 } }), null);
   assert.equal(dadosDaTarefa(undefined), null);
 });
+
+test('Não perturbe: o botão abre as configurações de notificação do app (pacote do build); o texto explica a exceção', async () => {
+  const { intencoesDasNotificacoes, TEXTO_NAO_PERTURBE } = await import('../src/logica/chamados.js');
+  assert.deepEqual(intencoesDasNotificacoes('br.com.taaki.app'), [
+    { acao: 'android.settings.APP_NOTIFICATION_SETTINGS', extras: [{ key: 'android.provider.extra.APP_PACKAGE', value: 'br.com.taaki.app' }] },
+  ]);
+  assert.match(TEXTO_NAO_PERTURBE, /exceções do Não perturbe/);
+  assert.match(TEXTO_NAO_PERTURBE, /Chamados de entrega/, 'o nome do canal que o app cria');
+});

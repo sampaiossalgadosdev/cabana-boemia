@@ -16,9 +16,9 @@
  *   por outro entregador".
  * - Módulos nativos carregados sob demanda: no Expo Go (sem push remoto) e na web nada quebra.
  */
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { dadosDaNotificacao, dadosDaTarefa, notificacoesParaApagar } from '../logica/chamados.js';
+import { dadosDaNotificacao, dadosDaTarefa, intencoesDasNotificacoes, notificacoesParaApagar } from '../logica/chamados.js';
 
 export const CANAL_CHAMADOS = 'chamados';
 export const CANAL_AVISOS = 'avisos';
@@ -193,3 +193,27 @@ export function aoReceberNotificacao(aoReceber) {
 }
 
 export const plataformaDoPush = () => (Platform.OS === 'ios' ? 'ios' : 'android');
+
+/**
+ * Abre as configurações de notificação do app (Android), onde o entregador põe o Taaki nas exceções
+ * do Não perturbe. Sem a tela (outro Android, iPhone): as configurações do app. Nunca lança.
+ */
+export async function abrirConfiguracoesDeNotificacao() {
+  if (Platform.OS === 'android') {
+    const pacote = Constants.expoConfig?.android?.package ?? 'br.com.taaki.app';
+    for (const { acao, extras } of intencoesDasNotificacoes(pacote)) {
+      try {
+        await Linking.sendIntent(acao, extras);
+        return true;
+      } catch {
+        // tenta a próxima
+      }
+    }
+  }
+  try {
+    await Linking.openSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -267,6 +267,9 @@ export function EntregadorProvider({ children }) {
     const t = tokenPush.current;
     // Para de receber o chamado neste aparelho antes de encerrar a sessão.
     if (t) await chamar((at) => api.removerAparelho(at, t)).catch(() => {});
+    // A API deixa offline no logout; as notificações de chamado saem daqui mesmo (sem o aparelho
+    // registrado, a remoção pelo push não chegaria).
+    conciliarNotificacoes([], Date.now());
     await parceiro.sair();
   }, [chamar, parceiro]);
 

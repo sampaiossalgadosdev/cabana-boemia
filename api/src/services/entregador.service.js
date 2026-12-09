@@ -174,10 +174,29 @@ export async function reativar(id, agora = new Date()) {
   return paraAdmin(await repo.buscar(id), agora);
 }
 
-/** "Redefinir acesso": senha nova definida pelo ADMIN; todas as sessões caem. */
-export async function redefinirAcesso(id, senha) {
+/**
+ * "Redefinir acesso": senha nova definida pelo ADMIN; todas as sessões caem e ele fica offline
+ * (sem motivo, como na desativação): sem sessão ele não atende, e a loja não pode contar com ele.
+ * Quem chama avisa os chamados (`chamadoService.aoFicarOffline`).
+ */
+export async function redefinirAcesso(id, senha, agora = new Date()) {
   if (!(await repo.buscar(id))) throw naoEncontrado();
   await redefinirSenha(id, senha);
+  await deixarOffline(id, agora);
+}
+
+/**
+ * Sem sessão (acesso redefinido, saiu do app, saiu de todos os aparelhos): offline sem motivo, com
+ * o histórico. Já offline = nada muda. @returns {Promise<boolean>} se estava online.
+ */
+export async function deixarOffline(usuarioId, agora = new Date()) {
+  let estava = false;
+  await comTrava(usuarioId, async (tx, atual) => {
+    if (!atual.online) return atual;
+    estava = true;
+    return mudarEstado(tx, atual, false, null, agora);
+  });
+  return estava;
 }
 
 // ───────── Online/offline ─────────

@@ -86,7 +86,9 @@ export function criarEntregadoresAdminController(relogio = () => new Date()) {
     },
     async redefinirAcesso(req, res) {
       const { id } = validar(idSchema, req.params);
-      await entregadorService.redefinirAcesso(id, validar(senhaSchema, req.body).senha);
+      const agora = relogio();
+      await entregadorService.redefinirAcesso(id, validar(senhaSchema, req.body).senha, agora);
+      await chamadoService.aoFicarOffline(id, agora);
       res.status(204).end();
     },
   };

@@ -123,7 +123,14 @@ export async function renovar({ refreshToken }, agora = new Date()) {
   return semId(resultado.sessao);
 }
 
-/** Idempotente: token desconhecido ou já revogado também resulta em sucesso. */
+/**
+ * Idempotente: token desconhecido ou já revogado também resulta em sucesso.
+ * @returns {Promise<{ id: number, papel: string } | null>} de quem era a sessão encerrada agora
+ *   (null se já estava revogada ou não existe), para o entregador ficar offline.
+ */
 export async function logout({ refreshToken }) {
-  await refreshRepo.revogarPorHash(hashRefreshToken(refreshToken));
+  const hash = hashRefreshToken(refreshToken);
+  const token = await refreshRepo.buscarPorHash(hash);
+  const revogados = await refreshRepo.revogarPorHash(hash);
+  return revogados && token?.usuario ? { id: token.usuario.id, papel: token.usuario.papel } : null;
 }

@@ -608,6 +608,18 @@ async function notificarRemovido(pedidoId, { apenas = null } = {}) {
 }
 
 /**
+ * Saiu do app ou de todos os aparelhos: fica offline (sem motivo) e os chamados saem da cortina dele.
+ * Nunca lança (o logout não pode falhar por isso).
+ */
+export async function sairDaSessaoDoEntregador(usuarioId, agora = new Date()) {
+  try {
+    if (await entregadorService.deixarOffline(usuarioId, agora)) await aoFicarOffline(usuarioId, agora);
+  } catch (err) {
+    console.warn(`[chamados] offline ao sair falhou: ${err.message}`);
+  }
+}
+
+/**
  * O entregador ficou offline (botão, sem aceite, desativado, acesso redefinido, saiu do app, saiu
  * de todos os aparelhos): os chamados disponíveis saem da cortina dele (o chamado "expirou" para
  * ele), e os demais seguem a regra de sempre (`aoMudarOnline`). Nunca lança.

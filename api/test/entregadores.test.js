@@ -215,6 +215,41 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     assert.equal((await api('PUT', '/plataforma/entregadores/999999/senha', { token: tk.admin, corpo: { senha: 'senha-nova-123' } })).status, 404);
   });
 
+  test('sem sessão = offline (sem motivo, com histórico): redefinir acesso, sair do app e sair de todos os aparelhos; a contagem de disponíveis cai', async () => {
+    const { contarDisponiveis } = await import('../src/services/entregador.service.js');
+    const ficarOnline = async (e) => {
+      assert.equal((await api('PUT', '/entregador/online', { token: e.token, corpo: { online: true } })).corpo.entregador.online, true);
+    };
+    const conferirOffline = async (e, caso) => {
+      const banco = await prisma.entregador.findUnique({ where: { usuarioId: e.id } });
+      assert.equal(banco.online, false, caso);
+      assert.equal(banco.motivoOffline, null, caso);
+      const ultimo = await prisma.historicoEstadoEntregador.findFirst({ where: { entregadorId: e.id }, orderBy: { id: 'desc' } });
+      assert.deepEqual([ultimo.online, ultimo.motivo], [false, null], caso);
+    };
+
+    const a = await novoEntregador();
+    await ficarOnline(a);
+    const antes = await contarDisponiveis();
+    assert.equal((await api('PUT', `/plataforma/entregadores/${a.id}/senha`, { token: tk.admin, corpo: { senha: 'senha-nova-123' } })).status, 204);
+    await conferirOffline(a, 'redefinir acesso');
+    assert.equal(await contarDisponiveis(), antes - 1, 'a loja deixa de contar com ele');
+
+    const b = await novoEntregador();
+    await ficarOnline(b);
+    assert.equal((await api('POST', '/auth/logout', { corpo: { refreshToken: b.refreshToken } })).status, 204);
+    await conferirOffline(b, 'sair do app');
+    // Repetir o logout (token já revogado) não grava nada de novo.
+    const hist = await prisma.historicoEstadoEntregador.count({ where: { entregadorId: b.id } });
+    assert.equal((await api('POST', '/auth/logout', { corpo: { refreshToken: b.refreshToken } })).status, 204);
+    assert.equal(await prisma.historicoEstadoEntregador.count({ where: { entregadorId: b.id } }), hist);
+
+    const c = await novoEntregador();
+    await ficarOnline(c);
+    assert.equal((await api('POST', '/auth/sair-de-todos', { token: c.token })).status, 204);
+    await conferirOffline(c, 'sair de todos os aparelhos');
+  });
+
   // ───────── Online / offline ─────────
 
   test('online/offline pelo botão: estado e horário no servidor, offline manual com motivo MANUAL, histórico', async () => {

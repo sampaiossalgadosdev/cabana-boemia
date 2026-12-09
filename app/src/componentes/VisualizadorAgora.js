@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { RodapeSeguro } from './RodapeSeguro.js';
 import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as api from '../lib/api.js';
@@ -170,7 +171,7 @@ function Denuncia({ foto, aoFechar }) {
 
   return (
     <View style={d.denunciaFundo}>
-      <View style={d.denuncia} accessibilityViewIsModal>
+      <RodapeSeguro style={d.denuncia} accessibilityViewIsModal>
         {enviada ? (
           <>
             <Text style={d.denunciaTitulo}>Denúncia enviada</Text>
@@ -217,7 +218,7 @@ function Denuncia({ foto, aoFechar }) {
             </Pressable>
           </ScrollView>
         )}
-      </View>
+      </RodapeSeguro>
     </View>
   );
 }

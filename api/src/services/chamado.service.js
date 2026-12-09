@@ -24,7 +24,7 @@ import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
 import { enviadorPush, tokenExpoValido } from '../lib/push.js';
-import { avaliarChamados, dinheiroPendente, situacaoDaEntrega, partesDoEndereco, valorDaPerda } from '@restaurante/shared/chamado';
+import { avaliarChamados, dinheiroPendente, situacaoDaEntrega, partesDoEndereco, tagDoChamado, valorDaPerda } from '@restaurante/shared/chamado';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import * as repo from '../repositories/chamado.repository.js';
 import * as entregadorRepo from '../repositories/entregador.repository.js';
@@ -278,7 +278,7 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
   emitirParaEquipe(chamado.lojaId, 'pedido:atualizado', pedidoDaEquipe(pedido));
   emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'aceito', entregadorId: usuarioId });
   await recalcularDisponiveis(agora);
-  await notificarRemovido(pedidoId, { exceto: usuarioId });
+  await notificarRemovido(pedidoId);
   return pedidoAceito(chamado, (await configuracao.obter()).esperaClienteNaoAtendeuMin);
 }
 
@@ -488,6 +488,7 @@ export async function rodarRotina(agora = new Date()) {
   const derrubados = await entregadorService.verificarSemAceite(agora);
   for (const id of derrubados) {
     emitirParaEntregadores('entregador:estado', await entregadorService.meuEstado(id, agora), id);
+    await aoFicarOffline(id, agora);
   }
   return { derrubados };
 }
@@ -572,6 +573,10 @@ async function notificarNovo(pedidoId) {
       title: 'Novo pedido para entregar',
       body: `${c.pedido.loja.nome} → ${c.bairroNome} · ${valor}`,
       data: { tipo: 'chamado', pedidoId },
+      // Android: com o app em segundo plano quem exibe é o sistema (sem os dados); o app acha e
+      // apaga pelo tag. Reaberto: substitui a da cortina (Android pelo tag, iPhone pelo collapseId).
+      tag: tagDoChamado(pedidoId),
+      collapseId: tagDoChamado(pedidoId),
       priority: 'high',
       channelId: CANAL_ANDROID_CHAMADOS,
       ...(d.plataforma === 'ios' ? { sound: SOM_CHAMADO, interruptionLevel: 'time-sensitive' } : {}),
@@ -584,19 +589,34 @@ async function notificarNovo(pedidoId) {
 }
 
 /**
- * Aceito por alguém ou encerrado: mensagem só de dados para os outros entregadores, com que o
- * app (Android, mesmo em segundo plano) apaga a notificação daquele pedido. No iPhone a
- * notificação fica; ao tocar, o app mostra "já aceito por outro entregador".
+ * Aceito por alguém ou encerrado: mensagem só de dados para os entregadores (também quem aceitou:
+ * o outro aparelho dele), com que o app (Android, mesmo em segundo plano) apaga a notificação do
+ * chamado daquele pedido (achada pelo tag `chamado-<id>`). No iPhone a notificação fica; ao tocar,
+ * o app mostra "já aceito por outro entregador". `apenas`: só para esses entregadores.
  */
-async function notificarRemovido(pedidoId, { exceto = null } = {}) {
+async function notificarRemovido(pedidoId, { apenas = null } = {}) {
   try {
-    const todos = await prisma.entregador.findMany({ where: { usuario: { ativo: true } }, select: { usuarioId: true } });
-    const ids = todos.map((e) => e.usuarioId).filter((id) => id !== exceto);
+    const ids =
+      apenas ?? (await prisma.entregador.findMany({ where: { usuario: { ativo: true } }, select: { usuarioId: true } })).map((e) => e.usuarioId);
     const mensagens = (await repo.tokensDe(ids))
       .filter((d) => d.plataforma === 'android')
       .map((d) => ({ to: d.token, data: { tipo: 'chamado-removido', pedidoId }, priority: 'high', _contentAvailable: true, ttl: 60 * 30 }));
     await enviar(mensagens);
   } catch (err) {
     console.warn(`[chamados] push de remoção falhou: ${err.message}`);
+  }
+}
+
+/**
+ * O entregador ficou offline (botão, sem aceite, desativado, acesso redefinido, saiu do app, saiu
+ * de todos os aparelhos): os chamados disponíveis saem da cortina dele (o chamado "expirou" para
+ * ele), e os demais seguem a regra de sempre (`aoMudarOnline`). Nunca lança.
+ */
+export async function aoFicarOffline(usuarioId, agora = new Date()) {
+  await aoMudarOnline(agora);
+  try {
+    for (const c of await repo.listarDisponiveis()) await notificarRemovido(c.pedidoId, { apenas: [usuarioId] });
+  } catch (err) {
+    console.warn(`[chamados] remoção das notificações do offline falhou: ${err.message}`);
   }
 }

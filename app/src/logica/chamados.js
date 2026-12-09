@@ -3,7 +3,7 @@
  * vivo, textos do card, contatos do pedido aceito, mensagens de erro do aceite e a leitura da
  * notificação. A regra (10 minutos, mesmo bairro) é da API; a tela só mostra.
  */
-import { linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
+import { linkLigar, linkWhatsapp, tagDoChamado } from '@restaurante/shared/chamado';
 import { formatarPreco } from './dinheiro.js';
 
 /** De quanto em quanto tempo a lista é consultada sem socket (rede ruim) e a espera é redesenhada. */
@@ -132,6 +132,68 @@ export function dadosDaNotificacao(origem) {
   const pedidoId = Number(d?.pedidoId);
   if (!TIPOS_NOTIFICACAO.includes(d?.tipo) || !Number.isInteger(pedidoId) || pedidoId <= 0) return null;
   return { tipo: d.tipo, pedidoId };
+}
+
+/**
+ * Payload da tarefa em segundo plano (Android). Pelo caminho direto chega o RemoteMessage
+ * serializado (`{ data: { dataString } }`); pelo JobService, embrulhado em `notification`
+ * (`{ notification: { data: { dataString } } }`). Aceita os dois e os formatos do `dadosDaNotificacao`.
+ */
+export function dadosDaTarefa(payload) {
+  for (const origem of [payload?.data, payload?.notification?.data, payload?.notification, payload]) {
+    const d = dadosDaNotificacao(origem);
+    if (d) return d;
+  }
+  return null;
+}
+
+/** Tag da notificação do chamado (`chamado-<pedidoId>`, a mesma regra da API). */
+export { tagDoChamado };
+
+/**
+ * Pedido da notificação de CHAMADO presente na cortina, ou null (refação, cancelamento e outras
+ * nunca entram). Com o app em segundo plano quem exibe é o sistema, e os dados não ficam na
+ * notificação: o identificador que o expo-notifications devolve é
+ * `expo-notifications://foreign_notifications?tag=chamado-12&id=0`. Com o app aberto quem exibe é o
+ * expo-notifications, com os dados (`tipo: 'chamado'`).
+ */
+export function pedidoDoChamadoNotificado(n) {
+  const id = String(n?.request?.identifier ?? '');
+  let tag = id;
+  const q = id.indexOf('?');
+  if (q >= 0) {
+    try {
+      tag = new URLSearchParams(id.slice(q + 1)).get('tag') ?? '';
+    } catch {
+      tag = '';
+    }
+  }
+  const m = /^chamado-(\d+)$/.exec(tag);
+  if (m) return Number(m[1]);
+  const d = dadosDaNotificacao(n?.request?.content?.data);
+  return d?.tipo === 'chamado' ? d.pedidoId : null;
+}
+
+/**
+ * Notificações de chamado que devem sair da cortina.
+ * - `pedidoId`: só as daquele pedido (aceito, encerrado, recusado).
+ * - `disponiveis` (ids que ainda estão para ele) + `antesDe` (ms do início da consulta): as que
+ *   não estão mais disponíveis (offline = nenhum). Só as exibidas antes da consulta começar: a
+ *   notificação de um chamado novo que chegou com a consulta em andamento fica.
+ * @returns {string[]} identificadores para o `dismissNotificationAsync`
+ */
+export function notificacoesParaApagar(presentes, { pedidoId = null, disponiveis = null, antesDe = null } = {}) {
+  const manter = disponiveis ? new Set(disponiveis.map(Number)) : null;
+  return (presentes ?? [])
+    .filter((n) => {
+      const id = pedidoDoChamadoNotificado(n);
+      if (id == null) return false;
+      if (pedidoId != null) return id === Number(pedidoId);
+      if (!manter || manter.has(id)) return false;
+      const quando = typeof n.date === 'number' ? n.date : Date.parse(n.date);
+      return antesDe == null || !Number.isFinite(quando) || quando < antesDe;
+    })
+    .map((n) => n.request.identifier);
 }
 
 // ───────── Entrega e exceções (Etapa 3) ─────────

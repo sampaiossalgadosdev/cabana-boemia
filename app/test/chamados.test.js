@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {
   contatosDoAceito,
   dadosDaNotificacao,
+  dadosDaTarefa,
   esperaAgora,
+  notificacoesParaApagar,
+  pedidoDoChamadoNotificado,
+  tagDoChamado,
   mensagemDoChamado,
   pedidoAindaMeu,
   seloDoCard,
@@ -89,4 +93,52 @@ test('auditoria: bônus no card, recusas restantes no dia e o "reaberto" do sock
   assert.deepEqual(MOTIVOS_QUE_TRAZEM, ['novo', 'reaberto']);
   const erro = Object.assign(new Error('Você já usou as 5 recusas de hoje. Deixe o pedido tocar ou fique offline.'), { status: 409, codigo: 'LIMITE_RECUSAS' });
   assert.match(mensagemDoChamado(erro), /5 recusas de hoje/);
+});
+
+// Notificações que ficavam na cortina (testes no aparelho, 06 a 08/12/2026): com o app em segundo
+// plano quem exibe é o sistema, e o expo-notifications devolve só o identificador com o tag.
+const daCortina = (tag, id = 0, date = 1000) => ({ date, request: { identifier: `expo-notifications://foreign_notifications?tag=${tag}&id=${id}`, content: { data: { 'android.title': 'Novo pedido para entregar' } } } });
+const doApp = (data, identifier = 'abc', date = 1000) => ({ date, request: { identifier, content: { data } } });
+
+test('notificação do chamado na cortina: pelo tag (exibida pelo sistema) ou pelos dados (app aberto); refação e cancelamento nunca', () => {
+  assert.equal(tagDoChamado(12), 'chamado-12');
+  assert.equal(pedidoDoChamadoNotificado(daCortina('chamado-12')), 12);
+  assert.equal(pedidoDoChamadoNotificado(doApp({ tipo: 'chamado', pedidoId: 7 })), 7);
+  assert.equal(pedidoDoChamadoNotificado(doApp({}, 'chamado-31')), 31, 'identificador = tag');
+  assert.equal(pedidoDoChamadoNotificado(doApp({ tipo: 'refacao-pronta', pedidoId: 7 })), null);
+  assert.equal(pedidoDoChamadoNotificado(doApp({ tipo: 'pedido-cancelado', pedidoId: 7 })), null);
+  assert.equal(pedidoDoChamadoNotificado(daCortina('outra-coisa')), null);
+  assert.equal(pedidoDoChamadoNotificado(daCortina('chamado-12x')), null);
+  assert.equal(pedidoDoChamadoNotificado({}), null);
+});
+
+test('apagar: só a do pedido; conciliar: as que não estão mais disponíveis, exibidas antes da consulta', () => {
+  const presentes = [
+    daCortina('chamado-1', 0, 1000),
+    daCortina('chamado-2', 0, 1000),
+    doApp({ tipo: 'chamado', pedidoId: 3 }, 'x3', 1000),
+    doApp({ tipo: 'refacao-pronta', pedidoId: 1 }, 'ref1', 1000),
+    daCortina('chamado-4', 0, 5000), // chegou depois que a consulta começou
+  ];
+  assert.deepEqual(notificacoesParaApagar(presentes, { pedidoId: 1 }), [presentes[0].request.identifier]);
+  assert.deepEqual(notificacoesParaApagar(presentes, { disponiveis: [2], antesDe: 2000 }), [presentes[0].request.identifier, 'x3']);
+  // Offline (lista vazia): todas as de chamado anteriores à consulta saem; a refação fica.
+  assert.deepEqual(notificacoesParaApagar(presentes, { disponiveis: [], antesDe: 9000 }), [
+    presentes[0].request.identifier,
+    presentes[1].request.identifier,
+    'x3',
+    presentes[4].request.identifier,
+  ]);
+  assert.deepEqual(notificacoesParaApagar(presentes, {}), [], 'sem filtro, nada');
+  assert.deepEqual(notificacoesParaApagar(null, { pedidoId: 1 }), []);
+});
+
+test('tarefa em segundo plano: o RemoteMessage direto e o embrulhado pelo JobService', () => {
+  const dataString = '{"tipo":"chamado-removido","pedidoId":9}';
+  const esperado = { tipo: 'chamado-removido', pedidoId: 9 };
+  assert.deepEqual(dadosDaTarefa({ data: { dataString, body: dataString } }), esperado);
+  assert.deepEqual(dadosDaTarefa({ notification: { data: { dataString } } }), esperado);
+  assert.deepEqual(dadosDaTarefa({ dataString }), esperado);
+  assert.equal(dadosDaTarefa({ data: { outro: 1 } }), null);
+  assert.equal(dadosDaTarefa(undefined), null);
 });

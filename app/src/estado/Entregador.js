@@ -26,6 +26,7 @@ import * as api from '../lib/api.js';
 import { MOTIVOS_QUE_TRAZEM, semOPedido } from '../logica/chamados.js';
 import {
   apagarNotificacoesDoPedido,
+  conciliarNotificacoes,
   aoReceberNotificacao,
   configurarNotificacoes,
   obterTokenPush,
@@ -61,8 +62,11 @@ export function EntregadorProvider({ children }) {
   /** Chamados disponíveis e os pedidos aceitos. Sem rede: fica com a última lista. */
   const atualizarChamados = useCallback(async () => {
     try {
+      const inicio = Date.now();
       const r = await chamar((t) => api.buscarChamados(t));
       setLista({ ...r, recebidoEm: Date.now() });
+      // A cortina acompanha a lista: some a notificação do chamado que não está mais para ele.
+      conciliarNotificacoes((r?.chamados ?? []).map((c) => c.pedidoId), inicio);
       return r;
     } catch {
       return null;

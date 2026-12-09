@@ -8,14 +8,17 @@
  * - Android: canal "avisos" (auditoria de 05/12/2026) de importância normal, som padrão, sem furar o
  *   Não perturbe: pedido cancelado e qualquer outro aviso que não seja chamado ou refação
  *   (`CANAL_ANDROID_AVISOS` na API). É também o canal padrão do manifesto.
- * - Pedido aceito por outro: a API manda uma mensagem só de dados e a tarefa em segundo plano
- *   (`registrarTarefaDeRemocao`, no topo do app) apaga a notificação daquele pedido. iPhone: a
- *   notificação fica; ao tocar, a tela avisa "Pedido já aceito por outro entregador".
+ * - Pedido aceito, encerrado ou entregador offline: a API manda uma mensagem só de dados e a tarefa
+ *   em segundo plano (`registrarTarefaDeRemocao`, no topo do app) apaga a notificação daquele
+ *   pedido, achada pelo tag `chamado-<id>` (com o app em segundo plano quem exibe é o sistema, sem os
+ *   dados). Cada consulta da lista também apaga as que não estão mais disponíveis
+ *   (`conciliarNotificacoes`). iPhone: a notificação fica; ao tocar, a tela avisa "Pedido já aceito
+ *   por outro entregador".
  * - Módulos nativos carregados sob demanda: no Expo Go (sem push remoto) e na web nada quebra.
  */
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { dadosDaNotificacao } from '../logica/chamados.js';
+import { dadosDaNotificacao, dadosDaTarefa, notificacoesParaApagar } from '../logica/chamados.js';
 
 export const CANAL_CHAMADOS = 'chamados';
 export const CANAL_AVISOS = 'avisos';
@@ -38,19 +41,35 @@ function notificacoes() {
   return modulo;
 }
 
-/** Apaga da barra as notificações daquele pedido. Nunca lança. */
-export async function apagarNotificacoesDoPedido(pedidoId) {
-  const N = notificacoes();
-  if (!N) return;
+/** Apaga as notificações pelos identificadores. Nunca lança. */
+async function apagar(N, filtro) {
   try {
-    const presentes = await N.getPresentedNotificationsAsync();
-    for (const n of presentes) {
-      const d = dadosDaNotificacao(n?.request?.content?.data);
-      if (d?.pedidoId === Number(pedidoId)) await N.dismissNotificationAsync(n.request.identifier);
-    }
+    const ids = notificacoesParaApagar(await N.getPresentedNotificationsAsync(), filtro);
+    for (const id of ids) await N.dismissNotificationAsync(id);
   } catch {
     // sem permissão ou sem notificação: nada a apagar
   }
+}
+
+/**
+ * Apaga da cortina a notificação do CHAMADO daquele pedido (aceito, encerrado ou recusado). Acha
+ * pelo tag `chamado-<id>` (exibida pelo sistema, com o app em segundo plano) ou pelos dados (exibida
+ * com o app aberto). Refação e cancelamento do mesmo pedido ficam. Nunca lança.
+ */
+export async function apagarNotificacoesDoPedido(pedidoId) {
+  const N = notificacoes();
+  if (N) await apagar(N, { pedidoId });
+}
+
+/**
+ * Depois de cada consulta da lista: apaga as notificações de chamado que não estão mais
+ * disponíveis para ele (outro aceitou, a loja cancelou, ele ficou offline). Cobre a mensagem de
+ * remoção que não chegou. `antesDe` = início da consulta (a de um chamado novo que chegou no meio
+ * fica). Nunca lança.
+ */
+export async function conciliarNotificacoes(disponiveis, antesDe) {
+  const N = notificacoes();
+  if (N) await apagar(N, { disponiveis, antesDe });
 }
 
 /**
@@ -63,8 +82,10 @@ export function registrarTarefaDeRemocao() {
   try {
     const TaskManager = require('expo-task-manager');
     TaskManager.defineTask(TAREFA_REMOCAO, async ({ data }) => {
-      const d = dadosDaNotificacao(data?.data ?? data);
+      const d = dadosDaTarefa(data);
       if (d?.tipo === 'chamado-removido') await apagarNotificacoesDoPedido(d.pedidoId);
+      // Diagnóstico no aparelho (logcat, tag ReactNativeJS): mensagem que a tarefa não reconheceu.
+      else if (!d) console.warn(`[push] tarefa em segundo plano: mensagem não reconhecida (${Object.keys(data ?? {}).join(',')})`);
       return N.BackgroundNotificationTaskResult?.NoData;
     });
     N.registerTaskAsync(TAREFA_REMOCAO).catch(() => {});

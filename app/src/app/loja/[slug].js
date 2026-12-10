@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCardapio } from '../../estado/Cardapio.js';
 import { useCarrinho } from '../../estado/Carrinho.js';
 import { AvisosNaTela } from '../../estado/Avisos.js';
@@ -46,6 +47,7 @@ function Cardapio({ slug }) {
   // Enquanto a troca de loja não chegou, nada da loja anterior aparece.
   const daLoja = cardapio.slug === slug;
   const verAgora = useVerAgora();
+  const { bottom } = useSafeAreaInsets();
 
   useEffect(() => {
     if (!categorias.some((c) => c.id === ativa)) setAtiva(categorias[0]?.id ?? null);
@@ -115,8 +117,8 @@ function Cardapio({ slug }) {
         }
         rodape={<IdentificacaoLoja config={config} />}
       />
-      {sacolaDaqui && <BarraSacola />}
-      <AvisosNaTela distanciaDoFim={sacolaDaqui ? 90 : 16} />
+      {sacolaDaqui && <BarraSacola semAbas />}
+      <AvisosNaTela distanciaDoFim={bottom + (sacolaDaqui ? 90 : 16)} />
       {verAgora.visualizador}
     </View>
   );

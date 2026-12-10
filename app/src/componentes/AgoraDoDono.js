@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { RodapeSeguro } from './RodapeSeguro.js';
 import { Image } from 'expo-image';
 import * as api from '../lib/api.js';
 import { useEstilos } from '../tema/tema.js';
@@ -116,27 +117,29 @@ export function AgoraDoDono({ loja, tamanho = 88 }) {
       <VisualizadorAgora aberto={vendo} fotos={fotos} loja={loja} aoFechar={() => setVendo(false)} aoApagar={apagar} />
       <Modal visible={escolhendo} transparent animationType="fade" onRequestClose={() => setEscolhendo(false)}>
         <Pressable style={s.folhaFundo} onPress={() => setEscolhendo(false)} accessibilityLabel="Fechar">
-          <Pressable style={s.folha} onPress={() => {}} accessibilityViewIsModal>
-            <Text style={s.folhaTitulo}>Postar no Agora</Text>
-            <Text style={s.folhaTexto}>A foto fica 24 horas no app, em volta da logo da loja.</Text>
-            <Botao
-              titulo="Tirar foto"
-              onPress={() => {
-                setEscolhendo(false);
-                depoisDeFechar(() => pegar('camera'));
-              }}
-              bloco
-            />
-            <Botao
-              titulo="Escolher da galeria"
-              variante="secundario"
-              onPress={() => {
-                setEscolhendo(false);
-                depoisDeFechar(() => pegar('galeria'));
-              }}
-              bloco
-            />
-            <Botao titulo="Cancelar" variante="texto" onPress={() => setEscolhendo(false)} bloco />
+          <Pressable onPress={() => {}} accessibilityViewIsModal>
+            <RodapeSeguro style={s.folha}>
+              <Text style={s.folhaTitulo}>Postar no Agora</Text>
+              <Text style={s.folhaTexto}>A foto fica 24 horas no app, em volta da logo da loja.</Text>
+              <Botao
+                titulo="Tirar foto"
+                onPress={() => {
+                  setEscolhendo(false);
+                  depoisDeFechar(() => pegar('camera'));
+                }}
+                bloco
+              />
+              <Botao
+                titulo="Escolher da galeria"
+                variante="secundario"
+                onPress={() => {
+                  setEscolhendo(false);
+                  depoisDeFechar(() => pegar('galeria'));
+                }}
+                bloco
+              />
+              <Botao titulo="Cancelar" variante="texto" onPress={() => setEscolhendo(false)} bloco />
+            </RodapeSeguro>
           </Pressable>
         </Pressable>
       </Modal>

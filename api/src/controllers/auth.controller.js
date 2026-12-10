@@ -3,6 +3,7 @@ import { validar } from '../lib/validar.js';
 import * as authService from '../services/auth.service.js';
 import { identidadeDaLoja } from '../services/identidade.service.js';
 import * as sessaoEquipe from '../services/sessaoEquipe.service.js';
+import { sairDaSessaoDoEntregador } from '../services/chamado.service.js';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Informe o email'),
@@ -22,7 +23,9 @@ export async function refresh(req, res) {
 }
 
 export async function logout(req, res) {
-  await authService.logout(validar(refreshSchema, req.body));
+  const usuario = await authService.logout(validar(refreshSchema, req.body));
+  // Entregador que sai do app fica offline: a loja não pode contar com quem não está logado.
+  if (usuario?.papel === 'ENTREGADOR') await sairDaSessaoDoEntregador(usuario.id);
   res.status(204).end();
 }
 
@@ -34,6 +37,7 @@ const trocarSenhaSchema = z.object({
 /** "Sair de todos os aparelhos" da conta da equipe (inclusive este): 204. */
 export async function sairDeTodos(req, res) {
   await sessaoEquipe.sairDeTodos(req.usuario.id);
+  if (req.usuario.papel === 'ENTREGADOR') await sairDaSessaoDoEntregador(req.usuario.id);
   res.status(204).end();
 }
 

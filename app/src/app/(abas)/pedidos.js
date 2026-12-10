@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Alert, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCliente } from '../../estado/Cliente.js';
 import { useUltimoPedido } from '../../estado/UltimoPedido.js';
 import { AvisosNaTela } from '../../estado/Avisos.js';
 import * as api from '../../lib/api.js';
 import { formatarPreco } from '../../logica/dinheiro.js';
-import { INTERVALO_PEDIDOS_MS, dataDoPedido, etapaEmAndamento, juntarPedidos, resumoItens, rotuloPagamento, textoDaEtapa } from '../../logica/pedido.js';
+import { INTERVALO_PEDIDOS_MS, consultasDaAbaPedidos, dataDoPedido, etapaEmAndamento, juntarPedidos, resumoItens, rotuloPagamento, textoDaEtapa } from '../../logica/pedido.js';
 import { Botao } from '../../componentes/basicos.js';
 import { EntrarCom } from '../../componentes/EntrarCom.js';
 import { TextoErro } from '../../componentes/formulario.js';
@@ -133,21 +133,35 @@ export default function Pedidos() {
     else setPedidos(null);
   }, [status, carregar]);
 
-  // Pedido em andamento: com a aba aberta, consulta de novo a cada 30 s (a etapa muda sozinha).
-  const emAndamento = (pedidos ?? []).some(etapaEmAndamento);
+  // A primeira página de novo, sem perder as antigas: ao focar a aba, ao voltar para o app e, com
+  // pedido em andamento, a cada 30 s (a etapa muda sozinha). Antes só carregava ao montar a aba,
+  // e o pedido novo só aparecia puxando.
+  const { aoFocar, aCada30s } = consultasDaAbaPedidos({ logado: status === 'logado', pedidos });
+  const atualizarPrimeira = useCallback(async () => {
+    try {
+      const r = await chamar((token) => api.listarPedidos(token));
+      setPedidos((atual) => juntarPedidos(atual, r.pedidos));
+    } catch {
+      // sem rede: fica com a lista que tem
+    }
+  }, [chamar]);
+  const podeAoFocar = useRef(aoFocar);
+  podeAoFocar.current = aoFocar;
   useFocusEffect(
     useCallback(() => {
-      if (status !== 'logado' || !emAndamento) return undefined;
-      const t = setInterval(async () => {
-        try {
-          const r = await chamar((token) => api.listarPedidos(token));
-          setPedidos((atual) => juntarPedidos(atual, r.pedidos));
-        } catch {
-          // sem rede: fica com a lista que tem
-        }
-      }, INTERVALO_PEDIDOS_MS);
+      if (podeAoFocar.current) atualizarPrimeira();
+      const sub = AppState.addEventListener('change', (estado) => {
+        if (estado === 'active' && podeAoFocar.current) atualizarPrimeira();
+      });
+      return () => sub.remove();
+    }, [atualizarPrimeira]),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!aCada30s) return undefined;
+      const t = setInterval(atualizarPrimeira, INTERVALO_PEDIDOS_MS);
       return () => clearInterval(t);
-    }, [status, emAndamento, chamar]),
+    }, [aCada30s, atualizarPrimeira]),
   );
 
   let corpo;

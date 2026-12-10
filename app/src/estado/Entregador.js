@@ -26,6 +26,7 @@ import * as api from '../lib/api.js';
 import { MOTIVOS_QUE_TRAZEM, semOPedido } from '../logica/chamados.js';
 import {
   apagarNotificacoesDoPedido,
+  conciliarNotificacoes,
   aoReceberNotificacao,
   configurarNotificacoes,
   obterTokenPush,
@@ -61,8 +62,11 @@ export function EntregadorProvider({ children }) {
   /** Chamados disponíveis e os pedidos aceitos. Sem rede: fica com a última lista. */
   const atualizarChamados = useCallback(async () => {
     try {
+      const inicio = Date.now();
       const r = await chamar((t) => api.buscarChamados(t));
       setLista({ ...r, recebidoEm: Date.now() });
+      // A cortina acompanha a lista: some a notificação do chamado que não está mais para ele.
+      conciliarNotificacoes((r?.chamados ?? []).map((c) => c.pedidoId), inicio);
       return r;
     } catch {
       return null;
@@ -263,6 +267,9 @@ export function EntregadorProvider({ children }) {
     const t = tokenPush.current;
     // Para de receber o chamado neste aparelho antes de encerrar a sessão.
     if (t) await chamar((at) => api.removerAparelho(at, t)).catch(() => {});
+    // A API deixa offline no logout; as notificações de chamado saem daqui mesmo (sem o aparelho
+    // registrado, a remoção pelo push não chegaria).
+    conciliarNotificacoes([], Date.now());
     await parceiro.sair();
   }, [chamar, parceiro]);
 

@@ -7,6 +7,7 @@ import { useCardapio } from '../estado/Cardapio.js';
 import { formatarPreco } from '../logica/dinheiro.js';
 import { rotuloItens } from '../logica/sacola.js';
 import { useEstilos } from '../tema/tema.js';
+import { RodapeSeguro } from './RodapeSeguro.js';
 
 /**
  * "Faltam R$ X para frete grátis" + barra; atingido: "Você ganhou frete
@@ -52,9 +53,10 @@ export function LinhaFreteGratis({ subtotalCentavos, freteGratis }) {
 
 /**
  * Barra da sacola acima das abas; some com a sacola vazia. Toque abre a
- * sacola, já na loja dela (a sacola é sempre de uma loja só).
+ * sacola, já na loja dela (a sacola é sempre de uma loja só). `semAbas` (página da loja, sem as
+ * abas embaixo): a barra soma a área segura de baixo, senão fica por baixo dos botões do Android.
  */
-export function BarraSacola() {
+export function BarraSacola({ semAbas = false }) {
   const s = useEstilos(criarEstilos);
   const { totalItens, totalCentavos, loja } = useCarrinho();
   const { dados, slug, abrirLoja } = useCardapio();
@@ -64,8 +66,9 @@ export function BarraSacola() {
     if (loja && !daLojaAberta) abrirLoja(loja.slug);
     router.push('/sacola');
   };
+  const Caixa = semAbas ? RodapeSeguro : View;
   return (
-    <View style={s.cartao}>
+    <Caixa style={s.cartao}>
       {daLojaAberta && <LinhaFreteGratis subtotalCentavos={totalCentavos} freteGratis={dados?.freteGratis ?? null} />}
       <View style={s.linha}>
         <Text style={s.resumo} numberOfLines={2}>
@@ -80,7 +83,7 @@ export function BarraSacola() {
           <Text style={s.botaoTexto}>Ver sacola</Text>
         </Pressable>
       </View>
-    </View>
+    </Caixa>
   );
 }
 

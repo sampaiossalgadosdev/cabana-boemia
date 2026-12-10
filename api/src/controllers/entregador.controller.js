@@ -75,7 +75,10 @@ export function criarEntregadoresAdminController(relogio = () => new Date()) {
     },
     async desativar(req, res) {
       const { id } = validar(idSchema, req.params);
-      res.json({ entregador: await entregadorService.desativar(id, relogio()) });
+      const agora = relogio();
+      const entregador = await entregadorService.desativar(id, agora);
+      await chamadoService.aoFicarOffline(id, agora);
+      res.json({ entregador });
     },
     async reativar(req, res) {
       const { id } = validar(idSchema, req.params);
@@ -83,7 +86,9 @@ export function criarEntregadoresAdminController(relogio = () => new Date()) {
     },
     async redefinirAcesso(req, res) {
       const { id } = validar(idSchema, req.params);
-      await entregadorService.redefinirAcesso(id, validar(senhaSchema, req.body).senha);
+      const agora = relogio();
+      await entregadorService.redefinirAcesso(id, validar(senhaSchema, req.body).senha, agora);
+      await chamadoService.aoFicarOffline(id, agora);
       res.status(204).end();
     },
   };
@@ -113,7 +118,9 @@ export function criarAreaEntregadorController(relogio = () => new Date()) {
       const agora = relogio();
       const entregador = await entregadorService.definirOnline(req.usuario.id, online, agora);
       // Ficou online: talvez já haja chamado para ele (começa a contar o tempo sem aceite).
-      await chamadoService.aoMudarOnline(agora);
+      // Offline: os chamados saem da cortina dele.
+      if (online) await chamadoService.aoMudarOnline(agora);
+      else await chamadoService.aoFicarOffline(req.usuario.id, agora);
       res.json({ entregador });
     },
     /** Chamados disponíveis (com as regras) e os pedidos que ele aceitou. */

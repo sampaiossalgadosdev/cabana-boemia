@@ -113,6 +113,12 @@ function numeroWhatsapp(telefone) {
 }
 
 /** Link `tel:` (null sem número). */
+/**
+ * Tag Android (e collapseId do iPhone) da notificação do chamado: a API manda e o app acha a
+ * notificação na cortina por ele (com o app em segundo plano quem exibe é o sistema, sem os dados).
+ */
+export const tagDoChamado = (pedidoId) => `chamado-${pedidoId}`;
+
 export function linkLigar(telefone) {
   const d = String(telefone ?? '').replace(/\D/g, '');
   return d.length >= 10 ? `tel:${d}` : null;

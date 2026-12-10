@@ -506,6 +506,34 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
     assert.equal(await prisma.cliente.count({ where: { id: c.cliente.id } }), 1);
   });
 
+  test('um telefone, uma conta: PUT /cliente/me com o número verificado em outra conta = 409 TELEFONE_EM_USO no campo; o resto continua igual', async () => {
+    const cel = await entrarComCelular('43991265001');
+    const g = await contaGoogle('g-campo-livre', { nome: 'Gabi' });
+    const r = await api('PUT', '/cliente/me', { token: g.token, corpo: { nome: 'Gabi', telefone: '(43) 99126-5001' } });
+    assert.equal(r.status, 409, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.erro.codigo, 'TELEFONE_EM_USO');
+    const msg = "Este celular já está em outra conta. Entre com ele pelo 'Entrar com celular'.";
+    assert.equal(r.corpo.erro.mensagem, msg);
+    assert.deepEqual(r.corpo.erro.detalhes, [{ campo: 'telefone', mensagem: msg }], 'mensagem embaixo do campo (app 4, app 5 e site)');
+    assert.equal((await prisma.cliente.findUniqueOrThrow({ where: { id: g.cliente.id } })).telefone, null, 'nada gravado');
+
+    // Repetido só em contas não verificadas (PDV, site): continua aceito.
+    await prisma.cliente.create({ data: { nome: 'Do PDV', telefone: '43991265002' } });
+    const livre = await api('PUT', '/cliente/me', { token: g.token, corpo: { nome: 'Gabi', telefone: '43991265002' } });
+    assert.equal(livre.status, 200, JSON.stringify(livre.corpo));
+    assert.equal(livre.corpo.cliente.telefoneVerificado, false);
+
+    // A própria conta do celular salva o nome com o mesmo número (o PedirNome do app manda o telefone junto).
+    const proprio = await api('PUT', '/cliente/me', { token: cel.token, corpo: { nome: 'Cel', telefone: '43991265001' } });
+    assert.equal(proprio.status, 200, JSON.stringify(proprio.corpo));
+    assert.equal(proprio.corpo.cliente.telefoneVerificado, true);
+
+    // O "Verificar" do app 5 continua unindo (decisão do lote do SMS).
+    const uniu = await verificarNaConta(g.token, '43991265001');
+    assert.equal(uniu.status, 200, JSON.stringify(uniu.corpo));
+    assert.equal(uniu.corpo.unificada, true);
+  });
+
   test('sair de todos os aparelhos: derruba todos os tokens e refresh (app e site); entrar de novo funciona', async () => {
     const um = await entrarComCelular('43991270001');
     const dois = await entrarComCelular('43991270001');

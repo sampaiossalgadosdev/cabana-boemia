@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RODADA_VAZIA, ajustarRodada, consumir, gravarRodada, lerRodada, novaRodada, proximoDaRodada } from '../src/logica/rodada.js';
 import { usarArmazenamento } from '../src/logica/armazenamento.js';
-import { CARROSSEL_AVANCO_MS, CARROSSEL_PAUSA_ARRASTO_MS, esperaDoCarrossel, sequenciaDaRodada } from '../src/logica/anuncios.js';
+import { CARROSSEL_AVANCO_MS, CARROSSEL_PAUSA_ARRASTO_MS, esperaDoCarrossel, rolagemDoCliente, sequenciaDaRodada } from '../src/logica/anuncios.js';
 
 /** Gerador determinístico (para os testes repetirem). */
 function semente(s = 42) {
@@ -99,4 +99,25 @@ test('sequência do carrossel: posição na rodada (bolinhas) e chave única', (
   const b = sequenciaDaRodada({ fila: [2, 3, 1], vistos: [], ultimo: 1 }, c);
   assert.deepEqual(b.map((x) => x.pos), [0, 1, 2]);
   assert.equal(new Set([...a, ...b].map((x) => x.chave)).size, 5);
+});
+
+// Carrossel parando 15 s sozinho (testes no aparelho, 06 a 08/12/2026): o próprio avanço era
+// contado como arrasto.
+test('carrossel: no aparelho a rolagem nunca é arrasto (o dedo vem dos eventos de arrastar); na web só fora do avanço automático', () => {
+  const auto = { alvo: 600, ate: 10_000 };
+  // Android/iPhone: avanço, encaixe depois do alvo e sequência crescendo: nada disso para o carrossel.
+  for (const caso of [
+    { x: 300, ultimoX: 0, auto, agora: 9_000 },
+    { x: 598, ultimoX: 600, auto: null, agora: 20_000 },
+    { x: 600, ultimoX: 600, auto: null, agora: 20_000 },
+  ]) {
+    assert.equal(rolagemDoCliente({ web: false, ...caso }), false, JSON.stringify(caso));
+  }
+  // Web: dentro da janela do avanço não conta, mesmo já no alvo (o encaixe rola de novo).
+  assert.equal(rolagemDoCliente({ web: true, x: 600, ultimoX: 590, auto, agora: 9_500 }), false);
+  assert.equal(rolagemDoCliente({ web: true, x: 601, ultimoX: 600, auto, agora: 9_999 }), false);
+  // Web: evento sem deslocamento não conta; deslocamento fora da janela conta.
+  assert.equal(rolagemDoCliente({ web: true, x: 600, ultimoX: 600.4, auto: null, agora: 20_000 }), false);
+  assert.equal(rolagemDoCliente({ web: true, x: 450, ultimoX: 600, auto, agora: 10_000 }), true);
+  assert.equal(rolagemDoCliente({ web: true, x: 450, ultimoX: 600, auto: null, agora: 20_000 }), true);
 });

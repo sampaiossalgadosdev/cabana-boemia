@@ -612,7 +612,7 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     assert.equal(aceite.corpo.erro.codigo, 'CHAMADO_ENCERRADO');
   });
 
-  test('push: aparelho registrado recebe o chamado no canal do alarme; aceito, os outros recebem a remoção', async () => {
+  test('push: aparelho registrado recebe o chamado no canal do alarme, com o tag do pedido; aceito, todos os Android recebem a remoção', async () => {
     const e1 = await novoEntregador();
     const e2 = await novoEntregador();
     assert.equal((await api('PUT', '/entregador/aparelho', { token: e1.token, corpo: { token: 'ExponentPushToken[aaa]', plataforma: 'android' } })).status, 204);
@@ -625,6 +625,8 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     const novos = enviados.filter((m) => m.data?.tipo === 'chamado');
     assert.deepEqual(novos.map((m) => m.to).sort(), ['ExponentPushToken[Velho]', 'ExponentPushToken[aaa]', 'ExponentPushToken[bbb]']);
     assert.equal(novos[0].channelId, 'chamados');
+    // O tag acha a notificação na cortina (exibida pelo sistema, sem os dados) e o reaberto a substitui.
+    assert.ok(novos.every((m) => m.tag === `chamado-${id}` && m.collapseId === `chamado-${id}`));
     assert.equal(novos.find((m) => m.to.includes('Velho')).sound, 'alarme_chamado.wav');
     // Token que o Expo diz não existir mais é apagado.
     assert.equal(await prisma.dispositivoPush.count({ where: { token: 'ExponentPushToken[Velho]' } }), 0);
@@ -632,10 +634,33 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
     await api('POST', `/entregador/chamados/${id}/aceitar`, { token: e1.token });
     await new Promise((r) => setTimeout(r, 100));
     const removidos = enviados.filter((m) => m.data?.tipo === 'chamado-removido');
-    assert.deepEqual(removidos.map((m) => m.to), ['ExponentPushToken[bbb]']);
+    // Também quem aceitou (o outro aparelho dele); a tela dele já apagou a do aparelho em que aceitou.
+    assert.deepEqual(removidos.map((m) => m.to).sort(), ['ExponentPushToken[aaa]', 'ExponentPushToken[bbb]']);
+    assert.ok(removidos.every((m) => m.data.pedidoId === id));
     assert.equal(removidos[0].title, undefined);
     // Sair apaga o aparelho.
     assert.equal((await api('DELETE', '/entregador/aparelho', { token: e2.token, corpo: { token: 'ExponentPushToken[bbb]' } })).status, 204);
     assert.equal(await prisma.dispositivoPush.count({ where: { usuarioId: e2.id } }), 0);
+  });
+
+  test('push: entregador que fica offline (botão ou desativado) recebe a remoção de cada chamado disponível; os outros não', async () => {
+    const e1 = await novoEntregador();
+    const e2 = await novoEntregador();
+    await api('PUT', '/entregador/aparelho', { token: e1.token, corpo: { token: 'ExponentPushToken[off1]', plataforma: 'android' } });
+    await api('PUT', '/entregador/aparelho', { token: e2.token, corpo: { token: 'ExponentPushToken[off2]', plataforma: 'android' } });
+    const a = await chamadoPronto();
+    const b = await chamadoPronto();
+    await new Promise((r) => setTimeout(r, 100));
+    enviados.length = 0;
+    assert.equal((await api('PUT', '/entregador/online', { token: e1.token, corpo: { online: false } })).status, 200);
+    const removidos = enviados.filter((m) => m.data?.tipo === 'chamado-removido');
+    assert.deepEqual(removidos.map((m) => m.to), ['ExponentPushToken[off1]', 'ExponentPushToken[off1]']);
+    assert.deepEqual(removidos.map((m) => m.data.pedidoId).sort((x, y) => x - y), [a.id, b.id].sort((x, y) => x - y));
+    enviados.length = 0;
+    assert.equal((await api('POST', `/plataforma/entregadores/${e2.id}/desativar`, { token: tk.admin })).status, 200);
+    assert.deepEqual(
+      enviados.filter((m) => m.data?.tipo === 'chamado-removido').map((m) => m.to),
+      ['ExponentPushToken[off2]', 'ExponentPushToken[off2]'],
+    );
   });
 });

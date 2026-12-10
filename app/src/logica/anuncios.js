@@ -90,6 +90,22 @@ export function esperaDoCarrossel({ ativo, segurando, quantidade, arrastadoEm, a
 }
 
 /**
+ * Um evento de rolagem do carrossel é arrasto do cliente? (Arrasto = 15 s parado no anúncio.)
+ * - Android e iPhone: NUNCA pelo `onScroll`. O avanço automático, o encaixe no anúncio e a
+ *   sequência crescendo no fim da rodada também rolam, e eram contados como arrasto (o carrossel
+ *   parava 15 s a cada 2 ou 3 giros, nos testes no aparelho). Lá o dedo é percebido pelos eventos
+ *   de arrastar (`onScrollBeginDrag`).
+ * - Web (não tem os eventos de arrastar): rolagem com deslocamento, fora da janela do avanço
+ *   automático (a janela vale até o fim, mesmo depois de chegar ao alvo: o encaixe rola de novo).
+ * @param {{ web: boolean, x: number, ultimoX: number, auto: { ate: number } | null, agora: number }} e
+ */
+export function rolagemDoCliente({ web, x, ultimoX, auto, agora }) {
+  if (!web) return false;
+  if (Math.abs(x - ultimoX) < 1) return false;
+  return !(auto && agora < auto.ate);
+}
+
+/**
  * Sequência do carrossel a partir da rodada: o que falta da rodada atual, com
  * a posição de cada um nela (para as bolinhas) e uma chave única (o mesmo
  * anúncio volta nas próximas rodadas).

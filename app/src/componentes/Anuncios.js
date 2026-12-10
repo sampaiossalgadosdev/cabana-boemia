@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { BASE, buscarAnuncios } from '../lib/api.js';
@@ -8,6 +8,7 @@ import {
   anuncioTocavel,
   anunciosParaMostrar,
   esperaDoCarrossel,
+  rolagemDoCliente,
   rotuloDoAnuncio,
   sequenciaDaRodada,
   tocarNoAnuncio,
@@ -146,26 +147,26 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
     return () => clearTimeout(t);
   }, [idx, visto, leitor, arrastando, segurando, quantidade, arrastadoEm, passo, semAnimacao]);
 
-  // Arrasto do cliente = qualquer rolagem que não seja o avanço automático (vale no Android,
-  // no iPhone e na web, que não tem os eventos de arrastar). Termina 250 ms depois da última
-  // rolagem (o encaixe no anúncio também rola): aí fica 15 s parado no anúncio em que parou.
+  // Arrasto do cliente: no Android e no iPhone, só pelos eventos do dedo (o avanço automático, o
+  // encaixe e a sequência crescendo também rolam e não podem parar o carrossel); na web, que não tem
+  // esses eventos, pela rolagem fora do avanço automático (`rolagemDoCliente`). Termina 250 ms
+  // depois do último movimento do dedo (o encaixe também rola): aí fica 15 s no anúncio em que parou.
   const fimDoArrasto = useRef(null);
   const ultimoX = useRef(0);
+  const dedo = useRef(false);
   const aoRolarLista = (e) => {
     const x = e.nativeEvent.contentOffset.x;
+    const doCliente = rolagemDoCliente({ web: Platform.OS === 'web', x, ultimoX: ultimoX.current, auto: rolandoPeloApp.current, agora: Date.now() });
     ultimoX.current = x;
-    const auto = rolandoPeloApp.current;
-    if (auto && Date.now() < auto.ate) {
-      if (Math.abs(x - auto.alvo) < 2) rolandoPeloApp.current = null;
-      return;
-    }
-    rolandoPeloApp.current = null;
-    agendarFimDoArrasto();
+    // Dedo (ou o embalo dele) ainda movendo: o fim do arrasto espera.
+    if (doCliente || dedo.current) agendarFimDoArrasto();
   };
   const agendarFimDoArrasto = () => {
+    dedo.current = true;
     setArrastando(true);
     clearTimeout(fimDoArrasto.current);
     fimDoArrasto.current = setTimeout(() => {
+      dedo.current = false;
       setArrastando(false);
       setArrastadoEm(Date.now());
       setIdx(Math.max(0, Math.min(Math.round(ultimoX.current / passo), tamanho.current - 1)));
@@ -194,6 +195,8 @@ export const CarrosselAnuncios = forwardRef(function CarrosselAnuncios({ emVista
           agendarFimDoArrasto();
         }}
         onScrollEndDrag={agendarFimDoArrasto}
+        // O embalo depois de soltar: só conta se veio do dedo (o avanço automático também tem fim de rolagem).
+        onMomentumScrollEnd={() => dedo.current && agendarFimDoArrasto()}
         onScroll={aoRolarLista}
         scrollEventThrottle={32}
         renderItem={({ item }) => {

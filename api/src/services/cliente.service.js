@@ -186,9 +186,28 @@ export async function sair(refreshToken) {
   await refreshRepo.revogarPorHash(hashRefreshTokenCliente(refreshToken));
 }
 
+/** Mensagem do telefone que já é de outra conta (verificado lá). */
+export const MENSAGEM_CELULAR_DE_OUTRA_CONTA = "Este celular já está em outra conta. Entre com ele pelo 'Entrar com celular'.";
+
+/**
+ * Nome e telefone (site, PassoTelefone do app, Perfil). Um telefone pertence a uma conta só:
+ * telefone novo que já está VERIFICADO em outra conta = 409 TELEFONE_EM_USO, com a mensagem no
+ * campo (o app 4 e o 5 e o site mostram embaixo do celular). Repetido só em contas não
+ * verificadas continua aceito (PDV e site gravam assim). O "Verificar" do app 5 segue unindo as
+ * contas (`verificarTelefoneDaConta`); este bloqueio é só o do campo livre.
+ */
 export async function atualizarPerfil(clienteId, { nome, telefone }) {
   const atual = await clienteRepo.buscarPorId(clienteId);
   if (!atual) throw new ErroHttp(404, 'Conta não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  if (telefone && telefone !== atual.telefone) {
+    const dono = await clienteRepo.buscarVerificadoPorTelefone(telefone);
+    if (dono && dono.id !== clienteId) {
+      throw new ErroHttp(409, MENSAGEM_CELULAR_DE_OUTRA_CONTA, {
+        codigo: 'TELEFONE_EM_USO',
+        detalhes: [{ campo: 'telefone', mensagem: MENSAGEM_CELULAR_DE_OUTRA_CONTA }],
+      });
+    }
+  }
   return clientePublico(
     await clienteRepo.atualizar(clienteId, { nome, telefone, ...desfazVerificacaoSeMudou(atual, telefone) }),
   );

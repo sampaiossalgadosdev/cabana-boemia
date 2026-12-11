@@ -998,7 +998,8 @@ model IlhaImpressao {
 /// "ImpressoraLoja_uma_principal" em lojaId WHERE ilhaId IS NULL); com ilha = a impressora própria
 /// daquela ilha (ilha sem linha aqui = os itens dela saem só no cupom completo da principal).
 /// CHECKs: USB exige nomeWindows; REDE exige ip e porta 1–65535; largura 48|32; tabela
-/// cp860|cp850|ascii (ascii = "Sem acentos", lote "visual da impressão").
+/// cp860|cp850|cp437|ascii (ascii = "Sem acentos", lote "visual da impressão"; cp437 = a básica,
+/// para a impressora que ignora a troca de tabela, lote "impressora 58 mm").
 model ImpressoraLoja {
   id           Int            @id @default(autoincrement())
   lojaId       Int

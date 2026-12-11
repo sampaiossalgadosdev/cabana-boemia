@@ -735,9 +735,10 @@ describe('Abrir no mapa (IPC)', () => {
   });
 });
 
-test('impressora para a API: tabela "Sem acentos" (ascii) passa; desconhecida volta ao cp860', () => {
+test('impressora para a API: tabelas "Sem acentos" (ascii) e cp437 passam; desconhecida volta ao cp860', () => {
   const base = { tipo: 'REDE', ip: '192.168.0.50', porta: 9100, largura: 32 };
   assert.equal(impressoraParaApi({ ...base, tabela: 'ascii' }).tabela, 'ascii');
+  assert.equal(impressoraParaApi({ ...base, tabela: 'cp437' }).tabela, 'cp437');
   assert.equal(impressoraParaApi({ ...base, tabela: 'utf8' }).tabela, 'cp860');
 });
 

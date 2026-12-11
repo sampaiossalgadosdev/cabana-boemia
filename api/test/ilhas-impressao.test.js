@@ -195,10 +195,13 @@ describe('ilhas de impressão: roteamento e controle por documento', { skip: sem
     assert.equal(lida.principal.nomeWindows, 'EPSON TM-T20');
     assert.deepEqual(lida.ilhas.map((i) => [i.nome, i.impressora?.tipo ?? null]), [['Cozinha', null], ['Lanches', null], ['Pastel', 'REDE']]);
 
-    // Tabela "Sem acentos" (ascii): aceita e gravada (CHECK da migration tabela_sem_acentos); outra = 400.
+    // Tabelas "Sem acentos" (ascii) e cp437: aceitas e gravadas (CHECK das migrations tabela_sem_acentos e tabela_cp437); outra = 400.
     r = await api('PUT', '/equipe/impressoras/principal', { corpo: { impressora: { ...principal.impressora, tabela: 'ascii' } } });
     assert.equal(r.corpo.impressora.tabela, 'ascii');
     assert.equal((await prisma.impressoraLoja.findFirst({ where: { ilhaId: null } })).tabela, 'ascii');
+    r = await api('PUT', '/equipe/impressoras/principal', { corpo: { impressora: { ...principal.impressora, tabela: 'cp437' } } });
+    assert.equal(r.corpo.impressora.tabela, 'cp437');
+    assert.equal((await prisma.impressoraLoja.findFirst({ where: { ilhaId: null } })).tabela, 'cp437');
     assert.equal((await api('PUT', '/equipe/impressoras/principal', { corpo: { impressora: { ...principal.impressora, tabela: 'utf8' } } })).status, 400);
     await assert.rejects(prisma.$executeRawUnsafe(`UPDATE "ImpressoraLoja" SET "tabela" = 'utf8' WHERE "ilhaId" IS NULL`), /ImpressoraLoja_tabela/);
     await api('PUT', '/equipe/impressoras/principal', { corpo: principal });

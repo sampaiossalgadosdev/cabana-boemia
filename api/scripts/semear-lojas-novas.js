@@ -3,10 +3,17 @@
  *
  * Para cada `prisma/lojas-novas/*.json`, identificado pelo SLUG:
  * - a loja já existe: não lê nem altera nada dela (o dono pode ter editado tudo), só registra no log;
- * - não existe: cria tudo numa transação só (tudo ou nada): a loja INATIVA, a logo e a foto das
- *   pizzas (ImagemLoja), a ilha padrão, o turno (sem horários), os tamanhos, as bordas, as
- *   categorias, o "Monte sua pizza" e os sabores (nome com o número do cardápio de papel na frente,
- *   "01 · Americana"; o número nunca é chave: doces e salgadas repetem números).
+ * - não existe: cria tudo numa transação só (tudo ou nada): a loja INATIVA, a logo (ImagemLoja), a
+ *   ilha padrão, o turno (com os horários do JSON, se houver) e os produtos. Dois formatos:
+ *   - pizzaria (`tamanhos`, `bordas`, `salgadas`, `doces`, `monteSuaPizza`): a foto das pizzas,
+ *     os tamanhos, as bordas, as categorias, o "Monte sua pizza" e os sabores (nome com o número do
+ *     cardápio de papel na frente, "01 · Americana"; o número nunca é chave: doces e salgadas
+ *     repetem números);
+ *   - catálogo comum (`catalogo: [{ categoria, produtos: [{ nome, descricao, precoCentavos,
+ *     imagemUrl }] }]`, ex.: a Farmácia Teste): categorias e produtos por unidade, com o preço e o
+ *     link https da foto.
+ *   `areaEntrega: { todosOsBairros: true, taxaCentavos }` põe na área de entrega todos os bairros
+ *   ativos da cidade naquele momento.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
  * (advisory lock pelo slug) e o slug único garantem uma loja só.
  *
@@ -29,13 +36,40 @@ const MAX_IMAGEM_BYTES = 500 * 1024;
 /** Nome do sabor no cardápio: "01 · Americana" (os clientes pedem pelo número). */
 export const nomeDoSabor = (s) => `${s.numero} · ${s.nome}`;
 
+const ehPizzaria = (d) => Boolean(d?.tamanhos || d?.salgadas || d?.doces || d?.monteSuaPizza);
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Turno do JSON: texto (só o nome) ou `{ nome, horarios: [{ diaSemana, inicio, fim }] }`. */
+const turnoDe = (d) => (typeof d?.turno === 'object' && d.turno ? d.turno : { nome: d?.turno });
+
 /** Confere o JSON antes de gravar (mensagem clara no log em vez de um erro do banco). */
 export function conferirDados(d) {
   const erros = [];
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d?.loja?.slug ?? '')) erros.push('slug inválido');
   if (!d?.loja?.nome?.trim()) erros.push('nome da loja vazio');
+  if ((d?.loja?.descricao ?? '').length > 500) erros.push('descrição da loja passa de 500 caracteres');
   if (d?.loja?.corPrimaria && !avaliarCor(d.loja.corPrimaria).ok) erros.push(`cor ${d.loja.corPrimaria} não passa na regra de contraste`);
-  if (!d?.tamanhos?.length) erros.push('nenhum tamanho');
+  for (const h of turnoDe(d).horarios ?? []) {
+    if (!Number.isInteger(h.diaSemana) || h.diaSemana < 0 || h.diaSemana > 6 || !HORA.test(h.inicio) || !HORA.test(h.fim) || h.inicio === h.fim) {
+      erros.push(`horário inválido: ${JSON.stringify(h)}`);
+    }
+  }
+  const area = d?.areaEntrega;
+  if (area && (!area.todosOsBairros || !Number.isInteger(area.taxaCentavos) || area.taxaCentavos < 0)) erros.push('área de entrega inválida');
+  const catalogo = d?.catalogo ?? [];
+  for (const c of catalogo) {
+    if (!c?.categoria?.trim()) erros.push('categoria sem nome');
+    if (!c?.produtos?.length) erros.push(`categoria ${c?.categoria} sem produtos`);
+    for (const p of c?.produtos ?? []) {
+      const nome = p?.nome?.trim() ?? '';
+      if (!nome || nome.length > 80) erros.push(`produto com nome inválido: "${nome}"`);
+      if (!Number.isInteger(p?.precoCentavos) || p.precoCentavos <= 0) erros.push(`produto ${nome} com preço inválido`);
+      if ((p?.descricao ?? '').length > 500) erros.push(`produto ${nome} com descrição longa demais`);
+      if (p?.imagemUrl != null && (!/^https:\/\/\S+$/.test(p.imagemUrl) || p.imagemUrl.length > 500)) erros.push(`produto ${nome} com link de foto inválido`);
+    }
+  }
+  if (!ehPizzaria(d) && !catalogo.length) erros.push('nenhum produto (nem pizzaria nem catálogo)');
+  if (ehPizzaria(d) && !d?.tamanhos?.length) erros.push('nenhum tamanho');
   for (const t of d?.tamanhos ?? []) {
     if (!(t.precoCentavos > 0) || !(t.fatias >= 1) || !(t.maxSabores >= 1 && t.maxSabores <= 6) || !(t.bordaPrecoCentavos >= 0)) {
       erros.push(`tamanho ${t.nome} com valores inválidos`);
@@ -43,6 +77,7 @@ export function conferirDados(d) {
   }
   const nomes = [...(d?.salgadas ?? []), ...(d?.doces ?? [])].map(nomeDoSabor);
   if (d?.monteSuaPizza) nomes.push(d.monteSuaPizza.nome);
+  for (const c of catalogo) for (const p of c?.produtos ?? []) nomes.push(p?.nome?.trim());
   const repetidos = nomes.filter((n, i) => nomes.indexOf(n) !== i);
   if (repetidos.length) erros.push(`produtos com o mesmo nome: ${[...new Set(repetidos)].join(', ')}`);
   if (erros.length) throw new Error(`dados inválidos: ${erros.join('; ')}`);
@@ -75,7 +110,7 @@ export async function semearLoja(prisma, dados, pasta) {
 
       const cor = dados.loja.corPrimaria ?? null;
       const loja = await tx.loja.create({
-        data: { slug, nome: dados.loja.nome.trim(), ativa: false, corPrimaria: cor, corPrimariaPadrao: cor },
+        data: { slug, nome: dados.loja.nome.trim(), descricao: dados.loja.descricao?.trim() || null, ativa: false, corPrimaria: cor, corPrimariaPadrao: cor },
         select: { id: true },
       });
       const lojaId = loja.id;
@@ -87,10 +122,21 @@ export async function semearLoja(prisma, dados, pasta) {
       const imagemUrl = foto ? `${PREFIXO_IMAGEM}${(await tx.imagemLoja.create({ data: { lojaId, ...foto }, select: { id: true } })).id}` : null;
 
       await garantirIlhaPadrao(lojaId, tx);
-      const turno = await tx.turno.create({ data: { lojaId, nome: dados.turno ?? 'Pizzaria' }, select: { id: true } });
+      const { nome: nomeTurno, horarios = [] } = turnoDe(dados);
+      const turno = await tx.turno.create({
+        data: { lojaId, nome: nomeTurno ?? (ehPizzaria(dados) ? 'Pizzaria' : 'Loja') },
+        select: { id: true },
+      });
+      if (horarios.length) {
+        await tx.horarioTurno.createMany({ data: horarios.map((h) => ({ turnoId: turno.id, diaSemana: h.diaSemana, inicio: h.inicio, fim: h.fim })) });
+      }
+      if (dados.areaEntrega) {
+        const bairros = await tx.bairro.findMany({ where: { ativo: true }, select: { id: true } });
+        await tx.areaEntrega.createMany({ data: bairros.map((b) => ({ lojaId, bairroId: b.id, taxaCentavos: dados.areaEntrega.taxaCentavos })) });
+      }
 
       await tx.tamanhoPizza.createMany({
-        data: dados.tamanhos.map((t, i) => ({
+        data: (dados.tamanhos ?? []).map((t, i) => ({
           lojaId,
           nome: t.nome,
           precoCentavos: t.precoCentavos,
@@ -117,6 +163,20 @@ export async function semearLoja(prisma, dados, pasta) {
         const categoriaId = await categoria(tipo === 'SALGADA' ? dados.categorias.salgadas : dados.categorias.doces, ordemCategoria);
         lista.forEach((s, i) =>
           produtos.push({ ...base, categoriaId, nome: nomeDoSabor(s), descricao: s.descricao ?? '', pizza: tipo, ordem: (i + 1) * 10 }),
+        );
+      }
+      for (const [i, c] of (dados.catalogo ?? []).entries()) {
+        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10);
+        c.produtos.forEach((p, j) =>
+          produtos.push({
+            ...base,
+            categoriaId,
+            nome: p.nome.trim(),
+            descricao: p.descricao?.trim() ?? '',
+            precoCentavos: p.precoCentavos,
+            imagemUrl: p.imagemUrl ?? null,
+            ordem: (j + 1) * 10,
+          }),
         );
       }
       const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true } });

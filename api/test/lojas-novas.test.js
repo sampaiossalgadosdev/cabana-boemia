@@ -10,11 +10,11 @@ import { semBancoDeTeste, resetarBancoDeTeste } from './helpers/banco.js';
 const API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Cadastro das lojas novas no deploy (scripts/semear-lojas-novas.js) com o JSON de verdade da
- * Top Pizza: cria tudo uma vez, rodar de novo não duplica nem desfaz o que o dono editou, e um
- * erro não grava nada nem derruba o processo.
+ * Cadastro das lojas novas no deploy (scripts/semear-lojas-novas.js) com os JSONs de verdade da
+ * Top Pizza (pizzaria) e da Farmácia Teste (catálogo comum): cria tudo uma vez, rodar de novo não
+ * duplica nem desfaz o que o dono editou, e um erro não grava nada nem derruba o processo.
  */
-describe('lojas novas no deploy (Top Pizza)', { skip: semBancoDeTeste }, () => {
+describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBancoDeTeste }, () => {
   let prisma;
   let semearLojasNovas;
   const logs = [];
@@ -24,6 +24,8 @@ describe('lojas novas no deploy (Top Pizza)', { skip: semBancoDeTeste }, () => {
     resetarBancoDeTeste();
     ({ prisma } = await import('../src/lib/prisma.js'));
     ({ semearLojasNovas } = await import('../scripts/semear-lojas-novas.js'));
+    // Bairros da cidade para a área de entrega da farmácia (o desativado fica de fora).
+    await prisma.bairro.createMany({ data: [{ nome: 'Centro' }, { nome: 'Vila Nova' }, { nome: 'Bairro Velho', ativo: false }] });
   });
 
   after(async () => {
@@ -32,7 +34,10 @@ describe('lojas novas no deploy (Top Pizza)', { skip: semBancoDeTeste }, () => {
 
   test('cria a loja inativa com 68 sabores, o Monte sua pizza, 5 tamanhos, 8 bordas, logo e foto', async () => {
     const r = await semearLojasNovas({ prisma, ...quieto });
-    assert.deepEqual(r, [{ slug: 'top-pizza', resultado: 'CRIADA', produtos: 69 }]);
+    assert.deepEqual(r, [
+      { slug: 'farmacia-teste', resultado: 'CRIADA', produtos: 240 },
+      { slug: 'top-pizza', resultado: 'CRIADA', produtos: 69 },
+    ]);
     const loja = await prisma.loja.findUnique({ where: { slug: 'top-pizza' } });
     assert.equal(loja.nome, 'Top Pizza');
     assert.equal(loja.ativa, false, 'nasce inativa');
@@ -92,14 +97,83 @@ describe('lojas novas no deploy (Top Pizza)', { skip: semBancoDeTeste }, () => {
       lojas: await prisma.loja.count({ where: { slug: 'top-pizza' } }),
     });
     const antes = await contar();
-    assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [{ slug: 'top-pizza', resultado: 'JA_EXISTE' }]);
-    assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [{ slug: 'top-pizza', resultado: 'JA_EXISTE' }]);
+    assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [
+      { slug: 'farmacia-teste', resultado: 'JA_EXISTE' },
+      { slug: 'top-pizza', resultado: 'JA_EXISTE' },
+    ]);
+    assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [
+      { slug: 'farmacia-teste', resultado: 'JA_EXISTE' },
+      { slug: 'top-pizza', resultado: 'JA_EXISTE' },
+    ]);
     assert.deepEqual(await contar(), antes);
     const broto = await prisma.tamanhoPizza.findFirst({ where: { lojaId: loja.id, nome: 'Broto' } });
     assert.equal(broto.fatias, 6);
     assert.equal(broto.precoCentavos, 3900);
     assert.equal((await prisma.produto.findFirst({ where: { lojaId: loja.id, nome: '06 · Calabresa' } })).ativo, false);
     assert.ok(logs.some((m) => m.includes('top-pizza já existe: nada a fazer')));
+  });
+
+  test('farmácia: loja inativa com logo, 8 categorias de 30 produtos com preço e foto, aberta o dia todo e entregando nos bairros ativos', async () => {
+    const loja = await prisma.loja.findUnique({ where: { slug: 'farmacia-teste' } });
+    assert.equal(loja.nome, 'Farmácia Teste');
+    assert.equal(loja.ativa, false, 'nasce inativa');
+    assert.equal(loja.corPrimaria, '#00796B');
+    assert.match(loja.descricao, /teste/i);
+    assert.match(loja.logoUrl, /^\/api\/publico\/imagens\/\d+$/);
+    assert.equal(await prisma.imagemLoja.count({ where: { lojaId: loja.id } }), 1, 'só a logo: as fotos são links');
+
+    const categorias = await prisma.categoria.findMany({ where: { lojaId: loja.id }, orderBy: { ordem: 'asc' }, include: { _count: { select: { produtos: true } } } });
+    assert.deepEqual(categorias.map((c) => c.nome), [
+      'Medicamentos sem receita',
+      'Vitaminas e suplementos',
+      'Higiene pessoal',
+      'Saúde bucal',
+      'Cabelos',
+      'Dermocosméticos e proteção solar',
+      'Mamãe e bebê',
+      'Primeiros socorros e saúde',
+    ]);
+    assert.ok(categorias.every((c) => c._count.produtos === 30));
+
+    const produtos = await prisma.produto.findMany({ where: { lojaId: loja.id }, include: { turnos: true } });
+    assert.ok(produtos.every((p) => p.tipoPreco === 'UNIDADE' && p.precoCentavos > 0 && p.ativo && p.disponivelHoje && p.pizza === null));
+    assert.ok(produtos.every((p) => /^https:\/\//.test(p.imagemUrl) && p.descricao.length > 0 && p.nome.length <= 80));
+    assert.ok(produtos.every((p) => p.turnos.length === 1));
+    const dorflex = produtos.find((p) => p.nome === 'Dorflex 36 Comprimidos');
+    assert.match(dorflex.descricao, /Se persistirem os sintomas, o médico deverá ser consultado\.$/);
+
+    const turnos = await prisma.turno.findMany({ where: { lojaId: loja.id }, include: { horarios: true } });
+    assert.deepEqual(turnos.map((t) => [t.nome, t.horarios.length]), [['Dia todo', 7]]);
+    const area = await prisma.areaEntrega.findMany({ where: { lojaId: loja.id }, include: { bairro: true } });
+    assert.deepEqual(area.map((a) => [a.bairro.nome, a.taxaCentavos]).sort(), [['Centro', 500], ['Vila Nova', 500]]);
+
+    // O pedido usa o preço do banco.
+    const { carregarParaValores, calcularValores } = await import('../src/services/pedido.service.js');
+    const itens = [{ produtoId: dorflex.id, quantidade: 2 }];
+    const { produtosPorId, pizzaria } = await carregarParaValores(prisma, loja.id, itens);
+    assert.equal(calcularValores(itens, produtosPorId, 0, pizzaria).subtotalCentavos, dorflex.precoCentavos * 2);
+  });
+
+  test('JSON de catálogo inválido não grava nada', async () => {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'lojas-novas-'));
+    try {
+      const base = { loja: { slug: 'catalogo-ruim', nome: 'Catálogo ruim' }, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100 }] }] };
+      const casos = [
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 0 }] }] },
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100, imagemUrl: 'http://inseguro.com/a.jpg' }] }] },
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100 }, { nome: 'X', precoCentavos: 200 }] }] },
+        { ...base, turno: { nome: 'T', horarios: [{ diaSemana: 7, inicio: '08:00', fim: '18:00' }] } },
+        { ...base, catalogo: [] },
+      ];
+      for (const dados of casos) {
+        fs.writeFileSync(path.join(pasta, 'ruim.json'), JSON.stringify(dados));
+        const r = await semearLojasNovas({ prisma, pasta, log: () => {}, avisar: () => {} });
+        assert.equal(r[0].resultado, 'ERRO', JSON.stringify(dados));
+      }
+      assert.equal(await prisma.loja.count({ where: { slug: 'catalogo-ruim' } }), 0);
+    } finally {
+      fs.rmSync(pasta, { recursive: true, force: true });
+    }
   });
 
   test('erro no meio: nada gravado e o log com destaque; o processo sai com 0', async () => {

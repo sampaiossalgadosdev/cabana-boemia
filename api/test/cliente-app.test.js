@@ -208,6 +208,12 @@ test('páginas legais do app: controlador, todos os tópicos e a vigência', () 
     'único fim de preparar e entregar aquele pedido',
     'não pode usar esses dados para nenhuma outra finalidade',
     'Railway',
+    // Aceite manual (2026-12-11): notificação do pedido e o pagamento pelo app ou na entrega.
+    'Identificador de notificação do aparelho',
+    'Avisar você, por notificação no celular, sobre o andamento do pedido',
+    'serviço de notificações da Expo, nos Estados Unidos',
+    'até você sair da conta neste aparelho, sair de todos os aparelhos ou excluir a conta',
+    'pelo app (Pix ou cartão, pelo Mercado Pago) ou na entrega',
     'Por quanto tempo guardamos',
     'pelo prazo exigido pela legislação fiscal e de defesa do consumidor',
     '6 meses',
@@ -228,7 +234,8 @@ test('páginas legais do app: controlador, todos os tópicos e a vigência', () 
     'Responsável pela plataforma: <strong>João Pedro de Oliveira Sampaio (Taaki Delivery), Abatiá-PR',
     'Cada loja é responsável',
     'não pode usá-los para outra finalidade',
-    'na entrega, direto à loja',
+    'pelo app</strong> (Pix ou cartão, pelo Mercado Pago',
+    'quando a loja aceita. Essas lojas têm até 15 minutos',
     'Cancelamento',
     'Código de Defesa do Consumidor',
     'href="/privacidade-app"',
@@ -237,6 +244,8 @@ test('páginas legais do app: controlador, todos os tópicos e a vigência', () 
     assert.ok(t.includes(trecho), `termos sem: ${trecho}`);
   }
   for (const html of [p, t]) {
+    // O pagamento não é mais só na entrega (o Pix e o cartão pelo app existem).
+    assert.doesNotMatch(html, /pagamento é feito na entrega|na entrega, direto/i);
     assert.doesNotMatch(html, /<script/);
     assert.doesNotMatch(html, /Cabana Boemia/, 'em nome da plataforma, não da loja');
   }

@@ -62,8 +62,9 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li><strong>Histórico de pedidos</strong>: itens, observações, valores, forma de pagamento, troco, data e hora, endereço (com a localização do pino no momento do pedido), loja e a distância da loja até o endereço.</li>
     <li><strong>Registros de acesso</strong>: endereço IP e data e hora de quando você entra na conta, quando o app renova a sua sessão, quando envia um pedido e quando exclui a conta.</li>
     <li><strong>Seus aceites e escolhas</strong>: a versão destes documentos que você aceitou e quando, e se você quer receber ofertas e novidades (com data e endereço IP de cada escolha).</li>
+    <li><strong>Identificador de notificação do aparelho</strong>, se você permitir as notificações: usado só para avisar sobre o andamento do seu pedido (aceito, recusado ou cancelado porque a loja não respondeu a tempo).</li>
   </ul>
-  <p>Não coletamos a localização do aparelho em segundo plano, contatos nem dados de cartão, e do cliente não coletamos fotos (só as lojas publicam fotos, no Agora: ver a seção 5), e o app não usa identificador de publicidade nem rastreia você em outros apps ou sites. O pagamento é feito na entrega, direto com a loja.</p>
+  <p>Não coletamos a localização do aparelho em segundo plano, contatos nem dados de cartão, e do cliente não coletamos fotos (só as lojas publicam fotos, no Agora: ver a seção 5), e o app não usa identificador de publicidade nem rastreia você em outros apps ou sites. O pagamento pode ser feito pelo app (Pix ou cartão, pelo Mercado Pago) ou na entrega (em dinheiro ou, nas lojas com motoboy próprio, também na maquininha).</p>
 </section>
 <section>
   <h2>2. Para que usamos</h2>
@@ -72,6 +73,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li>Enviar o pedido à loja, para ela preparar, entregar e falar com você sobre ele (execução do contrato).</li>
     <li>Mostrar o seu histórico e permitir repetir pedidos (execução do contrato).</li>
     <li>Marcar no mapa o lugar exato da entrega e calcular a distância da loja até o endereço, para a entrega chegar ao lugar certo (execução do contrato).</li>
+    <li>Avisar você, por notificação no celular, sobre o andamento do pedido (execução do contrato).</li>
     <li>Cumprir obrigações legais, como a guarda de registros de acesso e de registros fiscais (obrigação legal).</li>
     <li>Proteger a plataforma contra fraude e abuso, por exemplo limitando tentativas de login (legítimo interesse).</li>
     <li>Guardar a prova do seu aceite destes documentos e das suas escolhas de comunicação (obrigação legal e exercício de direitos).</li>
@@ -85,6 +87,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li><strong>A loja do seu pedido</strong> recebe somente o seu <strong>nome, telefone, endereço de entrega e os itens do pedido</strong> (com a localização do endereço no mapa e a distância, as observações e a forma de pagamento escolhida), com o <strong>único fim de preparar e entregar aquele pedido</strong>. A loja <strong>não pode usar esses dados para nenhuma outra finalidade</strong>, como propaganda ou cadastro próprio.</li>
     <li><strong>Google ou Apple</strong>, apenas para confirmar a sua identidade no login.</li>
     <li><strong>Google (Google Maps Platform)</strong>, para mostrar o mapa no app, achar no mapa o endereço digitado (enviamos só rua, número, bairro e cidade, sem nome nem telefone) e calcular a distância pelas ruas entre a loja e o endereço (enviamos só as duas posições). O Google trata esses dados conforme a política de privacidade dele.</li>
+    <li><strong>Serviço de notificações</strong>: o identificador do aparelho e o texto do aviso passam pelo serviço de notificações da Expo, nos Estados Unidos, que entrega pelo Google (Android) ou pela Apple (iPhone).</li>
     <li><strong>Hospedagem</strong>: os dados ficam em servidores da Railway (Railway Corporation) nos <strong>Estados Unidos</strong> (região US East). Isso é uma <strong>transferência internacional de dados</strong>, feita para executar o contrato com você e com as garantias do art. 33 da LGPD (contrato com o provedor, que se obriga a proteger os dados, comunicação criptografada e acesso restrito).</li>
     <li><strong>Autoridades</strong>, quando houver obrigação legal ou ordem judicial.</li>
   </ul>
@@ -108,6 +111,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li><strong>Pedidos</strong>: valores, itens e datas pelo prazo exigido pela legislação fiscal e de defesa do consumidor. Se você excluir a conta, os pedidos ficam <strong>sem</strong> seu nome, telefone, endereço e localização.</li>
     <li><strong>Registros de acesso</strong>: ${RETENCAO_MESES} meses, como exige o Marco Civil da Internet (Lei 12.965/2014, art. 15), mesmo depois da exclusão da conta. Passado esse prazo, são apagados automaticamente.</li>
     <li><strong>Aceites e escolhas de comunicação</strong>: enquanto a conta existir; são apagados com ela.</li>
+    <li><strong>Identificador de notificação</strong>: até você sair da conta neste aparelho, sair de todos os aparelhos ou excluir a conta.</li>
     <li><strong>Pedidos de exclusão feitos pelo formulário</strong>: até serem atendidos e pelo tempo necessário para comprovar o atendimento.</li>
   </ul>
 </section>
@@ -170,13 +174,13 @@ export function paginaTermos(email, c = CONTROLADOR, origem = undefined) {
   <h2>3. Pedidos</h2>
   <ul>
     <li>O cardápio, os preços e a disponibilidade são da loja e podem mudar. O total é conferido no envio: se algum preço mudou, o app avisa e pede nova confirmação antes de criar o pedido.</li>
-    <li>O pedido está feito quando o app mostra "Pedido nº … recebido!". O tempo de entrega informado é uma estimativa.</li>
+    <li>O pedido está feito quando o app mostra "Pedido nº … recebido!" ou, nas lojas que confirmam cada pedido, quando a loja aceita. Essas lojas têm até 15 minutos para aceitar; se recusarem (com o motivo) ou não responderem nesse prazo, o pedido é cancelado e o valor pago pelo app volta integralmente pelo Mercado Pago. O tempo de entrega informado é uma estimativa.</li>
     <li>Pedidos só são aceitos no horário de funcionamento da loja e enquanto houver estoque.</li>
   </ul>
 </section>
 <section>
   <h2>4. Pagamento</h2>
-  <p>O pagamento é feito <strong>na entrega, direto à loja</strong> (Pix, dinheiro ou cartão), pelo valor confirmado no app. A plataforma não cobra nem guarda dados de pagamento.</p>
+  <p>O pagamento pode ser feito <strong>pelo app</strong> (Pix ou cartão, pelo Mercado Pago, na hora do pedido) ou <strong>na entrega</strong> (em dinheiro ou, nas lojas com motoboy próprio, também na maquininha), pelo valor confirmado no app. Os dados do cartão são digitados no Mercado Pago: a plataforma não os recebe nem guarda.</p>
 </section>
 <section>
   <h2>5. Cancelamento</h2>

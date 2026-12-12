@@ -11,8 +11,11 @@
  */
 export const MODOS = ['desligado', 'impressora', 'arquivo'];
 export const LARGURAS = [48, 32];
-/** `ascii` = "Sem acentos" (impressora que não imprime os acentos certos com nenhuma tabela). */
-export const TABELAS = ['cp860', 'cp850', 'ascii'];
+/**
+ * `cp437` = a tabela básica (impressora que ignora a troca de tabela, como a Knup de 58 mm: ç e é
+ * saem, ã e õ saem sem o til). `ascii` = "Sem acentos" (nenhuma tabela imprime certo).
+ */
+export const TABELAS = ['cp860', 'cp850', 'cp437', 'ascii'];
 
 export const PADRAO_IMPRESSAO = Object.freeze({
   modo: 'desligado',
@@ -40,7 +43,7 @@ export function validarConfigImpressao(dados, { exigirImpressora = true } = {}) 
   const largura = Number(d.largura ?? PADRAO_IMPRESSAO.largura);
   if (!LARGURAS.includes(largura)) throw new Error('Largura deve ser 48 ou 32 colunas');
   const tabela = d.tabela ?? PADRAO_IMPRESSAO.tabela;
-  if (!TABELAS.includes(tabela)) throw new Error('Tabela de caracteres deve ser cp860, cp850 ou sem acentos');
+  if (!TABELAS.includes(tabela)) throw new Error('Tabela de caracteres deve ser cp860, cp850, cp437 ou sem acentos');
   const guilhotina = d.guilhotina ?? PADRAO_IMPRESSAO.guilhotina;
   if (typeof guilhotina !== 'boolean') throw new Error('Guilhotina: ligada ou desligada');
   const qrMapa = d.qrMapa ?? PADRAO_IMPRESSAO.qrMapa;

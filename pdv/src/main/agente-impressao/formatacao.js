@@ -2,10 +2,16 @@
  * Cupom (linhas do shared/cupom.js) → bytes ESC/POS ou texto. A montagem do
  * conteúdo fica no shared; aqui só entram as opções da impressora.
  *
- * Acentos: a tabela da impressora é fixa (ESC t): cp860 (português, padrão) ou cp850. A letra
- * que a tabela escolhida não tem sai sem o acento ("ë" → "e"), em vez de "?". Impressora que
- * imprime lixo mesmo assim: tabela "ascii" ("Sem acentos" na tela), que tira todos os acentos
- * e usa a tabela básica (ESC t 0), que toda térmica tem.
+ * Acentos: a tabela da impressora é fixa (ESC t): cp860 (português, padrão), cp850 ou cp437
+ * (a básica: tem ç, é, á, í, ó, ú, â, ê, ô, mas não tem ã, õ nem a maioria das maiúsculas
+ * acentuadas; é a única de muitas térmicas baratas de 58 mm, como a Knup, que ignoram o ESC t).
+ * A letra que a tabela escolhida não tem sai sem o acento ("ã" → "a"), em vez de "?".
+ * Impressora que imprime lixo mesmo assim: tabela "ascii" ("Sem acentos" na tela), que tira
+ * todos os acentos e usa a tabela básica (ESC t 0).
+ *
+ * Fim de linha: só LF (0x0A), o padrão ESC/POS. A biblioteca manda LF + CR por padrão, e
+ * várias térmicas (a Knup de 58 mm, conferida em 2026-12-11) tratam o CR também como avanço:
+ * cada linha avançava duas vezes e o ticket saía com o dobro do comprimento.
  */
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import { cupomParaTexto } from '@restaurante/shared/cupom';
@@ -31,6 +37,8 @@ const novoEncoder = (largura) =>
     feedBeforeCut: AVANCO_ANTES_DO_CORTE,
     // Tabela fixa (sem "auto"): o mesmo byte para "ç" em todo cupom.
     codepageMapping: 'epson',
+    // Só LF: o CR do padrão da biblioteca vira uma linha a mais em várias térmicas.
+    newline: '\n',
   });
 
 /** Caracteres que a tabela tem (cache por tabela): a biblioteca troca o que falta por "?". */
@@ -61,7 +69,7 @@ export function textoParaTabela(texto, tabela) {
  *   O texto vem do shared com a largura exata da fonte de cada linha (pequena = fonte B, com
  *   4/3 das colunas; grande = metade). `alto`: só a altura dobrada. `qr`: QR code nativo da
  *   térmica (ESC/POS GS ( k, modelo 2), centralizado.
- * @param {{ largura: 48 | 32, tabela: 'cp860' | 'cp850' | 'ascii', guilhotina: boolean }} opcoes
+ * @param {{ largura: 48 | 32, tabela: 'cp860' | 'cp850' | 'cp437' | 'ascii', guilhotina: boolean }} opcoes
  * @returns {Uint8Array}
  */
 export function cupomParaEscPos(linhas, { largura, tabela, guilhotina }) {

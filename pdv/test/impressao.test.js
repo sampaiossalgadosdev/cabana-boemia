@@ -558,12 +558,40 @@ describe('formatação ESC/POS', () => {
 
   test('papel montado pelo shared vira ESC/POS sem erro em todas as tabelas e larguras, com o QR', () => {
     for (const largura of [48, 32]) {
-      for (const tabela of ['cp860', 'cp850', 'ascii']) {
+      for (const tabela of ['cp860', 'cp850', 'cp437', 'ascii']) {
         const linhas = montarCupom(trabalhoDeTeste(new Date('2026-11-25T15:00:00Z')), { colunas: largura, restaurante: 'Loja' });
         const h = Buffer.from(cupomParaEscPos(linhas, { largura, tabela, guilhotina: true })).toString('hex');
         assert.ok(h.includes('1d286b0300314304'), 'QR com módulo 4');
       }
     }
+  });
+
+  test('fim de linha só com LF (sem CR): a Knup de 58 mm avançava duas vezes cada linha com LF + CR', () => {
+    for (const largura of [48, 32]) {
+      const papel = montarCupom(trabalhoDeTeste(new Date('2026-11-25T15:00:00Z')), { colunas: largura, restaurante: 'Loja' })
+        .filter((l) => !l.qr);
+      for (const guilhotina of [true, false]) {
+        const b = cupomParaEscPos(papel, { largura, tabela: 'cp860', guilhotina });
+        assert.ok(!b.includes(0x0d), `nenhum CR (${largura} colunas, guilhotina ${guilhotina})`);
+        // Uma linha de papel = um LF (mais os do fim: 4 antes do corte e 1 depois dele; 6 sem guilhotina).
+        const lfs = b.filter((x) => x === 0x0a).length;
+        const fim = guilhotina ? 5 : 6;
+        assert.equal(lfs, papel.length + fim);
+      }
+    }
+  });
+
+  test('tabela cp437 (a básica, para a impressora que ignora o ESC t): ç, é e á saem; ã, õ e Á perdem o acento', () => {
+    assert.equal(textoParaTabela('Ação Pão Café Feijão ÇÉÁÕ', 'cp437'), 'Açao Pao Café Feijao ÇÉAO');
+    const texto = 'Endereço: Abatiá · João'.padEnd(32);
+    assert.equal(textoParaTabela(texto, 'cp437').length, 32);
+    const b = Buffer.from(cupomParaEscPos([{ texto }], { largura: 32, tabela: 'cp437', guilhotina: false }));
+    const h = b.toString('hex');
+    assert.ok(h.includes('1b7400'), 'ESC t 0 = cp437');
+    assert.ok(h.includes('456e64657265876f'), '"Endereço" com ç = 0x87');
+    assert.ok(h.includes('4162617469a0'), '"Abatiá" com á = 0xA0');
+    assert.ok(!b.toString('latin1').includes('?'));
+    assert.equal(validarConfigImpressao({ tabela: 'cp437' }).tabela, 'cp437');
   });
 
   test('config aceita a tabela "Sem acentos"', () => {

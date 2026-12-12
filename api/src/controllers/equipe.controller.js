@@ -271,7 +271,7 @@ export const impressoraSchema = z
     ip: z.string().trim().optional(),
     porta: z.number({ error: 'Porta inválida' }).int().min(1, 'Porta inválida').max(65535, 'Porta inválida').default(9100),
     largura: z.union([z.literal(48), z.literal(32)], { error: 'Largura deve ser 48 ou 32 colunas' }).default(48),
-    tabela: z.enum(['cp860', 'cp850', 'ascii'], { error: 'Tabela de caracteres inválida' }).default('cp860'),
+    tabela: z.enum(['cp860', 'cp850', 'cp437', 'ascii'], { error: 'Tabela de caracteres inválida' }).default('cp860'),
     guilhotina: z.boolean().default(true),
     qrMapa: z.boolean().default(true),
   })

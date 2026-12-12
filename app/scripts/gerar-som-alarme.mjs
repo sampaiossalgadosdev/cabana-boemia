@@ -1,7 +1,7 @@
 /**
  * Gera o som do chamado do entregador (`assets/sons/alarme_chamado.wav`): alarme de dois tons
- * (880 Hz e 1320 Hz alternados, 0,18 s cada, com pausa) por cerca de 4 s, no volume máximo sem
- * distorcer. WAV PCM 16 bits, 44,1 kHz, mono (aceito pelo Android e pelo iOS; menos de 30 s).
+ * (880 Hz e 1320 Hz alternados 3 vezes, 0,18 s cada, e uma pausa de 0,12 s), repetido 4 vezes:
+ * 4,8 s, no volume máximo sem distorcer. Toca no chamado novo e no pedido refeito. WAV PCM 16 bits, 44,1 kHz, mono (aceito pelo Android e pelo iOS; menos de 30 s).
  * Provisório até o som definitivo: troque o arquivo mantendo o nome (o canal do Android usa o
  * nome; o arquivo novo só vale num build novo). Uso: `node scripts/gerar-som-alarme.mjs`.
  */
@@ -15,7 +15,7 @@ const AMPLITUDE = 0.9 * 32767;
 /** Sequência: [frequência (0 = silêncio), segundos]. */
 function sequencia() {
   const partes = [];
-  for (let ciclo = 0; ciclo < 5; ciclo++) {
+  for (let ciclo = 0; ciclo < 4; ciclo++) {
     for (let i = 0; i < 3; i++) partes.push([880, 0.18], [1320, 0.18]);
     partes.push([0, 0.12]);
   }

@@ -1,7 +1,8 @@
 /**
  * Alarme do pedido refeito (Etapa 3 dos entregadores): tela cheia, cor forte e vibração, só no
  * celular do entregador dele (a API manda na sala dele e o push só para os aparelhos dele). O som
- * é o do canal de alarme da notificação. Some ao tocar em "Vou buscar".
+ * é o do canal de alarme da notificação. A vibração para sozinha depois de 5 s; a tela fica até
+ * o entregador tocar em "Vou buscar".
  */
 import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
@@ -9,6 +10,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEstilos, useTema } from '../tema/tema.js';
 
 const PADRAO_VIBRACAO = [0, 700, 300, 700, 300, 700];
+/** A vibração repete o padrão só até aqui (a tela continua aberta). */
+export const VIBRACAO_REFACAO_MS = 5000;
 
 export function AlarmeRefacao({ alarme, aoFechar }) {
   const s = useEstilos(criarEstilos);
@@ -17,17 +20,22 @@ export function AlarmeRefacao({ alarme, aoFechar }) {
 
   useEffect(() => {
     if (!aberto) return undefined;
-    try {
-      Vibration.vibrate(PADRAO_VIBRACAO, true);
-    } catch {
-      // aparelho sem vibração
-    }
-    return () => {
+    const parar = () => {
       try {
         Vibration.cancel();
       } catch {
         // nada
       }
+    };
+    try {
+      Vibration.vibrate(PADRAO_VIBRACAO, true);
+    } catch {
+      // aparelho sem vibração
+    }
+    const temporizador = setTimeout(parar, VIBRACAO_REFACAO_MS);
+    return () => {
+      clearTimeout(temporizador);
+      parar();
     };
   }, [aberto]);
 

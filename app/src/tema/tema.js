@@ -16,8 +16,8 @@ import { coresTaaki, marcaTaaki } from './paleta.js';
 
 export { marcaTaaki };
 
-/** Logo do Taaki (círculo; o JPEG tem os cantos pretos: mostrar sempre recortado em círculo). */
-export const LOGO_TAAKI = require('../../../shared/assets/logo-taaki-320.jpg');
+/** Logo redonda do Taaki (shared/assets/brand, gerada por npm run marca -w shared). */
+export const LOGO_TAAKI = require('../../../shared/assets/brand/png/taaki-logo-circulo-640.png');
 
 /**
  * Tema padrão do app (vitrine, abas, login, aceite, nome, Sobre): Taaki

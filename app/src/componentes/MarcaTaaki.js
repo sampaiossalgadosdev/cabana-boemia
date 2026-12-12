@@ -2,9 +2,9 @@ import { Image } from 'expo-image';
 import { LOGO_TAAKI } from '../tema/tema.js';
 
 /**
- * Logo do Taaki Delivery, sempre recortado em círculo (o JPEG tem os cantos
- * pretos). Só nas telas da plataforma (vitrine, login, aceite, nome, Sobre);
- * dentro de uma loja vale a logo dela.
+ * Logo redonda do Taaki Delivery (disco azul com o anel; fora do círculo é transparente).
+ * Só nas telas da plataforma (vitrine, login, aceite, nome, Sobre); dentro de uma loja
+ * vale a logo dela.
  */
 export function MarcaTaaki({ tamanho = 64, estilo }) {
   return (

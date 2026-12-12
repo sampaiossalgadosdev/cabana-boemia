@@ -31,6 +31,10 @@
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",
     "test": "node --test \"test/**/*.test.js\"",
-    "previa-cupons": "node scripts/previa-cupons.js"
+    "previa-cupons": "node scripts/previa-cupons.js",
+    "marca": "node scripts/gerar-marca.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2"
   }
 }

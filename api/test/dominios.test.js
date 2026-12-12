@@ -90,7 +90,7 @@ describe('separação por host: Taaki x Cabana', () => {
       assert.match((await pedir(porta, '/manifest.webmanifest', { host })).corpo, /Cabana Boemia/, host);
       assert.equal((await pedir(porta, '/assets/app-abc123.js', { host })).status, 200, host);
       // O logo da landing não existe no site da Cabana (arquivo inexistente = 404 JSON).
-      assert.equal((await pedir(porta, '/taaki/logo.jpg', { host })).status, 404, host);
+      assert.equal((await pedir(porta, '/taaki/logo.png', { host })).status, 404, host);
     }
   });
 
@@ -145,7 +145,7 @@ describe('separação por host: Taaki x Cabana', () => {
           assert.match(app.corpo, /<title>Taaki Delivery: baixe o app<\/title>/);
           assert.match(app.corpo, /<h1>Em breve nas lojas<\/h1>/);
           assert.match(app.corpo, /O app do Taaki Delivery está chegando\. Fique de olho!/);
-          assert.match(app.corpo, /<img class="logo" src="\/taaki\/logo\.jpg"/);
+          assert.match(app.corpo, /<img class="logo" src="\/taaki\/logo\.png"/);
           assert.match(app.corpo, /#0A1428/);
           assert.match(app.corpo, /#F26B1D/);
           assert.match(app.corpo, /font-family:"Poppins"/);
@@ -219,8 +219,8 @@ describe('separação por host: Taaki x Cabana', () => {
     assert.doesNotMatch(sw.corpo, /cabana'\)|\/\/ cabana/);
     // Arquivos da landing.
     for (const [rota, tipo] of [
-      ['/taaki/logo.jpg', /^image\/jpeg/],
-      ['/taaki/compartilhar.jpg', /^image\/jpeg/],
+      ['/taaki/logo.png', /^image\/png/],
+      ['/taaki/compartilhar.png', /^image\/png/],
       ['/taaki/icone-180.png', /^image\/png/],
       ['/taaki/favicon.svg', /^image\/svg\+xml/],
       ['/taaki/montserrat-800.woff2', /^font\/woff2/],
@@ -330,7 +330,7 @@ describe('landing do Taaki: modo "Em breve" e conteúdo', () => {
     for (const id of ['como-funciona', 'por-que', 'parceiros', 'perguntas']) assert.match(c, new RegExp(`id="${id}"`), id);
     assert.match(c, /<title>Taaki Delivery · O delivery de Abatiá, num app só<\/title>/);
     assert.match(c, /<meta name="description" content="[^"]+">/);
-    assert.match(c, /property="og:image" content="https:\/\/taakidelivery\.com\.br\/taaki\/compartilhar\.jpg"/);
+    assert.match(c, /property="og:image" content="https:\/\/taakidelivery\.com\.br\/taaki\/compartilhar\.png"/);
     assert.match(c, /property="og:url" content="https:\/\/taakidelivery\.com\.br\/"/);
     assert.match(c, /rel="icon" href="\/taaki\/favicon\.svg"/);
     // Imagens com tamanho declarado (sem pular o layout).
@@ -411,7 +411,7 @@ describe('SEO dos domínios do Taaki', () => {
     assert.deepEqual(Object.keys(porTipo).sort(), ['Organization', 'WebPage', 'WebSite']);
     const org = porTipo.Organization;
     assert.equal(org['@id'], 'https://taakidelivery.com.br/#organization');
-    assert.equal(org.logo.url, 'https://taakidelivery.com.br/taaki/logo.jpg');
+    assert.equal(org.logo.url, 'https://taakidelivery.com.br/taaki/logo.png');
     assert.equal(org.email, 'contato@exemplo.com');
     assert.deepEqual(org.sameAs, ['https://www.instagram.com/taakidelivery']);
     assert.equal(org.areaServed.name, 'Abatiá');

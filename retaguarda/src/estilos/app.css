@@ -1552,7 +1552,8 @@ textarea.entrada {
   max-height: none;
   border-radius: 50%;
   object-fit: cover;
-  box-shadow: 0 0 0 3px var(--cor-primaria), 0 10px 30px rgb(242 107 29 / 30%);
+  /* a logo redonda já tem o próprio anel */
+  box-shadow: 0 10px 30px rgb(242 107 29 / 30%);
 }
 [data-tema='taaki'] .menu__loja {
   margin: 0 4px 16px;

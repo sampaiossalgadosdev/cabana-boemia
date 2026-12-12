@@ -4,6 +4,7 @@
 
 import configPlugins from 'expo/config-plugins';
 import { marcarRecursosOpcionais } from './plugins/recursosOpcionais.js';
+import { COR_FUNDO_ABERTURA, LARGURA_LOGO_ABERTURA } from './src/logica/abertura.js';
 
 const { withAndroidManifest } = configPlugins;
 
@@ -76,7 +77,7 @@ export default {
       foregroundImage: './assets/icone-android-frente.png',
       monochromeImage: './assets/icone-android-monocromatico.png',
       // o azul da logo (imagens geradas por npm run marca -w shared)
-      backgroundColor: '#031026',
+      backgroundColor: COR_FUNDO_ABERTURA,
     },
     // Só o que o app usa: rede (fetch), estado da rede (NetInfo) e a localização com o app
     // em uso ("Usar minha localização" no endereço; nunca em segundo plano).
@@ -157,11 +158,12 @@ export default {
     [
       'expo-splash-screen',
       {
-        // A logo sem o risco, no azul da logo (imagens geradas por npm run marca -w shared).
+        // A logo sem o risco, no mesmo tamanho e lugar do primeiro quadro da animação de
+        // abertura (componentes/AberturaTaaki.js): ao trocar, nada pisca.
         image: './assets/splash.png',
-        imageWidth: 180,
+        imageWidth: LARGURA_LOGO_ABERTURA,
         resizeMode: 'contain',
-        backgroundColor: '#031026',
+        backgroundColor: COR_FUNDO_ABERTURA,
       },
     ],
     [

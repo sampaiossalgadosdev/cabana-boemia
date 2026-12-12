@@ -1,5 +1,5 @@
 import '../plataforma.js';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -23,6 +23,7 @@ import { AreaLoja } from '../componentes/AreaLoja.js';
 import { areaDoPapel } from '../logica/parceiro.js';
 import { iniciarMetricasAnuncios } from '../lib/metricasAnuncios.js';
 import { useCobrirTela } from '../estado/Cobertura.js';
+import { AberturaTaaki } from '../componentes/AberturaTaaki.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -35,23 +36,33 @@ export function ErrorBoundary({ error, retry }) {
   );
 }
 
-/** Some a splash quando a sacola foi lida e já há o que mostrar (lista de lojas salva ou a primeira resposta/falha da rede). */
-function EsconderSplash() {
+/**
+ * Splash e abertura: o app está pronto quando a sacola foi lida e já há o que mostrar (lista de
+ * lojas salva ou a primeira resposta/falha da rede); parceiro logado (entregador ou loja): a área
+ * dele não depende das lojas. A abertura (componentes/AberturaTaaki.js) troca o splash nativo e,
+ * quando há animação, segura a tela até ela terminar e o app ficar pronto.
+ */
+function Abertura({ aoTerminar }) {
   const { carregado } = useCarrinho();
   const { lojas, primeiraTentativa } = useLojas();
-  const { status: statusParceiro } = useParceiro();
-  // Parceiro logado (entregador ou loja): a área dele não depende das lojas.
+  const { status: statusParceiro, papel } = useParceiro();
   const pronto = statusParceiro === 'dentro' || (statusParceiro !== 'carregando' && carregado && (Boolean(lojas) || primeiraTentativa));
-  useEffect(() => {
-    if (pronto) SplashScreen.hideAsync().catch(() => {});
-  }, [pronto]);
-  return null;
+  return (
+    <AberturaTaaki
+      pronto={pronto}
+      decidido={statusParceiro !== 'carregando'}
+      papel={statusParceiro === 'dentro' ? papel : null}
+      aoTerminar={aoTerminar}
+    />
+  );
 }
 
 function Navegacao() {
   const tema = useTema();
   const { status: statusEntregador } = useEntregador();
   const { status: statusParceiro, papel } = useParceiro();
+  // Telas por cima (aceite, nome, celular, Pix) só depois da abertura: senão um Modal cobriria a animação.
+  const [abrindo, setAbrindo] = useState(true);
   // Parceiro logado: a área dele cobre as lojas (o mesmo app). O Stack continua montado por baixo
   // (o Expo Router precisa do navegador raiz). Entregador → a área dele; dono/ADMIN → a da loja.
   const areaEntregador = statusEntregador === 'dentro';
@@ -60,7 +71,6 @@ function Navegacao() {
   return (
     <>
       <StatusBar style="light" />
-      <EsconderSplash />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: tema.cores.cabecalho },
@@ -89,7 +99,7 @@ function Navegacao() {
         <View style={StyleSheet.absoluteFill}>
           <AreaLoja />
         </View>
-      ) : (
+      ) : abrindo ? null : (
         <>
           <AceiteTermos />
           <PedirNome />
@@ -97,6 +107,7 @@ function Navegacao() {
           <RetomarPix />
         </>
       )}
+      <Abertura aoTerminar={() => setAbrindo(false)} />
     </>
   );
 }

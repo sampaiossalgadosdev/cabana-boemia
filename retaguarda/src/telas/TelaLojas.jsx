@@ -6,6 +6,7 @@ import { Campo, Dialogo, EstadoCarga, Interruptor, LogoLoja, useAvisar, useCarre
 import { problemaDoArquivo } from '../lib/imagem.js';
 import { MapaPino } from '../componentes/MapaPino.jsx';
 import { pinMudou, pinParaApi } from '../lib/mapa.js';
+import { ACEITE_PEDIDOS, ajudaDoAceite, etiquetaDoAceite } from '../lib/aceitePedidos.js';
 import { formatarReais } from '../lib/dinheiro.js';
 
 /** Modo de entrega (só o ADMIN muda; toda loja nasce com motoboy próprio). */
@@ -33,6 +34,7 @@ const VAZIA = {
   aceitaRetirada: false,
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
+  aceitePedidos: 'AUTOMATICO',
 };
 
 /** "Lanchonete do Zé" → "lanchonete-do-ze" (sugestão do endereço). */
@@ -111,7 +113,10 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
                     <td>
                       <span className="paleta__cor" style={{ display: 'inline-block', width: 24, height: 24, background: l.corPrimaria ?? '#C8102E', cursor: 'default' }} title={l.corPrimaria ?? 'padrão'} />
                     </td>
-                    <td>{MODOS_ENTREGA[l.modoEntrega] ?? l.modoEntrega}</td>
+                    <td>
+                      {MODOS_ENTREGA[l.modoEntrega] ?? l.modoEntrega}
+                      {etiquetaDoAceite(l) && <div className="suave">{etiquetaDoAceite(l)}</div>}
+                    </td>
                     <td>
                       {l.mercadoPago ? (
                         <span className={`etiqueta ${SITUACAO_MP[l.mercadoPago.status]?.[1] ?? ''}`}>
@@ -201,6 +206,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             aceitaRetirada: Boolean(loja.aceitaRetirada),
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
+            aceitePedidos: loja.aceitePedidos ?? 'AUTOMATICO',
           },
     );
   }, [loja, nova]);
@@ -228,6 +234,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       ativa: f.ativa,
       oculta: f.oculta,
       aceitaRetirada: f.aceitaRetirada,
+      aceitePedidos: f.aceitePedidos,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
     };
@@ -422,6 +429,22 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             )}
           </Campo>
         )}
+        <Campo
+          rotulo="Aceite de pedidos (app e site)"
+          className="inteiro"
+          erro={erros.aceitePedidos}
+          ajuda={ajudaDoAceite(f.aceitePedidos)}
+        >
+          {(id, d) => (
+            <select id={id} className="entrada" value={f.aceitePedidos} aria-describedby={d} onChange={mudar('aceitePedidos')}>
+              {Object.entries(ACEITE_PEDIDOS).map(([valor, rotulo]) => (
+                <option key={valor} value={valor}>
+                  {rotulo}
+                </option>
+              ))}
+            </select>
+          )}
+        </Campo>
         {texto('corFundo', 'Cor de fundo (app)', { max: 7, placeholder: '#FBF3E8', ajuda: 'Opcional. Fundo da loja no app do cliente.' })}
         {nova && texto('turnos', 'Turnos iniciais', { max: 200, inteiro: true, ajuda: 'Separados por vírgula. Os horários o dono define em Turnos e horários.' })}
         <div className="campo inteiro">

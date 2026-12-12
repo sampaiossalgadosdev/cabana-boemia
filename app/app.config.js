@@ -75,7 +75,8 @@ export default {
     adaptiveIcon: {
       foregroundImage: './assets/icone-android-frente.png',
       monochromeImage: './assets/icone-android-monocromatico.png',
-      backgroundColor: '#0A1428',
+      // o azul da logo (imagens geradas por npm run marca -w shared)
+      backgroundColor: '#031026',
     },
     // Só o que o app usa: rede (fetch), estado da rede (NetInfo) e a localização com o app
     // em uso ("Usar minha localização" no endereço; nunca em segundo plano).
@@ -156,10 +157,11 @@ export default {
     [
       'expo-splash-screen',
       {
+        // A logo sem o risco, no azul da logo (imagens geradas por npm run marca -w shared).
         image: './assets/splash.png',
-        imageWidth: 240,
+        imageWidth: 180,
         resizeMode: 'contain',
-        backgroundColor: '#0A1428',
+        backgroundColor: '#031026',
       },
     ],
     [

@@ -183,7 +183,7 @@ Embaixo do ícone do celular aparece só **"Taaki"** (`name` do `app.config.js`)
 >
 > Tem um comércio em Abatiá ou na região e quer entrar no app? Fale com a gente pelo contato da tela Sobre.
 
-**Imagens**: ícone 512×512 = `app/assets/loja/icone-play-512.png`; destaque 1024×500 = `app/assets/loja/destaque-play-1024x500.png` (os dois **provisórios**, gerados por `scripts/gerar-imagens.ps1`; com a arte final em `app/assets/marca/`, rode o script de novo). Capturas de tela do celular: pelo menos 2 (vitrine com o carrossel, cardápio de uma loja, sacola, pedido enviado), 1080×1920 ou parecido, tiradas num celular real ou no emulador.
+**Imagens**: ícone 512×512 = `app/assets/loja/icone-play-512.png`; destaque 1024×500 = `app/assets/loja/destaque-play-1024x500.png` (com a logo nova, gerados a partir de `shared/assets/brand/taaki-logo.svg` por `npm run marca -w shared`; subir os dois à mão na Play Console). Capturas de tela do celular: pelo menos 2 (vitrine com o carrossel, cardápio de uma loja, sacola, pedido enviado), 1080×1920 ou parecido, tiradas num celular real ou no emulador.
 
 **Categoria**: Comidas e bebidas. **E-mail de contato**: o mesmo do `CONTATO_TITULAR_EMAIL`.
 

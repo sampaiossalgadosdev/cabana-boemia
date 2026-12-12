@@ -23,6 +23,7 @@
     "./entregador": "./src/entregador.js",
     "./endereco": "./src/endereco.js",
     "./chamado": "./src/chamado.js",
+    "./aceite": "./src/aceite.js",
     "./cupomLancamento": "./src/cupomLancamento.js",
     "./anuncios": "./src/anuncios.js",
     "./pizza": "./src/pizza.js"

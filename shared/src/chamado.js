@@ -62,6 +62,9 @@ export const ETAPAS_CLIENTE = [
 /** Etapas de exceção (Etapa 3): refação (pedido perdido pelo entregador) e não entregue. */
 export const ETAPAS_EXCECAO_CLIENTE = ['ATRASADO', 'NAO_ENTREGUE'];
 
+/** Aceite manual da loja: esperando o aceite, recusado (com o motivo) e cancelado pelo prazo. */
+export const ETAPAS_ACEITE_CLIENTE = ['AGUARDANDO_ACEITE', 'RECUSADO', 'SEM_RESPOSTA'];
+
 export const TEXTO_ETAPA_CLIENTE = {
   AGUARDANDO_LOJA: 'Aguardando a loja',
   EM_PREPARO: 'Em preparo',
@@ -74,6 +77,10 @@ export const TEXTO_ETAPA_CLIENTE = {
   CANCELADO: 'Cancelado',
   ATRASADO: 'Atrasado: seu pedido está sendo refeito',
   NAO_ENTREGUE: 'Não entregue: cliente não atendeu',
+  // Aceite manual: o app junta o horário do prazo e o motivo (shared/aceite.js).
+  AGUARDANDO_ACEITE: 'Esperando a loja aceitar',
+  RECUSADO: 'Recusado pela loja',
+  SEM_RESPOSTA: 'Cancelado: a loja não respondeu a tempo',
 };
 
 /**
@@ -81,7 +88,8 @@ export const TEXTO_ETAPA_CLIENTE = {
  * Pronto, chamando entregador (chamado disponível) → Entregador a caminho da loja (aceito) →
  * Saiu para entrega → Entregue. Com motoboy próprio: Aguardando → Em preparo → Saiu → Entregue.
  * Retirada: Aguardando → Em preparo → Retirado. Pago online já aceito pela loja conta como em
- * preparo. Aguardando pagamento e expirado = null (o app mostra o Pix/cartão).
+ * preparo. Aguardando pagamento e expirado = null (o app mostra o Pix/cartão). Aceite manual:
+ * Esperando a loja aceitar → (aceito) o fluxo normal, ou Recusado pela loja / Sem resposta (prazo).
  *
  * @param {{ status: string, retirarNoBalcao?: boolean, meioOnline?: string|null, aceitoEm?: unknown,
  *   chamado?: { status: string, retiradoEm?: unknown } | null }} p
@@ -89,6 +97,9 @@ export const TEXTO_ETAPA_CLIENTE = {
 export function etapaDoCliente(p) {
   const { status, chamado } = p;
   if (status === 'AGUARDANDO_PAGAMENTO' || status === 'EXPIRADO') return null;
+  // Aceite manual: esperando a loja; recusado pela loja ou cancelado pelo prazo (o motivo diz qual).
+  if (status === 'AGUARDANDO_ACEITE') return 'AGUARDANDO_ACEITE';
+  if (status === 'CANCELADO' && p.motivoRecusa) return p.motivoRecusa === 'SEM_RESPOSTA' ? 'SEM_RESPOSTA' : 'RECUSADO';
   // "Pedido devolvido: cliente não atendeu" (pago online = finalizado; na entrega = cancelado).
   if (p.naoEntregueEm) return 'NAO_ENTREGUE';
   if (status === 'CANCELADO') return 'CANCELADO';

@@ -7,6 +7,8 @@
 
 import { criarConsultaCep } from './cep.js';
 import { recusaDoPapel } from './loja.js';
+// Aceite manual: motivos que a loja escolhe ao recusar (o "Outro" sem texto).
+import { MOTIVOS_DA_LOJA as MOTIVOS_RECUSA } from '@restaurante/shared/aceite';
 
 export const FORMAS_PAGAMENTO = ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'];
 export const TEMPO_MIN = 1;
@@ -495,7 +497,8 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     /** Painel: todos os pedidos do dia operacional (o PDV filtra status, tipo e busca). */
     'pedidos:listar': async (dataRef) =>
-      api.requisitar('GET', `/equipe/pedidos?dataRef=${dataValida(dataRef)}&status=todos`),
+      // Aceite manual: os que esperam o aceite vêm mesmo sendo de outro dia operacional.
+      api.requisitar('GET', `/equipe/pedidos?dataRef=${dataValida(dataRef)}&status=todos&aguardando=todos`),
 
     'pedidos:status': async (id, status) => {
       if (!STATUS_ANDAMENTO.includes(status)) throw new ErroEntrada('Status inválido');
@@ -522,6 +525,11 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     /** Aceite da loja de um pedido pago online (Etapa 5). */
     'pedidos:aceitar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/aceitar`),
+    /** Aceite manual: recusar o pedido que espera o aceite (motivo da lista; pago online = estorno). */
+    'pedidos:recusar': async (id, motivo) => {
+      if (!MOTIVOS_RECUSA.includes(motivo)) throw new ErroEntrada('Escolha o motivo da recusa');
+      return api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/recusar`, { motivo });
+    },
     // "Pronto (chamar entregador)": o chamado dos entregadores do Taaki.
     'pedidos:pronto': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/pronto`),
     // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu".

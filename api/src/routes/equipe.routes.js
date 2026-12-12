@@ -33,6 +33,8 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/cancelar', assincrono(c.cancelarPedido));
   r.patch('/pedidos/:id/status', assincrono(c.alterarStatus));
   r.patch('/pedidos/:id/aceitar', assincrono(c.aceitarPedido));
+  // Aceite manual: recusar o pedido que espera o aceite (motivo obrigatório).
+  r.patch('/pedidos/:id/recusar', assincrono(c.recusarPedido));
   r.patch('/pedidos/:id/pronto', assincrono(c.marcarPronto));
   // Entregadores, Etapa 3: "Pedido devolvido: cliente não atendeu" (também com motoboy próprio).
   r.patch('/pedidos/:id/devolvido', assincrono(entrega.devolvido));

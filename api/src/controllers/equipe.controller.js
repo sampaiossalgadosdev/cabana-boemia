@@ -130,9 +130,15 @@ const listarSchema = z.object({
     .transform((v) => (v ? v.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean) : undefined))
     .pipe(z.array(z.enum(CANAIS, { error: 'Canal inválido' })).optional()),
   status: z.enum(['abertos', 'todos'], { error: 'Use "abertos" ou "todos"' }).default('abertos'),
+  // Aceite manual: "todos" = junta os que esperam o aceite de qualquer dia (o PDV 0.3.23 manda).
+  aguardando: z.enum(['todos'], { error: 'Use "todos"' }).optional(),
 });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
+// Aceite manual: motivo da recusa (o "Outro" sem texto; SEM_RESPOSTA é só do prazo).
+const recusaSchema = z.object({
+  motivo: z.enum(['PRODUTO_EM_FALTA', 'LOJA_FECHANDO', 'OUTRO'], { error: 'Escolha o motivo da recusa' }),
+});
 
 // ───────── Caixa ─────────
 
@@ -345,7 +351,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       res.json(
         await equipeService.listarPedidosDoDia(
           req.lojaId,
-          { dataRef: q.dataRef, canais: q.canal, somenteAbertos: q.status === 'abertos' },
+          { dataRef: q.dataRef, canais: q.canal, somenteAbertos: q.status === 'abertos', aguardandoDeOutrosDias: q.aguardando === 'todos' },
           relogio(),
         ),
       );
@@ -367,6 +373,14 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async aceitarPedido(req, res) {
       const { id } = validar(idSchema, req.params);
       res.json({ pedido: await pedidoService.aceitarPedido(req.lojaId, id, relogio()) });
+    },
+
+    /** Aceite manual: recusa com o motivo (pago online = estorno total automático). */
+    async recusarPedido(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const { motivo } = validar(recusaSchema, req.body ?? {});
+      const pedido = await pagamentos.recusarPedido(req.lojaId, id, { motivo, usuarioId: req.usuario.id, agora: relogio() });
+      res.json({ pedido: pedidoService.pedidoDaEquipe(pedido) });
     },
 
     /** "Pronto (chamar entregador)": cria o chamado dos entregadores do Taaki (Etapa 2). */

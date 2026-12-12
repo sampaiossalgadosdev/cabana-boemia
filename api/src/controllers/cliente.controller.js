@@ -8,6 +8,14 @@ import { registrarAcesso } from '../services/registroAcesso.service.js';
 import { buscarAtivaPorSlug } from '../services/loja.service.js';
 import { ErroHttp } from '../lib/erros.js';
 import { telefoneE164 } from '../lib/verificadorTelefone.js';
+import * as pushCliente from '../services/pushCliente.service.js';
+
+// Aparelho para push (aceite manual: aceite, recusa e prazo). Token e plataforma conferidos no service.
+const aparelhoSchema = z.object({
+  token: z.string({ error: 'Informe o token' }).max(200),
+  plataforma: z.enum(['android', 'ios'], { error: 'Plataforma inválida' }),
+});
+const tirarAparelhoSchema = z.object({ token: z.string({ error: 'Informe o token' }).max(200) });
 
 const googleSchema = z.object({
   credential: z.string().min(1, 'Informe o credential do Google').max(4096),
@@ -267,6 +275,26 @@ export function criarClienteController(
     },
 
     /** Situação do pagamento online do pedido (a tela do Pix ou do cartão consulta a cada 5 s). */
+    /** Um pedido do cliente (tela de acompanhamento do app: aceite manual da loja). */
+    async obterPedido(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ pedido: await pedidoService.pedidoDoCliente(req.cliente.id, id) });
+    },
+
+    /** Grava o aparelho para push (o mesmo aparelho em outra conta passa para esta). */
+    async registrarAparelho(req, res) {
+      const { token, plataforma } = validar(aparelhoSchema, req.body ?? {});
+      await pushCliente.registrarAparelho(req.cliente.id, token, plataforma);
+      res.status(204).end();
+    },
+
+    /** Tira o aparelho ("Sair" no app). */
+    async removerAparelho(req, res) {
+      const { token } = validar(tirarAparelhoSchema, req.body ?? {});
+      await pushCliente.removerAparelho(req.cliente.id, token);
+      res.status(204).end();
+    },
+
     async situacaoPagamento(req, res) {
       const { id } = validar(idSchema, req.params);
       res.json(await pagamentos.situacaoParaCliente(req.cliente.id, id, relogio()));
@@ -319,6 +347,8 @@ export function criarClienteController(
     /** "Sair de todos os aparelhos" (Perfil): derruba o app em todos os aparelhos e o site. */
     async sairDeTodos(req, res) {
       await clienteService.sairDeTodos(req.cliente.id);
+      // Nenhum aparelho recebe mais o push deste cliente.
+      await pushCliente.removerTodos(req.cliente.id);
       await registrarAcesso({ clienteId: req.cliente.id, ip: req.ip, evento: 'SAIR_TODOS' });
       res.status(204).end();
     },

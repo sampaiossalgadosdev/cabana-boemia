@@ -106,7 +106,8 @@ export async function configurarNotificacoes() {
       handleNotification: async (n) => {
         const d = dadosDaNotificacao(n?.request?.content?.data);
         // Etapa 3: o alarme do pedido refeito e o aviso de pedido cancelado também aparecem.
-        const visivel = ['chamado', 'refacao-pronta', 'pedido-cancelado'].includes(d?.tipo);
+        // Aceite manual: o aviso do pedido do cliente (aceito, recusado, sem resposta) também aparece.
+        const visivel = ['chamado', 'refacao-pronta', 'pedido-cancelado', 'pedido-cliente'].includes(d?.tipo);
         return { shouldShowBanner: visivel, shouldShowList: visivel, shouldPlaySound: visivel, shouldSetBadge: false };
       },
     });
@@ -139,15 +140,31 @@ export async function configurarNotificacoes() {
 }
 
 /**
- * Pede a permissão (uma vez) e devolve o token do Expo deste aparelho, ou null (sem permissão,
- * sem push no build, sem rede). Nunca lança.
+ * Situação da permissão de notificação, sem perguntar: `{ status, canAskAgain }`, ou null sem push no
+ * build (Expo Go, web). Nunca lança.
  */
-export async function obterTokenPush() {
+export async function situacaoDaPermissao() {
+  const N = notificacoes();
+  if (!N) return null;
+  try {
+    const { status, canAskAgain } = await N.getPermissionsAsync();
+    return { status, canAskAgain: canAskAgain !== false };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pede a permissão (uma vez) e devolve o token do Expo deste aparelho, ou null (sem permissão,
+ * sem push no build, sem rede). `pedir: false` = só se a permissão já foi dada (sem perguntar).
+ * Nunca lança.
+ */
+export async function obterTokenPush({ pedir = true } = {}) {
   const N = notificacoes();
   if (!N) return null;
   try {
     let { status } = await N.getPermissionsAsync();
-    if (status !== 'granted') ({ status } = await N.requestPermissionsAsync());
+    if (status !== 'granted' && pedir) ({ status } = await N.requestPermissionsAsync());
     if (status !== 'granted') return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     const { data } = await N.getExpoPushTokenAsync(projectId ? { projectId } : undefined);

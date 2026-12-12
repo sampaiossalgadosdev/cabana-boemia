@@ -7,6 +7,7 @@ import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
 import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
 import { dinheiroPendente, linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
 import { formatarTelefone } from '@restaurante/shared/telefone';
+import { horaDoPrazo, minutosParaOPrazo, PRAZO_ACEITE_MS, rotuloDoMotivo, TEXTO_SEM_RESPOSTA } from '@restaurante/shared/aceite';
 
 /**
  * O painel mostra TODOS os canais menos a comanda do salão (que tem a aba própria) e menos os
@@ -27,6 +28,8 @@ export const STATUS = {
   SAIU_ENTREGA: { rotulo: 'Saiu para entrega', classe: 'saiu' },
   FINALIZADO: { rotulo: 'Finalizado', classe: 'finalizado' },
   CANCELADO: { rotulo: 'Cancelado', classe: 'cancelado' },
+  // Aceite manual da loja: só "Aceitar pedido" ou "Recusar pedido" (prazo de 15 min).
+  AGUARDANDO_ACEITE: { rotulo: 'Aguardando aceite', classe: 'aceite' },
 };
 
 /** Status que a atendente escolhe no menu do pedido (o resto é Finalizar/Cancelar). */
@@ -34,7 +37,7 @@ export const STATUS_ANDAMENTO = ['ABERTO', 'EM_PREPARO', 'SAIU_ENTREGA'];
 
 /** Filtro de status do painel. "Em andamento" (padrão) = tudo que ainda não terminou. */
 export const FILTROS_STATUS = [
-  { valor: 'andamento', rotulo: 'Em andamento', status: STATUS_ABERTOS },
+  { valor: 'andamento', rotulo: 'Em andamento', status: ['AGUARDANDO_ACEITE', ...STATUS_ABERTOS] },
   { valor: 'aberto', rotulo: 'Em aberto', status: ['ABERTO', 'CONFIRMADO'] },
   { valor: 'preparo', rotulo: 'Em preparo', status: ['EM_PREPARO'] },
   { valor: 'saiu', rotulo: 'Saiu para entrega', status: ['SAIU_ENTREGA'] },
@@ -122,7 +125,11 @@ export function filtrarPedidos(pedidos, { status = 'andamento', tipo = 'todos', 
 /** Último que chegou primeiro (decisão do dono): pela criação, mais nova no topo; empate pelo id maior. */
 export function ordenarPedidos(pedidos) {
   const chave = (p) => new Date(p.criadoEm).getTime() || 0;
-  return [...pedidos].sort((a, b) => chave(b) - chave(a) || b.id - a.id);
+  // Aceite manual: os que esperam o aceite ficam no topo (o mais antigo primeiro: vence antes).
+  const esperando = (p) => (aguardandoAceite(p) ? 1 : 0);
+  return [...pedidos].sort(
+    (a, b) => esperando(b) - esperando(a) || (esperando(a) ? chave(a) - chave(b) : chave(b) - chave(a)) || b.id - a.id,
+  );
 }
 
 /**
@@ -133,7 +140,8 @@ export function aplicarPedido(lista, pedido, dataRef) {
   if (!entraNoPainel(pedido)) return lista;
   const i = lista.findIndex((p) => p.id === pedido.id);
   if (i >= 0) return lista.map((p, j) => (j === i ? { ...p, ...pedido, registradoPor: pedido.registradoPor ?? p.registradoPor } : p));
-  if (dataRef && pedido.dataRef && pedido.dataRef !== dataRef) return lista;
+  // Aceite manual: o que espera o aceite entra mesmo sendo de outro dia (aparece e toca até resolver).
+  if (dataRef && pedido.dataRef && pedido.dataRef !== dataRef && !aguardandoAceite(pedido)) return lista;
   return [...lista, pedido];
 }
 
@@ -213,6 +221,40 @@ export function problemaNaChaveNfce(texto) {
   return null;
 }
 
+// ───────── Aceite manual da loja ─────────
+
+/** O pedido espera "Aceitar" ou "Recusar" (loja em aceite manual). */
+export const aguardandoAceite = (p) => p?.status === 'AGUARDANDO_ACEITE';
+
+/** O PDV toca o alerta de novo a cada minuto enquanto houver pedido esperando o aceite. */
+export const INTERVALO_SOM_ACEITE_MS = 60_000;
+
+/** Há pedido esperando o aceite (o som do minuto toca)? */
+export const temPedidoAguardandoAceite = (pedidos) => pedidos.some(aguardandoAceite);
+
+/**
+ * Toca de novo agora? Há pedido esperando o aceite e já passou 1 minuto do último som (a chegada
+ * de um pedido também conta como som). Para na hora em que ninguém mais espera.
+ */
+export const deveTocarAceite = (pedidos, ultimoSomMs, agoraMs) =>
+  temPedidoAguardandoAceite(pedidos) && agoraMs - (ultimoSomMs ?? 0) >= INTERVALO_SOM_ACEITE_MS;
+
+/** "Aceite ou recuse: faltam 12 min (até 20:15)" (null fora do aceite manual; o status já diz "Aguardando aceite"). */
+export function textoDoAceite(p, agora = new Date()) {
+  if (!aguardandoAceite(p)) return null;
+  // O relógio do painel anda a cada 30 s: nunca mostra mais que o prazo inteiro (15 min).
+  const min = Math.min(minutosParaOPrazo(p.aceiteAte, agora), PRAZO_ACEITE_MS / 60_000);
+  const hora = horaDoPrazo(p.aceiteAte);
+  if (min <= 0) return 'Prazo esgotado: cancelando por falta de resposta';
+  return `Aceite ou recuse: faltam ${min} min${hora ? ` (até ${hora})` : ''}`;
+}
+
+/** Recusado no aceite manual: "Recusado: Produto em falta" / "Cancelado: a loja não respondeu a tempo". */
+export function textoDaRecusaNoPdv(p) {
+  if (p?.status !== 'CANCELADO' || !p.motivoRecusa) return null;
+  return p.motivoRecusa === 'SEM_RESPOSTA' ? TEXTO_SEM_RESPOSTA : `Recusado: ${rotuloDoMotivo(p.motivoRecusa)}`;
+}
+
 // ───────── Pagamento online (Etapa 5) ─────────
 
 /** Pedido pago online sem aceite há 5 minutos: o PDV toca de novo e destaca (Decisão 7). */
@@ -240,12 +282,12 @@ const pagamentoValendo = (p) => pagoOnline(p) && ['PAGO', 'ESTORNADO_PARCIAL'].i
 
 /** "PAGO ONLINE (Pix) — não cobrar na entrega": pedido aberto com o pagamento valendo. */
 export function faixaPagoOnline(p) {
-  if (!pagamentoValendo(p) || !estaAberto(p)) return null;
+  if (!pagamentoValendo(p) || !(estaAberto(p) || aguardandoAceite(p))) return null;
   return `PAGO ONLINE (${nomeDoPagamentoOnline(p.pagamentoOnline)}) — não cobrar na entrega`;
 }
 
 /** Pedido encerrado que foi pago online: selo pequeno "Pago online · Pix" no lugar da faixa. */
-export const seloPagoOnline = (p) => (pagamentoValendo(p) && !estaAberto(p) ? `Pago online · ${nomeDoPagamentoOnline(p.pagamentoOnline)}` : null);
+export const seloPagoOnline = (p) => (pagamentoValendo(p) && !estaAberto(p) && !aguardandoAceite(p) ? `Pago online · ${nomeDoPagamentoOnline(p.pagamentoOnline)}` : null);
 
 /** Selo do estorno/contestação (o pedido cancelado com estorno mostra "ESTORNADO"). */
 const SELOS_ESTORNO = {
@@ -336,6 +378,9 @@ export function statusDoMenu(p) {
 export function avisoDoPedido(p) {
   if (p?.naoEntregueEm) return { classe: 'alerta', texto: 'Não entregue: cliente não atendeu. Entre em contato com o cliente.' };
   if (p?.status === 'CANCELADO' && p.canceladoPeloCliente) return { classe: 'alerta', texto: 'Cancelado pelo cliente' };
+  // Aceite manual: recusado pela loja (com o motivo) ou cancelado pelo prazo.
+  const recusa = textoDaRecusaNoPdv(p);
+  if (recusa) return { classe: 'alerta', texto: recusa };
   return null;
 }
 

@@ -106,6 +106,9 @@ const pararLimpezaMapas = iniciarLimpezaDoCache();
 const pararRenovacaoMp = conexaoMpPadrao().iniciarRenovacaoDiaria();
 // Pix: a cada minuto expira os pendentes com mais de 15 min e consulta os outros (webhook perdido).
 const pararRotinaPagamentos = pagamentosPadrao().iniciarRotina();
+// Aceite manual: ao iniciar e a cada 30 s cancela os pedidos que a loja não aceitou nem recusou em
+// 15 min (estorno no pago online, cupom de volta, push ao cliente e alerta para o ADMIN).
+const pararRotinaAceite = pagamentosPadrao().iniciarRotinaAceite();
 // Livro-razão: de hora em hora fecha as semanas terminadas e alerta os fechamentos atrasados.
 const pararFechamento = iniciarFechamentoSemanal();
 // Insumos do dia: avisa a loja quando uma pendência começa (início de turno, a cada minuto;
@@ -138,6 +141,7 @@ function encerrar(sinal) {
   pararLimpezaMapas();
   pararRenovacaoMp();
   pararRotinaPagamentos();
+  pararRotinaAceite();
   pararFechamento();
   monitorInsumos.parar();
   pararRotinaEntregadores();

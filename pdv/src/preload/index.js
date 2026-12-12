@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('pdv', {
     finalizar: (id, formaPagamento) => chamar('pedidos:finalizar', Number(id), String(formaPagamento ?? '')),
     finalizarOnline: (id) => chamar('pedidos:finalizarOnline', Number(id)),
     aceitar: (id) => chamar('pedidos:aceitar', Number(id)),
+    recusar: (id, motivo) => chamar('pedidos:recusar', Number(id), String(motivo ?? '')),
     pronto: (id) => chamar('pedidos:pronto', Number(id)),
     devolvido: (id) => chamar('pedidos:devolvido', Number(id)),
     entregaLoja: (id) => chamar('pedidos:entregaLoja', Number(id)),

@@ -4,6 +4,9 @@ import * as api from '../lib/api.js';
 import { obterConfig, obterDadosDoApp } from '../lib/config.js';
 import { apagarSessao, carregarSessao, precisaRenovar, salvarSessao, sessaoExpirou } from '../logica/sessao.js';
 import * as provedores from '../login/provedores.js';
+import { router } from 'expo-router';
+import { esquecerPushDoCliente, registrarPushDoCliente, tirarPushDoCliente } from '../lib/pushCliente.js';
+import { aoTocarNotificacao } from '../lib/notificacoes.js';
 
 const ClienteContext = createContext(null);
 
@@ -34,6 +37,7 @@ export function ClienteProvider({ children }) {
   const esquecer = useCallback(async () => {
     sessao.current = null;
     renovando.current = null;
+    esquecerPushDoCliente();
     await apagarSessao();
     setCliente(null);
     setStatus('anonimo');
@@ -114,6 +118,28 @@ export function ClienteProvider({ children }) {
   useEffect(() => {
     abrir();
   }, [abrir]);
+
+  // Aceite manual: com a permissão já dada, o aparelho é registrado de novo a cada abertura logada
+  // (o token do push pode mudar). A permissão em si só é pedida depois do primeiro pedido enviado.
+  useEffect(() => {
+    if (status === 'logado') registrarPushDoCliente(chamar, { pedirPermissao: false });
+  }, [status, chamar]);
+
+  // Toque no aviso do pedido (aceito, recusado, sem resposta): abre a aba Pedidos.
+  useEffect(
+    () =>
+      aoTocarNotificacao(({ tipo }) => {
+        if (tipo !== 'pedido-cliente') return;
+        setTimeout(() => {
+          try {
+            router.navigate('/pedidos');
+          } catch {
+            // navegação ainda não montada (app abrindo): fica na tela inicial
+          }
+        }, 300);
+      }),
+    [],
+  );
 
   // Voltou para o app: renova se o token estiver perto de vencer.
   useEffect(() => {
@@ -221,6 +247,8 @@ export function ClienteProvider({ children }) {
 
   const sair = useCallback(async () => {
     const atual = sessao.current;
+    // O aparelho para de receber o push deste cliente (com o token de acesso que ainda vale).
+    tirarPushDoCliente(atual?.token);
     if (atual?.refreshToken) api.sairDaSessao(atual.refreshToken).catch(() => {});
     if (atual?.provedor === 'google') provedores.sairDoGoogle();
     await esquecer();
@@ -272,6 +300,8 @@ export function ClienteProvider({ children }) {
       acabouDeEntrar,
       pulouConfirmar,
       pularConfirmarCelular: () => setPulouConfirmar(true),
+      // Aceite manual: depois do pedido enviado, pede a permissão de notificação e registra o aparelho.
+      ativarAvisosDoPedido: () => registrarPushDoCliente(chamar, { pedirPermissao: true }),
     }),
     [status, cliente, chamar, entrarComGoogle, entrarComApple, enviarCodigoTelefone, entrarComTelefone, sair, atualizarPerfil, excluirConta, aceitarTermos, definirMarketing, abrir, enviarCodigoDaConta, verificarTelefoneDaConta, sairDeTodos, acabouDeEntrar, pulouConfirmar],
   );

@@ -26,7 +26,7 @@ import * as lojaRepo from '../repositories/loja.repository.js';
 import * as usuarioRepo from '../repositories/usuario.repository.js';
 import { criarAlerta } from './alerta.service.js';
 import { pagamentosPadrao } from './pagamento.service.js';
-import { STATUS_ABERTOS } from './pedido.service.js';
+import { STATUS_CANCELAVEIS } from './pedido.service.js';
 
 /** Renova quem vence em menos disto. */
 export const ANTECEDENCIA_RENOVACAO_MS = 30 * 24 * 60 * 60 * 1000;
@@ -56,7 +56,7 @@ export function criarServicoConexaoMp({ mercadoPago, env = process.env, log = co
       lojaRepo.buscarPorId(lojaId),
       conexaoRepo.buscarDaLoja(lojaId),
       conexaoRepo.contarPagamentosPendentes(lojaId),
-      conexaoRepo.contarPedidosPagosAbertos(lojaId, STATUS_ABERTOS),
+      conexaoRepo.contarPedidosPagosAbertos(lojaId, STATUS_CANCELAVEIS),
     ]);
     const status = conexao?.status ?? 'NAO_CONECTADA';
     return {
@@ -140,7 +140,8 @@ export function criarServicoConexaoMp({ mercadoPago, env = process.env, log = co
     // Pedido já pago online e ainda aberto: sem a conexão não haveria como estornar (recusa da loja,
     // cancelamento pelo cliente ou pelo ADMIN). A loja finaliza ou cancela antes. O Pix pendente
     // não conta: esse continua sendo cancelado na desconexão.
-    const abertos = await conexaoRepo.contarPedidosPagosAbertos(lojaId, STATUS_ABERTOS);
+    // Pago esperando o aceite da loja também conta (o estorno precisa do token).
+    const abertos = await conexaoRepo.contarPedidosPagosAbertos(lojaId, STATUS_CANCELAVEIS);
     if (abertos > 0) {
       throw new ErroHttp(
         409,

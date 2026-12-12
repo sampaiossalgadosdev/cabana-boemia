@@ -94,6 +94,11 @@ export const SELECT_PEDIDO = {
   meioOnline: true,
   tipoPagamentoOnline: true,
   aceitoEm: true,
+  // Aceite manual: o prazo e a recusa.
+  aceiteManual: true,
+  aceiteAte: true,
+  recusadoEm: true,
+  motivoRecusa: true,
   valorEntregadorCentavos: true,
   // Chamado do entregador do Taaki (Etapa 2): etapa do cliente e, para a equipe, quem aceitou.
   chamado: {
@@ -261,6 +266,11 @@ export function listarDoDia({ lojaId, dataRef, canais, status, excluirStatus }, 
   });
 }
 
+/** Aceite manual: os pedidos da loja que esperam o aceite, de qualquer dia (o mais antigo primeiro). */
+export function listarAguardandoAceite(lojaId, db = prisma) {
+  return db.pedido.findMany({ where: { lojaId, status: 'AGUARDANDO_ACEITE' }, orderBy: [{ id: 'asc' }], select: SELECT_PEDIDO });
+}
+
 /**
  * Finaliza só se ainda estiver aberto (UPDATE condicionado ao status: duas
  * atendentes finalizando ao mesmo tempo, só uma vence). Devolve o count.
@@ -274,7 +284,7 @@ export async function finalizarSeAberto(id, { formaPagamento, trocoParaCentavos,
 }
 
 export function buscarStatus(id, db = prisma) {
-  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, clienteId: true, entregaPelaLojaEm: true } });
+  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, aceiteManual: true, clienteId: true, entregaPelaLojaEm: true } });
 }
 
 /** Atualiza só se ainda estiver aberto (UPDATE condicionado ao status). Devolve o count. */

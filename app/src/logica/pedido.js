@@ -5,6 +5,7 @@
  * do banco e o pedido devolvido é a fonte da verdade.
  */
 import { TEXTO_ETAPA_CLIENTE } from '@restaurante/shared/chamado';
+import { textoAguardandoAceite, textoDaRecusa } from '@restaurante/shared/aceite';
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
@@ -242,8 +243,13 @@ export function aplicarPrecosNovos(itens, precosNovos, tamanhosPizza = []) {
 
 
 /** Etapas em que o pedido ainda anda (a aba Pedidos consulta de novo a cada 30 s). */
-const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA', 'ATRASADO']);
+const ETAPAS_EM_ANDAMENTO = new Set(['AGUARDANDO_ACEITE', 'AGUARDANDO_LOJA', 'EM_PREPARO', 'CHAMANDO_ENTREGADOR', 'ENTREGADOR_A_CAMINHO', 'SAIU_PARA_ENTREGA', 'ATRASADO']);
 export const INTERVALO_PEDIDOS_MS = 30_000;
+/** Aceite manual: com pedido esperando a loja, a lista e a tela do pedido consultam a cada 15 s. */
+export const INTERVALO_ACEITE_MS = 15_000;
+
+/** O pedido espera a loja aceitar (aceite manual). */
+export const esperandoAceite = (p) => p?.etapa === 'AGUARDANDO_ACEITE';
 
 export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);
 
@@ -254,13 +260,49 @@ export const etapaEmAndamento = (p) => ETAPAS_EM_ANDAMENTO.has(p?.etapa);
  */
 export function consultasDaAbaPedidos({ logado, pedidos }) {
   const carregada = logado && Array.isArray(pedidos);
-  return { aoFocar: carregada, aCada30s: carregada && pedidos.some(etapaEmAndamento) };
+  const emAndamento = carregada && pedidos.some(etapaEmAndamento);
+  return {
+    aoFocar: carregada,
+    aCada30s: emAndamento,
+    // Aceite manual: 15 s enquanto algum pedido espera a loja aceitar.
+    intervaloMs: carregada && pedidos.some(esperandoAceite) ? INTERVALO_ACEITE_MS : INTERVALO_PEDIDOS_MS,
+  };
 }
 
 /** Texto da etapa ("Pronto, chamando entregador"…); null sem etapa (API antiga, aguardando pagamento) e no cancelado. */
 export function textoDaEtapa(p) {
   if (!p?.etapa || p.etapa === 'CANCELADO') return null;
+  // Aceite manual: o horário do prazo e o motivo da recusa (textos do shared).
+  if (p.etapa === 'AGUARDANDO_ACEITE') return textoAguardandoAceite(p.aceiteAte);
+  if (p.etapa === 'RECUSADO' || p.etapa === 'SEM_RESPOSTA') return textoDaRecusa(p.motivoRecusa) ?? TEXTO_ETAPA_CLIENTE[p.etapa];
   return TEXTO_ETAPA_CLIENTE[p.etapa] ?? null;
+}
+
+/**
+ * Topo da tela do pedido enviado (acompanhamento). Aceite automático: "Pedido nº N recebido!" como
+ * sempre. Aceite manual: esperando (relógio e o prazo), aceito, recusado com o motivo ou cancelado
+ * pelo prazo. `tom`: sucesso | espera | erro. `consultar` = continuar consultando a cada 15 s.
+ */
+export function topoDoPedidoEnviado(p) {
+  const n = p.numeroDia ?? p.id;
+  if (p.etapa === 'AGUARDANDO_ACEITE') {
+    return { titulo: `Pedido nº ${n} enviado!`, subtitulo: textoAguardandoAceite(p.aceiteAte), icone: 'time-outline', tom: 'espera', previsao: false, cancelamento: true, consultar: true };
+  }
+  if (p.etapa === 'RECUSADO' || p.etapa === 'SEM_RESPOSTA') {
+    return {
+      titulo: p.etapa === 'SEM_RESPOSTA' ? `Pedido nº ${n} cancelado` : `Pedido nº ${n} não foi aceito`,
+      subtitulo: textoDaEtapa(p),
+      icone: 'close',
+      tom: 'erro',
+      previsao: false,
+      cancelamento: false,
+      consultar: false,
+    };
+  }
+  if (p.status === 'CANCELADO') return { titulo: `Pedido nº ${n} cancelado`, subtitulo: null, icone: 'close', tom: 'erro', previsao: false, cancelamento: false, consultar: false };
+  // Aceite manual já aceito (o prazo existiu): "aceito pela loja".
+  const aceitoAgora = Boolean(p.aceiteAte);
+  return { titulo: aceitoAgora ? `Pedido nº ${n} aceito pela loja!` : `Pedido nº ${n} recebido!`, subtitulo: null, icone: 'checkmark', tom: 'sucesso', previsao: true, cancelamento: true, consultar: false };
 }
 
 /** Atualiza a lista com a primeira página nova sem perder as páginas antigas já carregadas. */

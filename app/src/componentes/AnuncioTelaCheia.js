@@ -30,7 +30,7 @@ export function AnuncioTelaCheia(props) {
   );
 }
 
-function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
+function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink, aoTerminar }) {
   const s = useEstilos(criarEstilos);
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
@@ -44,18 +44,25 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
     setAgora(t);
     setInicio((i) => i ?? t);
   };
-  const avisos = useRef({ aoExibir, aoTocar });
-  avisos.current = { aoExibir, aoTocar };
+  const avisos = useRef({ aoExibir, aoTocar, aoTerminar });
+  avisos.current = { aoExibir, aoTocar, aoTerminar };
+  // A tela de baixo fica sabendo quando o anúncio saiu do caminho (sem anúncio, fechado ou tocado):
+  // o convite das notificações espera por isso.
+  const terminar = () => avisos.current.aoTerminar?.();
 
   useEffect(() => {
-    if (pedidoId == null || jaMostrado.has(pedidoId)) return undefined;
+    if (pedidoId == null) return undefined;
+    if (jaMostrado.has(pedidoId)) {
+      terminar();
+      return undefined;
+    }
     jaMostrado.add(pedidoId);
     let vivo = true;
     escolherAnuncioTelaCheia().then((e) => {
       if (vivo && e) {
         setEscolhido(e);
         setAberto(true);
-      }
+      } else if (vivo) terminar();
     });
     return () => {
       vivo = false;
@@ -100,12 +107,16 @@ function Conteudo({ pedidoId, aoExibir, aoTocar, aoAbrirLoja, abrirLink }) {
   // A imagem que a preparação conseguiu carregar: a vertical ocupa a tela; senão, a faixa 2:1.
   const imagem = escolhido.imagem ?? { url: anuncio.imagem, vertical: false };
   const acao = textoDaAcao(anuncio);
-  const fechar = () => setAberto(false);
+  const fechar = () => {
+    setAberto(false);
+    terminar();
+  };
   const tocar = () => {
     if (!anuncioTocavel(anuncio)) return;
     registrarClique(anuncio.id, 'TELA_CHEIA');
     avisos.current.aoTocar?.(anuncio);
     setAberto(false);
+    terminar();
     if (anuncio.acao.tipo === 'loja') aoAbrirLoja?.(anuncio.acao.caminho);
     else abrirLink?.(anuncio.acao.url);
   };

@@ -122,7 +122,7 @@ describe('handlers IPC', () => {
     await h['pedidos:fila']();
     assert.deepEqual(chamadas[0], ['GET', '/equipe/pedidos?dataRef=hoje']);
     await h['pedidos:listar']('hoje');
-    assert.deepEqual(chamadas[1], ['GET', '/equipe/pedidos?dataRef=hoje&status=todos']);
+    assert.deepEqual(chamadas[1], ['GET', '/equipe/pedidos?dataRef=hoje&status=todos&aguardando=todos']);
   });
 
   test('tempo: 1 a 240 inteiro; vazio/null volta ao padrão', async () => {
@@ -409,8 +409,8 @@ describe('handlers IPC', () => {
       assert.equal((await executar(h[canal], args)).ok, false, `${canal} ${JSON.stringify(args)}`);
     }
     assert.deepEqual(chamadas, [
-      ['GET', '/equipe/pedidos?dataRef=hoje&status=todos'],
-      ['GET', '/equipe/pedidos?dataRef=2026-11-14&status=todos'],
+      ['GET', '/equipe/pedidos?dataRef=hoje&status=todos&aguardando=todos'],
+      ['GET', '/equipe/pedidos?dataRef=2026-11-14&status=todos&aguardando=todos'],
       ['PATCH', '/equipe/pedidos/5/status', { status: 'EM_PREPARO' }],
       ['PATCH', '/equipe/pedidos/5/agendamento', { agendadoPara: '2026-11-15T01:30:00.000Z' }],
     ]);

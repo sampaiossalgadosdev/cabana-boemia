@@ -2,6 +2,8 @@ import { IconeMais, IconeStatus } from '../Icones.jsx';
 import { formatarDataHora, formatarPreco, formatarTelefone, NOME_PAGAMENTO } from '../../lib/formatar.js';
 import {
   aceiteAtrasado,
+  aguardandoAceite,
+  textoDoAceite,
   avisoDoPedido,
   estaAberto,
   faixaPagoOnline,
@@ -30,9 +32,11 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
   const atrasadoNoAceite = aceiteAtrasado(pedido, agora);
   const chamado = textoDoChamado(pedido, agora);
   const avisoFinal = avisoDoPedido(pedido);
+  // Aceite manual: destaque até a loja aceitar ou recusar (o som toca a cada minuto).
+  const esperando = aguardandoAceite(pedido);
 
   return (
-    <li className={`linha-pedido ${novo ? 'linha-pedido--novo' : ''} ${atrasadoNoAceite ? 'linha-pedido--sem-aceite' : ''}`}
+    <li className={`linha-pedido ${novo ? 'linha-pedido--novo' : ''} ${atrasadoNoAceite ? 'linha-pedido--sem-aceite' : ''} ${esperando ? 'linha-pedido--aguardando-aceite' : ''}`}
       onPointerDown={novo ? aoVer : undefined}>
       <div className="linha-pedido__info">
         <p className="linha-pedido__titulo">
@@ -49,6 +53,7 @@ export function LinhaPedido({ pedido, agora, novo, aoAbrir, aoVer }) {
         {faixa && <p className="faixa-online">{faixa}</p>}
         {chamado && <p className={`chamado-entregador chamado-entregador--${chamado.classe}`}>{chamado.texto}</p>}
         {avisoFinal && <p className={`chamado-entregador chamado-entregador--${avisoFinal.classe}`}>{avisoFinal.texto}</p>}
+        {esperando && <p className="aviso-aceite aviso-aceite--manual">{textoDoAceite(pedido, agora)}</p>}
         {semAceite && (
           <p className={`aviso-aceite ${atrasadoNoAceite ? 'aviso-aceite--atrasado' : ''}`}>
             Aguardando o aceite da loja{minutosSemAceite(pedido, agora) > 0 && ` · há ${minutosSemAceite(pedido, agora)} min`}

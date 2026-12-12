@@ -48,9 +48,11 @@ describe('aceite manual no painel do PDV', () => {
   });
 
   test('texto do prazo: faltam N min (até HH:MM em Brasília); vencido = cancelando', () => {
-    assert.equal(textoDoAceite(esperando, new Date('2026-11-14T23:03:00Z')), 'Aguardando aceite · faltam 12 min (até 20:15)');
-    assert.equal(textoDoAceite(esperando, new Date('2026-11-14T23:16:00Z')), 'Aguardando aceite · cancelando por falta de resposta (até 20:15)');
+    assert.equal(textoDoAceite(esperando, new Date('2026-11-14T23:03:00Z')), 'Aceite ou recuse: faltam 12 min (até 20:15)');
+    assert.equal(textoDoAceite(esperando, new Date('2026-11-14T23:16:00Z')), 'Prazo esgotado: cancelando por falta de resposta');
     assert.equal(textoDoAceite({ ...base, status: 'CONFIRMADO' }), null);
+    // Relógio do painel atrasado (anda a cada 30 s): nunca "faltam 16 min".
+    assert.equal(textoDoAceite(esperando, new Date('2026-11-14T22:59:40Z')), 'Aceite ou recuse: faltam 15 min (até 20:15)');
   });
 
   test('som a cada minuto enquanto há pedido esperando; para quando ninguém espera', () => {

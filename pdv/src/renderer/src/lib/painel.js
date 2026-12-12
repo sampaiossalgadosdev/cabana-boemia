@@ -7,7 +7,7 @@ import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
 import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
 import { dinheiroPendente, linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
 import { formatarTelefone } from '@restaurante/shared/telefone';
-import { horaDoPrazo, minutosParaOPrazo, rotuloDoMotivo, TEXTO_SEM_RESPOSTA } from '@restaurante/shared/aceite';
+import { horaDoPrazo, minutosParaOPrazo, PRAZO_ACEITE_MS, rotuloDoMotivo, TEXTO_SEM_RESPOSTA } from '@restaurante/shared/aceite';
 
 /**
  * O painel mostra TODOS os canais menos a comanda do salão (que tem a aba própria) e menos os
@@ -238,13 +238,14 @@ export const temPedidoAguardandoAceite = (pedidos) => pedidos.some(aguardandoAce
 export const deveTocarAceite = (pedidos, ultimoSomMs, agoraMs) =>
   temPedidoAguardandoAceite(pedidos) && agoraMs - (ultimoSomMs ?? 0) >= INTERVALO_SOM_ACEITE_MS;
 
-/** "Aguardando aceite · faltam 12 min (até 20:15)" (null fora do aceite manual). */
+/** "Aceite ou recuse: faltam 12 min (até 20:15)" (null fora do aceite manual; o status já diz "Aguardando aceite"). */
 export function textoDoAceite(p, agora = new Date()) {
   if (!aguardandoAceite(p)) return null;
-  const min = minutosParaOPrazo(p.aceiteAte, agora);
+  // O relógio do painel anda a cada 30 s: nunca mostra mais que o prazo inteiro (15 min).
+  const min = Math.min(minutosParaOPrazo(p.aceiteAte, agora), PRAZO_ACEITE_MS / 60_000);
   const hora = horaDoPrazo(p.aceiteAte);
-  const resta = min > 0 ? `faltam ${min} min` : 'cancelando por falta de resposta';
-  return `Aguardando aceite · ${resta}${hora ? ` (até ${hora})` : ''}`;
+  if (min <= 0) return 'Prazo esgotado: cancelando por falta de resposta';
+  return `Aceite ou recuse: faltam ${min} min${hora ? ` (até ${hora})` : ''}`;
 }
 
 /** Recusado no aceite manual: "Recusado: Produto em falta" / "Cancelado: a loja não respondeu a tempo". */

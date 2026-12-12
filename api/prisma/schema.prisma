@@ -43,6 +43,7 @@ enum CanalPedido {
 
 enum StatusPedido {
   AGUARDANDO_PAGAMENTO // pago online: espera a aprovação; fora do PDV, da fila e do caixa
+  AGUARDANDO_ACEITE // loja com aceite manual: no PDV esperando "Aceitar" ou "Recusar" (15 min); sem impressão
   ABERTO
   CONFIRMADO
   EM_PREPARO // delivery/encomenda: só uso interno do PDV (o cliente não vê)
@@ -144,6 +145,9 @@ model Loja {
   modoEntrega               ModoEntrega      @default(PROPRIO)
   /// A loja aceita pagamento online no app (vale só com a flag global e a conexão CONECTADA).
   pagamentoOnlineAtivo      Boolean          @default(false)
+  /// Aceite dos pedidos do app e do site: automático (padrão) ou manual pelo PDV. Só o ADMIN muda;
+  /// vale para os pedidos criados depois (o pedido grava `aceiteManual`).
+  aceitePedidos             AceitePedidos    @default(AUTOMATICO)
   /// Ordem de produção também nas ilhas SEM impressora própria (sai na principal, junto do ticket).
   /// Desligada: só as ilhas com impressora própria recebem a OP. O salão imprime a OP sempre.
   imprimirOrdemProducao     Boolean          @default(false)
@@ -316,6 +320,7 @@ model Cliente {
   enderecos      Endereco[]
   pedidos        Pedido[]
   refreshTokens  RefreshTokenCliente[]
+  dispositivosPush DispositivoPushCliente[]
   consentimentos Consentimento[]
   usosCampanha   UsoCampanhaFreteGratis[]
   usoCupom       UsoCupomLancamento?
@@ -651,6 +656,13 @@ model Pedido {
   tipoPagamentoOnline            TipoPagamentoOnline?
   /// Aceite da loja (só pedido pago online; CHECK). Depois dele, só o ADMIN cancela.
   aceitoEm                       DateTime?
+  /// Aceite manual (gravado na criação: a loja estava em MANUAL e o pedido é do cliente). Só com
+  /// ele há `aceiteAte` (o prazo de 15 min, preenchido ao entrar em AGUARDANDO_ACEITE) e a recusa
+  /// (`recusadoEm` + `motivoRecusa`, juntos; CHECKs na migration).
+  aceiteManual                   Boolean                @default(false)
+  aceiteAte                      DateTime?
+  recusadoEm                     DateTime?
+  motivoRecusa                   MotivoRecusa?
   /// Taxa de entrega antes do frete grátis (só com entrega; gravada na criação). Base do
   /// crédito da campanha no livro-razão (loja com motoboy próprio).
   taxaEntregaCheiaCentavos       Int?
@@ -1378,6 +1390,23 @@ enum TipoAlerta {
   CHAMADO_SEM_ACEITE // chamado de entregador do Taaki sem aceite no tempo máximo (ou recusado por todos os online)
   SMS_LIMITE // limite global de SMS de verificação (por hora ou por dia) atingido; no máximo um por hora
   AGORA_DENUNCIADO // cliente denunciou uma foto do Agora (story da loja); um aberto por story
+  PEDIDO_SEM_RESPOSTA // loja com aceite manual não aceitou nem recusou em 15 min: pedido cancelado sozinho
+}
+
+/// Aceite dos pedidos do cliente (app e site) na loja: AUTOMATICO (entra confirmado, como sempre)
+/// ou MANUAL (entra AGUARDANDO_ACEITE e a loja aceita ou recusa no PDV). Só o ADMIN muda.
+enum AceitePedidos {
+  AUTOMATICO
+  MANUAL
+}
+
+/// Por que a loja recusou um pedido que aguardava aceite (o cliente vê). SEM_RESPOSTA = o prazo
+/// de 15 min passou sem aceite nem recusa (cancelado pelo sistema).
+enum MotivoRecusa {
+  PRODUTO_EM_FALTA
+  LOJA_FECHANDO
+  OUTRO
+  SEM_RESPOSTA
 }
 
 enum StatusFechamento {
@@ -1966,4 +1995,18 @@ model FechamentoEntregador {
   @@unique([entregadorId, dia])
   @@index([dia])
   @@index([status])
+}
+
+/// Aparelho do cliente para push (aceite, recusa e prazo do aceite manual). Token do Expo único;
+/// o mesmo aparelho em outra conta passa para ela. Apagado no "Sair", no "Sair de todos" e com a conta.
+model DispositivoPushCliente {
+  token        String   @id @db.VarChar(200)
+  clienteId    Int
+  plataforma   String   @db.VarChar(10) // android | ios (CHECK)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  @@index([clienteId])
 }

@@ -49,7 +49,7 @@ export function contarFalhasDeCriacao(lojaId, desde, db = prisma) {
  * mesmo pedido nunca se cruzam (a segunda espera e vê o status novo).
  */
 export async function travarPedido(pedidoId, db) {
-  const [linha] = await db.$queryRaw`SELECT "status"::text AS "status", "lojaId" FROM "Pedido" WHERE "id" = ${pedidoId} FOR UPDATE`;
+  const [linha] = await db.$queryRaw`SELECT "status"::text AS "status", "lojaId", "aceiteManual" FROM "Pedido" WHERE "id" = ${pedidoId} FOR UPDATE`;
   return linha ?? null;
 }
 

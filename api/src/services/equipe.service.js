@@ -17,7 +17,7 @@ import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
 import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
-import { OPCOES_TRANSACAO, pedidoDaEquipe, pagamentoOnlineDoPedido, STATUS_ABERTOS, STATUS_FORA_DO_PDV, ehDaLoja } from './pedido.service.js';
+import { OPCOES_TRANSACAO, pedidoDaEquipe, pagamentoOnlineDoPedido, STATUS_ABERTOS, STATUS_CANCELAVEIS, STATUS_FORA_DO_PDV, ehDaLoja } from './pedido.service.js';
 import { exigirCaixaAberto } from './caixa.service.js';
 import { usarCampanha } from './campanha.service.js';
 import { lancarNaFinalizacao } from './livroRazao.service.js';
@@ -45,7 +45,8 @@ export async function listarPedidosDoDia(lojaId, { dataRef, canais, somenteAbert
     lojaId,
     dataRef: dia,
     canais,
-    status: somenteAbertos ? STATUS_ABERTOS : undefined,
+    // Abertos = também os que esperam o aceite da loja (aceite manual).
+    status: somenteAbertos ? STATUS_CANCELAVEIS : undefined,
     excluirStatus: STATUS_FORA_DO_PDV,
   });
   return { dataRef: dia, pedidos: pedidos.map(pedidoDaEquipe) };

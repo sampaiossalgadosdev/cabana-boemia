@@ -132,6 +132,8 @@ const CAMPOS_EDITAVEIS = [
   'longitude',
   'modoEntrega',
   'aceitaRetirada',
+  // Aceite dos pedidos do app e do site: AUTOMATICO (padrão) ou MANUAL (a loja aceita no PDV).
+  'aceitePedidos',
 ];
 
 /** Loja como o ADMIN vê (cadastro completo, sem a configuração do dia). */

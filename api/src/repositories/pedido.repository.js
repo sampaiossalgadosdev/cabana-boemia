@@ -94,6 +94,11 @@ export const SELECT_PEDIDO = {
   meioOnline: true,
   tipoPagamentoOnline: true,
   aceitoEm: true,
+  // Aceite manual: o prazo e a recusa.
+  aceiteManual: true,
+  aceiteAte: true,
+  recusadoEm: true,
+  motivoRecusa: true,
   valorEntregadorCentavos: true,
   // Chamado do entregador do Taaki (Etapa 2): etapa do cliente e, para a equipe, quem aceitou.
   chamado: {
@@ -274,7 +279,7 @@ export async function finalizarSeAberto(id, { formaPagamento, trocoParaCentavos,
 }
 
 export function buscarStatus(id, db = prisma) {
-  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, clienteId: true, entregaPelaLojaEm: true } });
+  return db.pedido.findUnique({ where: { id }, select: { id: true, lojaId: true, status: true, canal: true, pagoEm: true, meioOnline: true, aceitoEm: true, aceiteManual: true, clienteId: true, entregaPelaLojaEm: true } });
 }
 
 /** Atualiza só se ainda estiver aberto (UPDATE condicionado ao status). Devolve o count. */

@@ -78,9 +78,14 @@ export function criarClienteRoutes({
   r.post('/pedidos', exigirTelefoneCliente, assincrono(c.criarPedido));
   r.post('/pedidos/previa', exigirTelefoneCliente, assincrono(c.previaPedido));
   r.get('/pedidos/:id/pagamento', assincrono(c.situacaoPagamento));
+  // Push do aceite manual (aceito, recusado, prazo).
+  r.put('/aparelho', assincrono(c.registrarAparelho));
+  r.delete('/aparelho', assincrono(c.removerAparelho));
   r.post('/pedidos/:id/cancelar', assincrono(c.cancelarPedido));
   r.post('/pedidos/:id/desistir-pagamento', assincrono(c.desistirPagamento));
   r.get('/pedidos', assincrono(c.listarPedidos));
   r.get('/pedidos/ultimo', assincrono(c.ultimoPedido));
+  // Depois de /pedidos/ultimo (senão o "ultimo" cairia aqui como id).
+  r.get('/pedidos/:id', assincrono(c.obterPedido));
   return r;
 }

@@ -165,6 +165,8 @@ const camposLoja = {
   oculta: z.boolean({ error: 'Escondida: sim ou não' }),
   // "Aceita retirada no balcão" (app e site).
   aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
+  // Aceite dos pedidos do app e do site (só o ADMIN muda; vale para os pedidos novos).
+  aceitePedidos: z.enum(['AUTOMATICO', 'MANUAL'], { error: 'Aceite de pedidos: automático ou manual' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),
   // Pino da loja (os dois juntos; null = apaga): conferido no service (raio da cidade).
   latitude: z.number({ error: 'Posição inválida' }).min(-90).max(90).nullish(),
@@ -177,6 +179,7 @@ const lojaCriarSchema = z.object({
   oculta: camposLoja.oculta.default(false),
   ordem: camposLoja.ordem.default(0),
   aceitaRetirada: camposLoja.aceitaRetirada.default(false),
+  aceitePedidos: camposLoja.aceitePedidos.default('AUTOMATICO'),
   // Turnos iniciais (só os nomes; os horários o dono define em "Turnos e horários").
   turnos: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
 });

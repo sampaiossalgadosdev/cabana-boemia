@@ -55,9 +55,14 @@ import {
   OPCOES_TRANSACAO,
   PRAZO_PIX_MS,
   STATUS_ABERTOS,
+  STATUS_AGUARDANDO_ACEITE,
+  STATUS_CANCELAVEIS,
   STATUS_FORA_DO_PDV,
   entregaPeloTaaki,
+  pedidoJaAceito,
 } from './pedido.service.js';
+import { MOTIVOS_DA_LOJA, PRAZO_ACEITE_MS, textoDaRecusa } from '@restaurante/shared/aceite';
+import { avisarClienteDoPedido } from './pushCliente.service.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
@@ -373,10 +378,13 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
         const numeroDia = await pedidoRepo.proximoNumeroDoDia(linha.lojaId, dia, tx);
         // Cartão: a forma e o tipo reais (crédito, débito, pré-pago, saldo) que o Mercado Pago informou.
         const cartao = pagamento.metodo === 'CARTAO_ONLINE' ? tipoDoPagamento(r.tipo) : null;
+        // Aceite manual (gravado na criação): a loja tem 15 min a partir daqui para aceitar ou recusar.
+        const manual = Boolean(linha.aceiteManual);
         await tx.pedido.update({
           where: { id: pagamento.pedidoId },
           data: {
-            status: 'CONFIRMADO',
+            status: manual ? STATUS_AGUARDANDO_ACEITE : 'CONFIRMADO',
+            ...(manual && { aceiteAte: new Date(agora.getTime() + PRAZO_ACEITE_MS) }),
             numeroDia,
             dataRef: paraCampoData(dia),
             formaPagamento: cartao ? cartao.forma : 'PIX',
@@ -405,7 +413,8 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
           where: { id: pagamento.id },
           data: { status: 'APROVADO', aprovadoEm: agora, dadosMp: resumoMp(r), consultadoEm: agora, mpPaymentId: r.id },
         });
-        const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: linha.lojaId, pedidoId: pagamento.pedidoId, tipo: 'PEDIDO' });
+        // Aceite manual: a impressão só sai no aceite da loja.
+        const trabalho = manual ? null : await ilhaService.criarDocumentos(tx, { lojaId: linha.lojaId, pedidoId: pagamento.pedidoId, tipo: 'PEDIDO' });
         return { situacao: 'APROVADO', lojaId: linha.lojaId, pedido: await pedidoRepo.buscarPorId(pagamento.pedidoId, tx), trabalho };
       }
       if (linha?.status === 'EXPIRADO') {
@@ -435,7 +444,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
 
     if (resultado.situacao === 'APROVADO') {
       emitirParaEquipe(resultado.lojaId, 'pedido:novo', pedidoDaEquipe(resultado.pedido));
-      emitirParaEquipe(resultado.lojaId, 'impressao:nova', resultado.trabalho);
+      if (resultado.trabalho) emitirParaEquipe(resultado.lojaId, 'impressao:nova', resultado.trabalho);
     }
     if (resultado.situacao === 'A_ESTORNAR') {
       // Decisão 8: estorna sozinho (o pedido continua EXPIRADO); falhou = REEMBOLSO_PENDENTE + alerta.
@@ -652,7 +661,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
         },
       });
       const pedido = await tx.pedido.findUnique({ where: { id: atual.pedidoId }, select: { status: true, lojaId: true, numeroDia: true } });
-      if (STATUS_ABERTOS.includes(pedido.status)) {
+      if (STATUS_CANCELAVEIS.includes(pedido.status)) {
         await criarAlerta(
           {
             tipo: 'ESTORNO_EXTERNO',
@@ -698,9 +707,12 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
    * - LOJA: só antes do aceite (depois = 409 CANCELAR_COM_TAAKI);
    * - CLIENTE: só o dono, só antes do aceite (depois = 409 PEDIDO_JA_ACEITO);
    * - ADMIN: a qualquer momento (pedido aberto).
+   * - SISTEMA: o prazo do aceite manual (só com `recusa`).
+   * `recusa` (aceite manual): o motivo da recusa da loja ou do prazo; só vale com o pedido esperando
+   * o aceite (aceito no meio = 409 PEDIDO_JA_ACEITO).
    * Pagamento já todo estornado ou contestado: cancela sem novo estorno.
    */
-  async function cancelarComEstorno(pedidoId, { quem, lojaId = null, clienteId = null, valorCentavos = null, motivo, usuarioId = null, agora = new Date() }) {
+  async function cancelarComEstorno(pedidoId, { quem, lojaId = null, clienteId = null, valorCentavos = null, motivo, usuarioId = null, agora = new Date(), recusa = null }) {
     const { pedido, trabalho, estorno } = await prisma.$transaction(async (tx) => {
       const linha = await pagamentoRepo.travarPedidoParaCancelar(pedidoId, tx);
       if (!linha) throw naoEncontrado();
@@ -712,10 +724,11 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       if (!linha.meioOnline && !taakiDoCliente) {
         throw new ErroHttp(409, 'Este pedido é pago na entrega: para cancelar, fale com a loja pelo WhatsApp.', { codigo: 'CANCELAR_PELO_WHATSAPP' });
       }
-      if (!STATUS_ABERTOS.includes(linha.status)) {
+      if (!STATUS_CANCELAVEIS.includes(linha.status)) {
         if (STATUS_FORA_DO_PDV.includes(linha.status) && quem !== 'ADMIN') throw naoEncontrado();
         throw encerrado(linha.status);
       }
+      if (recusa && linha.status !== STATUS_AGUARDANDO_ACEITE) throw pedidoJaAceito();
       if (taakiDoCliente && linha.temChamado) {
         throw new ErroHttp(409, 'O pedido já está pronto. Fale com a loja.', { codigo: 'PEDIDO_PRONTO' });
       }
@@ -729,7 +742,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       if (pagamento?.status === 'REEMBOLSO_PENDENTE') {
         throw new ErroHttp(409, 'Já há um estorno pendente neste pedido. Resolva em "Pagamentos online".', { codigo: 'ESTORNO_INDISPONIVEL' });
       }
-      const { pedido, trabalho } = await cancelarNaTransacao(tx, linha.lojaId, pedidoId, { usuarioId, agora, peloCliente: quem === 'CLIENTE' });
+      const { pedido, trabalho } = await cancelarNaTransacao(tx, linha.lojaId, pedidoId, { usuarioId, agora, peloCliente: quem === 'CLIENTE', recusa });
       const estorno = linha.meioOnline && ESTORNAVEIS.includes(pagamento?.status)
         ? await reservarEstorno(tx, pagamento, { valorCentavos, motivo, origem: quem === 'ADMIN' ? 'ADMIN' : 'AUTOMATICO', usuarioId })
         : null;
@@ -746,7 +759,10 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
    */
   async function cancelarPelaLoja(lojaId, pedidoId, { usuarioId = null, agora = new Date(), admin = false } = {}) {
     const atual = await pedidoRepo.buscarStatus(pedidoId);
-    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline) return cancelarPedido(lojaId, pedidoId, { usuarioId, agora, admin });
+    // Aceite manual: esperando o aceite, só "Recusar pedido" com o motivo (cancelarPedido recusa com 409).
+    if (!ehDaLoja(atual, lojaId) || !atual.meioOnline || atual.status === STATUS_AGUARDANDO_ACEITE) {
+      return cancelarPedido(lojaId, pedidoId, { usuarioId, agora, admin });
+    }
     return pedidoDaEquipe(await cancelarComEstorno(pedidoId, { quem: 'LOJA', lojaId, motivo: MOTIVO.LOJA, usuarioId, agora }));
   }
 
@@ -764,7 +780,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
     const atual = await pedidoRepo.buscarStatus(pedidoId);
     if (!atual) throw naoEncontrado();
     if (!atual.meioOnline) throw new ErroHttp(409, 'Este pedido não foi pago online.', { codigo: 'NAO_PAGO_ONLINE' });
-    if (STATUS_ABERTOS.includes(atual.status)) {
+    if (STATUS_CANCELAVEIS.includes(atual.status)) {
       return { cancelado: true, pedido: pedidoDaEquipe(await cancelarComEstorno(pedidoId, { quem: 'ADMIN', valorCentavos, motivo, usuarioId, agora })) };
     }
     const estorno = await prisma.$transaction(async (tx) => {
@@ -880,6 +896,106 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       },
       estornos: p.estornos.map(estornoPublico),
     }));
+  }
+
+  // ───────── Aceite manual: recusa da loja e o prazo de 15 min ─────────
+
+  /**
+   * Recusa de um pedido que espera o aceite (loja em MANUAL). `motivo`: PRODUTO_EM_FALTA,
+   * LOJA_FECHANDO ou OUTRO (a loja) ou SEM_RESPOSTA (`sistema`: o prazo passou). Pago online =
+   * estorno total automático (cancelarComEstorno); na entrega = só cancela. Nos dois: estoque,
+   * cupom de lançamento e campanha voltam, sem cupom de cancelamento (nada foi impresso). Depois
+   * do commit, o push ao cliente e, no prazo, o alerta PEDIDO_SEM_RESPOSTA para o ADMIN. Já
+   * aceito = 409 PEDIDO_JA_ACEITO; encerrado = 409 PEDIDO_ENCERRADO; outra loja = 404.
+   */
+  async function recusarPedido(lojaId, pedidoId, { motivo, usuarioId = null, agora = new Date(), sistema = false }) {
+    if (!sistema && !MOTIVOS_DA_LOJA.includes(motivo)) {
+      throw new ErroHttp(400, 'Escolha o motivo da recusa', { codigo: 'VALIDACAO', detalhes: [{ campo: 'motivo', mensagem: 'Escolha o motivo da recusa' }] });
+    }
+    const motivoFinal = sistema ? 'SEM_RESPOSTA' : motivo;
+    const atual = await pedidoRepo.buscarStatus(pedidoId);
+    if (!atual || (!sistema && !ehDaLoja(atual, lojaId))) throw naoEncontrado();
+    if (atual.status !== STATUS_AGUARDANDO_ACEITE) {
+      if (STATUS_ABERTOS.includes(atual.status)) throw pedidoJaAceito();
+      if (STATUS_FORA_DO_PDV.includes(atual.status)) throw naoEncontrado();
+      throw encerrado(atual.status);
+    }
+    let pedido;
+    if (atual.meioOnline) {
+      pedido = await cancelarComEstorno(pedidoId, {
+        quem: sistema ? 'SISTEMA' : 'LOJA',
+        lojaId: atual.lojaId,
+        motivo: textoDaRecusa(motivoFinal),
+        usuarioId,
+        agora,
+        recusa: motivoFinal,
+      });
+    } else {
+      const r = await prisma.$transaction(
+        (tx) => cancelarNaTransacao(tx, atual.lojaId, pedidoId, { usuarioId, agora, recusa: motivoFinal }),
+        OPCOES_TRANSACAO,
+      );
+      avisarCancelamento(atual.lojaId, r.pedido, r.trabalho);
+      pedido = r.pedido;
+    }
+    if (sistema) {
+      // O mesmo mecanismo do alerta de 10 min do pago online (um por pedido).
+      await alertarUmaVez({
+        tipo: 'PEDIDO_SEM_RESPOSTA',
+        lojaId: atual.lojaId,
+        pedidoId,
+        mensagem:
+          `O pedido nº ${pedido.numeroDia ?? pedidoId} da loja ${pedido.loja?.nome ?? atual.lojaId} não foi aceito nem recusado em ` +
+          `15 minutos e foi cancelado sozinho${atual.meioOnline ? ' (o valor volta ao cliente pelo Mercado Pago)' : ''}. Fale com a loja.`,
+      }).catch((err) => log.warn(`[aceite] alerta do pedido ${pedidoId}: ${textoDoErro(err)}`));
+    }
+    void avisarClienteDoPedido(pedido, sistema ? 'SEM_RESPOSTA' : 'RECUSADO');
+    return pedido;
+  }
+
+  /** Cancela os pedidos que esperam o aceite com o prazo vencido (motivo SEM_RESPOSTA). Devolve quantos. */
+  async function expirarAceitesVencidos(agora = new Date()) {
+    const vencidos = await prisma.pedido.findMany({
+      where: { status: STATUS_AGUARDANDO_ACEITE, aceiteAte: { lte: agora } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    let cancelados = 0;
+    for (const { id } of vencidos) {
+      try {
+        await recusarPedido(null, id, { sistema: true, agora });
+        cancelados += 1;
+      } catch (err) {
+        // Aceito ou recusado no mesmo instante (409): quem chegou primeiro vence; nada a fazer.
+        if (err?.status !== 409) log.warn(`[aceite] prazo do pedido ${id}: ${textoDoErro(err)}`);
+      }
+    }
+    return cancelados;
+  }
+
+  /**
+   * Rotina do prazo do aceite manual: ao iniciar (pega os que venceram com o servidor fora) e a cada
+   * 30 s (o cancelamento sai no máximo uns 30 s depois dos 15 min). Independe do Mercado Pago.
+   * O UPDATE condicionado do cancelamento protege contra o aceite simultâneo e mais de uma réplica.
+   */
+  function iniciarRotinaAceite({ intervaloMs = 30_000 } = {}) {
+    let rodando = false;
+    const rodar = async () => {
+      if (rodando) return;
+      rodando = true;
+      try {
+        const n = await expirarAceitesVencidos(new Date());
+        if (n) log.warn(`[aceite] ${n} pedido(s) cancelado(s): a loja não respondeu em 15 min`);
+      } catch (err) {
+        log.warn(`[aceite] rotina do prazo falhou: ${textoDoErro(err)}`);
+      } finally {
+        rodando = false;
+      }
+    };
+    void rodar();
+    const timer = setInterval(rodar, intervaloMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
   }
 
   /** Rotina: pedidos pagos online há 10 minutos sem aceite = alerta para o ADMIN (um por pedido). */
@@ -1273,6 +1389,10 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
     resolverEstornoPorFora,
     listarParaAdmin,
     alertarSemAceite,
+    // Aceite manual
+    recusarPedido,
+    expirarAceitesVencidos,
+    iniciarRotinaAceite,
   };
 }
 

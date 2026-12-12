@@ -52,6 +52,8 @@ import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
 import * as ilhaService from './ilha.service.js';
 import { conferirSemPendencia } from './insumoDiario.service.js';
+import { PRAZO_ACEITE_MS } from '@restaurante/shared/aceite';
+import { avisarClienteDoPedido } from './pushCliente.service.js';
 
 /** APP: o app Taaki Delivery (antes ia como SITE). Fica por último: a ordem dos relatórios não muda. */
 export const CANAIS = ['SITE', 'WHATSAPP', 'SALAO', 'APP'];
@@ -109,7 +111,8 @@ export const entregaPeloTaaki = (p) => p.valorEntregadorCentavos != null && Bool
  * - Os outros: pago online, aberto e sem o aceite da loja (Etapa 5 do pagamento).
  */
 export const clientePodeCancelar = (p) => {
-  if (!STATUS_ABERTOS.includes(p.status)) return false;
+  // Aceite manual: esperando a loja, valem as mesmas regras de hoje (pago online ou entrega pelo Taaki).
+  if (!STATUS_ABERTOS.includes(p.status) && p.status !== 'AGUARDANDO_ACEITE') return false;
   if (entregaPeloTaaki(p)) return !p.chamado && (!p.meioOnline || pagamentoOnlineDoPedido(p)?.situacao === 'PAGO');
   return pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && !p.aceitoEm;
 };
@@ -131,6 +134,19 @@ const STATUS_INICIAL = { SITE: 'CONFIRMADO', APP: 'CONFIRMADO', WHATSAPP: 'CONFI
  * EM_PREPARO e SAIU_ENTREGA: andamento do delivery/encomenda, só no PDV.
  */
 export const STATUS_ABERTOS = ['ABERTO', 'CONFIRMADO', 'EM_PREPARO', 'SAIU_ENTREGA'];
+
+/**
+ * Aceite manual (loja em MANUAL, pedido do cliente): no PDV esperando "Aceitar" ou "Recusar". Fora
+ * de STATUS_ABERTOS de propósito (não finaliza, não muda status, não chama entregador); entra só
+ * onde precisa: cancelamento, a lista "abertos" da equipe e o "cliente pode cancelar".
+ */
+export const STATUS_AGUARDANDO_ACEITE = 'AGUARDANDO_ACEITE';
+
+/** Pode ser cancelado (pela loja, pelo cliente, pelo ADMIN ou pelo prazo do aceite). */
+export const STATUS_CANCELAVEIS = [STATUS_AGUARDANDO_ACEITE, ...STATUS_ABERTOS];
+
+/** O pedido do cliente entra esperando o aceite da loja? (loja em MANUAL; app e site) */
+export const entraAguardandoAceite = (loja, canal) => ehCanalDoCliente(canal) && loja?.aceitePedidos === 'MANUAL';
 
 /** Status que a equipe escolhe no painel (delivery/encomenda abertos). */
 export const STATUS_ANDAMENTO = ['ABERTO', 'EM_PREPARO', 'SAIU_ENTREGA'];
@@ -518,6 +534,9 @@ export function pedidoPublico(p) {
     // Pago online (Etapa 5): meio, situação (pago, estornado…), aceite da loja e se o cliente ainda cancela pelo app.
     pagamentoOnline: pagamentoOnlineDoPedido(p),
     aceitoEm: p.aceitoEm ?? null,
+    // Aceite manual: prazo da loja (AGUARDANDO_ACEITE) e o motivo da recusa ou do prazo (cancelado).
+    aceiteAte: p.aceiteAte ?? null,
+    motivoRecusa: p.motivoRecusa ?? null,
     podeCancelar: clientePodeCancelar(p),
     // Etapa do pedido para o cliente (Aguardando a loja → … → Entregue; Etapa 2 dos entregadores).
     ...(p.canal !== 'SALAO' && { etapa: etapaDoCliente(p) }),
@@ -824,7 +843,7 @@ export async function criarPedido({
   // nada vai à equipe até a aprovação (pagamento.service).
   if (!resultado.pagamentoId) {
     emitirParaEquipe(lojaId, 'pedido:novo', pedidoDaEquipe(resultado.pedido));
-    emitirParaEquipe(lojaId, 'impressao:nova', resultado.trabalho);
+    if (resultado.trabalho) emitirParaEquipe(lojaId, 'impressao:nova', resultado.trabalho);
   }
   return { pedido: pedidoPublico(resultado.pedido), criado: true };
 }
@@ -1079,6 +1098,9 @@ async function criarNaTransacao(tx, d) {
   //    (Decisão 6); até lá o dia é o da criação e é trocado pelo da aprovação.
   const dia = diaOperacional(d.agora, horaViradaDe(config));
   const numeroDia = d.pagamentoOnline ? null : await pedidoRepo.proximoNumeroDoDia(d.lojaId, dia, tx);
+  // Aceite manual (gravado no pedido: mudar o modo da loja não mexe nos que já existem). Pago
+  // online: o prazo começa na aprovação (pagamento.service).
+  const aceiteManual = entraAguardandoAceite(config, d.canal);
 
   // 7. Pedido com snapshots e a divisão da taxa (só com entregador da plataforma).
   const { id: pedidoId } = await pedidoRepo.criarPedido(
@@ -1087,7 +1109,9 @@ async function criarNaTransacao(tx, d) {
       numeroDia,
       dataRef: paraCampoData(dia),
       canal: d.canal,
-      status: d.pagamentoOnline ? 'AGUARDANDO_PAGAMENTO' : STATUS_INICIAL[d.canal],
+      status: d.pagamentoOnline ? 'AGUARDANDO_PAGAMENTO' : aceiteManual ? STATUS_AGUARDANDO_ACEITE : STATUS_INICIAL[d.canal],
+      aceiteManual,
+      aceiteAte: aceiteManual && !d.pagamentoOnline ? new Date(d.agora.getTime() + PRAZO_ACEITE_MS) : null,
       clienteId: d.cliente?.id ?? null,
       nomeCliente: d.cliente?.nome ?? (d.mesaRotulo ? `Mesa ${d.mesaRotulo}` : 'Cliente'),
       telefone: d.cliente?.telefone ?? null,
@@ -1176,8 +1200,9 @@ async function criarNaTransacao(tx, d) {
     );
     return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho: null, pagamentoId, split };
   }
-  // Cupom completo na principal e um documento por ilha com impressora própria.
-  const trabalho = await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', agora: d.agora });
+  // Cupom completo na principal e um documento por ilha com impressora própria. Aceite manual:
+  // nada imprime antes do aceite (aceitarPedido cria os documentos).
+  const trabalho = aceiteManual ? null : await ilhaService.criarDocumentos(tx, { lojaId: d.lojaId, pedidoId, tipo: 'PEDIDO', agora: d.agora });
 
   return { pedido: await pedidoRepo.buscarPorId(pedidoId, tx), trabalho, pagamentoId: null, split };
 }
@@ -1353,6 +1378,13 @@ export async function pedidosDoCliente(clienteId, { antesDeId, lojaId } = {}) {
   };
 }
 
+/** Um pedido do próprio cliente (acompanhamento no app); de outro cliente ou inexistente = 404. */
+export async function pedidoDoCliente(clienteId, id) {
+  const p = await pedidoRepo.buscarPorId(id);
+  if (!p || p.clienteId !== clienteId) throw pedidoNaoEncontrado();
+  return pedidoPublico(p);
+}
+
 /** Último pedido do cliente NA LOJA (para "Repetir último pedido"), ou null. */
 export async function ultimoPedidoDoCliente(clienteId, lojaId) {
   const p = await pedidoRepo.ultimoDoCliente(clienteId, lojaId);
@@ -1430,6 +1462,13 @@ function pedidoEncerrado(status) {
   });
 }
 
+/** Aceite manual: recusar (ou o prazo) um pedido que já foi aceito no meio. */
+export const pedidoJaAceito = () => new ErroHttp(409, 'Este pedido já foi aceito.', { codigo: 'PEDIDO_JA_ACEITO' });
+
+/** Aceite manual: o pedido esperando aceite só sai com "Recusar pedido" (com o motivo). */
+const recusarComMotivo = () =>
+  new ErroHttp(409, 'Este pedido espera o aceite da loja: use "Recusar pedido" e escolha o motivo.', { codigo: 'RECUSAR_COM_MOTIVO' });
+
 /**
  * Andamento do delivery/encomenda (Em aberto, Em preparo, Saiu para entrega).
  * Só pedido do site/WhatsApp (comanda do salão = 404); UPDATE condicionado
@@ -1468,9 +1507,32 @@ export async function alterarStatus(lojaId, id, status, agora = new Date()) {
  * `SEM_ACEITE`; já aceito = devolve como está (idempotente); encerrado = 409.
  */
 export async function aceitarPedido(lojaId, id, agora = new Date()) {
+  let trabalho = null;
+  let aceitouManual = false;
   const pedido = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId)) throw pedidoNaoEncontrado();
+    // Aceite manual: AGUARDANDO_ACEITE → CONFIRMADO (UPDATE condicionado: o prazo ao mesmo tempo
+    // vence um só). Só agora a impressão (ticket e ilhas). Pago online: também o aceite de hoje.
+    if (atual.status === STATUS_AGUARDANDO_ACEITE) {
+      const { count } = await tx.pedido.updateMany({
+        where: { id, status: STATUS_AGUARDANDO_ACEITE },
+        data: { status: 'CONFIRMADO', ...(atual.meioOnline && { aceitoEm: agora }) },
+      });
+      if (count === 0) {
+        const agoraStatus = (await pedidoRepo.buscarStatus(id, tx)).status;
+        if (!STATUS_ABERTOS.includes(agoraStatus)) throw pedidoEncerrado(agoraStatus);
+        return pedidoRepo.buscarPorId(id, tx); // aceito por outro computador no mesmo instante
+      }
+      trabalho = await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'PEDIDO', agora });
+      aceitouManual = true;
+      return pedidoRepo.buscarPorId(id, tx);
+    }
+    // Aceite manual em dinheiro já resolvido: aceito = devolve como está; cancelado (recusa/prazo) = 409.
+    if (atual.aceiteManual && !atual.meioOnline) {
+      if (!STATUS_ABERTOS.includes(atual.status)) throw pedidoEncerrado(atual.status);
+      return pedidoRepo.buscarPorId(id, tx);
+    }
     if (!atual.meioOnline) {
       throw new ErroHttp(409, 'Só pedido pago online precisa de aceite', { codigo: 'SEM_ACEITE' });
     }
@@ -1485,6 +1547,8 @@ export async function aceitarPedido(lojaId, id, agora = new Date()) {
   }, OPCOES_TRANSACAO);
   const equipe = pedidoDaEquipe(pedido);
   emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
+  if (trabalho) emitirParaEquipe(lojaId, 'impressao:nova', trabalho);
+  if (aceitouManual) void avisarClienteDoPedido(pedido, 'ACEITO');
   return equipe;
 }
 
@@ -1533,6 +1597,7 @@ export async function cancelarPedido(lojaId, id, { usuarioId = null, agora = new
   const { pedido, trabalho } = await prisma.$transaction(async (tx) => {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     // Pago online cancela pelo serviço de pagamentos (estorno; pagamento.service.cancelarPelaLoja).
+    if (ehDaLoja(atual, lojaId) && atual.status === STATUS_AGUARDANDO_ACEITE) throw recusarComMotivo();
     if (ehDaLoja(atual, lojaId) && atual.meioOnline) {
       throw new ErroHttp(409, 'Pedido pago online: cancele pelo painel (o valor volta ao cliente).', { codigo: 'CANCELAR_COM_ESTORNO' });
     }
@@ -1559,14 +1624,20 @@ export async function cancelarNaTransacao(
   tx,
   lojaId,
   id,
-  { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false, permitirDinheiroComEntregador = false } = {},
+  { usuarioId = null, agora = new Date(), devolucao = false, peloCliente = false, permitirDinheiroComEntregador = false, recusa = null } = {},
 ) {
-  const count = await pedidoRepo.cancelarSeAberto(lojaId, id, agora, STATUS_ABERTOS, tx);
+  // Aceite manual: a linha travada diz se o pedido ainda esperava o aceite (nada foi impresso: sem
+  // cupom de cancelamento). `recusa` (motivo) = recusa da loja ou o prazo: só vale esperando o aceite.
+  const [antes] = await tx.$queryRaw`SELECT "status"::text AS "status" FROM "Pedido" WHERE "id" = ${id} FOR UPDATE`;
+  const esperavaAceite = antes?.status === STATUS_AGUARDANDO_ACEITE;
+  const count = await pedidoRepo.cancelarSeAberto(lojaId, id, agora, recusa ? [STATUS_AGUARDANDO_ACEITE] : STATUS_CANCELAVEIS, tx);
   if (count === 0) {
     const atual = await pedidoRepo.buscarStatus(id, tx);
     if (!ehDaLoja(atual, lojaId)) throw pedidoNaoEncontrado();
+    if (recusa && STATUS_ABERTOS.includes(atual.status)) throw pedidoJaAceito();
     throw pedidoEncerrado(atual.status);
   }
+  if (recusa) await tx.pedido.update({ where: { id }, data: { recusadoEm: agora, motivoRecusa: recusa } });
   if (peloCliente) await tx.pedido.update({ where: { id }, data: { canceladoPeloCliente: true } });
   // Trava a linha do chamado ANTES de ler (ordem pedido → chamado, a mesma da entrega): um aceite ao
   // mesmo tempo ou termina antes (e este cancelamento o vê: ocorrência + aviso ao entregador) ou
@@ -1623,8 +1694,9 @@ export async function cancelarNaTransacao(
   await estornarDoPedido(tx, id, { usuarioId, agora });
 
   const pedido = await pedidoRepo.buscarPorId(id, tx);
-  const trabalho =
-    pedido.canal === 'SALAO'
+  const trabalho = esperavaAceite
+    ? null
+    : pedido.canal === 'SALAO'
       ? ((await ilhaService.avisarItensCancelados(tx, { lojaId, pedidoId: id, itemIds: pedido.itens.map((i) => i.id), usuarioId }))[0] ?? null)
       : await ilhaService.criarDocumentos(tx, { lojaId, pedidoId: id, tipo: 'CANCELAMENTO', usuarioId });
   return { pedido, trabalho };

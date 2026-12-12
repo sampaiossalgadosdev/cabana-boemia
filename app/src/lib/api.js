@@ -282,6 +282,16 @@ export const buscarUltimoPedido = (token, lojaSlug) =>
 export const listarPedidos = (token, antesDeId) =>
   requisitar('GET', `/cliente/pedidos${antesDeId ? `?antesDeId=${antesDeId}` : ''}`, { token });
 
+/** GET /cliente/pedidos/:id → { pedido } (acompanhamento do pedido: aceite manual da loja). */
+export const obterPedido = (token, pedidoId) => requisitar('GET', `/cliente/pedidos/${pedidoId}`, { token });
+
+/** PUT /cliente/aparelho { token, plataforma } (204): push do pedido (aceito, recusado, prazo). */
+export const registrarAparelhoCliente = (token, { tokenPush, plataforma }) =>
+  requisitar('PUT', '/cliente/aparelho', { token, corpo: { token: tokenPush, plataforma } });
+
+/** DELETE /cliente/aparelho { token } (204): ao sair, o aparelho para de receber o push deste cliente. */
+export const removerAparelhoCliente = (token, tokenPush) => requisitar('DELETE', '/cliente/aparelho', { token, corpo: { token: tokenPush } });
+
 // ───────── Área do entregador do Taaki (login da equipe: e-mail e senha) ─────────
 
 // ───── Parceiro (loja ou entregador): a mesma sessão da equipe (/auth) ─────

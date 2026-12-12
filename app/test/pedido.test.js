@@ -192,9 +192,9 @@ test('aplicarPrecosNovos (409 PRECO_ALTERADO): atualiza o carrinho e lista o que
 // Lista Pedidos que não atualizava sozinha (testes no aparelho, 06 a 08/12/2026).
 test('aba Pedidos: recarrega ao focar e ao voltar ao app com a lista carregada; a cada 30 s só com pedido em andamento', async () => {
   const { consultasDaAbaPedidos } = await import('../src/logica/pedido.js');
-  assert.deepEqual(consultasDaAbaPedidos({ logado: false, pedidos: [] }), { aoFocar: false, aCada30s: false });
-  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: null }), { aoFocar: false, aCada30s: false }, 'a primeira carga é a da montagem');
-  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [] }), { aoFocar: true, aCada30s: false }, 'sem pedido ainda: o novo aparece ao focar');
-  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [{ etapa: 'ENTREGUE' }] }), { aoFocar: true, aCada30s: false });
-  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [{ etapa: 'ENTREGUE' }, { etapa: 'EM_PREPARO' }] }), { aoFocar: true, aCada30s: true });
+  assert.deepEqual(consultasDaAbaPedidos({ logado: false, pedidos: [] }), { aoFocar: false, aCada30s: false, intervaloMs: 30_000 });
+  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: null }), { aoFocar: false, aCada30s: false, intervaloMs: 30_000 }, 'a primeira carga é a da montagem');
+  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [] }), { aoFocar: true, aCada30s: false, intervaloMs: 30_000 }, 'sem pedido ainda: o novo aparece ao focar');
+  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [{ etapa: 'ENTREGUE' }] }), { aoFocar: true, aCada30s: false, intervaloMs: 30_000 });
+  assert.deepEqual(consultasDaAbaPedidos({ logado: true, pedidos: [{ etapa: 'ENTREGUE' }, { etapa: 'EM_PREPARO' }] }), { aoFocar: true, aCada30s: true, intervaloMs: 30_000 });
 });

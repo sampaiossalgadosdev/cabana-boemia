@@ -1,24 +1,66 @@
-import { useEffect } from 'react';
-import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useUltimoPedido } from '../../estado/UltimoPedido.js';
 import { useCardapio } from '../../estado/Cardapio.js';
 import { formatarPreco } from '../../logica/dinheiro.js';
-import { linkCancelamento, rotuloPagamento, textoTaxa } from '../../logica/pedido.js';
+import { INTERVALO_ACEITE_MS, linkCancelamento, rotuloPagamento, textoTaxa, topoDoPedidoEnviado } from '../../logica/pedido.js';
+import { avisoDoPedidoOnline } from '../../logica/pagamento.js';
+import { useCliente } from '../../estado/Cliente.js';
+import * as api from '../../lib/api.js';
+import { aoReceberNotificacao } from '../../lib/notificacoes.js';
 import { Botao } from '../../componentes/basicos.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
 import { TextoPizza } from '../../componentes/Pizza.js';
 import { AnuncioTelaCheia } from '../../componentes/AnuncioTelaCheia.js';
 
-/** Sucesso (como PedidoEnviado.jsx do site): número, previsão, itens, total e cancelamento pelo WhatsApp. */
+/**
+ * Sucesso (como PedidoEnviado.jsx do site): número, previsão, itens, total e cancelamento pelo
+ * WhatsApp. Aceite manual da loja: vira o acompanhamento ("Esperando a loja aceitar (até HH:MM)",
+ * consultando a cada 15 s) até o aceite, a recusa (com o motivo) ou o prazo; e pede a permissão de
+ * notificação para avisar o cliente com o app fechado.
+ */
 export default function TelaPedidoEnviado() {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const { bottom } = useSafeAreaInsets();
-  const { pedidoEnviado: pedido } = useUltimoPedido();
+  const { pedidoEnviado: pedido, setPedidoEnviado } = useUltimoPedido();
+  const { chamar, ativarAvisosDoPedido } = useCliente();
+  const topo = pedido ? topoDoPedidoEnviado(pedido) : null;
+  const consultar = Boolean(topo?.consultar);
+
+  // Aceite manual: pede a permissão de notificação (uma vez por pedido; o sistema só pergunta uma vez).
+  const pediuAvisos = useRef(null);
+  useEffect(() => {
+    if (!pedido?.id || !consultar || pediuAvisos.current === pedido.id) return;
+    pediuAvisos.current = pedido.id;
+    ativarAvisosDoPedido?.();
+  }, [pedido?.id, consultar, ativarAvisosDoPedido]);
+
+  // Aceite manual: consulta a cada 15 s, ao voltar para o app e quando o aviso chega com o app aberto.
+  useEffect(() => {
+    if (!pedido?.id || !consultar) return undefined;
+    const id = pedido.id;
+    const atualizar = async () => {
+      try {
+        const r = await chamar((token) => api.obterPedido(token, id));
+        if (r?.pedido) setPedidoEnviado((atual) => (atual?.id === id ? { ...atual, ...r.pedido } : atual));
+      } catch {
+        // sem rede: tenta de novo na próxima
+      }
+    };
+    const t = setInterval(atualizar, INTERVALO_ACEITE_MS);
+    const sub = AppState.addEventListener('change', (e) => e === 'active' && atualizar());
+    const pararAviso = aoReceberNotificacao((d) => d.tipo === 'pedido-cliente' && d.pedidoId === id && atualizar());
+    return () => {
+      clearInterval(t);
+      sub.remove();
+      pararAviso();
+    };
+  }, [pedido?.id, consultar, chamar, setPedidoEnviado]);
   // Cancelamento pelo WhatsApp DA LOJA do pedido (a configuração dela veio com o cardápio).
   const { loja } = useCardapio();
   const whatsapp = loja?.whatsapp ?? '';
@@ -48,14 +90,23 @@ export default function TelaPedidoEnviado() {
     );
   }
 
-  const link = whatsapp ? linkCancelamento(whatsapp, pedido.numeroDia, pedido.nomeCliente) : null;
+  const link = whatsapp && topo.cancelamento ? linkCancelamento(whatsapp, pedido.numeroDia, pedido.nomeCliente) : null;
+  const avisoOnline = avisoDoPedidoOnline(pedido, formatarPreco);
+  const fundoSelo = topo.tom === 'erro' ? tema.cores.erro : topo.tom === 'espera' ? tema.cores.acao : tema.cores.sucesso;
+  const corIcone = topo.tom === 'erro' ? tema.cores.textoInverso : tema.cores.textoAcao;
   return (
     <ScrollView style={s.tela} contentContainerStyle={[s.conteudo, { paddingBottom: bottom + 24 }]}>
-      <View style={s.selo}>
-        <Ionicons name="checkmark" size={44} color={tema.cores.textoAcao} />
+      <View style={[s.selo, { backgroundColor: fundoSelo }]}>
+        <Ionicons name={topo.icone} size={44} color={corIcone} />
       </View>
-      <Text style={s.titulo} accessibilityRole="header">{`Pedido nº ${pedido.numeroDia} recebido!`}</Text>
-      {pedido.tempoEstimadoMin != null && (
+      <Text style={s.titulo} accessibilityRole="header">{topo.titulo}</Text>
+      {topo.subtitulo ? (
+        <Text style={[s.tempo, topo.tom === 'erro' && s.textoErro]} accessibilityLiveRegion="polite">
+          {topo.subtitulo}
+        </Text>
+      ) : null}
+      {avisoOnline && topo.tom === 'erro' ? <Text style={s.tempo}>{avisoOnline.texto}</Text> : null}
+      {topo.previsao && pedido.tempoEstimadoMin != null && (
         <Text style={s.tempo}>
           Previsão de entrega: <Text style={s.forte}>{`cerca de ${pedido.tempoEstimadoMin} min`}</Text>
         </Text>
@@ -107,7 +158,7 @@ export default function TelaPedidoEnviado() {
       {link ? (
         <Botao titulo="Deseja cancelar seu pedido?" variante="texto" onPress={() => Linking.openURL(link)} bloco estilo={{ marginTop: 4 }} />
       ) : (
-        whatsapp === '' && <Text style={[s.nota, { textAlign: 'center' }]}>Para cancelar, fale com o restaurante.</Text>
+        whatsapp === '' && topo.cancelamento && <Text style={[s.nota, { textAlign: 'center' }]}>Para cancelar, fale com o restaurante.</Text>
       )}
       {/* Anúncio em tela cheia por cima (o pedido já está registrado); pulado sem anúncio no ar. */}
       <AnuncioTelaCheia
@@ -141,6 +192,7 @@ const criarEstilos = (t) =>
     },
     titulo: { fontSize: t.fontes.tamanho.titulo, fontWeight: t.fontes.peso.pesado, color: t.cores.texto, textAlign: 'center', marginTop: 12 },
     tempo: { fontSize: t.fontes.tamanho.medio, color: t.cores.texto, textAlign: 'center', marginTop: 6 },
+    textoErro: { color: t.cores.erro, fontWeight: t.fontes.peso.forte },
     forte: { fontWeight: t.fontes.peso.forte, color: t.cores.texto, fontSize: t.fontes.tamanho.medio },
     cartao: {
       backgroundColor: t.cores.superficie,

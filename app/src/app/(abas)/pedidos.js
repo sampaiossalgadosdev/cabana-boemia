@@ -17,6 +17,7 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 import { LogoLoja } from '../../componentes/Loja.js';
 import { LOJA_DA_SACOLA_ANTIGA } from '../../logica/lojas.js';
 import { avisoDoPedidoOnline, mensagemDoCancelamento, textoDoCancelamento } from '../../logica/pagamento.js';
+import { aoReceberNotificacao } from '../../lib/notificacoes.js';
 
 const ERRO_GENERICO = 'Não foi possível carregar seus pedidos. Confira sua conexão e tente de novo.';
 
@@ -136,7 +137,7 @@ export default function Pedidos() {
   // A primeira página de novo, sem perder as antigas: ao focar a aba, ao voltar para o app e, com
   // pedido em andamento, a cada 30 s (a etapa muda sozinha). Antes só carregava ao montar a aba,
   // e o pedido novo só aparecia puxando.
-  const { aoFocar, aCada30s } = consultasDaAbaPedidos({ logado: status === 'logado', pedidos });
+  const { aoFocar, aCada30s, intervaloMs } = consultasDaAbaPedidos({ logado: status === 'logado', pedidos });
   const atualizarPrimeira = useCallback(async () => {
     try {
       const r = await chamar((token) => api.listarPedidos(token));
@@ -159,9 +160,18 @@ export default function Pedidos() {
   useFocusEffect(
     useCallback(() => {
       if (!aCada30s) return undefined;
-      const t = setInterval(atualizarPrimeira, INTERVALO_PEDIDOS_MS);
+      // 30 s; aceite manual: 15 s enquanto algum pedido espera a loja aceitar.
+      const t = setInterval(atualizarPrimeira, intervaloMs ?? INTERVALO_PEDIDOS_MS);
       return () => clearInterval(t);
-    }, [aCada30s, atualizarPrimeira]),
+    }, [aCada30s, intervaloMs, atualizarPrimeira]),
+  );
+  // Aviso do pedido chegou com o app aberto (aceito, recusado, sem resposta): atualiza na hora.
+  useEffect(
+    () =>
+      aoReceberNotificacao(({ tipo }) => {
+        if (tipo === 'pedido-cliente' && podeAoFocar.current) atualizarPrimeira();
+      }),
+    [atualizarPrimeira],
   );
 
   let corpo;

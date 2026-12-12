@@ -228,7 +228,8 @@ export function avisoDoPedidoOnline(pedido, formatar = (c) => `R$ ${(c / 100).to
   const p = pedido?.pagamentoOnline;
   if (!p) return null;
   const volta = VOLTA[p.meio] ?? VOLTA.PIX;
-  if (pedido.podeCancelar && !pedido.aceitoEm) return { tipo: 'aguardando', texto: 'Pago. Aguardando a loja aceitar.' };
+  // Aceite manual: a etapa já diz "Esperando a loja aceitar (até HH:MM)"; o aviso antigo some.
+  if (pedido.podeCancelar && !pedido.aceitoEm && pedido.etapa !== 'AGUARDANDO_ACEITE') return { tipo: 'aguardando', texto: 'Pago. Aguardando a loja aceitar.' };
   if (pedido.status === 'CANCELADO') {
     if (p.situacao === 'ESTORNADO') return { tipo: 'estorno', texto: `Pedido cancelado e estornado. ${volta}` };
     if (p.situacao === 'ESTORNADO_PARCIAL') {

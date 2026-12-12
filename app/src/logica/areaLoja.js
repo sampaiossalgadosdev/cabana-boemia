@@ -108,8 +108,10 @@ export const ABAS_DE_PEDIDOS = [
   { id: 'salao', titulo: 'Salão' },
 ];
 
-const STATUS_ABERTOS = ['ABERTO', 'CONFIRMADO', 'EM_PREPARO', 'SAIU_ENTREGA'];
+// Aceite manual: o pedido esperando o aceite (no PDV) também está em andamento (só leitura aqui).
+const STATUS_ABERTOS = ['AGUARDANDO_ACEITE', 'ABERTO', 'CONFIRMADO', 'EM_PREPARO', 'SAIU_ENTREGA'];
 export const NOME_STATUS = {
+  AGUARDANDO_ACEITE: 'Aguardando aceite',
   ABERTO: 'Em aberto',
   CONFIRMADO: 'Em aberto',
   EM_PREPARO: 'Em preparo',

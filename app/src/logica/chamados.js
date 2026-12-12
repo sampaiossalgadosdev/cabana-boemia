@@ -112,7 +112,8 @@ export function contatosDoAceito(a) {
  * campos soltos). → `{ tipo, pedidoId } | null`. Etapa 3: 'refacao-pronta' (alarme do pedido refeito)
  * e 'pedido-cancelado' (o cliente ou a loja cancelou com ele a caminho).
  */
-export const TIPOS_NOTIFICACAO = ['chamado', 'chamado-removido', 'refacao-pronta', 'pedido-cancelado'];
+// `pedido-cliente`: push do cliente no aceite manual (aceito, recusado, sem resposta da loja).
+export const TIPOS_NOTIFICACAO = ['chamado', 'chamado-removido', 'refacao-pronta', 'pedido-cancelado', 'pedido-cliente'];
 
 export function dadosDaNotificacao(origem) {
   let d = origem ?? null;

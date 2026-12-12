@@ -140,6 +140,21 @@ export async function configurarNotificacoes() {
 }
 
 /**
+ * Situação da permissão de notificação, sem perguntar: `{ status, canAskAgain }`, ou null sem push no
+ * build (Expo Go, web). Nunca lança.
+ */
+export async function situacaoDaPermissao() {
+  const N = notificacoes();
+  if (!N) return null;
+  try {
+    const { status, canAskAgain } = await N.getPermissionsAsync();
+    return { status, canAskAgain: canAskAgain !== false };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pede a permissão (uma vez) e devolve o token do Expo deste aparelho, ou null (sem permissão,
  * sem push no build, sem rede). `pedir: false` = só se a permissão já foi dada (sem perguntar).
  * Nunca lança.

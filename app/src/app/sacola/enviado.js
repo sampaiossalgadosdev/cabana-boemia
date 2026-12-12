@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,12 +16,13 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
 import { TextoPizza } from '../../componentes/Pizza.js';
 import { AnuncioTelaCheia } from '../../componentes/AnuncioTelaCheia.js';
+import { ConviteNotificacoes } from '../../componentes/ConviteNotificacoes.js';
 
 /**
  * Sucesso (como PedidoEnviado.jsx do site): número, previsão, itens, total e cancelamento pelo
  * WhatsApp. Aceite manual da loja: vira o acompanhamento ("Esperando a loja aceitar (até HH:MM)",
- * consultando a cada 15 s) até o aceite, a recusa (com o motivo) ou o prazo; e pede a permissão de
- * notificação para avisar o cliente com o app fechado.
+ * consultando a cada 15 s) até o aceite, a recusa (com o motivo) ou o prazo. Depois do anúncio em
+ * tela cheia, em qualquer loja, o convite das notificações (antes da pergunta do sistema).
  */
 export default function TelaPedidoEnviado() {
   const s = useEstilos(criarEstilos);
@@ -32,13 +33,8 @@ export default function TelaPedidoEnviado() {
   const topo = pedido ? topoDoPedidoEnviado(pedido) : null;
   const consultar = Boolean(topo?.consultar);
 
-  // Aceite manual: pede a permissão de notificação (uma vez por pedido; o sistema só pergunta uma vez).
-  const pediuAvisos = useRef(null);
-  useEffect(() => {
-    if (!pedido?.id || !consultar || pediuAvisos.current === pedido.id) return;
-    pediuAvisos.current = pedido.id;
-    ativarAvisosDoPedido?.();
-  }, [pedido?.id, consultar, ativarAvisosDoPedido]);
+  // O convite das notificações espera o anúncio em tela cheia sair do caminho.
+  const [anuncioTerminou, setAnuncioTerminou] = useState(false);
 
   // Aceite manual: consulta a cada 15 s, ao voltar para o app e quando o aviso chega com o app aberto.
   useEffect(() => {
@@ -163,6 +159,7 @@ export default function TelaPedidoEnviado() {
       {/* Anúncio em tela cheia por cima (o pedido já está registrado); pulado sem anúncio no ar. */}
       <AnuncioTelaCheia
         pedidoId={pedido.id}
+        aoTerminar={() => setAnuncioTerminou(true)}
         abrirLink={(url) => Linking.openURL(url).catch(() => {})}
         aoAbrirLoja={(caminho) => {
           // Fecha a sacola (o pedido já está registrado) e vai à loja do anúncio. `navigate` volta
@@ -171,6 +168,8 @@ export default function TelaPedidoEnviado() {
           setTimeout(() => router.navigate(caminho), 50);
         }}
       />
+      {/* Notificações: o convite do app antes da pergunta do sistema (qualquer loja; depois do anúncio). */}
+      <ConviteNotificacoes pedidoId={pedido.id} pronto={anuncioTerminou} aoPermitir={ativarAvisosDoPedido} />
     </ScrollView>
   );
 }

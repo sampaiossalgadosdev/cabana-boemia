@@ -266,6 +266,11 @@ export function listarDoDia({ lojaId, dataRef, canais, status, excluirStatus }, 
   });
 }
 
+/** Aceite manual: os pedidos da loja que esperam o aceite, de qualquer dia (o mais antigo primeiro). */
+export function listarAguardandoAceite(lojaId, db = prisma) {
+  return db.pedido.findMany({ where: { lojaId, status: 'AGUARDANDO_ACEITE' }, orderBy: [{ id: 'asc' }], select: SELECT_PEDIDO });
+}
+
 /**
  * Finaliza só se ainda estiver aberto (UPDATE condicionado ao status: duas
  * atendentes finalizando ao mesmo tempo, só uma vence). Devolve o count.

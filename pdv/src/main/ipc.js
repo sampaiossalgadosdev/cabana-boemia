@@ -497,7 +497,8 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
 
     /** Painel: todos os pedidos do dia operacional (o PDV filtra status, tipo e busca). */
     'pedidos:listar': async (dataRef) =>
-      api.requisitar('GET', `/equipe/pedidos?dataRef=${dataValida(dataRef)}&status=todos`),
+      // Aceite manual: os que esperam o aceite vêm mesmo sendo de outro dia operacional.
+      api.requisitar('GET', `/equipe/pedidos?dataRef=${dataValida(dataRef)}&status=todos&aguardando=todos`),
 
     'pedidos:status': async (id, status) => {
       if (!STATUS_ANDAMENTO.includes(status)) throw new ErroEntrada('Status inválido');

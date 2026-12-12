@@ -533,6 +533,25 @@ describe('aceite manual dos pedidos (loja em MANUAL)', { skip: semBancoDeTeste }
     assert.equal((await aceitar(esperando.id)).corpo.pedido.status, 'CONFIRMADO');
   });
 
+  test('PDV: o pedido esperando aceite de OUTRO dia vem na lista com aguardando=todos (antes da virada e ainda esperando depois)', async () => {
+    await manual();
+    const c = await novoCliente();
+    const p = await pedir(c);
+    // Feito no dia operacional anterior (ex.: 23:55 de um dia com virada à meia-noite) e ainda esperando.
+    await prisma.pedido.update({ where: { id: p.id }, data: { dataRef: new Date('2026-11-13T00:00:00.000Z') } });
+    const dia = async (q) => (await api('GET', `/equipe/pedidos?dataRef=2026-11-14&${q}`, { token: tk.ana })).corpo.pedidos.map((x) => x.id);
+    assert.ok(!(await dia('status=todos')).includes(p.id), 'sem o parâmetro: como antes, só o dia');
+    assert.ok((await dia('status=todos&aguardando=todos')).includes(p.id));
+    assert.ok((await dia('status=abertos&aguardando=todos')).includes(p.id));
+    // Sem repetir o que já é do dia; resolvido, sai.
+    const doDia = await pedir(c);
+    const lista = await dia('status=todos&aguardando=todos');
+    assert.equal(lista.filter((id) => id === doDia.id).length, 1);
+    await aceitar(p.id);
+    assert.ok(!(await dia('status=todos&aguardando=todos')).includes(p.id));
+    assert.equal((await api('GET', '/equipe/pedidos?aguardando=sim', { token: tk.ana })).status, 400);
+  });
+
   test('aparelho do cliente: grava, passa para outra conta, sai no "Sair" e no "Sair de todos"; token inválido apagado', async () => {
     const a = await novoCliente();
     const b = await novoCliente();

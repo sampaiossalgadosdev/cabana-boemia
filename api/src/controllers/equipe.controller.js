@@ -130,6 +130,8 @@ const listarSchema = z.object({
     .transform((v) => (v ? v.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean) : undefined))
     .pipe(z.array(z.enum(CANAIS, { error: 'Canal inválido' })).optional()),
   status: z.enum(['abertos', 'todos'], { error: 'Use "abertos" ou "todos"' }).default('abertos'),
+  // Aceite manual: "todos" = junta os que esperam o aceite de qualquer dia (o PDV 0.3.23 manda).
+  aguardando: z.enum(['todos'], { error: 'Use "todos"' }).optional(),
 });
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
@@ -349,7 +351,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
       res.json(
         await equipeService.listarPedidosDoDia(
           req.lojaId,
-          { dataRef: q.dataRef, canais: q.canal, somenteAbertos: q.status === 'abertos' },
+          { dataRef: q.dataRef, canais: q.canal, somenteAbertos: q.status === 'abertos', aguardandoDeOutrosDias: q.aguardando === 'todos' },
           relogio(),
         ),
       );

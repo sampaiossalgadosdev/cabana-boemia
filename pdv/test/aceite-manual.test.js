@@ -7,6 +7,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STATUS,
+  aplicarPedido,
   aguardandoAceite,
   avisoDoPedido,
   deveTocarAceite,
@@ -53,6 +54,19 @@ describe('aceite manual no painel do PDV', () => {
     assert.equal(textoDoAceite({ ...base, status: 'CONFIRMADO' }), null);
     // Relógio do painel atrasado (anda a cada 30 s): nunca "faltam 16 min".
     assert.equal(textoDoAceite(esperando, new Date('2026-11-14T22:59:40Z')), 'Aceite ou recuse: faltam 15 min (até 20:15)');
+  });
+
+  test('esperando aceite de OUTRO dia (23:55, ainda esperando depois da virada): entra na lista do dia, no "Em andamento" e toca', () => {
+    const deOntem = { ...esperando, id: 30, dataRef: '2026-11-14', criadoEm: '2026-11-15T02:55:00.000Z', aceiteAte: '2026-11-15T03:10:00.000Z' };
+    const hoje = '2026-11-15';
+    const lista = aplicarPedido([], deOntem, hoje);
+    assert.deepEqual(lista.map((p) => p.id), [30], 'o socket não descarta o pedido esperando de outro dia');
+    assert.deepEqual(filtrarPedidos(lista).map((p) => p.id), [30]);
+    assert.equal(deveTocarAceite(lista, 0, Date.now()), true);
+    // Outro pedido de outro dia que NÃO espera aceite continua fora (como sempre).
+    assert.equal(aplicarPedido([], { ...deOntem, id: 31, status: 'CONFIRMADO' }, hoje).length, 0);
+    // Aceito (vira CONFIRMADO): a linha que já estava na lista é atualizada, não duplicada.
+    assert.deepEqual(aplicarPedido(lista, { ...deOntem, status: 'CONFIRMADO' }, hoje).map((p) => p.status), ['CONFIRMADO']);
   });
 
   test('som a cada minuto enquanto há pedido esperando; para quando ninguém espera', () => {

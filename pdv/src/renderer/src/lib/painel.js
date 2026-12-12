@@ -140,7 +140,8 @@ export function aplicarPedido(lista, pedido, dataRef) {
   if (!entraNoPainel(pedido)) return lista;
   const i = lista.findIndex((p) => p.id === pedido.id);
   if (i >= 0) return lista.map((p, j) => (j === i ? { ...p, ...pedido, registradoPor: pedido.registradoPor ?? p.registradoPor } : p));
-  if (dataRef && pedido.dataRef && pedido.dataRef !== dataRef) return lista;
+  // Aceite manual: o que espera o aceite entra mesmo sendo de outro dia (aparece e toca até resolver).
+  if (dataRef && pedido.dataRef && pedido.dataRef !== dataRef && !aguardandoAceite(pedido)) return lista;
   return [...lista, pedido];
 }
 

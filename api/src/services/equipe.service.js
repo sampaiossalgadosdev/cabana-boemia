@@ -39,7 +39,7 @@ export const TEMPO_MAX = 240;
  * @param {{ dataRef: string, canais?: string[], somenteAbertos?: boolean }} filtro
  *   `dataRef`: "YYYY-MM-DD" ou "hoje" (dia operacional de `agora`).
  */
-export async function listarPedidosDoDia(lojaId, { dataRef, canais, somenteAbertos = true }, agora = new Date()) {
+export async function listarPedidosDoDia(lojaId, { dataRef, canais, somenteAbertos = true, aguardandoDeOutrosDias = false }, agora = new Date()) {
   const dia = dataRef === 'hoje' ? diaOperacional(agora, await horaVirada(lojaId)) : dataRef;
   const pedidos = await pedidoRepo.listarDoDia({
     lojaId,
@@ -49,6 +49,13 @@ export async function listarPedidosDoDia(lojaId, { dataRef, canais, somenteAbert
     status: somenteAbertos ? STATUS_CANCELAVEIS : undefined,
     excluirStatus: STATUS_FORA_DO_PDV,
   });
+  // Aceite manual (PDV 0.3.23): o pedido que espera o aceite aparece e toca mesmo sendo de outro dia
+  // operacional (ex.: feito antes da virada e ainda esperando depois dela).
+  if (aguardandoDeOutrosDias) {
+    const ids = new Set(pedidos.map((p) => p.id));
+    const outros = (await pedidoRepo.listarAguardandoAceite(lojaId)).filter((p) => !ids.has(p.id) && (!canais?.length || canais.includes(p.canal)));
+    pedidos.push(...outros);
+  }
   return { dataRef: dia, pedidos: pedidos.map(pedidoDaEquipe) };
 }
 

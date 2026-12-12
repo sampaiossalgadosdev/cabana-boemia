@@ -62,6 +62,16 @@ test('aplicarTema: troca Taaki e loja sem sobrar variável do tema anterior', ()
 
   aplicarTema(null, doc);
   assert.equal(estilo.get('--cor-primaria'), '#F26B1D');
+
+  // favicon do Taaki: só "Taaki" com o pingo; a loja com logo usa a logo dela
+  definirLogoTaaki('/admin/assets/logo.png', '/admin/assets/simbolo.svg');
+  aplicarTema(null, doc);
+  assert.equal(link.href, '/admin/assets/simbolo.svg');
+  aplicarTema({ nome: 'Loja', logoUrl: '/api/publico/imagens/3', corPrimaria: '#1D4ED8' }, doc);
+  assert.equal(link.href, '/api/publico/imagens/3');
+  definirLogoTaaki(null);
+  aplicarTema(null, doc);
+  assert.match(link.href, /^data:image\/svg\+xml/, 'sem logo nem favicon: a inicial');
 });
 
 test('cor ilegível vinda da loja cai no padrão (nunca deixa o texto sumir)', () => {

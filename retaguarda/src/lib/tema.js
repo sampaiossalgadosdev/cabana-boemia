@@ -42,10 +42,15 @@ export const TEMA_TAAKI = Object.freeze({
   }),
 });
 
-/** Logo do Taaki (URL do Vite, definida no main.jsx; os testes rodam sem o Vite). */
+/**
+ * Logo do Taaki (a redonda) e o favicon (só "Taaki" com o pingo, legível a 16 px): URLs do Vite,
+ * definidas no main.jsx; os testes rodam sem o Vite. Sem favicon próprio, vale a logo.
+ */
 let logoTaaki = null;
-export function definirLogoTaaki(url) {
+let faviconTaaki = null;
+export function definirLogoTaaki(url, favicon = null) {
   logoTaaki = url ?? null;
+  faviconTaaki = favicon ?? null;
 }
 
 /**
@@ -92,6 +97,6 @@ export function aplicarTema(loja, doc = document) {
     doc.head.append(link);
   }
   link.removeAttribute('type');
-  link.href = tema.logoUrl ?? faviconDaInicial(tema.nome, tema.variaveis['--cor-primaria'], tema.variaveis['--cor-primaria-texto']);
+  link.href = (tema.taaki ? faviconTaaki : null) ?? tema.logoUrl ?? faviconDaInicial(tema.nome, tema.variaveis['--cor-primaria'], tema.variaveis['--cor-primaria-texto']);
   return tema;
 }

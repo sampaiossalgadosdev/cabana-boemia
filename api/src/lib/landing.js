@@ -14,6 +14,7 @@
  * cliente). O pagamento é no app, ao finalizar o pedido, pelo Mercado Pago
  * (decisão do dono, 2026-11-26). Conferido em test/dominios.test.js.
  */
+import fs from 'node:fs';
 import { CORES_TAAKI as C, escapar } from './paginaPublica.js';
 import { linkHttps } from './dominios.js';
 import { DOCUMENTOS_APP } from './controlador.js';
@@ -22,13 +23,14 @@ import { DOCUMENTOS_APP } from './controlador.js';
 export const CSP_LANDING =
   "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-export const CAMINHO_LOGO_TAAKI = '/taaki/logo.jpg';
+/** Imagens da marca: shared/assets/brand (geradas por npm run marca -w shared). */
+export const CAMINHO_LOGO_TAAKI = '/taaki/logo.png';
 export const CAMINHO_FAVICON_TAAKI = '/taaki/favicon.svg';
 export const CAMINHO_ICONE_TAAKI = '/taaki/icone-180.png';
-export const CAMINHO_COMPARTILHAR_TAAKI = '/taaki/compartilhar.jpg';
+export const CAMINHO_COMPARTILHAR_TAAKI = '/taaki/compartilhar.png';
 export const CAMINHO_MANIFESTO_TAAKI = '/site.webmanifest';
-/** Tamanho real de shared/assets/logo-taaki-320.jpg (vai no JSON-LD). */
-const LADO_LOGO = 320;
+/** Tamanho real de shared/assets/brand/png/taaki-logo-circulo-640.png (vai no JSON-LD). */
+const LADO_LOGO = 640;
 /**
  * Última mudança de conteúdo da landing (vai no <lastmod> do sitemap).
  * Mudou o texto da página: atualizar esta data.
@@ -47,8 +49,8 @@ export const FONTES_TAAKI = {
 /** Pré-carregadas no <head> (as da primeira dobra). */
 const FONTES_PRECARREGAR = ['/taaki/montserrat-800.woff2', '/taaki/poppins-400.woff2'];
 
-/** Favicon: o pino laranja sobre o azul-marinho (nítido a 16 px, ao contrário do logo). */
-export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${C.marinho}"/><path d="M32 9c-9.6 0-17.4 7.6-17.4 17C14.6 38.6 32 55 32 55s17.4-16.4 17.4-29C49.4 16.6 41.6 9 32 9z" fill="${C.laranja}"/><circle cx="32" cy="26.5" r="6.6" fill="${C.marinho}"/></svg>`;
+/** Favicon: só "Taaki" com o pingo (a logo inteira não se lê a 16 px). */
+export const FAVICON_SVG = fs.readFileSync(new URL('../../../shared/assets/brand/taaki-simbolo.svg', import.meta.url), 'utf8');
 
 /** Resposta da FAQ do iPhone quando TAAKI_FAQ_IPHONE está vazio. */
 export const TEXTO_IPHONE_PADRAO = 'A versão para Android sai primeiro. A de iPhone vem em seguida.';
@@ -128,7 +130,7 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--laranja-claro);out
 .topo{position:sticky;top:0;z-index:10;background:var(--marinho);color:var(--branco);border-bottom:1px solid rgba(255,255,255,.08)}
 .topo .envelope{height:var(--alto-topo);display:flex;align-items:center;gap:10px}
 .marca{display:flex;align-items:center;gap:9px;text-decoration:none;margin-right:auto;min-width:0}
-.marca img{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 2px var(--laranja)}
+.marca img{width:36px;height:36px;border-radius:50%}
 .marca span{font-family:var(--titulo);font-weight:800;font-size:17px;letter-spacing:-.01em;white-space:nowrap}
 .topo-parceiro{font-size:14px;font-weight:600;color:var(--suave-escuro);text-decoration:none;padding:8px 4px;white-space:nowrap}
 .topo-parceiro:hover{color:var(--branco);text-decoration:underline}
@@ -154,7 +156,7 @@ font-weight:700;font-size:17px;text-decoration:none;text-align:center;border:2px
 .hero{position:relative;background:var(--marinho);color:var(--branco);overflow:hidden;
 background-image:radial-gradient(520px 340px at 85% 0%,rgba(242,107,29,.22),transparent 70%),radial-gradient(420px 300px at 0% 100%,rgba(253,149,2,.10),transparent 70%)}
 .hero .envelope{display:grid;gap:22px;padding-top:24px;padding-bottom:36px}
-.hero-logo{width:112px;height:112px;border-radius:50%;box-shadow:0 0 0 3px var(--laranja),0 14px 44px rgba(242,107,29,.35)}
+.hero-logo{width:112px;height:112px;border-radius:50%;box-shadow:0 14px 44px rgba(242,107,29,.35)}
 .hero h1{font-size:clamp(32px,9vw,60px)}
 .hero h1 em{font-style:normal;color:var(--laranja-claro)}
 .hero .botoes{margin-top:24px}
@@ -244,7 +246,7 @@ background-image:radial-gradient(520px 340px at 85% 0%,rgba(242,107,29,.22),tran
   .marca img{width:40px;height:40px}.marca span{font-size:19px}
   .topo .envelope{gap:18px}.topo-parceiro{font-size:15px}.topo-pedir{font-size:15px;padding:10px 18px}
   .hero .envelope{grid-template-columns:1.25fr .75fr;align-items:center;gap:48px;padding-top:72px;padding-bottom:88px}
-  .hero-logo{order:2;justify-self:center;width:300px;height:300px;box-shadow:0 0 0 6px var(--laranja),0 0 0 18px rgba(242,107,29,.14),0 30px 90px rgba(242,107,29,.35)}
+  .hero-logo{order:2;justify-self:center;width:300px;height:300px;box-shadow:0 30px 90px rgba(242,107,29,.35)}
   .hero-sub{font-size:20px}
   .secao{padding:88px 0}
   .passos{grid-template-columns:repeat(3,1fr);gap:20px}
@@ -306,9 +308,9 @@ function cabecalhoHtml({ titulo, descricao, origem = null, indexar = true, jsonL
 <meta property="og:title" content="${escapar(titulo)}">
 <meta property="og:description" content="${escapar(descricao)}">
 <meta property="og:image" content="${base}${CAMINHO_COMPARTILHAR_TAAKI}">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1024">
-<meta property="og:image:height" content="500">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Logo do Taaki Delivery">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapar(titulo)}">
@@ -636,7 +638,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
 background:${C.marinho};color:${C.branco};font:16px/1.6 "Poppins",sans-serif;text-align:center;padding:32px 16px}
 main{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:20px}
-.logo{width:160px;height:160px;border-radius:50%;box-shadow:0 0 0 5px ${C.laranja},0 0 0 16px rgba(242,107,29,.16),0 24px 70px rgba(242,107,29,.3)}
+.logo{width:160px;height:160px;border-radius:50%;box-shadow:0 24px 70px rgba(242,107,29,.3)}
 .rotulo{color:${C.laranja};font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin-top:12px}
 h1{margin:0;font-weight:700;font-size:clamp(28px,8vw,40px);line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
 .traco{width:56px;height:4px;border-radius:4px;background:${C.laranja}}

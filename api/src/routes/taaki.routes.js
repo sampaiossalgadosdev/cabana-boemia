@@ -42,11 +42,11 @@ import {
  *               por este host antes da separação, o worker antigo sai)
  *   resto       404 em HTML do Taaki
  */
-const ASSETS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shared', 'assets');
+const MARCA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'shared', 'assets', 'brand', 'png');
 const ARQUIVOS = {
-  [CAMINHO_LOGO_TAAKI]: path.join(ASSETS, 'logo-taaki-320.jpg'),
-  [CAMINHO_ICONE_TAAKI]: path.join(ASSETS, 'taaki-icone-180.png'),
-  [CAMINHO_COMPARTILHAR_TAAKI]: path.join(ASSETS, 'taaki-compartilhar-1024x500.jpg'),
+  [CAMINHO_LOGO_TAAKI]: path.join(MARCA, 'taaki-logo-circulo-640.png'),
+  [CAMINHO_ICONE_TAAKI]: path.join(MARCA, 'taaki-icone-180.png'),
+  [CAMINHO_COMPARTILHAR_TAAKI]: path.join(MARCA, 'taaki-compartilhar-1200x630.png'),
   // Fontes (Montserrat e Poppins, latim, OFL), dos pacotes @fontsource da API.
   ...Object.fromEntries(
     Object.entries(FONTES_TAAKI).map(([url, f]) => [url, createRequire(import.meta.url).resolve(`${f.pacote}/files/${f.arquivo}`)]),

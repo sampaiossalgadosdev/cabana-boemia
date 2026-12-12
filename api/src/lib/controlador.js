@@ -38,8 +38,8 @@ export function identificacaoDoControlador(c = CONTROLADOR) {
  * (`precisaAceite` do cliente).
  */
 export const DOCUMENTOS_APP = Object.freeze({
-  versao: '2026-12-11',
-  vigencia: '11 de dezembro de 2026',
+  versao: '2026-12-12',
+  vigencia: '12 de dezembro de 2026',
 });
 
 /** O cliente precisa aceitar (de novo) os termos e a política do app? */

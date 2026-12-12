@@ -10,9 +10,10 @@ import {
   ordenarPedidos,
   pedidosParaRealertar,
   canceladoPeloClienteAgora,
+  deveTocarAceite,
   tocaAlerta,
 } from '../../lib/painel.js';
-import { tocarAlerta } from '../../lib/som.js';
+import { tocarAlerta as tocarSom } from '../../lib/som.js';
 import { Logo } from '../Logo.jsx';
 import { IconeAtualizar, IconeLupa } from '../Icones.jsx';
 import { LinhaPedido } from './LinhaPedido.jsx';
@@ -22,6 +23,8 @@ import { DetalhePedido } from './DetalhePedido.jsx';
 const RECARREGAR_MS = 5 * 60_000;
 /** O atraso e o "sem aceite" (pago online) são recalculados a cada 30 s. */
 const RELOGIO_MS = 30_000;
+/** Aceite manual: confere a cada 5 s se é hora de tocar de novo (1 min depois do último som). */
+const CONFERIR_SOM_ACEITE_MS = 5_000;
 
 /**
  * Painel de pedidos do delivery (tela inicial): filtros, lista
@@ -48,6 +51,12 @@ export function PainelDelivery({ statusConexao, aoNovoPedido, recarga = 0 }) {
   // Lista atual (o evento compara com o que havia: "cancelado pelo cliente" toca uma vez).
   const pedidosRef = useRef([]);
   pedidosRef.current = pedidos;
+  // Último som do painel (aceite manual: toca de novo 1 min depois enquanto houver pedido esperando).
+  const ultimoSom = useRef(0);
+  const tocarAlerta = useCallback(() => {
+    ultimoSom.current = Date.now();
+    tocarSom();
+  }, []);
 
   const diaPedido = dia ?? 'hoje';
 
@@ -104,6 +113,14 @@ export function PainelDelivery({ statusConexao, aoNovoPedido, recarga = 0 }) {
       pararAtualizado();
     };
   }, []);
+
+  // Aceite manual: a cada minuto enquanto algum pedido espera "Aceitar" ou "Recusar".
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (deveTocarAceite(pedidosRef.current, ultimoSom.current, Date.now())) tocarAlerta();
+    }, CONFERIR_SOM_ACEITE_MS);
+    return () => clearInterval(id);
+  }, [tocarAlerta]);
 
   // Pago online sem aceite há 5 minutos: toca de novo (uma vez por pedido) e a linha fica em destaque.
   useEffect(() => {

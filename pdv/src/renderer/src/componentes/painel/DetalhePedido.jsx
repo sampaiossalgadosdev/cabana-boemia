@@ -9,6 +9,7 @@ import {
 } from '../../lib/formatar.js';
 import {
   STATUS,
+  aguardandoAceite,
   avisoDoPedido,
   contatosDoPedido,
   descontosDoPedido,
@@ -31,8 +32,10 @@ import {
   seloEstorno,
   textoDoChamado,
   chaveDoChamado,
+  textoDoAceite,
   tituloDoPedido,
 } from '../../lib/painel.js';
+import { MOTIVOS_RECUSA } from '@restaurante/shared/aceite';
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
 import { diaOperacional } from '../../lib/caixa.js';
 import { textoDistancia } from '@restaurante/shared/cupom';
@@ -54,7 +57,8 @@ import { ListaAdicionais } from '../ListaAdicionais.jsx';
  */
 export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dialogo = useRef(null);
-  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce' | 'imprimir' | 'devolver'
+  const [acao, setAcao] = useState(null); // null | 'finalizar' | 'cancelar' | 'horario' | 'nfce' | 'imprimir' | 'devolver' | 'recusar'
+  const [motivo, setMotivo] = useState(''); // aceite manual: motivo da recusa
   const [destinos, setDestinos] = useState([]); // reimprimir: principal e ilhas com impressora e itens
   const [chave, setChave] = useState(() => formatarChaveNfce(pedido.chaveNfce ?? ''));
   const [forma, setForma] = useState(pedido.formaPagamento ?? '');
@@ -83,6 +87,8 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const podeCancelar = lojaPodeCancelar(pedido);
   const avisoFinal = avisoDoPedido(pedido);
   const comEntregador = entregaEmAndamento(pedido);
+  // Aceite manual: só "Aceitar pedido" e "Recusar pedido" (o resto aparece depois do aceite).
+  const esperando = aguardandoAceite(pedido);
 
   async function executar(promessa, { fechar = false, mensagem = '' } = {}) {
     setEnviando(true);
@@ -180,6 +186,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
         {faixa && <p className="faixa-online" role="note">{faixa}</p>}
         {avisoFinal && <p className={`chamado-entregador chamado-entregador--${avisoFinal.classe}`} role="note">{avisoFinal.texto}</p>}
         {aceite && <p className="aviso-aceite">Aguardando o aceite da loja. Depois de aceito, só o Taaki cancela.</p>}
+        {esperando && (
+          <p className="aviso-aceite aviso-aceite--manual" role="note">
+            {textoDoAceite(pedido)}. Sem resposta no prazo, o pedido é cancelado sozinho.
+          </p>
+        )}
         <div className="detalhe-pedido__cliente">
           {pedido.telefone && <span>{formatarTelefone(pedido.telefone)}</span>}
           {pedido.retirarNoBalcao ? (
@@ -474,7 +485,55 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
         {erro && <p className="erro" role="alert">{erro}</p>}
         {aviso && <p className="pedido__reimpressao" role="status">{aviso}</p>}
 
-        {!acao && (
+        {acao === 'recusar' && (
+          <div className="detalhe-pedido__acao cancelar">
+            <fieldset className="painel__grupo">
+              <legend>Motivo da recusa (o cliente vê)</legend>
+              <div className="segmentado" role="radiogroup" aria-label="Motivo da recusa">
+                {MOTIVOS_RECUSA.map((m) => (
+                  <button key={m.valor} type="button" role="radio" aria-checked={motivo === m.valor}
+                    className={`segmentado__opcao ${motivo === m.valor ? 'segmentado__opcao--ativa' : ''}`}
+                    onClick={() => { setErro(''); setMotivo(m.valor); }}>
+                    {m.rotulo}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <p className="cancelar__pergunta">
+              {online
+                ? `Recusar o pedido #${pedido.numeroDia}? O valor volta ao cliente pelo Mercado Pago e o estoque volta.`
+                : `Recusar o pedido #${pedido.numeroDia}? O estoque volta.`}
+            </p>
+            <div className="finalizar__acoes">
+              <button type="button" className="botao botao--contorno" onClick={() => setAcao(null)} disabled={enviando} autoFocus>Não</button>
+              <button type="button" className="botao botao--perigo" disabled={enviando}
+                onClick={() => {
+                  if (!motivo) {
+                    setErro('Escolha o motivo da recusa');
+                    return;
+                  }
+                  executar(pdv.pedidos.recusar(pedido.id, motivo), { fechar: true });
+                }}>
+                {enviando ? 'Recusando…' : 'Sim, recusar'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!acao && esperando && (
+          <div className="detalhe-pedido__botoes">
+            <button type="button" className="botao botao--contorno" disabled={enviando}
+              onClick={() => { setErro(''); setMotivo(''); setAcao('recusar'); }}>
+              Recusar pedido
+            </button>
+            <button type="button" className="botao" disabled={enviando}
+              onClick={() => executar(pdv.pedidos.aceitar(pedido.id), { mensagem: 'Pedido aceito. A comanda foi para a impressora.' })}>
+              Aceitar pedido
+            </button>
+          </div>
+        )}
+
+        {!acao && !esperando && (
           <div className="detalhe-pedido__botoes">
             <button type="button" className="botao botao--contorno" disabled={enviando}
               onClick={imprimir}>

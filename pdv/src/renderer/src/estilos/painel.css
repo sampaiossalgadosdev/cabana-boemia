@@ -411,6 +411,25 @@ input.detalhe-pedido__nfce {
 .linha-pedido--sem-aceite:nth-child(even) {
   background: var(--cor-aviso-fundo);
 }
+
+/* Aceite manual: a linha pisca até a loja aceitar ou recusar (o som toca a cada minuto). */
+.status-pedido--aceite {
+  color: var(--cor-erro-escuro);
+}
+.aviso-aceite--manual {
+  color: var(--cor-erro-escuro);
+}
+.linha-pedido--aguardando-aceite,
+.linha-pedido--aguardando-aceite:nth-child(even) {
+  border-left-color: var(--cor-laranja);
+  background: var(--cor-aviso-fundo);
+  animation: chegar 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .linha-pedido--aguardando-aceite {
+    animation: none;
+  }
+}
 .selo--estorno {
   background: var(--cor-erro-escuro);
   color: var(--cor-branco);

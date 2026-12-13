@@ -8,7 +8,8 @@ import { TEXTO_ETAPA_CLIENTE } from '@restaurante/shared/chamado';
 import { textoAguardandoAceite, textoDaRecusa } from '@restaurante/shared/aceite';
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
-import { adicionaisQueValem, adicionar, totalCentavos } from './carrinho.js';
+import { adicionaisQueValem, adicionar, opcaoDeAgora, totalCentavos } from './carrinho.js';
+import { nomeComOpcao } from '@restaurante/shared/opcoes';
 import { linhasDaPizza } from '@restaurante/shared/pizza';
 import { pizzaDeAgora, pizzaParaCorpo } from './pizza.js';
 import { formatarPreco } from './dinheiro.js';
@@ -79,6 +80,8 @@ export function itensDoCorpo(itens) {
     ...(i.adicionais?.length ? { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) } : {}),
     // Pizza: tamanho, sabores e borda (só ids; o preço é o do tamanho no banco).
     ...(i.pizza ? { pizza: pizzaParaCorpo(i.pizza) } : {}),
+    // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
+    ...(i.opcao ? { opcaoId: i.opcao.opcaoId } : {}),
   }));
 }
 
@@ -92,7 +95,15 @@ export function linhaDoPedido(item, produto, produtosPorId, pizzaria) {
     if (!agora) return null;
     return { produto: { id: item.produtoId, nome: agora.nome, precoCentavos: agora.precoCentavos }, adicionais: [], pizza: agora.pizza };
   }
-  return { produto, adicionais: adicionaisQueValem(item.adicionais, produto).adicionais, pizza: null };
+  // Opção (escolha obrigatória): a mesma de antes, se ainda está no cardápio (preço de agora).
+  const agora = opcaoDeAgora({ opcao: item.opcao ?? null }, produto);
+  if (!agora) return null;
+  return {
+    produto: { ...produto, nome: agora.nome, precoCentavos: agora.precoCentavos },
+    adicionais: adicionaisQueValem(item.adicionais, produto).adicionais,
+    pizza: null,
+    opcao: agora.opcao,
+  };
 }
 
 /**
@@ -169,7 +180,7 @@ export function repetirPedido(itensCarrinho, ultimoPedido, categorias, pizzaria 
       if (!indisponiveis.includes(item.nome)) indisponiveis.push(item.nome);
       continue;
     }
-    itens = adicionar(itens, linha.produto, item.quantidade, item.observacao ?? '', linha.adicionais, linha.pizza);
+    itens = adicionar(itens, linha.produto, item.quantidade, item.observacao ?? '', linha.adicionais, linha.pizza, linha.opcao ?? null);
     adicionados += item.quantidade;
   }
   return { itens, adicionados, indisponiveis };
@@ -221,9 +232,14 @@ export function aplicarPrecosNovos(itens, precosNovos, tamanhosPizza = []) {
     if (!novo) return item;
     let mudou = false;
     let atualizado = item;
-    if (novo.precoUnitarioCentavos !== item.precoCentavos) {
-      alterados.set(item.produtoId, { nome: novo.nome, de: item.precoCentavos, para: novo.precoUnitarioCentavos });
-      atualizado = { ...atualizado, nome: novo.nome, precoCentavos: novo.precoUnitarioCentavos };
+    // Opção: o preço de agora da opção da linha (`opcoes`); opção que saiu fica (a API recusa de novo).
+    const daOpcao = item.opcao ? (novo.opcoes ?? []).find((o) => o.id === item.opcao.opcaoId) : null;
+    if (item.opcao && !daOpcao) return item;
+    const preco = daOpcao ? daOpcao.precoCentavos : novo.precoUnitarioCentavos;
+    const nome = daOpcao ? nomeComOpcao(novo.nome, daOpcao.nome) : novo.nome;
+    if (preco !== item.precoCentavos) {
+      alterados.set(item.opcao ? `opcao:${item.opcao.opcaoId}` : item.produtoId, { nome, de: item.precoCentavos, para: preco });
+      atualizado = { ...atualizado, nome, precoCentavos: preco };
       mudou = true;
     }
     const precos = new Map((novo.adicionais ?? []).map((a) => [a.id, a]));

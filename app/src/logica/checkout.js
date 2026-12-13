@@ -23,6 +23,9 @@ export const CARDAPIO_MUDOU = new Set([
   'INSUMO_PENDENTE',
   // Pizza: o tamanho ou a borda saiu do ar (a conciliação tira a pizza da sacola com aviso).
   'TAMANHO_INDISPONIVEL',
+  // Opção (escolha obrigatória) desativada ou o produto passou a pedir a escolha: a conciliação tira a linha.
+  'OPCAO_INDISPONIVEL',
+  'OPCAO_OBRIGATORIA',
   'BORDA_INDISPONIVEL',
 ]);
 

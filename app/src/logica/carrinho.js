@@ -10,9 +10,12 @@
  * linha; diferente vira outra linha. Sem adicionais o id é o de antes.
  * Pizza: a linha tem também `pizza` (tamanho, sabores, borda; ver logica/pizza.js), o
  * `precoCentavos` é o do tamanho e o id leva a chave da pizza (pizzas diferentes, linhas diferentes).
+ * Opção (escolha obrigatória, ex.: Jarra): a linha tem `opcao: { opcaoId, nome }`, o `nome` já vem
+ * com a opção ("Suco de Abacaxi (Jarra)"), o `precoCentavos` é o da opção e o id leva a opção.
  */
 import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 import { chaveDaPizza } from '@restaurante/shared/pizza';
+import { nomeComOpcao } from '@restaurante/shared/opcoes';
 import { pizzaDeAgora, valorDaUnidadeDaPizza } from './pizza.js';
 import { formatarPreco } from './dinheiro.js';
 import { lerTexto, gravarTexto } from './armazenamento.js';
@@ -26,11 +29,23 @@ export function normalizarObservacao(texto = '') {
   return String(texto).replace(/\s+/g, ' ').trim().slice(0, OBSERVACAO_MAX);
 }
 
-export function idLinha(produtoId, observacao, adicionais = [], pizza = null) {
+export function idLinha(produtoId, observacao, adicionais = [], pizza = null, opcao = null) {
   const chave = chaveDosAdicionais(adicionais);
   return `${produtoId}:${normalizarObservacao(observacao).toLocaleLowerCase('pt-BR')}${chave ? `|${chave}` : ''}${
     pizza ? `#${chaveDaPizza(pizza)}` : ''
-  }`;
+  }${opcao ? `~${opcao.opcaoId}` : ''}`;
+}
+
+/**
+ * Opção da linha no cardápio de agora: `{ opcao, nome, precoCentavos }` ou null se a opção (ou a
+ * escolha) saiu do produto. Linha sem opção num produto que passou a ter = null (falta a escolha).
+ */
+export function opcaoDeAgora(item, produto) {
+  const itens = produto?.opcoes?.itens ?? null;
+  if (!item.opcao) return itens ? null : { opcao: null, nome: produto.nome, precoCentavos: produto.precoCentavos };
+  const o = itens?.find((x) => x.id === item.opcao.opcaoId);
+  if (!o) return null;
+  return { opcao: { opcaoId: o.id, nome: o.nome }, nome: nomeComOpcao(produto.nome, o.nome), precoCentavos: o.precoCentavos };
 }
 
 export function limitarQuantidade(q) {
@@ -71,11 +86,13 @@ export function adicionaisQueValem(escolhidos = [], produto) {
  * @param {{ id: number, nome: string, precoCentavos: number }} produto na pizza, `nome` e `precoCentavos`
  *   são os da pizza montada ("Pizza Grande (8 fatias)", preço do tamanho; `pizzaDaEscolha`)
  * @param {object | null} pizza tamanho, sabores e borda (null = produto comum)
+ * @param {{ opcaoId: number, nome: string } | null} opcao escolha obrigatória; com ela, `nome` e
+ *   `precoCentavos` do produto são os da opção ("Suco de Abacaxi (Jarra)", preço da Jarra)
  */
-export function adicionar(itens, produto, quantidade = 1, observacao = '', adicionais = [], pizza = null) {
+export function adicionar(itens, produto, quantidade = 1, observacao = '', adicionais = [], pizza = null, opcao = null) {
   const obs = normalizarObservacao(observacao);
   const ads = pizza ? [] : adicionaisDaLinha(adicionais);
-  const id = idLinha(produto.id, obs, ads, pizza);
+  const id = idLinha(produto.id, obs, ads, pizza, opcao);
   if (itens.some((i) => i.id === id)) {
     return itens.map((i) =>
       i.id === id
@@ -85,6 +102,7 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
             precoCentavos: produto.precoCentavos,
             adicionais: ads,
             ...(pizza && { pizza }),
+            ...(opcao && { opcao }),
             quantidade: limitarQuantidade(i.quantidade + quantidade),
           }
         : i,
@@ -101,6 +119,7 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
       observacao: obs,
       adicionais: ads,
       ...(pizza && { pizza }),
+      ...(opcao && { opcao }),
     },
   ];
 }
@@ -109,24 +128,27 @@ export function adicionar(itens, produto, quantidade = 1, observacao = '', adici
  * Muda quantidade, observação e (se vierem) os adicionais de uma linha. Se a
  * linha nova coincidir com outra do mesmo produto, as duas se juntam.
  * `adicionais` ausente = mantém os da linha. Pizza: `pizza` (com `nome` e `precoCentavos` da pizza
- * nova, de `pizzaDaEscolha`) troca tamanho, sabores e borda; ausente = mantém.
+ * nova, de `pizzaDaEscolha`) troca tamanho, sabores e borda; ausente = mantém. Opção: `opcao` (com
+ * `nome` e `precoCentavos` da opção nova) troca a escolha; ausente = mantém.
  */
-export function editar(itens, id, { quantidade, observacao, adicionais, pizza, nome, precoCentavos }) {
+export function editar(itens, id, { quantidade, observacao, adicionais, pizza, opcao, nome, precoCentavos }) {
   const atual = itens.find((i) => i.id === id);
   if (!atual) return itens;
   const obs = normalizarObservacao(observacao);
   const pz = pizza === undefined ? (atual.pizza ?? null) : pizza;
+  const op = opcao === undefined ? (atual.opcao ?? null) : opcao;
   const ads = pz ? [] : adicionais === undefined ? (atual.adicionais ?? []) : adicionaisDaLinha(adicionais);
-  const novoId = idLinha(atual.produtoId, obs, ads, pz);
+  const novoId = idLinha(atual.produtoId, obs, ads, pz, op);
   const qtd = limitarQuantidade(quantidade);
   const daPizza = pizza ? { pizza, nome: nome ?? atual.nome, precoCentavos: precoCentavos ?? atual.precoCentavos } : {};
+  const daOpcao = opcao ? { opcao, nome: nome ?? atual.nome, precoCentavos: precoCentavos ?? atual.precoCentavos } : {};
 
   if (novoId !== id && itens.some((i) => i.id === novoId)) {
     return itens
       .filter((i) => i.id !== id)
       .map((i) => (i.id === novoId ? { ...i, quantidade: limitarQuantidade(i.quantidade + qtd) } : i));
   }
-  return itens.map((i) => (i.id === id ? { ...i, ...daPizza, id: novoId, observacao: obs, adicionais: ads, quantidade: qtd } : i));
+  return itens.map((i) => (i.id === id ? { ...i, ...daPizza, ...daOpcao, id: novoId, observacao: obs, adicionais: ads, quantidade: qtd } : i));
 }
 
 export function remover(itens, id) {
@@ -150,6 +172,7 @@ function juntarRepetidas(itens) {
         i.observacao,
         i.adicionais,
         i.pizza ?? null,
+        i.opcao ?? null,
       ),
     [],
   );
@@ -198,8 +221,15 @@ export function conciliar(itens, categorias, pizzaria = null) {
       );
       continue;
     }
-    if (p.precoCentavos !== item.precoCentavos) {
-      precos.set(p.nome, { nome: p.nome, de: item.precoCentavos, para: p.precoCentavos });
+    // Opção (escolha obrigatória): a de agora (nome e preço) ou a linha sai (opção fora do ar, ou o
+    // produto passou a pedir a escolha). Sem opção: o nome e o preço do produto.
+    const agora = opcaoDeAgora(item, p);
+    if (!agora) {
+      removidos.add(item.nome);
+      continue;
+    }
+    if (agora.precoCentavos !== item.precoCentavos) {
+      precos.set(agora.nome, { nome: agora.nome, de: item.precoCentavos, para: agora.precoCentavos });
     }
     const antes = item.adicionais ?? [];
     const { adicionais, fora } = adicionaisQueValem(antes, p);
@@ -215,14 +245,14 @@ export function conciliar(itens, categorias, pizzaria = null) {
       adicionais.every((a, k) => a.precoCentavos === antes[k].precoCentavos && a.nome === antes[k].nome);
     if (!adicionaisIguais) mudouAdicional = true;
     novos.push(
-      p.nome === item.nome && p.precoCentavos === item.precoCentavos && adicionaisIguais
+      agora.nome === item.nome && agora.precoCentavos === item.precoCentavos && adicionaisIguais
         ? item
         : {
             ...item,
-            nome: p.nome,
-            precoCentavos: p.precoCentavos,
+            nome: agora.nome,
+            precoCentavos: agora.precoCentavos,
             adicionais,
-            id: idLinha(item.produtoId, item.observacao, adicionais),
+            id: idLinha(item.produtoId, item.observacao, adicionais, null, agora.opcao),
           },
     );
   }
@@ -292,6 +322,12 @@ export function pizzaSalva(p) {
   };
 }
 
+/** Opção salva válida (`{ opcaoId, nome }`) ou null. */
+export function opcaoSalva(o) {
+  if (!o || typeof o !== 'object' || !ehInteiroPositivo(o.opcaoId) || typeof o.nome !== 'string') return null;
+  return { opcaoId: o.opcaoId, nome: o.nome };
+}
+
 /** Lê o carrinho salvo (AsyncStorage). Qualquer coisa inválida vira carrinho vazio (ou some a linha ruim). */
 export async function carregarCarrinho(storage) {
   const texto = await lerTexto(CHAVE_STORAGE, storage);
@@ -316,6 +352,8 @@ export async function carregarCarrinho(storage) {
       // Pizza com o formato errado: a linha some (não dá para pedir sem tamanho e sabores).
       const pizza = i.pizza != null ? pizzaSalva(i.pizza) : null;
       if (i.pizza != null && !pizza) continue;
+      const opcao = i.opcao != null ? opcaoSalva(i.opcao) : null;
+      if (i.opcao != null && !opcao) continue;
       // Reconstrói pela mesma regra de adicionar(): normaliza e junta duplicatas.
       itens = adicionar(
         itens,
@@ -324,6 +362,7 @@ export async function carregarCarrinho(storage) {
         typeof i.observacao === 'string' ? i.observacao : '',
         adicionaisSalvos(i.adicionais),
         pizza,
+        opcao,
       );
     }
   }

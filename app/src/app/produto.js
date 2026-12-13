@@ -15,11 +15,14 @@ import { useEstilos, useTema } from '../tema/tema.js';
 import { ComTemaDaLoja } from '../componentes/Loja.js';
 import { EscolhaDeAdicionais } from '../componentes/Adicionais.js';
 import { valorDaLinha } from '@restaurante/shared/adicionais';
+import { nomeComOpcao, textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
+import { EscolhaDaOpcao } from '../componentes/Opcoes.js';
 
 /**
  * Produto (modal): quantidade 1–20 (até o saldo, `maxSacola`), adicionais do
  * produto (por unidade, com − e +; o total muda na hora) e observação até 140
- * caracteres. Com `linha` (vindo da sacola), edita a linha da sacola.
+ * caracteres. Com `linha` (vindo da sacola), edita a linha da sacola. Produto com escolha
+ * obrigatória (ex.: Copo/Jarra): o botão só libera depois de escolher; o preço é o da opção.
  */
 export default function TelaProduto() {
   return (
@@ -50,6 +53,11 @@ function Produto() {
   const [quantidade, setQuantidade] = useState(() => Math.max(1, Math.min(item?.quantidade ?? 1, limite || 1)));
   const [observacao, setObservacao] = useState(item?.observacao ?? '');
   const [adicionais, setAdicionais] = useState(item?.adicionais ?? []);
+  // Escolha obrigatória (só as opções do cardápio de agora; a da linha vem marcada).
+  const opcoes = produtosPorId.get(produtoId)?.opcoes ?? null;
+  const [opcaoId, setOpcaoId] = useState(item?.opcao?.opcaoId ?? null);
+  const opcao = opcoes?.itens?.find((o) => o.id === opcaoId) ?? null;
+  const faltaEscolher = Boolean(opcoes?.itens?.length) && !opcao;
 
   const fechar = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -63,16 +71,22 @@ function Produto() {
   }
 
   const semEstoque = limite === 0;
-  const podeConfirmar = item ? !semEstoque : podePedir && !semEstoque;
+  const podeConfirmar = (item ? !semEstoque : podePedir && !semEstoque) && !faltaEscolher;
+  // Com a opção: o preço e o nome da linha são os da opção ("Suco de Abacaxi (Jarra)").
+  const precoUnidade = opcao ? opcao.precoCentavos : produto.precoCentavos;
+  const daOpcao = opcao
+    ? { opcao: { opcaoId: opcao.id, nome: opcao.nome }, nome: nomeComOpcao(produto.nome, opcao.nome), precoCentavos: opcao.precoCentavos }
+    : null;
   const confirmar = async () => {
     if (item) {
-      carrinho.editar(item.id, { quantidade, observacao, adicionais });
+      carrinho.editar(item.id, { quantidade, observacao, adicionais, ...(daOpcao ?? {}) });
       return fechar();
     }
     // A sacola é de uma loja só: com itens de outra, pergunta se pode esvaziar.
     const daLoja = { slug, nome: loja?.nome || slug };
     if (!(await carrinho.confirmarLoja(daLoja))) return undefined;
-    carrinho.adicionar(produto, quantidade, observacao, daLoja, adicionais);
+    const linhaProduto = daOpcao ? { ...produto, nome: daOpcao.nome, precoCentavos: daOpcao.precoCentavos } : produto;
+    carrinho.adicionar(linhaProduto, quantidade, observacao, daLoja, adicionais, null, daOpcao?.opcao ?? null);
     return fechar();
   };
 
@@ -86,7 +100,9 @@ function Produto() {
             {produto.nome}
           </Text>
           {produto.descricao ? <Text style={s.descricao}>{produto.descricao}</Text> : null}
-          <Text style={s.preco}>{formatarPreco(produto.precoCentavos)}</Text>
+          <Text style={s.preco}>{opcoes?.itens?.length && !opcao ? textoDaFaixaDasOpcoes(opcoes.itens) : formatarPreco(precoUnidade)}</Text>
+
+          <EscolhaDaOpcao opcoes={opcoes} escolhida={opcaoId} onEscolher={setOpcaoId} desabilitado={!item && !podePedir} />
 
           <Text style={s.rotulo}>Quantidade</Text>
           <View style={s.linhaQtd}>
@@ -127,7 +143,11 @@ function Produto() {
           <Text style={s.aviso}>Fechado agora: dá para ver o cardápio, mas não para pedir.</Text>
         ) : null}
         <Botao
-          titulo={`${item ? 'Salvar alterações' : 'Adicionar'} · ${formatarPreco(valorDaLinha(produto.precoCentavos, quantidade, adicionais))}`}
+          titulo={
+            faltaEscolher
+              ? `Escolha ${opcoes.titulo.toLowerCase()}`
+              : `${item ? 'Salvar alterações' : 'Adicionar'} · ${formatarPreco(valorDaLinha(precoUnidade, quantidade, adicionais))}`
+          }
           onPress={confirmar}
           desabilitado={!podeConfirmar}
           bloco

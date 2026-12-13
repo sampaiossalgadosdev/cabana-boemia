@@ -66,7 +66,7 @@ export function repetirComSaldo(itensCarrinho, pedido, categorias, pizzaria = nu
     }
     const quantidade = Math.min(item.quantidade, cabe);
     if (quantidade < item.quantidade) anotar(limitados, produto.nome);
-    itens = adicionar(itens, linha.produto, quantidade, item.observacao ?? '', linha.adicionais, linha.pizza);
+    itens = adicionar(itens, linha.produto, quantidade, item.observacao ?? '', linha.adicionais, linha.pizza, linha.opcao ?? null);
     adicionados += quantidade;
   }
   return { itens, adicionados, indisponiveis, limitados };

@@ -263,7 +263,7 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: FUNDO },
   flex: { flex: 1 },
   carregando: { position: 'absolute', top: '50%', alignSelf: 'center' },
-  toques: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  toques: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
   metade: { flex: 1 },
   topo: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 8 },
   barras: { flexDirection: 'row', gap: 4, marginTop: 8 },
@@ -290,7 +290,7 @@ const estilos = StyleSheet.create({
 
 const criarEstilosDenuncia = (t) =>
   StyleSheet.create({
-    denunciaFundo: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+    denunciaFundo: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     denuncia: { backgroundColor: t.cores.superficie, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: t.espaco.lg, maxHeight: '85%' },
     denunciaTitulo: { fontSize: t.fontes.tamanho.grande, fontWeight: t.fontes.peso.pesado, color: t.cores.texto },
     denunciaTexto: { fontSize: t.fontes.tamanho.normal, color: t.cores.textoSuave, lineHeight: 21 },

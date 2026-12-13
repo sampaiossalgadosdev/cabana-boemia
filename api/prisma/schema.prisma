@@ -550,6 +550,26 @@ model Adicional {
   @@unique([lojaId, nome])
 }
 
+/// Banco de imagens da plataforma (produtos de marca: refrigerantes, cervejas), não de uma loja: nome
+/// padrão, descrição e a foto, achados pelo nome do produto (`termos`, já normalizados: "cocacola2l").
+/// Cadastrado no deploy por `scripts/semear-catalogo-imagens.js` (chave única). `fonte` = de onde veio
+/// a imagem (para trocar rápido se pedirem). Imagem PNG/JPEG/WebP até 500 KB (CHECK).
+model ImagemCatalogo {
+  id           Int      @id @default(autoincrement())
+  chave        String   @unique @db.VarChar(80)
+  nome         String   @db.VarChar(80)
+  descricao    String   @db.VarChar(500)
+  termos       String[]
+  mime         String   @db.VarChar(20)
+  dados        Bytes
+  hash         String   @db.VarChar(64)
+  fonte        String   @db.VarChar(500)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([termos], type: Gin)
+}
+
 /// Opção de um produto com escolha obrigatória (ex.: Copo R$ 10,00 / Jarra R$ 20,00). Sem excluir
 /// depois de usada (o item guarda o snapshot); desativar tira do cardápio. Preço > 0 (CHECK).
 model OpcaoProduto {

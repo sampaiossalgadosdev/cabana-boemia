@@ -2,6 +2,7 @@ import * as publicoService from '../services/publico.service.js';
 import * as lojaService from '../services/loja.service.js';
 import * as identidadeService from '../services/identidade.service.js';
 import * as anuncioService from '../services/anuncio.service.js';
+import * as catalogoImagemService from '../services/catalogoImagem.service.js';
 import * as metricaService from '../services/metricaAnuncio.service.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
@@ -89,6 +90,19 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
     async imagemAnuncio(req, res) {
       const { id } = validar(idSchema, req.params);
       enviarImagem(res, await anuncioService.imagem(id));
+    },
+    /** Foto do banco de imagens (produtos de marca): pode ser corrigida no mesmo id, então 1 dia de cache. */
+    async imagemCatalogo(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const img = await catalogoImagemService.imagem(id);
+      res.set({
+        'Content-Type': img.mime,
+        'Cache-Control': 'public, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'",
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+      });
+      res.send(img.dados);
     },
     /** Tela "Sobre" do app e versão dos termos/política (aceite). */
     app(req, res) {

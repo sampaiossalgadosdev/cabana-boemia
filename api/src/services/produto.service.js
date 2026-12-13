@@ -24,6 +24,7 @@ import { OPCOES_TRANSACAO } from './pedido.service.js';
 import { conferirIlhaDoProduto } from './ilha.service.js';
 import { ehImagemPropria } from './identidade.service.js';
 import * as imagemRepo from '../repositories/imagem.repository.js';
+import * as catalogoImagemService from './catalogoImagem.service.js';
 import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
 
 const naoEncontrado = () => new ErroHttp(404, 'Produto não encontrado', { codigo: 'NAO_ENCONTRADO' });
@@ -120,6 +121,10 @@ async function conferirReferencias(lojaId, d, tx) {
   if (ehImagemPropria(d.imagemUrl)) {
     const imagem = await imagemRepo.buscarDados(Number(d.imagemUrl.split('/').pop()), tx);
     if (imagem?.lojaId !== lojaId) throw invalido('Imagem não encontrada nesta loja.', 'IMAGEM_INVALIDA');
+  }
+  // Foto do banco de imagens da plataforma ("/api/publico/catalogo/imagens/3"): precisa existir.
+  if (catalogoImagemService.ehImagemDoCatalogo(d.imagemUrl) && !(await catalogoImagemService.existe(d.imagemUrl, tx))) {
+    throw invalido('Foto não encontrada no banco de imagens.', 'IMAGEM_INVALIDA');
   }
   if (d.pizza === 'MONTAR') {
     const outro = await produtoRepo.outroMontar(lojaId, d.id ?? null, tx);

@@ -48,6 +48,8 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   // Carrossel "Patrocinado" do Início do app (o que está no ar agora) e a imagem de cada anúncio.
   r.get('/anuncios', assincrono(c.anuncios));
   r.get('/anuncios/imagens/:id', assincrono(c.imagemAnuncio));
+  // Banco de imagens da plataforma (fotos dos produtos de marca, usadas pelas lojas).
+  r.get('/catalogo/imagens/:id', assincrono(c.imagemCatalogo));
   // Métricas dos anúncios: o app manda em lote (só contagens, nada da pessoa).
   r.post('/anuncios/eventos', criarLimitadorMetricas(), assincrono(c.eventosAnuncios));
   // Dados da plataforma (tela "Sobre" do app) e a versão dos termos/política (aceite).

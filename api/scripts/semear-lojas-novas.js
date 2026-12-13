@@ -20,6 +20,8 @@
  *   `exceto` (nome que não é produto dessas categorias = erro).
  *   Produto com `opcoes: { titulo, itens: [{ nome, precoCentavos }] }` (escolha obrigatória, ex.: suco
  *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
+ *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
+ *   ganha a foto de lá e, sem descrição, a descrição de lá (o nome continua o do JSON).
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
  * (advisory lock pelo slug) e o slug único garantem uma loja só.
  *
@@ -36,6 +38,7 @@ import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
 import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
 import { normalizarWhatsapp } from '../src/services/configuracao.service.js';
 import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
+import { mapaPorTermo, normalizarTermo } from '../src/services/catalogoImagem.service.js';
 
 const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
 export const PASTA_LOJAS_NOVAS = path.resolve(DIRETORIO, '../prisma/lojas-novas');
@@ -220,20 +223,23 @@ export async function semearLoja(prisma, dados, pasta) {
           produtos.push({ ...base, categoriaId, nome: nomeDoSabor(s), descricao: s.descricao ?? '', pizza: tipo, ordem: (i + 1) * 10 }),
         );
       }
+      // Banco de imagens da plataforma: foto (e descrição, se o produto não tem) pelo nome.
+      const banco = dados.catalogo?.length ? await mapaPorTermo(tx) : new Map();
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
         const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10);
-        c.produtos.forEach((p, j) =>
+        c.produtos.forEach((p, j) => {
+          const doBanco = p.imagemUrl ? null : banco.get(normalizarTermo(p.nome));
           produtos.push({
             ...base,
             categoriaId,
             nome: p.nome.trim(),
-            descricao: p.descricao?.trim() ?? '',
+            descricao: p.descricao?.trim() || doBanco?.descricao || '',
             precoCentavos: p.opcoes ? precoMinimoDasOpcoes(p.opcoes.itens) : p.precoCentavos,
             tituloOpcoes: p.opcoes ? p.opcoes.titulo.trim() : null,
-            imagemUrl: p.imagemUrl ?? null,
+            imagemUrl: p.imagemUrl ?? doBanco?.imagemUrl ?? null,
             ordem: (j + 1) * 10,
-          }),
-        );
+          });
+        });
       }
       const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true, nome: true } });
       await tx.produtoTurno.createMany({ data: criados.map((p) => ({ produtoId: p.id, turnoId: turno.id })) });

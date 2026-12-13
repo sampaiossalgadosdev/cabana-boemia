@@ -203,4 +203,31 @@ describe('Agora (stories das lojas)', { skip: semBancoDeTeste }, () => {
     for (let i = 0; i < 12; i++) ultimo = await api('POST', `/publico/agora/${r.corpo.agora.id}/denuncias`, { corpo: { motivo: 'OUTRO' } });
     assert.equal(ultimo.status, 429);
   });
+
+  test('visualizações: só o total, só enquanto no ar, só o dono vê; sem login; por IP depois de 60 em 10 min = 429', async () => {
+    const r = await postar(dono);
+    assert.equal(r.corpo.agora.visualizacoes, 0);
+    const id = r.corpo.agora.id;
+    for (let i = 0; i < 3; i++) {
+      const v = await api('POST', `/publico/agora/${id}/visualizacao`);
+      assert.equal(v.status, 202);
+      assert.deepEqual(v.corpo, { contada: true });
+      assert.equal(v.headers.get('cache-control'), 'no-store');
+    }
+    // O dono vê o total; o cliente não recebe o número.
+    const doDono = (await api('GET', '/retaguarda/agora', { token: dono })).corpo.agora.find((a) => a.id === id);
+    assert.equal(doDono.visualizacoes, 3);
+    const publico = (await api('GET', '/publico/lojas/cabana-boemia/agora')).corpo.agora.find((a) => a.id === id);
+    assert.equal('visualizacoes' in publico, false);
+    assert.equal((await prisma.agora.findUnique({ where: { id } })).visualizacoes, 3);
+    // Inexistente ou fora do ar: ignorada sem erro.
+    assert.deepEqual((await api('POST', '/publico/agora/999999/visualizacao')).corpo, { contada: false });
+    await api('DELETE', `/retaguarda/agora/${id}`, { token: dono });
+    assert.deepEqual((await api('POST', `/publico/agora/${id}/visualizacao`)).corpo, { contada: false });
+    assert.equal((await api('POST', '/publico/agora/abc/visualizacao')).status, 400);
+    let ultimo;
+    for (let i = 0; i < 60; i++) ultimo = await api('POST', `/publico/agora/${id}/visualizacao`);
+    assert.equal(ultimo.status, 429);
+    assert.equal(ultimo.corpo.erro.codigo, 'MUITAS_TENTATIVAS');
+  });
 });

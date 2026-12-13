@@ -1,17 +1,30 @@
 /**
  * Visualizador do Agora (as fotos que a loja posta, 24 h no ar): tela cheia, barrinhas de progresso
- * em cima, cada foto 5 s, toque à direita = próxima, à esquerda = anterior, segurar = pausa.
- * Cliente: "Denunciar" (motivo e texto opcional; não guarda quem denunciou). Dono: "Apagar".
+ * em cima, cada foto 5 s, toque à direita = próxima, à esquerda = anterior (na primeira, recomeça),
+ * segurar = pausa (soltar continua de onde parou, sem pular).
+ * A barra anda pelo driver nativo (fora do JavaScript): lisa mesmo com o app ocupado.
+ * Cliente: "Denunciar" e a visualização contada uma vez por aparelho depois de 1 s na tela.
+ * Dono (`dono`): o total de visualizações embaixo, no centro (excluir fica na lista do dono).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RodapeSeguro } from './RodapeSeguro.js';
 import { Image } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as api from '../lib/api.js';
 import { urlDaImagem } from '../logica/lojas.js';
-import { MOTIVOS_DENUNCIA, TEMPO_POR_FOTO_MS, fotoAnterior, proximaFoto, tempoDesde } from '../logica/agora.js';
+import {
+  MOTIVOS_DENUNCIA,
+  SEGURAR_PARA_PAUSAR_MS,
+  TEMPO_PARA_CONTAR_MS,
+  TEMPO_POR_FOTO_MS,
+  aoVoltar,
+  contarVisualizacao,
+  proximaFoto,
+  tempoDesde,
+  textoVisualizacoes,
+} from '../logica/agora.js';
 import { useCobrirTela } from '../estado/Cobertura.js';
 import { useEstilos, useTema } from '../tema/tema.js';
 
@@ -19,31 +32,33 @@ const BRANCO = '#FFFFFF';
 const FUNDO = '#000000';
 
 /**
- * @param {{ aberto: boolean, fotos: Array<{ id: number, imagemUrl: string, criadoEm: string }>, loja: { nome: string },
- *   aoFechar: () => void, aoApagar?: (foto) => Promise<void> }} props  `aoApagar` = modo do dono (sem denúncia)
+ * @param {{ aberto: boolean, fotos: Array<{ id: number, imagemUrl: string, criadoEm: string, visualizacoes?: number }>,
+ *   loja: { nome: string }, aoFechar: () => void, inicial?: number, dono?: boolean }} props
  */
-export function VisualizadorAgora({ aberto, fotos, loja, aoFechar, aoApagar }) {
-  const [indice, setIndice] = useState(0);
+export function VisualizadorAgora(props) {
+  useCobrirTela(props.aberto); // o carrossel de anúncios por baixo não gira nem conta exibição
+  // Montado do zero a cada abertura: começa na foto pedida, sem mostrar a da vez anterior.
+  return props.aberto && props.fotos?.length ? <Tela {...props} /> : null;
+}
+
+function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
+  const [indice, setIndice] = useState(() => Math.min(Math.max(0, inicial), fotos.length - 1));
   const [pausado, setPausado] = useState(false);
   const [denunciando, setDenunciando] = useState(false);
-  const [carregada, setCarregada] = useState(false);
-  const inicio = useRef(0);
-  const restante = useRef(TEMPO_POR_FOTO_MS);
-  const [progresso, setProgresso] = useState(0);
-  useCobrirTela(aberto); // o carrossel de anúncios por baixo não gira nem conta exibição
-  const foto = fotos?.[indice];
+  const [carregadaId, setCarregadaId] = useState(null);
+  const [recomecos, setRecomecos] = useState(0); // voltar na primeira foto recomeça a barra
+  const progresso = useRef(new Animated.Value(0)).current;
+  // Quanto falta da foto da tela (o tempo é contado aqui; a barra só desenha).
+  const relogio = useRef({ id: null, restante: TEMPO_POR_FOTO_MS });
+  const foto = fotos[indice];
+  const carregada = Boolean(foto) && carregadaId === foto.id;
 
+  // As fotos já carregadas: sem rodinha ao passar de uma para outra.
   useEffect(() => {
-    if (aberto) {
-      setIndice(0);
-      setDenunciando(false);
-    }
-  }, [aberto]);
-  useEffect(() => {
-    restante.current = TEMPO_POR_FOTO_MS;
-    setProgresso(0);
-    setCarregada(false);
-  }, [indice, aberto]);
+    const urls = fotos.map((f) => urlDaImagem(f.imagemUrl, api.BASE)).filter(Boolean);
+    if (urls.length) Image.prefetch(urls, 'memory-disk').catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Lista mudou (foto apagada): não aponta para fora.
   useEffect(() => {
     if (aberto && fotos && indice >= fotos.length) {
@@ -52,41 +67,60 @@ export function VisualizadorAgora({ aberto, fotos, loja, aoFechar, aoApagar }) {
     }
   }, [aberto, fotos, indice, aoFechar]);
 
-  const avancar = useCallback(() => {
+  const avancarRef = useRef(() => {});
+  avancarRef.current = () => {
     const prox = proximaFoto(indice, fotos?.length ?? 0);
     if (prox === null) aoFechar();
     else setIndice(prox);
-  }, [indice, fotos, aoFechar]);
+  };
 
   // Relógio da foto: só anda com a imagem carregada, sem pausa e sem o diálogo da denúncia.
+  const rodando = Boolean(aberto && foto && carregada && !pausado && !denunciando);
+  const fotoId = foto?.id ?? null;
   useEffect(() => {
-    if (!aberto || !foto || pausado || denunciando || !carregada) return undefined;
-    inicio.current = Date.now();
-    const base = restante.current;
-    const timer = setInterval(() => {
-      const passou = Date.now() - inicio.current;
-      const falta = base - passou;
-      restante.current = Math.max(0, falta);
-      setProgresso(1 - restante.current / TEMPO_POR_FOTO_MS);
-      if (falta <= 0) {
-        clearInterval(timer);
-        avancar();
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [aberto, foto, pausado, denunciando, carregada, avancar]);
+    if (fotoId === null) return undefined;
+    if (relogio.current.id !== fotoId) {
+      relogio.current = { id: fotoId, restante: TEMPO_POR_FOTO_MS };
+      progresso.setValue(0);
+    }
+    if (!rodando) return undefined;
+    const atual = relogio.current;
+    const base = atual.restante;
+    const inicio = Date.now();
+    progresso.setValue(1 - base / TEMPO_POR_FOTO_MS);
+    const animacao = Animated.timing(progresso, { toValue: 1, duration: base, easing: Easing.linear, useNativeDriver: true });
+    animacao.start(({ finished }) => {
+      if (finished) avancarRef.current();
+    });
+    return () => {
+      animacao.stop();
+      atual.restante = Math.max(0, base - (Date.now() - inicio));
+    };
+  }, [fotoId, rodando, progresso, recomecos]);
 
-  if (!aberto || !foto) return null;
+  const voltar = () => {
+    const { indice: anterior, recomecar } = aoVoltar(indice);
+    if (!recomecar) return setIndice(anterior);
+    relogio.current = { id: null, restante: TEMPO_POR_FOTO_MS };
+    setRecomecos((n) => n + 1);
+  };
+  // Segurar = pausa; o `onLongPress` (vazio) faz o soltar depois de segurar não contar como toque.
+  const toque = {
+    onPressIn: () => setPausado(true),
+    onPressOut: () => setPausado(false),
+    onLongPress: () => {},
+    delayLongPress: SEGURAR_PARA_PAUSAR_MS,
+  };
 
-  const apagar = () =>
-    Alert.alert('Apagar esta foto?', 'Ela sai do Agora na hora.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Apagar',
-        style: 'destructive',
-        onPress: () => aoApagar(foto).catch((err) => Alert.alert('Não foi possível apagar', err?.message ?? 'Tente de novo.')),
-      },
-    ]);
+  // Cliente: 1 s na tela com a imagem carregada = vista (uma vez por aparelho; o dono não conta).
+  useEffect(() => {
+    if (dono || !aberto || !carregada || fotoId === null) return undefined;
+    const timer = setTimeout(() => contarVisualizacao(fotoId, { enviar: api.contarVisualizacaoAgora }), TEMPO_PARA_CONTAR_MS);
+    return () => clearTimeout(timer);
+  }, [dono, aberto, carregada, fotoId]);
+
+  if (!foto) return null;
+  const marcarCarregada = () => setCarregadaId(foto.id);
 
   return (
     <Modal visible animationType="fade" onRequestClose={aoFechar} statusBarTranslucent>
@@ -96,21 +130,23 @@ export function VisualizadorAgora({ aberto, fotos, loja, aoFechar, aoApagar }) {
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           cachePolicy="memory-disk"
-          onLoad={() => setCarregada(true)}
-          onError={() => setCarregada(true)}
+          transition={0}
+          onLoad={marcarCarregada}
+          onError={marcarCarregada}
           accessibilityLabel={`Foto do Agora de ${loja?.nome ?? 'a loja'}`}
         />
         {!carregada ? <ActivityIndicator style={estilos.carregando} color={BRANCO} size="large" /> : null}
-        {/* Toques: esquerda volta, direita avança, segurar pausa. */}
+        {/* Toques: esquerda volta, direita avança; segurar pausa e soltar continua. */}
         <View style={estilos.toques}>
-          <Pressable style={estilos.metade} onPress={() => setIndice(fotoAnterior(indice))} onPressIn={() => setPausado(true)} onPressOut={() => setPausado(false)} accessibilityLabel="Foto anterior" />
-          <Pressable style={estilos.metade} onPress={avancar} onPressIn={() => setPausado(true)} onPressOut={() => setPausado(false)} accessibilityLabel="Próxima foto" />
+          <Pressable style={estilos.metade} onPress={voltar} {...toque} accessibilityLabel="Foto anterior" />
+          <Pressable style={estilos.metade} onPress={() => avancarRef.current()} {...toque} accessibilityLabel="Próxima foto" />
         </View>
         <SafeAreaView style={estilos.topo} edges={['top']} pointerEvents="box-none">
           <View style={estilos.barras}>
             {fotos.map((f, i) => (
               <View key={f.id} style={estilos.barraFundo}>
-                <View style={[estilos.barra, { width: `${i < indice ? 100 : i === indice ? Math.round(progresso * 100) : 0}%` }]} />
+                {i < indice ? <View style={estilos.barra} /> : null}
+                {i === indice ? <Animated.View style={[estilos.barra, estilos.barraAtual, { transform: [{ scaleX: progresso }] }]} /> : null}
               </View>
             ))}
           </View>
@@ -127,11 +163,11 @@ export function VisualizadorAgora({ aberto, fotos, loja, aoFechar, aoApagar }) {
           </View>
         </SafeAreaView>
         <SafeAreaView style={estilos.rodape} edges={['bottom']} pointerEvents="box-none">
-          {aoApagar ? (
-            <Pressable onPress={apagar} accessibilityRole="button" style={estilos.acao}>
-              <Ionicons name="trash-outline" size={20} color={BRANCO} />
-              <Text style={estilos.acaoTexto}>Apagar</Text>
-            </Pressable>
+          {dono ? (
+            <View style={estilos.acao} accessible accessibilityLabel={textoVisualizacoes(foto.visualizacoes)}>
+              <Ionicons name="eye-outline" size={20} color={BRANCO} />
+              <Text style={estilos.acaoTexto}>{foto.visualizacoes ?? 0}</Text>
+            </View>
           ) : (
             <Pressable onPress={() => setDenunciando(true)} accessibilityRole="button" style={estilos.acao}>
               <Ionicons name="flag-outline" size={20} color={BRANCO} />
@@ -145,7 +181,7 @@ export function VisualizadorAgora({ aberto, fotos, loja, aoFechar, aoApagar }) {
   );
 }
 
-/** Denúncia: o motivo (obrigatório) e um texto opcional. */
+/** Denúncia: o motivo (obrigatório) e um texto opcional. Fecha em "Cancelar" ou tocando fora da caixa. */
 function Denuncia({ foto, aoFechar }) {
   const d = useEstilos(criarEstilosDenuncia);
   const tema = useTema();
@@ -171,6 +207,8 @@ function Denuncia({ foto, aoFechar }) {
 
   return (
     <View style={d.denunciaFundo}>
+      {/* Toque na parte escura, fora da caixa, fecha (como o "Cancelar"); a caixa fica por cima. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={aoFechar} accessibilityRole="button" accessibilityLabel="Fechar a denúncia" />
       <RodapeSeguro style={d.denuncia} accessibilityViewIsModal>
         {enviada ? (
           <>
@@ -227,12 +265,14 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: FUNDO },
   flex: { flex: 1 },
   carregando: { position: 'absolute', top: '50%', alignSelf: 'center' },
-  toques: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  toques: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
   metade: { flex: 1 },
   topo: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 8 },
   barras: { flexDirection: 'row', gap: 4, marginTop: 8 },
   barraFundo: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
-  barra: { height: 3, backgroundColor: BRANCO },
+  barra: { position: 'absolute', top: 0, left: 0, bottom: 0, width: '100%', backgroundColor: BRANCO },
+  // Cresce da esquerda: escala horizontal a partir da borda esquerda (anima no driver nativo).
+  barraAtual: { transformOrigin: 'left' },
   cabeca: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 },
   loja: { color: BRANCO, fontSize: 16, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
   quando: { color: BRANCO, opacity: 0.85, fontSize: 13, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
@@ -252,7 +292,7 @@ const estilos = StyleSheet.create({
 
 const criarEstilosDenuncia = (t) =>
   StyleSheet.create({
-    denunciaFundo: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+    denunciaFundo: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
     denuncia: { backgroundColor: t.cores.superficie, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: t.espaco.lg, maxHeight: '85%' },
     denunciaTitulo: { fontSize: t.fontes.tamanho.grande, fontWeight: t.fontes.peso.pesado, color: t.cores.texto },
     denunciaTexto: { fontSize: t.fontes.tamanho.normal, color: t.cores.textoSuave, lineHeight: 21 },

@@ -1,9 +1,11 @@
 /**
  * Agora: fotos que o dono posta pela área da loja no app (stories), como "estamos atendendo hoje".
  * Decisões do dono (2026-12-03): 24 h no ar, até 5 ativas por loja, imagens no banco (reduzidas no
- * aparelho para 1080 px e no máximo 600 KB), sem contagem de visualizações, o dono apaga as dele,
+ * aparelho para 1080 px e no máximo 600 KB), o dono apaga as dele,
  * a denúncia do cliente vira alerta para o ADMIN, que remove com motivo, e o story denunciado fica
  * guardado 30 dias depois de sair do ar (removido ou vencido). Sem denúncia: apagado ao vencer.
+ * Visualizações (decisão do dono, 2026-12-13): só o total por foto, contado uma vez por aparelho
+ * (o próprio app lembra o que já contou; o servidor recebe só "+1"); só o dono vê o número.
  *
  * "No ar" = não removido e `expiraEm` no futuro. A imagem pública só sai enquanto o story está no ar.
  */
@@ -27,6 +29,8 @@ const naoEncontrado = () => new ErroHttp(404, 'Foto do Agora não encontrada', {
 
 /** O que o dono e o cliente veem (sem quem postou nem denúncias). */
 const publico = (a) => ({ id: a.id, imagemUrl: urlDaImagem(a.imagemId), criadoEm: a.criadoEm, expiraEm: a.expiraEm });
+/** O dono vê também o total de visualizações. */
+const doDono = (a) => ({ ...publico(a), visualizacoes: a.visualizacoes });
 
 /** Situação para o ADMIN. */
 export function situacao(a, agora = new Date()) {
@@ -57,13 +61,26 @@ export async function publicar(lojaId, usuarioId, arquivo, agora = new Date()) {
     const imagem = await tx.imagemAgora.create({ data: { lojaId, mime, dados: arquivo } });
     return tx.agora.create({ data: { lojaId, imagemId: imagem.id, criadoPorId: usuarioId, criadoEm: agora, expiraEm: new Date(agora.getTime() + DURACAO_MS) } });
   });
-  return publico(criado);
+  return doDono(criado);
 }
 
-/** As fotos no ar da loja, da mais antiga para a mais nova (a ordem em que o cliente vê). */
-export async function noArDaLoja(lojaId, agora = new Date()) {
+/**
+ * As fotos no ar da loja, da mais antiga para a mais nova (a ordem em que o cliente vê).
+ * `comVisualizacoes` = a lista do dono (o cliente não recebe o número).
+ */
+export async function noArDaLoja(lojaId, agora = new Date(), { comVisualizacoes = false } = {}) {
   const lista = await prisma.agora.findMany({ where: { lojaId, ...noAr(agora) }, orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }] });
-  return lista.map(publico);
+  return lista.map(comVisualizacoes ? doDono : publico);
+}
+
+/**
+ * Uma visualização da foto (o app manda uma vez por aparelho, depois de 1 s na tela). Só conta
+ * enquanto a foto está no ar; fora do ar ou inexistente, ignora sem erro (como as métricas dos
+ * anúncios). Nada de quem viu é recebido nem guardado.
+ */
+export async function registrarVisualizacao(id, agora = new Date()) {
+  const { count } = await prisma.agora.updateMany({ where: { id, ...noAr(agora) }, data: { visualizacoes: { increment: 1 } } });
+  return { contada: count > 0 };
 }
 
 /** Lojas (ids) com alguma foto no ar: o anel na vitrine. */

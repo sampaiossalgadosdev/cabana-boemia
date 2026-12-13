@@ -29,3 +29,58 @@ test('motivos da denúncia iguais aos da API e as mensagens ao postar', () => {
   assert.match(mensagemAoPostar(new TypeError('Network request failed')), /Sem conexão/);
   assert.equal(textoDoLimite(2), '2 de 5 no ar');
 });
+
+test('lista do dono: postado, sai do ar e as visualizações', async () => {
+  const { textoPostado, textoSaiDoAr, textoVisualizacoes } = await import('../src/logica/agora.js');
+  const agora = new Date('2026-12-13T15:00:00Z');
+  assert.equal(textoPostado('2026-12-13T12:00:00Z', agora), 'Postado há 3 h');
+  assert.equal(textoPostado('2026-12-13T14:59:50Z', agora), 'Postado agora');
+  assert.equal(textoSaiDoAr('2026-12-14T12:00:00Z', agora), 'Sai do ar em 21 h');
+  assert.equal(textoSaiDoAr('2026-12-13T15:40:00Z', agora), 'Sai do ar em 40 min');
+  assert.equal(textoSaiDoAr('2026-12-13T15:00:20Z', agora), 'Sai do ar em menos de 1 min');
+  assert.equal(textoVisualizacoes(0), 'Nenhuma visualização');
+  assert.equal(textoVisualizacoes(undefined), 'Nenhuma visualização');
+  assert.equal(textoVisualizacoes(1), '1 visualização');
+  assert.equal(textoVisualizacoes(12), '12 visualizações');
+});
+
+test('visualização: uma vez por aparelho; sem rede tenta de novo; o registro esquece o que saiu do ar', async () => {
+  const { contarVisualizacao, vistosValidos, CHAVE_VISTOS, GUARDA_VISTO_MS } = await import('../src/logica/agora.js');
+  const dados = new Map();
+  const storage = { getItem: async (k) => dados.get(k) ?? null, setItem: async (k, v) => dados.set(k, v), removeItem: async (k) => dados.delete(k) };
+  const enviados = [];
+  let semRede = false;
+  const enviar = async (id) => {
+    if (semRede) throw new TypeError('Network request failed');
+    enviados.push(id);
+  };
+  const agora = Date.parse('2026-12-13T15:00:00Z');
+
+  assert.equal(await contarVisualizacao(7, { enviar, storage, agora }), true);
+  assert.equal(await contarVisualizacao(7, { enviar, storage, agora: agora + 60_000 }), false);
+  // Duas chamadas ao mesmo tempo mandam uma só.
+  const [a, b] = await Promise.all([contarVisualizacao(8, { enviar, storage, agora }), contarVisualizacao(8, { enviar, storage, agora })]);
+  assert.deepEqual([a, b].sort(), [false, true]);
+  assert.deepEqual(enviados, [7, 8]);
+  // Sem rede: não grava, e na próxima vez manda.
+  semRede = true;
+  assert.equal(await contarVisualizacao(9, { enviar, storage, agora }), false);
+  semRede = false;
+  assert.equal(await contarVisualizacao(9, { enviar, storage, agora }), true);
+  // Só ids e datas no aparelho; o vencido sai do registro.
+  const salvo = JSON.parse(dados.get(CHAVE_VISTOS));
+  assert.deepEqual(Object.keys(salvo).sort(), ['7', '8', '9']);
+  assert.deepEqual(vistosValidos(salvo, agora + GUARDA_VISTO_MS + 1), {});
+  assert.deepEqual(vistosValidos({ 1: 'x', 2: agora }, agora), { 2: agora });
+  assert.deepEqual(vistosValidos(null), {});
+  // Registro corrompido: começa de novo sem quebrar.
+  dados.set(CHAVE_VISTOS, '{quebrado');
+  assert.equal(await contarVisualizacao(10, { enviar, storage, agora }), true);
+});
+
+test('toques do visualizador: voltar na primeira recomeça; segurar é pausa, não toque', async () => {
+  const { aoVoltar, SEGURAR_PARA_PAUSAR_MS, TEMPO_POR_FOTO_MS } = await import('../src/logica/agora.js');
+  assert.deepEqual(aoVoltar(2), { indice: 1, recomecar: false });
+  assert.deepEqual(aoVoltar(0), { indice: 0, recomecar: true });
+  assert.ok(SEGURAR_PARA_PAUSAR_MS > 0 && SEGURAR_PARA_PAUSAR_MS < TEMPO_POR_FOTO_MS);
+});

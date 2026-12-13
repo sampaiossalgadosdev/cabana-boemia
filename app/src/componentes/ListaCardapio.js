@@ -108,6 +108,13 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
   const s = useEstilos(criarEstilos);
   const lista = useRef(null);
   const indoPara = useRef(null);
+  // Destino da rolagem pela aba e quantas vezes já tentou (a seção pode estar fora dos itens desenhados).
+  const alvo = useRef(null);
+  const liberar = useRef(null);
+  const rolarAteAlvo = () => {
+    if (!alvo.current) return;
+    lista.current?.scrollToLocation({ sectionIndex: alvo.current.secao, itemIndex: 0, viewOffset: 0, viewPosition: 0 });
+  };
   const sections = categorias.map((c) => ({ key: String(c.id), id: c.id, titulo: c.nome, data: c.produtos }));
 
   useImperativeHandle(ref, () => ({
@@ -115,10 +122,13 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
       const i = categorias.findIndex((c) => c.id === id);
       if (i < 0) return;
       indoPara.current = id;
-      lista.current?.scrollToLocation({ sectionIndex: i, itemIndex: 0, viewOffset: 0, viewPosition: 0 });
-      setTimeout(() => {
+      alvo.current = { secao: i, tentativas: 0 };
+      rolarAteAlvo();
+      clearTimeout(liberar.current);
+      liberar.current = setTimeout(() => {
         indoPara.current = null;
-      }, 600);
+        alvo.current = null;
+      }, 1500);
     },
   }));
 
@@ -157,7 +167,16 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
       initialNumToRender={60}
       onViewableItemsChanged={aoMudarVisiveis}
       viewabilityConfig={VISIBILIDADE}
-      onScrollToIndexFailed={() => {}}
+      // A seção ainda não foi desenhada (lista longa, ex.: Refrigerantes depois de 60 itens): rola até
+      // a posição aproximada para a lista desenhar e tenta de novo (até 4 vezes). Sem isso, no Android a
+      // aba ficava marcada e a lista não saía do lugar.
+      onScrollToIndexFailed={(info) => {
+        const a = alvo.current;
+        if (!a || a.tentativas >= 4) return;
+        a.tentativas += 1;
+        lista.current?.getScrollResponder?.()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+        setTimeout(rolarAteAlvo, 120);
+      }}
       refreshing={Boolean(atualizando)}
       onRefresh={onAtualizar}
       style={s.lista}

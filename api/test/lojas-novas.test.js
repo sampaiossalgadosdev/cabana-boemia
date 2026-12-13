@@ -11,10 +11,11 @@ const API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Cadastro das lojas novas no deploy (scripts/semear-lojas-novas.js) com os JSONs de verdade da
- * Top Pizza (pizzaria) e da Farmácia Teste (catálogo comum): cria tudo uma vez, rodar de novo não
- * duplica nem desfaz o que o dono editou, e um erro não grava nada nem derruba o processo.
+ * Top Pizza (pizzaria), da Farmácia Teste e da Parada Obrigatória (catálogo comum, a Parada com
+ * adicionais): cria tudo uma vez, rodar de novo não duplica nem desfaz o que o dono editou, e um
+ * erro não grava nada nem derruba o processo.
  */
-describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBancoDeTeste }, () => {
+describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatória)', { skip: semBancoDeTeste }, () => {
   let prisma;
   let semearLojasNovas;
   const logs = [];
@@ -36,6 +37,7 @@ describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBanco
     const r = await semearLojasNovas({ prisma, ...quieto });
     assert.deepEqual(r, [
       { slug: 'farmacia-teste', resultado: 'CRIADA', produtos: 240 },
+      { slug: 'parada-obrigatoria', resultado: 'CRIADA', produtos: 92 },
       { slug: 'top-pizza', resultado: 'CRIADA', produtos: 69 },
     ]);
     const loja = await prisma.loja.findUnique({ where: { slug: 'top-pizza' } });
@@ -99,10 +101,12 @@ describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBanco
     const antes = await contar();
     assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [
       { slug: 'farmacia-teste', resultado: 'JA_EXISTE' },
+      { slug: 'parada-obrigatoria', resultado: 'JA_EXISTE' },
       { slug: 'top-pizza', resultado: 'JA_EXISTE' },
     ]);
     assert.deepEqual(await semearLojasNovas({ prisma, ...quieto }), [
       { slug: 'farmacia-teste', resultado: 'JA_EXISTE' },
+      { slug: 'parada-obrigatoria', resultado: 'JA_EXISTE' },
       { slug: 'top-pizza', resultado: 'JA_EXISTE' },
     ]);
     assert.deepEqual(await contar(), antes);
@@ -164,6 +168,13 @@ describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBanco
         { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100 }, { nome: 'X', precoCentavos: 200 }] }] },
         { ...base, turno: { nome: 'T', horarios: [{ diaSemana: 7, inicio: '08:00', fim: '18:00' }] } },
         { ...base, catalogo: [] },
+        { ...base, loja: { ...base.loja, whatsapp: '1234' } },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['Não existe'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'], exceto: ['Y'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'], exceto: ['X'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: -1, categorias: ['A'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: [] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'] }, { nome: 'Bacon', precoCentavos: 200, categorias: ['A'] }] },
       ];
       for (const dados of casos) {
         fs.writeFileSync(path.join(pasta, 'ruim.json'), JSON.stringify(dados));
@@ -213,6 +224,186 @@ describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBanco
     } finally {
       fs.rmSync(pasta, { recursive: true, force: true });
     }
+  });
+
+  test('parada obrigatória: loja inativa, vermelho-escura, com WhatsApp e logo, sem razão social nem endereço, turno sem horários', async () => {
+    const loja = await prisma.loja.findUnique({ where: { slug: 'parada-obrigatoria' } });
+    assert.equal(loja.nome, 'Parada Obrigatória');
+    assert.equal(loja.ativa, false, 'nasce inativa');
+    assert.equal(loja.oculta, false);
+    assert.equal(loja.corPrimaria, '#9E0A14');
+    assert.equal(loja.corPrimariaPadrao, '#9E0A14');
+    assert.equal(loja.whatsapp, '5543996199210');
+    assert.equal(loja.razaoSocial, null);
+    assert.equal(loja.documento, null);
+    assert.equal(loja.endereco, null);
+    assert.equal(loja.modoEntrega, 'PROPRIO');
+    assert.equal(loja.aceitePedidos, 'AUTOMATICO');
+    assert.match(loja.logoUrl, /^\/api\/publico\/imagens\/\d+$/);
+    assert.equal(loja.logoUrlPadrao, loja.logoUrl);
+    const imagens = await prisma.imagemLoja.findMany({ where: { lojaId: loja.id } });
+    assert.equal(imagens.length, 1, 'só a logo');
+    assert.equal(imagens[0].mime, 'image/png');
+    assert.ok(imagens[0].dados.length <= 500 * 1024);
+    const turnos = await prisma.turno.findMany({ where: { lojaId: loja.id }, include: { horarios: true, _count: { select: { produtos: true } } } });
+    assert.deepEqual(turnos.map((t) => [t.nome, t.horarios.length, t._count.produtos]), [['Lanchonete', 0, 92]]);
+    assert.equal(await prisma.areaEntrega.count({ where: { lojaId: loja.id } }), 0);
+    assert.equal(await prisma.ilhaImpressao.count({ where: { lojaId: loja.id, padrao: true } }), 1);
+  });
+
+  test('parada obrigatória: cada categoria, nome, ordem e preço como no cardápio', async () => {
+    // Digitado de novo a partir do pedido do dono (não lido do JSON): "nome|preço em reais".
+    const esperado = {
+      Lanches: `Misto Quente|10
+        X Burguer|12
+        X Salada|14
+        X Bacon|18
+        X Calabresa|18
+        X Frango|18
+        X Egg|16
+        X Tudo|22
+        X Preferido|26
+        X Corneta|16
+        X Costela|17
+        X Alcatra|20
+        X Cala-Bacon|17
+        Cachorro Quente|14
+        Cachorro Quente Especial|17
+        Dog Frango|18
+        X Trevo|16
+        Dog Egg|16
+        Dog Parada|16
+        Dog Parada Especial|20
+        X Strogonoff de Carne|18
+        X Strogonoff de Frango|18`,
+      Porções: `Batata Frita|20
+        Batata Frita com Calabresa|24
+        Batata, Queijo e Bacon|27
+        Batata, Queijo, Bacon, Calabresa e Cheddar|32
+        Frango à Passarinho|30
+        Calabresa Acebolada|28
+        Calabresa e Polenta Frita|30
+        Presunto e Queijo|25
+        Salame|20
+        Panceta e Mandioca|30
+        Anéis de Cebola|25
+        Sambiquira|30
+        Lambari|38
+        Queixinho da Tilápia|25
+        Tilápia em Posta|25
+        Filé de Tilápia|38
+        Pacu|30
+        Polenta|20
+        Salada (Tomate, Alface e Cebola)|10
+        Arroz|10
+        Mandioca Frita|15
+        Mandioca Frita e Bacon|20
+        Costela Acebolada com Mandioca|45
+        Alcatra Acebolada e Pão Torrado|48
+        Alcatra, Batata, Calabresa e Mandioca|55
+        Filé de Tilápia, Panceta, Polenta e Anéis de Cebola|60`,
+      Sucos: ['Abacaxi', 'Abacaxi com Hortelã', 'Acerola', 'Coco', 'Morango', 'Maracujá', 'Tangerina', 'Frutas Vermelhas', 'Uva']
+        .map((s) => `Suco de ${s} (Copo)|10\nSuco de ${s} (Jarra)|20`)
+        .join('\n'),
+      Batidinhas: `Batidinha de Abacaxi|10
+        Batidinha de Morango|10
+        Batidinha de Maracujá|12
+        Batidinha de Vinho|12
+        Caipirinha|12`,
+      Refrigerantes: `Conquista 2L|8
+        Tropí Cola 2L|9
+        Fanta 2L|12
+        Fanta 600ml|7
+        Fanta Lata|5
+        Coca-Cola 2L|15
+        Coca-Cola 1L|8
+        Coca-Cola Lata|5
+        Refri Mini 200ml|3`,
+      Cervejas: `Conti Lata|4
+        Conti Litrinho Azul|3
+        Brahma Lata|5
+        Brahma Litrinho|4
+        Brahma Garrafa|9
+        Skol Lata|5
+        Skol Litrinho|4
+        Skol Garrafa|10
+        Original Garrafa|12
+        Original Lata|6
+        Antarctica Garrafa|10
+        Antarctica Lata|5`,
+    };
+    const loja = await prisma.loja.findUnique({ where: { slug: 'parada-obrigatoria' } });
+    const categorias = await prisma.categoria.findMany({
+      where: { lojaId: loja.id },
+      orderBy: { ordem: 'asc' },
+      include: { produtos: { orderBy: { ordem: 'asc' } } },
+    });
+    assert.deepEqual(categorias.map((c) => c.nome), ['Lanches', 'Porções', 'Sucos', 'Batidinhas', 'Refrigerantes', 'Cervejas']);
+    assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 18, 5, 9, 12]);
+    for (const c of categorias) {
+      const linhas = esperado[c.nome].split('\n').map((l) => l.trim().split('|'));
+      assert.deepEqual(
+        c.produtos.map((p) => [p.nome, p.precoCentavos]),
+        linhas.map(([nome, reais]) => [nome, Number(reais) * 100]),
+        c.nome,
+      );
+    }
+    const todos = categorias.flatMap((c) => c.produtos);
+    assert.ok(todos.every((p) => p.tipoPreco === 'UNIDADE' && p.ativo && p.disponivelHoje && p.pizza === null && p.imagemUrl === null && !p.controlaEstoque));
+    const lanches = categorias[0].produtos;
+    assert.ok(lanches.every((p) => p.descricao.startsWith('Pão') && p.descricao.endsWith('.')), 'todo lanche com a descrição');
+    assert.equal(lanches.find((p) => p.nome === 'X Strogonoff de Carne').descricao, 'Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de carne.');
+    assert.equal(lanches.find((p) => p.nome === 'X Strogonoff de Frango').descricao, 'Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de frango.');
+    assert.equal(lanches.find((p) => p.nome === 'X Burguer').descricao, 'Pão, hambúrguer, presunto, mussarela e batata palha.');
+    assert.ok(categorias.slice(1).every((c) => c.produtos.every((p) => p.descricao === '')), 'porções e bebidas sem descrição');
+  });
+
+  test('parada obrigatória: 10 adicionais em todos os lanches e o cheddar de R$ 5 nas porções (menos salada e arroz)', async () => {
+    const loja = await prisma.loja.findUnique({ where: { slug: 'parada-obrigatoria' } });
+    const adicionais = await prisma.adicional.findMany({ where: { lojaId: loja.id }, orderBy: { ordem: 'asc' } });
+    const dosLanches = [
+      ['Bacon', 300],
+      ['Calabresa', 300],
+      ['Frango', 300],
+      ['Hambúrguer', 200],
+      ['Catupiry', 200],
+      ['Cheddar', 200],
+      ['Salsicha', 200],
+      ['Ovo', 200],
+      ['Mussarela', 200],
+      ['Presunto', 200],
+    ];
+    assert.deepEqual(adicionais.map((a) => [a.nome, a.precoCentavos]), [...dosLanches, ['Cheddar (porção)', 500]]);
+    assert.ok(adicionais.every((a) => a.ativo));
+
+    const produtos = await prisma.produto.findMany({
+      where: { lojaId: loja.id },
+      include: { categoria: true, adicionais: { include: { adicional: true } } },
+    });
+    const nomesDe = (p) => p.adicionais.map((x) => x.adicional.nome).sort();
+    const lanches = produtos.filter((p) => p.categoria.nome === 'Lanches');
+    assert.equal(lanches.length, 22);
+    for (const p of lanches) assert.deepEqual(nomesDe(p), dosLanches.map(([n]) => n).sort(), p.nome);
+
+    const porcoes = produtos.filter((p) => p.categoria.nome === 'Porções');
+    const semAdicional = ['Salada (Tomate, Alface e Cebola)', 'Arroz'];
+    for (const p of porcoes) assert.deepEqual(nomesDe(p), semAdicional.includes(p.nome) ? [] : ['Cheddar (porção)'], p.nome);
+    assert.equal(porcoes.filter((p) => p.adicionais.length).length, 24);
+
+    const bebidas = produtos.filter((p) => !['Lanches', 'Porções'].includes(p.categoria.nome));
+    assert.equal(bebidas.length, 44);
+    assert.ok(bebidas.every((p) => p.adicionais.length === 0), 'nenhuma bebida com adicional');
+
+    // No pedido: X Bacon com 2x Bacon extra = 18 + 2 × 3 = R$ 24,00; Batata Frita com o cheddar = R$ 25,00.
+    const { carregarParaValores, calcularValores } = await import('../src/services/pedido.service.js');
+    const id = (nome) => produtos.find((p) => p.nome === nome).id;
+    const ad = (nome) => adicionais.find((a) => a.nome === nome).id;
+    const itens = [
+      { produtoId: id('X Bacon'), quantidade: 1, adicionais: [{ adicionalId: ad('Bacon'), quantidade: 2 }] },
+      { produtoId: id('Batata Frita'), quantidade: 1, adicionais: [{ adicionalId: ad('Cheddar (porção)'), quantidade: 1 }] },
+    ];
+    const { produtosPorId, pizzaria } = await carregarParaValores(prisma, loja.id, itens);
+    assert.equal(calcularValores(itens, produtosPorId, 0, pizzaria).subtotalCentavos, 2400 + 2500);
   });
 
   test('a loja criada funciona no pedido: a Grande meio a meio com borda custa R$ 75,00', async () => {

@@ -6,7 +6,7 @@ import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
 import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
-import { opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
+import { escolhaImpossivel, escolhasDoCardapioAtivo, opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as lojaService from './loja.service.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -94,7 +94,7 @@ export async function cardapio(lojaId, agora = new Date()) {
     if (bloqueioDoProduto(p, pendentes).length) continue;
     // Pizza sem nenhum tamanho ativo não tem como ser pedida; nem produto com opções sem nenhuma ativa.
     if (p.pizza && !pizzaria) continue;
-    if (semOpcaoAtiva(p)) continue;
+    if (semOpcaoAtiva(p) || escolhaImpossivel(p)) continue;
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
       cat = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] };
@@ -121,6 +121,12 @@ export async function cardapio(lojaId, agora = new Date()) {
       opcoes: opcoesDoCardapio(p),
       // Dica do campo de observação (a da categoria, ex.: "Ex.: sem açúcar, com gelo"); null = a padrão do app.
       dicaObservacao: p.categoria.dicaObservacao ?? null,
+      // Outras escolhas `[{ id, titulo, minimo, maximo, itens }]` (acréscimo por opção; aditivo).
+      escolhas: escolhasDoCardapioAtivo(p),
+      // Bebida alcoólica (+18, da categoria): o app pede a confirmação de maioridade (aditivo).
+      alcoolico: Boolean(p.categoria.alcoolica),
+      // Campo de observação no app (false = some; a categoria decide; aditivo).
+      aceitaObservacao: p.categoria.aceitaObservacao !== false,
     });
   }
   return { ...base, pizzaria, categorias };

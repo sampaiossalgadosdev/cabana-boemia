@@ -98,7 +98,10 @@ export function TelaCategorias() {
                               </button>
                             </div>
                           </td>
-                          <td className="produto-nome">{c.nome}</td>
+                          <td className="produto-nome">
+                            {c.nome}
+                            {c.alcoolica && <> <span className="etiqueta">+18</span></>}
+                          </td>
                           <td className="num">{c.quantidadeProdutos}</td>
                           <td>
                             <Interruptor
@@ -151,6 +154,8 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
   const nova = categoria === 'nova';
   const [nome, setNome] = useState('');
   const [dica, setDica] = useState('');
+  const [alcoolica, setAlcoolica] = useState(false);
+  const [aceitaObservacao, setAceitaObservacao] = useState(true);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aberta, setAberta] = useState(null);
@@ -158,6 +163,8 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setAberta(categoria);
     setNome(categoria && !nova ? categoria.nome : '');
     setDica(categoria && !nova ? (categoria.dicaObservacao ?? '') : '');
+    setAlcoolica(Boolean(categoria && !nova && categoria.alcoolica));
+    setAceitaObservacao(!(categoria && !nova && categoria.aceitaObservacao === false));
     setErro('');
     setSalvando(false);
   }
@@ -170,8 +177,8 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setSalvando(true);
     try {
       const dicaObservacao = dica.trim() || null;
-      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao });
-      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao });
+      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao, alcoolica, aceitaObservacao });
+      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao, alcoolica, aceitaObservacao });
       await aoSalvar(nova ? `Categoria ${nome.trim()} criada.` : 'Categoria salva.');
     } catch (err) {
       setErro(errosPorCampo(err).nome ?? err.message);
@@ -210,6 +217,12 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
+      <div className="campo">
+        <Interruptor ligado={aceitaObservacao} aoMudar={setAceitaObservacao} rotulo="Campo de observação no app" />
+        <span className="campo__ajuda">
+          Desligado, o cliente não vê o campo de observação nos produtos desta categoria (ex.: farmácia). O PDV e o garçom continuam com a observação.
+        </span>
+      </div>
       <Campo
         rotulo="Dica da observação no app (opcional)"
         ajuda="Aparece dentro do campo de observação dos produtos desta categoria. Vazio: “Ex.: sem cebola, ponto da carne…”."
@@ -226,6 +239,12 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
+      <div className="campo">
+        <Interruptor ligado={alcoolica} aoMudar={setAlcoolica} rotulo="Bebida alcoólica (+18)" />
+        <span className="campo__ajuda">
+          No app, o cliente confirma que tem 18 anos ou mais antes de pedir. O PDV, o cupom e o entregador avisam para conferir o documento na entrega.
+        </span>
+      </div>
       {nova && <p className="suave">Entra no fim da lista; use ↑ ↓ para mudar a posição.</p>}
     </Dialogo>
   );

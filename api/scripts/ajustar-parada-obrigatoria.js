@@ -11,6 +11,7 @@
  *   que houver nas bebidas é apagada.
  * - Dica do campo de observação no app por categoria (Sucos, Batidinhas, Refrigerantes, Cervejas),
  *   a do JSON, só onde a categoria ainda não tem dica.
+ * - Batidinhas e Cervejas: bebida alcoólica (+18), como no JSON (`alcoolica: true`), onde ainda não está.
  * Idempotente: o que já está feito é pulado. Tudo numa transação (ou tudo ou nada).
  *
  * Uso: node scripts/ajustar-parada-obrigatoria.js            → só mostra o que faria (nada gravado)
@@ -119,6 +120,14 @@ export async function ajustarParada(prisma, { aplicar = false, arquivo = JSON_PA
           if (!cat || cat.dicaObservacao) continue;
           await tx.categoria.update({ where: { id: cat.id }, data: { dicaObservacao: c.dicaObservacao } });
           mudancas.push(`${c.categoria}: dica da observação "${c.dicaObservacao}"`);
+        }
+
+        // 5. Bebida alcoólica (+18): as categorias marcadas no JSON, onde ainda não estão.
+        for (const c of dados.catalogo.filter((x) => x.alcoolica)) {
+          const cat = await tx.categoria.findFirst({ where: { lojaId, nome: c.categoria }, select: { id: true, alcoolica: true } });
+          if (!cat || cat.alcoolica) continue;
+          await tx.categoria.update({ where: { id: cat.id }, data: { alcoolica: true } });
+          mudancas.push(`${c.categoria}: bebida alcoólica (+18)`);
         }
 
         // Simulação: desfaz tudo (a transação não grava).

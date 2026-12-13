@@ -80,6 +80,7 @@ export function EntregaAceita({ a, agora, passo }) {
       <Text style={s.linhaForte}>{textoPagamento(a)}</Text>
       <Text style={[s.cobrar, a.cobrarCentavos ? s.cobrarDinheiro : null]}>{textoCobrar(a)}</Text>
       {a.observacao ? <Text style={s.linha}>Obs.: {a.observacao}</Text> : null}
+      {a.temBebidaAlcoolica ? <Text style={s.alcool}>Bebida alcoólica (+18): confira um documento com foto na entrega.</Text> : null}
       <Text style={s.taxa}>
         Você recebe {formatarPreco(a.valorEntregadorCentavos)}
         {textoBonus(a) ? ` (${textoBonus(a).replace(/^I/, 'i')})` : ''}
@@ -160,6 +161,7 @@ const criarEstilos = (t) =>
     linha: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, lineHeight: 21 },
     linhaForte: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, fontWeight: t.fontes.peso.forte, lineHeight: 21 },
     cobrar: { fontSize: t.fontes.tamanho.normal, color: t.cores.texto, fontWeight: t.fontes.peso.forte },
+    alcool: { fontSize: t.fontes.tamanho.normal, color: t.cores.erro, fontWeight: t.fontes.peso.pesado },
     cobrarDinheiro: { color: t.cores.acaoTexto, fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.pesado },
     taxa: { fontSize: t.fontes.tamanho.normal, color: t.cores.acaoTexto, fontWeight: t.fontes.peso.forte },
     ligarDestaque: {

@@ -22,7 +22,11 @@
  *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
  *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
  *   ganha a foto de lá (só a foto: o nome e a descrição continuam os do JSON).
- *   Categoria com `dicaObservacao` (até 60): a dica do campo de observação no app.
+ *   Categoria com `dicaObservacao` (até 60): a dica do campo de observação no app; `alcoolica: true`
+ *   = bebida alcoólica (+18: o app pede a confirmação de maioridade); `aceitaObservacao: false` = o app
+ *   não mostra o campo de observação nos produtos dela (ex.: farmácia).
+ *   Produto com `escolhas: [{ titulo, minimo, maximo, itens: [{ nome, precoCentavos (acréscimo) }] }]`
+ *   (outras escolhas, ex.: "Açúcar" 1 a 1: Com / Sem / Adoçante).
  *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
  *   200ml" = "guarana-conquista-200ml"); chave que não existe no banco = erro.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
@@ -41,6 +45,7 @@ import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
 import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
 import { normalizarWhatsapp } from '../src/services/configuracao.service.js';
 import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
+import { errosDasEscolhas } from '@restaurante/shared/escolhas';
 import { PREFIXO_IMAGEM_CATALOGO, mapaPorTermo, normalizarTermo } from '../src/services/catalogoImagem.service.js';
 
 const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +93,8 @@ export function conferirDados(d) {
     if (c?.dicaObservacao != null && (typeof c.dicaObservacao !== 'string' || !c.dicaObservacao.trim() || c.dicaObservacao.trim().length > 60)) {
       erros.push(`categoria ${c?.categoria}: dica da observação inválida (1 a 60 caracteres)`);
     }
+    if (c?.alcoolica != null && typeof c.alcoolica !== 'boolean') erros.push(`categoria ${c?.categoria}: "alcoolica" é true ou false`);
+    if (c?.aceitaObservacao != null && typeof c.aceitaObservacao !== 'boolean') erros.push(`categoria ${c?.categoria}: "aceitaObservacao" é true ou false`);
     if (!c?.produtos?.length) erros.push(`categoria ${c?.categoria} sem produtos`);
     for (const p of c?.produtos ?? []) {
       const nome = p?.nome?.trim() ?? '';
@@ -96,6 +103,7 @@ export function conferirDados(d) {
         if (p.precoCentavos != null) erros.push(`produto ${nome} com opções não leva precoCentavos (é o da opção)`);
         for (const e of errosDasOpcoes(p.opcoes)) erros.push(`produto ${nome}: ${e.mensagem}`);
       } else if (!Number.isInteger(p?.precoCentavos) || p.precoCentavos <= 0) erros.push(`produto ${nome} com preço inválido`);
+      if (p?.escolhas != null) for (const e of errosDasEscolhas(p.escolhas)) erros.push(`produto ${nome}: ${e.mensagem}`);
       if ((p?.descricao ?? '').length > 500) erros.push(`produto ${nome} com descrição longa demais`);
       if (p?.imagemUrl != null && (!/^https:\/\/\S+$/.test(p.imagemUrl) || p.imagemUrl.length > 500)) erros.push(`produto ${nome} com link de foto inválido`);
     }
@@ -212,8 +220,8 @@ export async function semearLoja(prisma, dados, pasta) {
       });
       await tx.bordaPizza.createMany({ data: (dados.bordas ?? []).map((nome, i) => ({ lojaId, nome, ordem: (i + 1) * 10 })) });
 
-      const categoria = async (nome, ordem, dicaObservacao = null) =>
-        (await tx.categoria.create({ data: { lojaId, nome, ordem, dicaObservacao }, select: { id: true } })).id;
+      const categoria = async (nome, ordem, dicaObservacao = null, alcoolica = false, aceitaObservacao = true) =>
+        (await tx.categoria.create({ data: { lojaId, nome, ordem, dicaObservacao, alcoolica, aceitaObservacao }, select: { id: true } })).id;
       const produtos = [];
       const base = { lojaId, tipoPreco: 'UNIDADE', precoCentavos: 0, ativo: true, disponivelHoje: true, imagemUrl };
       if (dados.monteSuaPizza) {
@@ -242,7 +250,7 @@ export async function semearLoja(prisma, dados, pasta) {
       const semFoto = chaves.filter((k) => !porChave.has(k));
       if (semFoto.length) throw new Error(`foto do banco de imagens não encontrada: ${[...new Set(semFoto)].join(', ')}`);
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
-        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10, c.dicaObservacao?.trim() || null);
+        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10, c.dicaObservacao?.trim() || null, c.alcoolica === true, c.aceitaObservacao !== false);
         c.produtos.forEach((p, j) => {
           const doBanco = p.imagemUrl ? null : p.fotoDoBanco ? porChave.get(p.fotoDoBanco) : banco.get(normalizarTermo(p.nome));
           produtos.push({
@@ -269,6 +277,23 @@ export async function semearLoja(prisma, dados, pasta) {
           ),
       );
       if (opcoes.length) await tx.opcaoProduto.createMany({ data: opcoes });
+      // Outras escolhas (grupo a grupo: as opções precisam do id do grupo).
+      for (const c of dados.catalogo ?? []) {
+        for (const p of c.produtos.filter((x) => x.escolhas?.length)) {
+          for (const [i, g] of p.escolhas.entries()) {
+            await tx.grupoEscolha.create({
+              data: {
+                produtoId: idPorNome.get(p.nome.trim()),
+                titulo: g.titulo.trim(),
+                minimo: g.minimo,
+                maximo: g.maximo,
+                ordem: (i + 1) * 10,
+                opcoes: { create: g.itens.map((o, j) => ({ nome: o.nome.trim(), precoCentavos: o.precoCentavos, ordem: (j + 1) * 10 })) },
+              },
+            });
+          }
+        }
+      }
       for (const [i, a] of (dados.adicionais ?? []).entries()) {
         const adicional = await tx.adicional.create({
           data: { lojaId, nome: a.nome.trim(), precoCentavos: a.precoCentavos, ordem: (i + 1) * 10 },

@@ -52,6 +52,7 @@ import {
 } from './pedido.service.js';
 import { valorDaLinha } from '@restaurante/shared/adicionais';
 import { chaveDaPizza, ehPizza } from '@restaurante/shared/pizza';
+import { chaveDasEscolhas } from '@restaurante/shared/escolhas';
 import { dividirValor, emAberto, itemComPagamento, PARTES_MAX, PARTES_MIN } from '@restaurante/shared/recebimento';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { exigirCaixaAberto } from './caixa.service.js';
@@ -187,6 +188,7 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null, agora = n
       adicionais: item.adicionais,
       pizza: item.pizza,
       opcaoId: item.opcaoId ?? null,
+      escolhas: item.escolhas ?? [],
     };
     // O produto e, na pizza, os sabores (todos conferidos: ativo e de categoria ativa).
     const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, [linha]);
@@ -275,7 +277,8 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
       itens.some((i) => i.pesoGramas != null) ||
       new Set(itens.map((i) => i.produtoId)).size > 1 ||
       new Set(itens.map((i) => chaveDaPizza(pizzaDaLinha(i)))).size > 1 ||
-      new Set(itens.map((i) => i.opcaoProdutoId ?? null)).size > 1
+      new Set(itens.map((i) => i.opcaoProdutoId ?? null)).size > 1 ||
+      new Set(itens.map((i) => chaveDasEscolhas((i.escolhas ?? []).map((e) => e.opcaoEscolhaId)))).size > 1
     ) {
       throw new ErroHttp(422, 'Só dá para alterar a quantidade de itens do mesmo produto, vendidos por unidade', {
         codigo: 'LINHA_INVALIDA',
@@ -288,8 +291,9 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
       // Unidades novas com a observação, os adicionais, a pizza e a opção da linha (preço de agora;
       // adicional, tamanho, borda, sabor ou opção que saiu do ar = 409 e nada muda).
       const { observacao, adicionais, opcaoProdutoId: opcaoId } = itens.at(-1);
+      const escolhas = (itens.at(-1).escolhas ?? []).map((e) => e.opcaoEscolhaId);
       const pizza = pizzaDaLinha(itens.at(-1)) ?? undefined;
-      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais, pizza, opcaoId }));
+      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais, pizza, opcaoId, escolhas }));
       const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, novos);
       conferirDisponiveis(ids, produtosPorId);
       const produto = produtosPorId.get(produtoId);

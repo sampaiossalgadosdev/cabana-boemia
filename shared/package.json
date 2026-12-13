@@ -27,7 +27,8 @@
     "./cupomLancamento": "./src/cupomLancamento.js",
     "./anuncios": "./src/anuncios.js",
     "./pizza": "./src/pizza.js",
-    "./opcoes": "./src/opcoes.js"
+    "./opcoes": "./src/opcoes.js",
+    "./escolhas": "./src/escolhas.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

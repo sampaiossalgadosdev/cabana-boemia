@@ -150,6 +150,8 @@ export function pedidoParaApi(d) {
         ...(pizza && { pizza }),
         // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
         ...(i?.opcaoId != null && { opcaoId: idValido(i.opcaoId, 'a opção') }),
+        // Outras escolhas: só ids (até 75, como a API).
+        ...(Array.isArray(i?.escolhas) && i.escolhas.length && { escolhas: i.escolhas.slice(0, 75).map((e) => idValido(e, 'a escolha')) }),
       };
     }),
     formaPagamento: d.formaPagamento,
@@ -204,6 +206,7 @@ export function itemComandaParaApi(d) {
   const pizza = pizzaParaApi(d.pizza);
   if (pizza) item.pizza = pizza;
   if (d.opcaoId != null) item.opcaoId = idValido(d.opcaoId, 'a opção');
+  if (Array.isArray(d.escolhas) && d.escolhas.length) item.escolhas = d.escolhas.slice(0, 75).map((e) => idValido(e, 'a escolha'));
   return item;
 }
 

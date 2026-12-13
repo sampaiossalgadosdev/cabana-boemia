@@ -19,6 +19,8 @@ const SELECT_PEDIDO_CHAMADO = {
   subtotalCentavos: true,
   descontoCentavos: true,
   cupomLancamentoCentavos: true,
+  // Bebida alcoólica: o entregador confere o documento na entrega.
+  temBebidaAlcoolica: true,
   clienteId: true,
   loja: { select: { id: true, nome: true, whatsapp: true, endereco: true, logoUrl: true } },
 };

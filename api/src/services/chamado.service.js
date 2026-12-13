@@ -162,6 +162,8 @@ export function pedidoAceito(c, esperaMin = null) {
     totalCentavos: p.totalCentavos,
     trocoParaCentavos: p.trocoParaCentavos ?? null,
     observacao: p.observacao ?? null,
+    // Bebida alcoólica (+18): "conferir documento na entrega".
+    temBebidaAlcoolica: Boolean(p.temBebidaAlcoolica),
     cliente: {
       nome: p.nomeCliente,
       telefone: p.telefone ?? null,

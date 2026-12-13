@@ -67,9 +67,12 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
     assert.ok(!nomes.some((n) => n.startsWith('Marmita')));
     // Não vaza dados internos de estoque: só o limite da sacola (até 20).
     assert.deepEqual(Object.keys(corpo.categorias[0].produtos[0]).sort(), [
+      'aceitaObservacao',
       'adicionais',
+      'alcoolico',
       'descricao',
       'dicaObservacao',
+      'escolhas',
       'id',
       'imagemUrl',
       'maxSacola',

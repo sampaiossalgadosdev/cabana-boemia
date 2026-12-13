@@ -73,7 +73,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, 
       onPress={() => onAbrir(produto)}
       disabled={desabilitado}
       accessibilityRole="button"
-      accessibilityLabel={`${produto.nome}${montar ? ', meio a meio' : ''}, ${preco}${desabilitado ? ', fechado agora' : ''}`}
+      accessibilityLabel={`${produto.nome}${montar ? ', meio a meio' : ''}${produto.alcoolico ? ', bebida alcoólica, maiores de 18' : ''}, ${preco}${desabilitado ? ', fechado agora' : ''}`}
       accessibilityState={{ disabled: Boolean(desabilitado) }}
       style={({ pressed }) => [s.card, montar && s.cardDestaque, pressed && s.cardPressionado]}
     >
@@ -82,6 +82,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, 
         <Text style={s.nome} numberOfLines={2}>
           {produto.nome}
         </Text>
+        {produto.alcoolico ? <Text style={s.seloAlcool}>+18</Text> : null}
         {produto.descricao ? (
           <Text style={s.descricao} numberOfLines={2}>
             {produto.descricao}
@@ -108,6 +109,13 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
   const s = useEstilos(criarEstilos);
   const lista = useRef(null);
   const indoPara = useRef(null);
+  // Destino da rolagem pela aba e quantas vezes já tentou (a seção pode estar fora dos itens desenhados).
+  const alvo = useRef(null);
+  const liberar = useRef(null);
+  const rolarAteAlvo = () => {
+    if (!alvo.current) return;
+    lista.current?.scrollToLocation({ sectionIndex: alvo.current.secao, itemIndex: 0, viewOffset: 0, viewPosition: 0 });
+  };
   const sections = categorias.map((c) => ({ key: String(c.id), id: c.id, titulo: c.nome, data: c.produtos }));
 
   useImperativeHandle(ref, () => ({
@@ -115,10 +123,13 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
       const i = categorias.findIndex((c) => c.id === id);
       if (i < 0) return;
       indoPara.current = id;
-      lista.current?.scrollToLocation({ sectionIndex: i, itemIndex: 0, viewOffset: 0, viewPosition: 0 });
-      setTimeout(() => {
+      alvo.current = { secao: i, tentativas: 0 };
+      rolarAteAlvo();
+      clearTimeout(liberar.current);
+      liberar.current = setTimeout(() => {
         indoPara.current = null;
-      }, 600);
+        alvo.current = null;
+      }, 1500);
     },
   }));
 
@@ -154,10 +165,22 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
         </>
       }
       stickySectionHeadersEnabled={false}
-      initialNumToRender={60}
+      // Todos os produtos desenhados de uma vez (até 400): o toque na aba só rola com a seção já
+      // medida. Com 60, no Android a aba de uma categoria lá embaixo parava no fim do que estava
+      // desenhado (visto no M23 com a Farmácia Teste, 240 produtos).
+      initialNumToRender={Math.min(400, Math.max(60, sections.reduce((n, sec) => n + sec.data.length + 1, 0)))}
       onViewableItemsChanged={aoMudarVisiveis}
       viewabilityConfig={VISIBILIDADE}
-      onScrollToIndexFailed={() => {}}
+      // A seção ainda não foi desenhada (lista longa, ex.: Refrigerantes depois de 60 itens): rola até
+      // a posição aproximada para a lista desenhar e tenta de novo (até 4 vezes). Sem isso, no Android a
+      // aba ficava marcada e a lista não saía do lugar.
+      onScrollToIndexFailed={(info) => {
+        const a = alvo.current;
+        if (!a || a.tentativas >= 4) return;
+        a.tentativas += 1;
+        lista.current?.getScrollResponder?.()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+        setTimeout(rolarAteAlvo, 120);
+      }}
       refreshing={Boolean(atualizando)}
       onRefresh={onAtualizar}
       style={s.lista}
@@ -207,6 +230,17 @@ const criarEstilos = (t) =>
       borderRadius: t.raio.pilula,
       paddingHorizontal: 8,
       paddingVertical: 2,
+      overflow: 'hidden',
+    },
+    seloAlcool: {
+      alignSelf: 'flex-start',
+      fontSize: t.fontes.tamanho.pequeno,
+      fontWeight: t.fontes.peso.pesado,
+      color: t.cores.erro,
+      borderWidth: 1.5,
+      borderColor: t.cores.erro,
+      borderRadius: t.raio.pilula,
+      paddingHorizontal: 6,
       overflow: 'hidden',
     },
     cardTexto: { flex: 1, justifyContent: 'space-between', gap: 4 },

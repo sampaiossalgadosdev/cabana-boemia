@@ -31,6 +31,18 @@ export const SELECT_PRODUTO = {
   // Opções (escolha obrigatória): todas, inclusive as desativadas, na ordem do dono.
   tituloOpcoes: true,
   opcoes: { select: { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true }, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
+  // Outras escolhas: todos os grupos e opções, inclusive os desativados, na ordem do dono.
+  gruposEscolha: {
+    select: {
+      id: true,
+      titulo: true,
+      minimo: true,
+      maximo: true,
+      ativo: true,
+      opcoes: { select: { id: true, nome: true, precoCentavos: true, ativo: true }, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
+    },
+    orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+  },
 };
 
 const ORDEM_CARDAPIO = [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }];
@@ -47,7 +59,7 @@ export function buscarPorId(lojaId, id, db = prisma) {
 
 /** Só o necessário para decidir a transição de controle de estoque. */
 export function buscarEstado(lojaId, id, db = prisma) {
-  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true, pizza: true, tituloOpcoes: true, precoCentavos: true } });
+  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true, pizza: true, tituloOpcoes: true, precoCentavos: true, _count: { select: { gruposEscolha: true } } } });
 }
 
 /** Outro "Monte sua pizza" na loja (só pode haver um). */

@@ -393,6 +393,12 @@ model Categoria {
   /// Dica dentro do campo de observação do produto no app (ex.: "Ex.: sem açúcar, com gelo" nos
   /// sucos). null = a padrão do app ("Ex.: sem cebola, ponto da carne…").
   dicaObservacao String? @db.VarChar(60)
+  /// Bebida alcoólica (+18): todo produto da categoria. O app pede a confirmação de 18 anos ou mais e o
+  /// pedido grava a declaração; o cupom e o entregador avisam para conferir o documento.
+  alcoolica      Boolean @default(false)
+  /// O app mostra o campo de observação nos produtos da categoria (false = some; ex.: farmácia).
+  /// Só o app do cliente: o PDV e o garçom continuam com a observação.
+  aceitaObservacao Boolean @default(true)
 
   loja     Loja           @relation(fields: [lojaId], references: [id])
   ilha     IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
@@ -442,6 +448,7 @@ model Produto {
   movimentacoes MovimentacaoEstoque[]
   saboresPedido ItemPedidoSabor[]
   opcoes        OpcaoProduto[]
+  gruposEscolha GrupoEscolha[]
 
   @@unique([lojaId, nome])
   @@index([categoriaId])
@@ -571,6 +578,56 @@ model ImagemCatalogo {
   atualizadoEm DateTime @updatedAt
 
   @@index([termos], type: Gin)
+}
+
+/// Outra escolha do produto (além da que define o preço): o cliente marca de `minimo` a `maximo`
+/// opções; cada opção soma o acréscimo dela (zero = sem custo). Ex.: "Açúcar" (1 a 1), "Molhos" (0 a 2).
+model GrupoEscolha {
+  id           Int            @id @default(autoincrement())
+  produtoId    Int
+  titulo       String         @db.VarChar(30)
+  minimo       Int
+  maximo       Int
+  ativo        Boolean        @default(true)
+  ordem        Int            @default(0)
+  criadoEm     DateTime       @default(now())
+  atualizadoEm DateTime       @updatedAt
+  produto      Produto        @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  opcoes       OpcaoEscolha[]
+
+  @@unique([produtoId, titulo])
+}
+
+/// Opção de uma outra escolha (acréscimo >= 0, CHECK). Já vendida = desativada, nunca apagada.
+model OpcaoEscolha {
+  id            Int                 @id @default(autoincrement())
+  grupoId       Int
+  nome          String              @db.VarChar(40)
+  precoCentavos Int
+  ativo         Boolean             @default(true)
+  ordem         Int                 @default(0)
+  criadoEm      DateTime            @default(now())
+  atualizadoEm  DateTime            @updatedAt
+  grupo         GrupoEscolha        @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+  itens         ItemPedidoEscolha[]
+
+  @@unique([grupoId, nome])
+}
+
+/// Opção de outra escolha marcada no item (snapshot do grupo, do nome e do acréscimo).
+model ItemPedidoEscolha {
+  id                  Int          @id @default(autoincrement())
+  itemPedidoId        Int
+  opcaoEscolhaId      Int
+  grupoTituloSnapshot String       @db.VarChar(30)
+  nomeSnapshot        String       @db.VarChar(40)
+  precoCentavos       Int
+  ordem               Int          @default(0)
+  itemPedido          ItemPedido   @relation(fields: [itemPedidoId], references: [id], onDelete: Cascade)
+  opcao               OpcaoEscolha @relation(fields: [opcaoEscolhaId], references: [id], onDelete: Restrict)
+
+  @@unique([itemPedidoId, opcaoEscolhaId])
+  @@index([opcaoEscolhaId])
 }
 
 /// Opção de um produto com escolha obrigatória (ex.: Copo R$ 10,00 / Jarra R$ 20,00). Sem excluir
@@ -727,6 +784,12 @@ model Pedido {
   cupomLancamentoCentavos        Int?
   cupomPercentual                Int?
   cupomTetoCentavos              Int?
+  /// Algum item de categoria de bebida alcoólica (todos os canais): o PDV, o cupom e o entregador
+  /// avisam para conferir o documento na entrega.
+  temBebidaAlcoolica             Boolean                @default(false)
+  /// App e site: o cliente declarou ter 18 anos ou mais ao pedir bebida alcoólica (obrigatório nesses
+  /// canais; o PDV e o salão não perguntam).
+  maioridadeDeclaradaEm          DateTime?
 
   loja                  Loja                    @relation(fields: [lojaId], references: [id])
   devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
@@ -802,6 +865,7 @@ model ItemPedido {
   opcao         OpcaoProduto?           @relation(fields: [opcaoProdutoId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
   adicionais    ItemPedidoAdicional[]
+  escolhas      ItemPedidoEscolha[]
   sabores       ItemPedidoSabor[]
   impressoes    ItemTrabalhoImpressao[]
 

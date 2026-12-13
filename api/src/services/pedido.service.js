@@ -47,7 +47,8 @@ import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 import { ehPizza, ehSabor, idsDosSabores, problemaNaPizza, tituloDaPizza, valorDaPizza } from '@restaurante/shared/pizza';
 import * as pizzaService from './pizza.service.js';
-import { nomeComOpcao, opcoesAtivas, problemaNaOpcao } from '@restaurante/shared/opcoes';
+import { opcoesAtivas, problemaNaOpcao } from '@restaurante/shared/opcoes';
+import { nomeComEscolhas, problemaNasEscolhas, somaDasEscolhas } from '@restaurante/shared/escolhas';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
@@ -212,7 +213,8 @@ export function conferirTotalEsperado(
       itens: [...new Map(valores.linhas.filter((l) => !l.pizza).map((l) => [l.produto.id, l])).values()].map((l) => ({
         produtoId: l.produto.id,
         nome: l.produto.nome,
-        precoUnitarioCentavos: l.precoUnitarioCentavos,
+        // Sem os acréscimos das outras escolhas (o app soma os de agora, que vão em `escolhas`).
+        precoUnitarioCentavos: l.precoUnitarioCentavos - somaDasEscolhas(l.escolhas ?? []),
         // Preço de agora dos adicionais do produto (o app atualiza a sacola).
         adicionais: [...adicionaisDoProduto(l.produto).values()].map((a) => ({
           id: a.id,
@@ -221,6 +223,8 @@ export function conferirTotalEsperado(
         })),
         // Preço de agora de cada opção ativa (o app atualiza a linha da opção escolhida).
         opcoes: l.produto.tituloOpcoes ? opcoesAtivas(l.produto.opcoes ?? []).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos })) : [],
+        // Acréscimo de agora de cada outra escolha ativa (o app refaz a linha com as marcadas).
+        escolhas: escolhasDoCardapio(l.produto),
       })),
     },
   });
@@ -272,6 +276,37 @@ export function resolverOpcao(produto, opcaoId) {
   const p = problemaNaOpcao({ produto, opcaoId: opcaoId ?? null });
   if (p) throw new ErroHttp(p.status, p.mensagem, { codigo: p.codigo, detalhes: { produtoId: produto.id, opcaoId: opcaoId ?? null } });
   return opcaoId == null ? null : (produto.opcoes ?? []).find((o) => o.id === opcaoId);
+}
+
+/** Outras escolhas no formato do cardápio (só grupos e opções ativas; grupo sem opção ativa sai). */
+export function escolhasDoCardapio(produto) {
+  return (produto.gruposEscolha ?? [])
+    .filter((g) => g.ativo !== false)
+    .map((g) => ({
+      id: g.id,
+      titulo: g.titulo,
+      minimo: g.minimo,
+      maximo: g.maximo,
+      itens: (g.opcoes ?? []).filter((o) => o.ativo !== false).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos })),
+    }))
+    .filter((g) => g.itens.length);
+}
+
+/**
+ * Outras escolhas marcadas do item conferidas com o banco (`problemaNasEscolhas`: mínimo e máximo
+ * de cada grupo ativo, opção ativa e do produto). O acréscimo é SEMPRE o do banco. Vêm na ordem
+ * dos grupos e das opções (o nome do item segue essa ordem).
+ * @returns {{ opcaoId: number, grupo: string, nome: string, precoCentavos: number }[]}
+ */
+export function resolverEscolhas(produto, escolhidas) {
+  const lista = escolhidas ?? [];
+  const p = problemaNasEscolhas({ produto, escolhidas: lista });
+  if (p) throw new ErroHttp(p.status, p.mensagem, { codigo: p.codigo, detalhes: { produtoId: produto.id, escolhas: lista } });
+  if (!lista.length) return [];
+  const set = new Set(lista);
+  return (produto.gruposEscolha ?? []).flatMap((g) =>
+    (g.opcoes ?? []).filter((o) => set.has(o.id)).map((o) => ({ opcaoId: o.id, grupo: g.titulo, nome: o.nome, precoCentavos: o.precoCentavos })),
+  );
 }
 
 /** 409 ADICIONAL_INDISPONIVEL (inativo, de outro produto ou de outra loja), com os nomes. */
@@ -333,6 +368,8 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, p
     const pizza = resolverPizza(produto, item, produtosPorId, pizzaria);
     // Opção (escolha obrigatória): pizza e por quilo nunca têm (com opcaoId = 422 OPCAO_INVALIDA).
     const opcao = resolverOpcao(produto, item.opcaoId);
+    // Outras escolhas (pizza e por quilo nunca têm grupos: escolha marcada nelas = 422 ESCOLHA_INVALIDA).
+    const escolhas = resolverEscolhas(produto, item.escolhas);
     if (pizza) {
       resolverAdicionais(produto, item.adicionais, indisponiveis); // pizza com adicional = 422
       return {
@@ -361,8 +398,9 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, p
         totalCentavos: Math.round((produto.precoCentavos * item.pesoGramas) / 1000),
       };
     }
-    // Com opção, o preço da unidade é o da opção (o `precoCentavos` do produto é só o menor).
-    const preco = opcao ? opcao.precoCentavos : produto.precoCentavos;
+    // Com opção, o preço da unidade é o da opção (o `precoCentavos` do produto é só o menor),
+    // mais os acréscimos das outras escolhas marcadas.
+    const preco = (opcao ? opcao.precoCentavos : produto.precoCentavos) + somaDasEscolhas(escolhas);
     return {
       produto,
       quantidade: item.quantidade,
@@ -371,6 +409,7 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, p
       precoUnitarioCentavos: preco,
       adicionais,
       opcao,
+      escolhas,
       totalCentavos: valorDaLinha(preco, item.quantidade, adicionais),
     };
   });
@@ -550,6 +589,8 @@ export function pedidoPublico(p) {
     agendadoPara: p.agendadoPara ?? null,
     retirarNoBalcao: p.retirarNoBalcao ?? false,
     observacao: p.observacao ?? null,
+    // Bebida alcoólica (+18): o PDV, o cupom e o entregador avisam para conferir o documento.
+    temBebidaAlcoolica: Boolean(p.temBebidaAlcoolica),
     criadoEm: p.criadoEm,
     // Pago online (Etapa 5): meio, situação (pago, estornado…), aceite da loja e se o cliente ainda cancela pelo app.
     pagamentoOnline: pagamentoOnlineDoPedido(p),
@@ -589,6 +630,13 @@ export function pedidoPublico(p) {
       pizza: pizzaDoItem(i),
       // Opção escolhida (ex.: Jarra), do momento da compra; o `nome` do item já vem com ela.
       opcao: i.opcaoProdutoId != null ? { opcaoId: i.opcaoProdutoId, nome: i.opcaoNomeSnapshot } : null,
+      // Outras escolhas marcadas (grupo, nome e acréscimo da compra); o `nome` do item já vem com elas.
+      escolhas: (i.escolhas ?? []).map((e) => ({
+        opcaoId: e.opcaoEscolhaId,
+        grupo: e.grupoTituloSnapshot,
+        nome: e.nomeSnapshot,
+        precoCentavos: e.precoCentavos,
+      })),
       // Comanda do salão: pago inteiro (recebimentoId) ou dividido em partes pagas à parte.
       recebimentoId: i.recebimentoId ?? null,
       partes: (i.partes ?? []).map((pt) => ({
@@ -639,6 +687,8 @@ export function pedidoDaEquipe(p) {
     finalizadoEm: p.finalizadoEm ?? null,
     canceladoEm: p.canceladoEm ?? null,
     chaveNfce: p.chaveNfce ?? null,
+    // Quando o cliente declarou ter 18 anos ou mais (app e site, pedido com bebida alcoólica).
+    maioridadeDeclaradaEm: p.maioridadeDeclaradaEm ?? null,
     // Entrega pelos entregadores do Taaki (o PDV troca "Finalizar" por "Recebi o dinheiro").
     entregaPlataforma: p.valorEntregadorCentavos != null,
     // Etapa 3: "Não entregue: cliente não atendeu" e "Cancelado pelo cliente" (o PDV destaca).
@@ -689,8 +739,22 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null, { orig
         pedidoId,
         produtoId: l.produto.id,
         // Com opção, o nome já leva a opção ("Suco de Abacaxi (Jarra)"): cupom, PDV e relatórios mostram sem mudar.
-        nomeSnapshot: l.pizza ? tituloDaPizza(l.pizza.tamanho.nome, l.pizza.tamanho.fatias) : nomeComOpcao(l.produto.nome, l.opcao?.nome),
+        // As outras escolhas também ("Suco de Abacaxi (Jarra, Sem açúcar)").
+        nomeSnapshot: l.pizza
+          ? tituloDaPizza(l.pizza.tamanho.nome, l.pizza.tamanho.fatias)
+          : nomeComEscolhas(l.produto.nome, l.opcao?.nome, (l.escolhas ?? []).map((e) => e.nome)),
         ...(l.opcao && { opcaoProdutoId: l.opcao.id, opcaoNomeSnapshot: l.opcao.nome }),
+        ...(l.escolhas?.length && {
+          escolhas: {
+            create: l.escolhas.map((e, ordem) => ({
+              opcaoEscolhaId: e.opcaoId,
+              grupoTituloSnapshot: e.grupo,
+              nomeSnapshot: e.nome,
+              precoCentavos: e.precoCentavos,
+              ordem,
+            })),
+          },
+        }),
         precoUnitarioCentavos: l.precoUnitarioCentavos,
         quantidade: l.quantidade,
         pesoGramas: l.pesoGramas,
@@ -783,6 +847,7 @@ export async function estornarVendas(tx, vendas, usuarioId = null) {
  *   mesaRotulo?: string | null,
  *   chaveIdempotencia?: string | null,
  *   totalEsperadoCentavos?: number,  // obrigatório no SITE e no APP: total que o cliente viu
+ *   maioridadeConfirmada?: boolean,  // SITE e APP: o cliente declarou ter 18+ (obrigatório com bebida alcoólica)
  *   agora?: Date,
  *   mapas?: object,  // serviço de mapas (padrão: o do ambiente); distância loja → cliente
  *   env?: object,    // ambiente (campanha, pagamento online, taxa por km); padrão process.env
@@ -806,6 +871,7 @@ export async function criarPedido({
   mesaRotulo = null,
   chaveIdempotencia = null,
   totalEsperadoCentavos,
+  maioridadeConfirmada = false,
   agora = new Date(),
   mapas,
   env = process.env,
@@ -843,6 +909,7 @@ export async function criarPedido({
           mesaRotulo,
           chaveIdempotencia,
           totalEsperadoCentavos,
+          maioridadeConfirmada,
           agora,
           geo,
           env,
@@ -1098,6 +1165,14 @@ async function criarNaTransacao(tx, d) {
       cupom,
     });
   }
+  // 4a. Bebida alcoólica (+18, pela categoria): no app e no site o cliente precisa declarar ter
+  //     18 anos ou mais (a declaração fica gravada no pedido); o PDV não pergunta.
+  const temBebidaAlcoolica = valores.linhas.some((l) => l.produto.categoria?.alcoolica);
+  if (temBebidaAlcoolica && ehCanalDoCliente(d.canal) && d.maioridadeConfirmada !== true) {
+    throw new ErroHttp(422, 'Bebida alcoólica só para maiores de 18 anos. Confirme que você tem 18 anos ou mais.', {
+      codigo: 'MAIORIDADE_NAO_CONFIRMADA',
+    });
+  }
   validarPagamento(d.pagamento, valores.totalCentavos, { obrigatorio: d.canal !== 'SALAO' });
   if (d.pagamentoOnline && !pagamentoOnlineDisponivel(config, await conexaoRepo.buscarDaLoja(d.lojaId, tx), d.env)) {
     throw new ErroHttp(409, `${config?.nome ?? 'A loja'} não está recebendo pagamento pelo app agora. Escolha pagar na entrega.`, {
@@ -1171,6 +1246,9 @@ async function criarNaTransacao(tx, d) {
       cupomLancamentoCentavos: cupom?.descontoCentavos ?? null,
       cupomPercentual: cupom?.percentual ?? null,
       cupomTetoCentavos: cupom?.tetoCentavos ?? null,
+      // Bebida alcoólica: o aviso de conferir o documento (PDV, cupom, entregador) e a declaração do cliente.
+      temBebidaAlcoolica,
+      maioridadeDeclaradaEm: temBebidaAlcoolica && ehCanalDoCliente(d.canal) ? d.agora : null,
       ...(d.geo ?? {}),
     },
     tx,
@@ -1241,7 +1319,7 @@ async function criarNaTransacao(tx, d) {
 export async function criarPedidoDoSite(
   lojaId,
   cliente,
-  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline },
+  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline, maioridadeConfirmada },
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
@@ -1262,6 +1340,7 @@ export async function criarPedidoDoSite(
     pagamentoOnline: pagamentoOnline ?? null,
     chaveIdempotencia,
     totalEsperadoCentavos,
+    maioridadeConfirmada: maioridadeConfirmada === true,
     agora,
     mapas,
     env,

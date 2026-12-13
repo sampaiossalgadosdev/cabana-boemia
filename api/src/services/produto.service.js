@@ -10,6 +10,8 @@
  * - Opções (`opcoes`: escolha obrigatória com preço por opção): troca a lista; ausente = não mexe.
  *   O `precoCentavos` do produto vira o menor preço das opções ativas. Opção já vendida nunca é
  *   apagada (o item do pedido aponta para ela): sai da lista = desativada.
+ * - Outras escolhas (`escolhas`: grupos com mínimo, máximo e acréscimo por opção): troca a lista;
+ *   ausente = não mexe. Opção já vendida sai da lista = desativada (grupo também).
  * - Toda mudança avisa o PDV (`cardapio:atualizado`) depois do commit.
  */
 import { prisma } from '../lib/prisma.js';
@@ -26,6 +28,7 @@ import { ehImagemPropria } from './identidade.service.js';
 import * as imagemRepo from '../repositories/imagem.repository.js';
 import * as catalogoImagemService from './catalogoImagem.service.js';
 import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
+import { errosDasEscolhas } from '@restaurante/shared/escolhas';
 
 const naoEncontrado = () => new ErroHttp(404, 'Produto não encontrado', { codigo: 'NAO_ENCONTRADO' });
 const invalido = (mensagem, codigo) => new ErroHttp(422, mensagem, { codigo });
@@ -58,6 +61,15 @@ export function produtoPublico(p) {
     opcoes: p.tituloOpcoes
       ? { titulo: p.tituloOpcoes, itens: (p.opcoes ?? []).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos, ativo: o.ativo })) }
       : null,
+    // Outras escolhas (inclusive as desativadas): `[{ id, titulo, minimo, maximo, ativo, itens }]`.
+    escolhas: (p.gruposEscolha ?? []).map((g) => ({
+      id: g.id,
+      titulo: g.titulo,
+      minimo: g.minimo,
+      maximo: g.maximo,
+      ativo: g.ativo,
+      itens: (g.opcoes ?? []).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos, ativo: o.ativo })),
+    })),
     // Adicionais oferecidos (inclusive inativos, marcados), na ordem do dono.
     adicionais: (p.adicionais ?? [])
       .map((pa) => pa.adicional)
@@ -77,6 +89,13 @@ export function conferirRegras(d) {
     if (d.pizza) return invalido('Pizza não tem opções: o tamanho é escolhido na própria pizza.', 'OPCOES_INVALIDAS');
     if (d.tipoPreco === 'POR_KG') return invalido('Produto por quilo não tem opções.', 'OPCOES_INVALIDAS');
     const erros = errosDasOpcoes(d.opcoes);
+    if (erros.length) return new ErroHttp(400, erros[0].mensagem, { codigo: 'VALIDACAO', detalhes: erros });
+  }
+  // Outras escolhas: só em produto por unidade que não é pizza; até 5 grupos com as regras do shared.
+  if (d.escolhas?.length) {
+    if (d.pizza) return invalido('Pizza não tem outras escolhas: sabores e borda são escolhidos na própria pizza.', 'ESCOLHAS_INVALIDAS');
+    if (d.tipoPreco === 'POR_KG') return invalido('Produto por quilo não tem outras escolhas.', 'ESCOLHAS_INVALIDAS');
+    const erros = errosDasEscolhas(d.escolhas);
     if (erros.length) return new ErroHttp(400, erros[0].mensagem, { codigo: 'VALIDACAO', detalhes: erros });
   }
   // Pizza: o preço é o do tamanho; sem estoque, insumos nem adicionais (por enquanto).
@@ -191,6 +210,71 @@ async function definirOpcoes(tx, produtoId, opcoes) {
   }
 }
 
+/**
+ * Troca as outras escolhas do produto pela lista (na ordem dada), com a mesma regra das opções:
+ * com `id` = o mesmo grupo/opção (de outro produto = 422); sem `id` com o título/nome de um que já
+ * existe = ele de volta. Opção que sai: apagada se nunca vendida, senão desativada; grupo que sai:
+ * apagado se nenhuma opção dele foi vendida, senão desativado (com as opções).
+ */
+async function definirEscolhas(tx, produtoId, grupos) {
+  const atuais = await tx.grupoEscolha.findMany({
+    where: { produtoId },
+    select: { id: true, titulo: true, opcoes: { select: { id: true, nome: true, _count: { select: { itens: true } } } } },
+  });
+  const vendido = (g) => g.opcoes.some((o) => o._count.itens > 0);
+  const porId = new Map(atuais.map((g) => [g.id, g]));
+  const porTitulo = new Map(atuais.map((g) => [g.titulo.toLowerCase(), g]));
+  const lista = (grupos ?? []).map((g, i) => {
+    const titulo = g.titulo.trim();
+    const alvo = g.id != null ? porId.get(g.id) : porTitulo.get(titulo.toLowerCase());
+    if (g.id != null && !alvo) throw invalido('Escolha não encontrada neste produto.', 'ESCOLHA_INVALIDA');
+    return { alvo, g, dados: { titulo, minimo: g.minimo, maximo: g.maximo, ativo: g.ativo !== false, ordem: (i + 1) * 10 } };
+  });
+  const ficam = new Set(lista.filter((l) => l.alvo).map((l) => l.alvo.id));
+  if (ficam.size !== lista.filter((l) => l.alvo).length) throw invalido('Escolha repetida.', 'ESCOLHA_INVALIDA');
+  for (const id of ficam) await tx.grupoEscolha.update({ where: { id }, data: { titulo: `~${id}` } });
+  const titulosFinais = new Set(lista.map((l) => l.dados.titulo.toLowerCase()));
+  for (const g of atuais.filter((x) => !ficam.has(x.id))) {
+    if (!vendido(g)) {
+      await tx.grupoEscolha.delete({ where: { id: g.id } });
+      continue;
+    }
+    const titulo = titulosFinais.has(g.titulo.toLowerCase()) ? `${g.titulo.slice(0, 16)} (antiga ${g.id})` : g.titulo;
+    await tx.grupoEscolha.update({ where: { id: g.id }, data: { ativo: false, titulo } });
+  }
+  for (const l of lista) {
+    const grupoId = l.alvo ? (await tx.grupoEscolha.update({ where: { id: l.alvo.id }, data: l.dados })).id : (await tx.grupoEscolha.create({ data: { produtoId, ...l.dados } })).id;
+    await definirOpcoesDoGrupo(tx, grupoId, l.alvo?.opcoes ?? [], l.g.itens);
+  }
+}
+
+async function definirOpcoesDoGrupo(tx, grupoId, atuais, itens) {
+  const porId = new Map(atuais.map((o) => [o.id, o]));
+  const porNome = new Map(atuais.map((o) => [o.nome.toLowerCase(), o]));
+  const lista = itens.map((o, i) => {
+    const nome = o.nome.trim();
+    const alvo = o.id != null ? porId.get(o.id) : porNome.get(nome.toLowerCase());
+    if (o.id != null && !alvo) throw invalido('Opção não encontrada nesta escolha.', 'ESCOLHA_INVALIDA');
+    return { alvo, dados: { nome, precoCentavos: o.precoCentavos, ativo: o.ativo !== false, ordem: (i + 1) * 10 } };
+  });
+  const ficam = new Set(lista.filter((l) => l.alvo).map((l) => l.alvo.id));
+  if (ficam.size !== lista.filter((l) => l.alvo).length) throw invalido('Opção repetida.', 'ESCOLHA_INVALIDA');
+  for (const id of ficam) await tx.opcaoEscolha.update({ where: { id }, data: { nome: `~${id}` } });
+  const nomesFinais = new Set(lista.map((l) => l.dados.nome.toLowerCase()));
+  for (const o of atuais.filter((x) => !ficam.has(x.id))) {
+    if (!o._count.itens) {
+      await tx.opcaoEscolha.delete({ where: { id: o.id } });
+      continue;
+    }
+    const nome = nomesFinais.has(o.nome.toLowerCase()) ? `${o.nome.slice(0, 24)} (antiga ${o.id})` : o.nome;
+    await tx.opcaoEscolha.update({ where: { id: o.id }, data: { ativo: false, nome } });
+  }
+  for (const l of lista) {
+    if (l.alvo) await tx.opcaoEscolha.update({ where: { id: l.alvo.id }, data: l.dados });
+    else await tx.opcaoEscolha.create({ data: { grupoId, ...l.dados } });
+  }
+}
+
 async function gravar(lojaId, fn) {
   try {
     const id = await prisma.$transaction(fn, OPCOES_TRANSACAO);
@@ -228,6 +312,7 @@ export function criar(lojaId, dados) {
     await produtoRepo.definirInsumos(id, d.insumos, tx);
     await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
     if (d.opcoes) await definirOpcoes(tx, id, d.opcoes);
+    if (d.escolhas?.length) await definirEscolhas(tx, id, d.escolhas);
     return id;
   });
 }
@@ -243,6 +328,8 @@ export function atualizar(lojaId, id, dados) {
     // produto continua o menor das opções que ele já tem).
     if (base.opcoes === undefined && atual.tituloOpcoes && (base.pizza || base.tipoPreco === 'POR_KG')) base.opcoes = null;
     if (base.opcoes === undefined && atual.tituloOpcoes) base.precoCentavos = atual.precoCentavos;
+    // Virou pizza ou por quilo: perde as outras escolhas também.
+    if (base.escolhas === undefined && atual._count?.gruposEscolha && (base.pizza || base.tipoPreco === 'POR_KG')) base.escolhas = [];
     const d = comPrecoDasOpcoes(base);
     const erro = conferirRegras(d);
     if (erro) throw erro;
@@ -256,6 +343,7 @@ export function atualizar(lojaId, id, dados) {
       await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
     }
     if (d.opcoes !== undefined) await definirOpcoes(tx, id, d.opcoes);
+    if (d.escolhas !== undefined) await definirEscolhas(tx, id, d.escolhas);
     return id;
   });
 }

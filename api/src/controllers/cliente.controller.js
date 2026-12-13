@@ -103,6 +103,8 @@ const pedidoSchema = z
     // Loja do pedido (app). Ausente = loja padrão (Cabana), como o site atual.
     lojaSlug: slugLoja.optional(),
     origem: origemSchema,
+    // Bebida alcoólica: o cliente declarou ter 18 anos ou mais (obrigatório com item alcoólico).
+    maioridadeConfirmada: z.boolean({ error: 'Confirmação de maioridade inválida' }).optional(),
   })
   .superRefine((dados, ctx) => {
     enderecoOuRetirada(dados, ctx);

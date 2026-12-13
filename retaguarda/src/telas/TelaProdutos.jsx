@@ -16,6 +16,18 @@ import {
   precoDoProdutoComOpcoes,
   tirarOpcao,
 } from '../lib/opcoes.js';
+import {
+  GRUPOS_MAX,
+  OPCOES_POR_GRUPO_MAX,
+  erroDasEscolhas,
+  escolhasDoProduto,
+  escolhasParaApi,
+  grupoNovo,
+  mudarGrupo,
+  mudarOpcaoDoGrupo,
+  opcaoNova,
+  resumoDaRegra,
+} from '../lib/escolhas.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
@@ -136,6 +148,11 @@ function ListaProdutos({ dados, aoEditar }) {
                     {p.sugerirNaSacola && <span className="etiqueta">Sugerido na sacola</span>}
                     {p.pizza && <span className="etiqueta etiqueta--ouro">{NOME_TIPO_PIZZA[p.pizza]}</span>}
                     {p.opcoes && <span className="etiqueta">Escolha: {p.opcoes.titulo}</span>}
+                    {(p.escolhas ?? []).filter((g) => g.ativo).map((g) => (
+                      <span key={g.id} className="etiqueta">
+                        {g.titulo}
+                      </span>
+                    ))}
                     {!p.categoria.ativo && <span className="etiqueta etiqueta--aviso">Categoria inativa</span>}
                   </div>
                 </td>
@@ -207,6 +224,7 @@ const vazio = (dados) => ({
   ilhaId: '',
   pizza: '',
   ...opcoesDoProduto(null),
+  escolhas: [],
 });
 
 const doProduto = (p) => ({
@@ -229,6 +247,8 @@ const doProduto = (p) => ({
   pizza: p.pizza ?? '',
   // Escolha obrigatória (ex.: Tamanho: Copo / Jarra): título e opções com preço.
   ...opcoesDoProduto(p),
+  // Outras escolhas (ex.: Açúcar: Com / Sem / Adoçante + R$ 0,50).
+  escolhas: escolhasDoProduto(p),
 });
 
 /** "Segue a categoria (Pastel)" ou "Segue a categoria (Cozinha, a padrão)". */
@@ -299,6 +319,10 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       const erro = erroDasOpcoes(f);
       if (erro) e.opcoes = erro;
     } else if (f.precoCentavos == null) e.precoCentavos = 'Preço inválido';
+    if (!pizza && !porKg) {
+      const erroEscolhas = erroDasEscolhas(f.escolhas);
+      if (erroEscolhas) e.escolhas = erroEscolhas;
+    }
     else if (f.ativo && f.precoCentavos <= 0) e.precoCentavos = 'Defina o preço antes de ativar';
     if (f.estoqueMinimo !== '' && !/^\d+$/.test(String(f.estoqueMinimo))) e.estoqueMinimo = 'Use um número inteiro';
     if (!/^\d+$/.test(String(f.ordem))) e.ordem = 'Use um número inteiro';
@@ -331,6 +355,8 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       pizza: f.pizza || null,
       // Escolha obrigatória (null = sem opções; pizza e quilo nunca têm).
       opcoes: comOpcoes ? opcoesParaApi(f) : null,
+      // Outras escolhas ([] = nenhuma; pizza e quilo nunca têm).
+      escolhas: pizza || porKg ? [] : escolhasParaApi(f.escolhas),
       // Vazio = segue a ilha da categoria (ou a padrão).
       ilhaId: f.ilhaId ? Number(f.ilhaId) : null,
     };
@@ -582,6 +608,17 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
             }}
           />
 
+          <SecaoEscolhas
+            grupos={f.escolhas}
+            pizza={pizza}
+            porKg={porKg}
+            erro={erros.escolhas}
+            aoMudar={(escolhas) => {
+              setF((x) => ({ ...x, escolhas }));
+              setErros((e) => (e.escolhas ? { ...e, escolhas: undefined } : e));
+            }}
+          />
+
           <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none' }}>
             <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
               Estoque
@@ -788,6 +825,133 @@ function SecaoOpcoes({ f, pizza, porKg, erro, aoMudar }) {
             </div>
           )}
         </>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * Outras escolhas do produto (além da que define o preço): grupos com mínimo e máximo de opções
+ * marcadas, cada opção com um acréscimo (zero = sem custo). Ex.: Açúcar (escolha 1): Com / Sem /
+ * Adoçante + R$ 0,50; Molhos (escolha até 2). O cliente marca no app e o PDV pergunta no toque.
+ */
+function SecaoEscolhas({ grupos, pizza, porKg, erro, aoMudar }) {
+  const numero = (v) => (v === '' ? '' : Number(v));
+  return (
+    <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none', minWidth: 0 }}>
+      <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
+        Outras escolhas
+      </legend>
+      {pizza ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Pizza não tem outras escolhas: sabores e borda são escolhidos na própria pizza.
+        </p>
+      ) : porKg ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Produto por quilo não tem outras escolhas.
+        </p>
+      ) : (
+        <div className="campo">
+          <span className="campo__ajuda" style={{ marginTop: 0 }}>
+            Ex.: Açúcar (Com, Sem, Adoçante) ou Molhos. Cada opção pode ter um acréscimo no preço (R$ 0,00 = sem custo). Mínimo 0 = opcional.
+          </span>
+          {grupos.map((g, gi) => (
+            <div key={g.chave} className="cartao" style={{ padding: '10px 12px', margin: '8px 0', boxShadow: 'none', border: '1px solid var(--cor-borda)' }}>
+              <div className="linha-opcao" style={{ borderBottom: 0 }}>
+                <input
+                  className="entrada"
+                  maxLength={30}
+                  placeholder="Açúcar"
+                  aria-label={`Título da escolha ${gi + 1}`}
+                  value={g.titulo}
+                  onChange={(e) => aoMudar(mudarGrupo(grupos, g.chave, { titulo: e.target.value }))}
+                />
+                <label className="opcao">
+                  Mínimo
+                  <input
+                    className="entrada"
+                    style={{ width: 64 }}
+                    type="number"
+                    min={0}
+                    max={15}
+                    value={g.minimo}
+                    onChange={(e) => aoMudar(mudarGrupo(grupos, g.chave, { minimo: numero(e.target.value) }))}
+                  />
+                </label>
+                <label className="opcao">
+                  Máximo
+                  <input
+                    className="entrada"
+                    style={{ width: 64 }}
+                    type="number"
+                    min={1}
+                    max={15}
+                    value={g.maximo}
+                    onChange={(e) => aoMudar(mudarGrupo(grupos, g.chave, { maximo: numero(e.target.value) }))}
+                  />
+                </label>
+                <label className="opcao" title="Desativada não aparece no cardápio">
+                  <input type="checkbox" checked={g.ativo} onChange={(e) => aoMudar(mudarGrupo(grupos, g.chave, { ativo: e.target.checked }))} />
+                  Ativa
+                </label>
+                <button type="button" className="botao botao--icone" aria-label={`Subir ${g.titulo || 'escolha'}`} disabled={gi === 0} onClick={() => aoMudar(moverOpcao(grupos, gi, -1))}>
+                  ↑
+                </button>
+                <button type="button" className="botao botao--icone" aria-label={`Descer ${g.titulo || 'escolha'}`} disabled={gi === grupos.length - 1} onClick={() => aoMudar(moverOpcao(grupos, gi, 1))}>
+                  ↓
+                </button>
+                <button type="button" className="botao botao--icone botao--perigo" aria-label={`Tirar ${g.titulo || 'escolha'}`} onClick={() => aoMudar(grupos.filter((x) => x.chave !== g.chave))}>
+                  ×
+                </button>
+              </div>
+              <span className="campo__ajuda">{resumoDaRegra(g)}</span>
+              {g.itens.map((o, i) => (
+                <div key={o.chave} className="linha-opcao">
+                  <input
+                    className="entrada"
+                    maxLength={40}
+                    placeholder="Sem açúcar"
+                    aria-label={`Opção ${i + 1} de ${g.titulo || 'escolha'}`}
+                    value={o.nome}
+                    onChange={(e) => aoMudar(mudarOpcaoDoGrupo(grupos, g.chave, o.chave, { nome: e.target.value }))}
+                  />
+                  <CampoDinheiro
+                    valor={o.precoCentavos}
+                    aoMudar={(c) => aoMudar(mudarOpcaoDoGrupo(grupos, g.chave, o.chave, { precoCentavos: c }))}
+                    aria-label={`Acréscimo da opção ${i + 1} de ${g.titulo || 'escolha'}`}
+                  />
+                  <label className="opcao" title="Desativada não aparece no cardápio">
+                    <input type="checkbox" checked={o.ativo} onChange={(e) => aoMudar(mudarOpcaoDoGrupo(grupos, g.chave, o.chave, { ativo: e.target.checked }))} />
+                    Ativa
+                  </label>
+                  <button type="button" className="botao botao--icone" aria-label={`Subir ${o.nome || 'opção'}`} disabled={i === 0} onClick={() => aoMudar(mudarGrupo(grupos, g.chave, { itens: moverOpcao(g.itens, i, -1) }))}>
+                    ↑
+                  </button>
+                  <button type="button" className="botao botao--icone" aria-label={`Descer ${o.nome || 'opção'}`} disabled={i === g.itens.length - 1} onClick={() => aoMudar(mudarGrupo(grupos, g.chave, { itens: moverOpcao(g.itens, i, 1) }))}>
+                    ↓
+                  </button>
+                  <button type="button" className="botao botao--icone botao--perigo" aria-label={`Tirar ${o.nome || 'opção'}`} onClick={() => aoMudar(mudarGrupo(grupos, g.chave, { itens: g.itens.filter((x) => x.chave !== o.chave) }))}>
+                    ×
+                  </button>
+                </div>
+              ))}
+              <div style={{ marginTop: 6 }}>
+                <button type="button" className="botao botao--pequeno" disabled={g.itens.length >= OPCOES_POR_GRUPO_MAX} onClick={() => aoMudar(mudarGrupo(grupos, g.chave, { itens: [...g.itens, opcaoNova()] }))}>
+                  + Opção
+                </button>
+              </div>
+            </div>
+          ))}
+          {erro && <span className="campo__erro">{erro}</span>}
+          {grupos.length > 0 && (
+            <span className="campo__ajuda">Opção ou escolha que já foi vendida e sai da lista fica guardada como desativada.</span>
+          )}
+          <div>
+            <button type="button" className="botao botao--pequeno" disabled={grupos.length >= GRUPOS_MAX} onClick={() => aoMudar([...grupos, grupoNovo()])}>
+              + Escolha
+            </button>
+          </div>
+        </div>
       )}
     </fieldset>
   );

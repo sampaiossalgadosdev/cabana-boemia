@@ -130,6 +130,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     assert.equal(await prisma.imagemLoja.count({ where: { lojaId: loja.id } }), 1, 'só a logo: as fotos são links');
 
     const categorias = await prisma.categoria.findMany({ where: { lojaId: loja.id }, orderBy: { ordem: 'asc' }, include: { _count: { select: { produtos: true } } } });
+    assert.ok(categorias.every((c) => c.aceitaObservacao === false), 'farmácia: sem campo de observação no app');
     assert.deepEqual(categorias.map((c) => c.nome), [
       'Medicamentos sem receita',
       'Vitaminas e suplementos',
@@ -356,6 +357,8 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       'Ex.: quente ou gelado',
       'Ex.: quente ou gelado',
     ]);
+    // Bebida alcoólica (+18): Batidinhas e Cervejas.
+    assert.deepEqual(categorias.map((c) => c.alcoolica), [false, false, false, true, false, true]);
     assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 9, 5, 9, 12]);
     for (const c of categorias) {
       const linhas = esperado[c.nome].split('\n').map((l) => l.trim().split('|'));

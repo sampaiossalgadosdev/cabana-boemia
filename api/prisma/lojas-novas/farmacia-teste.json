@@ -25,6 +25,7 @@
   "catalogo": [
     {
       "categoria": "Medicamentos sem receita",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Dorflex 36 Comprimidos", "descricao": "Analgésico e relaxante muscular para dores musculares, de cabeça e tensão. Medicamento isento de prescrição. Leia a bula. Se persistirem os sintomas, o médico deverá ser consultado.", "precoCentavos": 1999, "imagemUrl": "https://paguemenos.vteximg.com.br/arquivos/ids/1028780-500-500/Padrao-1200.jpg?v=639281011896230000" },
         { "nome": "Neosaldina 30 Drágeas", "descricao": "Analgésico para dor de cabeça e enxaqueca. Medicamento isento de prescrição. Leia a bula. Se persistirem os sintomas, o médico deverá ser consultado.", "precoCentavos": 3899, "imagemUrl": "https://paguemenos.vteximg.com.br/arquivos/ids/1199089-500-500/7896094999992_1.jpg?v=639186050700230000" },
@@ -60,6 +61,7 @@
     },
     {
       "categoria": "Vitaminas e suplementos",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Centrum Essentials Mulher 30 Comprimidos", "descricao": "Multivitamínico de A a Zinco para o dia a dia.", "precoCentavos": 10006, "imagemUrl": "https://drogariaspacheco.vteximg.com.br/arquivos/ids/2645161-500-500/Centrum-Essentials-Mulher-de-A-a-Zinco-30-Comprimidos.jpg?v=639298276749570000" },
         { "nome": "Vitergan Zinco 60 Cápsulas", "descricao": "Polivitamínico com vitaminas e minerais.", "precoCentavos": 19524, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/492338-500-500/733733---vitergan-zinco-60-cp-marjan-inde-com-1.jpg?v=637752651333900000" },
@@ -95,6 +97,7 @@
     },
     {
       "categoria": "Higiene pessoal",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Sabonete Dove Original 6 Unidades", "descricao": "Sabonete em barra com 1/4 de creme hidratante.", "precoCentavos": 3450, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/2054354-500-500/Dove-Original-Sabonete-em-Barra-6-unidades.jpg?v=639179903444000000" },
         { "nome": "Sabonete Protex Vitamina E Pack 90g", "descricao": "Sabonete antibacteriano em barra.", "precoCentavos": 1535, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/779082-500-500/471950---sabonete-protex-vitamina-e-pack-90g.jpg?v=637995385907300000" },
@@ -130,6 +133,7 @@
     },
     {
       "categoria": "Saúde bucal",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Creme Dental Colgate Total 12 Whitening 90g", "descricao": "Creme dental com proteção completa por 12 horas.", "precoCentavos": 1390, "imagemUrl": "https://paguemenos.vteximg.com.br/arquivos/ids/1157225-500-500/7891024135020-Creme_Dental_Colgate_Total_12_Whitening_90g-Oral_Care-Colgate--1-.jpg?v=639105020585700000" },
         { "nome": "Creme Dental Colgate Luminous White Instant 70g", "descricao": "Creme dental clareador.", "precoCentavos": 1678, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/2217971-500-500/CREME-DENTAL-COLGATE-LUMINOUS-WHITE-INSTANT-70G.png?v=639264851221500000" },
@@ -165,6 +169,7 @@
     },
     {
       "categoria": "Cabelos",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Shampoo Pantene Bambu 200ml", "descricao": "Shampoo com pró-vitaminas.", "precoCentavos": 1659, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/2250710-500-500/709816---Shampoo-Pantene-Bambu-200ml-1.jpg?v=639290697268470000" },
         { "nome": "Condicionador Pantene Bambu 510ml", "descricao": "Condicionador com pró-vitaminas.", "precoCentavos": 5140, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/2251028-500-500/902438---Condicionador-Pantene-Bambu-510ml-1.jpg?v=639290748139830000" },
@@ -200,6 +205,7 @@
     },
     {
       "categoria": "Dermocosméticos e proteção solar",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Protetor Solar La Roche-Posay Anthelios XL FPS 60 50ml", "descricao": "Alta proteção solar para o rosto.", "precoCentavos": 4499, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/580255-500-500/201898---protetor-solar-la-roche-posay-anthelios-xl-fps-60-50ml.jpg?v=637837419643700000" },
         { "nome": "Protetor Solar Facial Episol FPS 30 Antiacne 60ml", "descricao": "Protetor solar facial.", "precoCentavos": 8990, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/806590-500-500/784397---protetor-solar-episol-antiacne-fps30-60ml-hypermarcas-1.jpg?v=638046538262900000" },
@@ -235,6 +241,7 @@
     },
     {
       "categoria": "Mamãe e bebê",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Fralda Pampers Confort Sec M 44 Unidades", "descricao": "Fralda descartável com ótima absorção.", "precoCentavos": 8499, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/1633279-500-500/578193---Fralda-Descartavel-Pampers-Confort-Sec-M-44-Unidades-1.jpg?v=639058268092600000" },
         { "nome": "Fralda Pampers Confort Sec G 60 Unidades", "descricao": "Fralda descartável com ótima absorção.", "precoCentavos": 10999, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/928454-500-500/813303---Fralda-Infantil-Pampers-Confort-Sec-G-60--1.jpg?v=638242831912400000" },
@@ -270,6 +277,7 @@
     },
     {
       "categoria": "Primeiros socorros e saúde",
+      "aceitaObservacao": false,
       "produtos": [
         { "nome": "Curativos Band-Aid 10 Unidades", "descricao": "Curativos adesivos para pequenos ferimentos.", "precoCentavos": 789, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/699529-500-500/31542---curativos-band-aid-regular-10-unidades.jpg?v=638818103036870000" },
         { "nome": "Curativo Cremer Transparente 40 Unidades", "descricao": "Curativo à prova d’água.", "precoCentavos": 1199, "imagemUrl": "https://drogariasp.vteximg.com.br/arquivos/ids/1006308-500-500/835978---Curativo-Cremer-Transparente-40-Unidades-1.jpg?v=638363739060000000" },

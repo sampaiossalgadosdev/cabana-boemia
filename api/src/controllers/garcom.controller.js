@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
-import { adicionaisSchema, opcaoIdSchema, opcional } from './esquemas.js';
+import { adicionaisSchema, escolhasSchema, opcaoIdSchema, opcional } from './esquemas.js';
 import * as garcomService from '../services/garcom.service.js';
 
 const idEnvio = z.uuid({ error: 'Envio inválido' });
@@ -18,6 +18,7 @@ const itemSchema = z.object({
   observacao: opcional(140),
   adicionais: adicionaisSchema.optional(),
   opcaoId: opcaoIdSchema,
+  escolhas: escolhasSchema,
 });
 
 const lancarSchema = z

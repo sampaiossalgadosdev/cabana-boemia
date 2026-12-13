@@ -229,11 +229,11 @@ export function lerQuantidade(valor) {
 }
 
 /** Adiciona `quantidade` unidades, uma a uma (respeita saldo e limite da linha). */
-export function adicionarQuantidade(linhas, produto, quantidade, opcao = null) {
+export function adicionarQuantidade(linhas, produto, quantidade, opcao = null, escolhas = []) {
   let atual = linhas;
   let adicionadas = 0;
   for (let i = 0; i < quantidade; i += 1) {
-    const prox = adicionarProduto(atual, produto, opcao);
+    const prox = adicionarProduto(atual, produto, opcao, escolhas);
     if (prox === atual) break;
     atual = prox;
     adicionadas += 1;

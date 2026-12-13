@@ -25,6 +25,7 @@ describe('ajuste da Parada Obrigatória que já existe', { skip: semBancoDeTeste
     const d = JSON.parse(fs.readFileSync(path.join(API, 'prisma/lojas-novas/parada-obrigatoria.json'), 'utf8'));
     for (const c of d.catalogo) {
       delete c.dicaObservacao;
+      delete c.alcoolica;
       if (c.categoria === 'Sucos') c.produtos = SABORES.flatMap((s) => [{ nome: `Suco de ${s} (Copo)`, precoCentavos: 1000 }, { nome: `Suco de ${s} (Jarra)`, precoCentavos: 2000 }]);
       c.produtos = c.produtos.map((p) => {
         if (p.opcoes && c.categoria !== 'Sucos') return { nome: p.nome, precoCentavos: p.opcoes.itens[0].precoCentavos };
@@ -110,6 +111,9 @@ describe('ajuste da Parada Obrigatória que já existe', { skip: semBancoDeTeste
       Refrigerantes: 'Ex.: quente ou gelado',
       Cervejas: 'Ex.: quente ou gelado',
     });
+    // Batidinhas e Cervejas: bebida alcoólica (+18).
+    const alcool = (await prisma.categoria.findMany({ where: { lojaId, alcoolica: true }, orderBy: { ordem: 'asc' } })).map((c) => c.nome);
+    assert.deepEqual(alcool, ['Batidinhas', 'Cervejas']);
     // Bebidas sem descrição (decisão do dono).
     assert.equal(await prisma.produto.count({ where: { lojaId, categoria: { nome: { in: ['Refrigerantes', 'Cervejas'] } }, NOT: { descricao: '' } } }), 0);
     const depois = await retrato();

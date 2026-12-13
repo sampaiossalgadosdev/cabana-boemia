@@ -66,6 +66,8 @@ export function buscarItens(pedidoId, ids, tx) {
       adicionais: { select: { adicionalId: true, quantidade: true }, orderBy: { adicionalId: 'asc' } },
       // Opção da linha (as unidades novas copiam a mesma opção, pelo preço de agora).
       opcaoProdutoId: true,
+      // Outras escolhas da linha (copiadas para as unidades novas).
+      escolhas: { select: { opcaoEscolhaId: true }, orderBy: { ordem: 'asc' } },
       // Pizza da linha (as unidades novas copiam tamanho, sabores e borda).
       tamanhoPizzaId: true,
       bordaPizzaId: true,

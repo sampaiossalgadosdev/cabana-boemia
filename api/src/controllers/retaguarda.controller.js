@@ -49,9 +49,13 @@ const dicaObservacao = z
   .transform((v) => v || null)
   .nullable()
   .optional();
-const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao });
+/** Bebida alcoólica (+18): todos os produtos da categoria pedem a confirmação de maioridade no app. */
+const alcoolica = z.boolean({ error: 'Valor inválido' }).optional();
+/** Campo de observação no app (false = some; ex.: farmácia). */
+const aceitaObservacao = z.boolean({ error: 'Valor inválido' }).optional();
+const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao, alcoolica, aceitaObservacao });
 const categoriaAlterarSchema = z
-  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao })
+  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao })
   .superRefine(naoVazio);
 
 /** Área de entrega: um bairro da lista da cidade + a taxa da loja (o nome é do ADMIN). */
@@ -136,6 +140,32 @@ const produtoSchema = z
         { error: 'Opções inválidas' },
       )
       .nullable()
+      .optional(),
+    // Outras escolhas (grupos com mínimo, máximo e acréscimo por opção); [] = nenhuma; ausente = não
+    // mexe. As regras (até 5 grupos, 1 a 15 opções, nomes, mínimo/máximo) são conferidas no service.
+    escolhas: z
+      .array(
+        z.object({
+          id: z.number({ error: 'Escolha inválida' }).int().positive().optional(),
+          titulo: z.string({ error: 'Título da escolha inválido' }).max(100),
+          minimo: z.number({ error: 'Mínimo inválido' }).int(),
+          maximo: z.number({ error: 'Máximo inválido' }).int(),
+          ativo: z.boolean().default(true),
+          itens: z
+            .array(
+              z.object({
+                id: z.number({ error: 'Opção inválida' }).int().positive().optional(),
+                nome: z.string({ error: 'Nome da opção inválido' }).max(100),
+                precoCentavos: z.number({ error: 'Acréscimo inválido' }),
+                ativo: z.boolean().default(true),
+              }),
+              { error: 'Opções inválidas' },
+            )
+            .max(50),
+        }),
+        { error: 'Escolhas inválidas' },
+      )
+      .max(10)
       .optional(),
   })
   .superRefine((d, ctx) => {

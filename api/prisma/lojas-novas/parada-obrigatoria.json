@@ -78,6 +78,7 @@
     {
       "categoria": "Batidinhas",
       "dicaObservacao": "Digite aqui a sua preferência",
+      "alcoolica": true,
       "produtos": [
         {"nome": "Batidinha de Abacaxi", "precoCentavos": 1000},
         {"nome": "Batidinha de Morango", "precoCentavos": 1000},
@@ -104,6 +105,7 @@
     {
       "categoria": "Cervejas",
       "dicaObservacao": "Ex.: quente ou gelado",
+      "alcoolica": true,
       "produtos": [
         {"nome": "Conti Lata", "precoCentavos": 400},
         {"nome": "Conti Litrinho Azul", "precoCentavos": 300},

@@ -155,6 +155,7 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
   const [nome, setNome] = useState('');
   const [dica, setDica] = useState('');
   const [alcoolica, setAlcoolica] = useState(false);
+  const [aceitaObservacao, setAceitaObservacao] = useState(true);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aberta, setAberta] = useState(null);
@@ -163,6 +164,7 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setNome(categoria && !nova ? categoria.nome : '');
     setDica(categoria && !nova ? (categoria.dicaObservacao ?? '') : '');
     setAlcoolica(Boolean(categoria && !nova && categoria.alcoolica));
+    setAceitaObservacao(!(categoria && !nova && categoria.aceitaObservacao === false));
     setErro('');
     setSalvando(false);
   }
@@ -175,8 +177,8 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setSalvando(true);
     try {
       const dicaObservacao = dica.trim() || null;
-      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao, alcoolica });
-      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao, alcoolica });
+      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao, alcoolica, aceitaObservacao });
+      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao, alcoolica, aceitaObservacao });
       await aoSalvar(nova ? `Categoria ${nome.trim()} criada.` : 'Categoria salva.');
     } catch (err) {
       setErro(errosPorCampo(err).nome ?? err.message);
@@ -215,6 +217,12 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
+      <div className="campo">
+        <Interruptor ligado={aceitaObservacao} aoMudar={setAceitaObservacao} rotulo="Campo de observação no app" />
+        <span className="campo__ajuda">
+          Desligado, o cliente não vê o campo de observação nos produtos desta categoria (ex.: farmácia). O PDV e o garçom continuam com a observação.
+        </span>
+      </div>
       <Campo
         rotulo="Dica da observação no app (opcional)"
         ajuda="Aparece dentro do campo de observação dos produtos desta categoria. Vazio: “Ex.: sem cebola, ponto da carne…”."

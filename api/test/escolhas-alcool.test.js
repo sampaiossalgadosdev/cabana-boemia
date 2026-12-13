@@ -219,6 +219,13 @@ describe('outras escolhas e bebida alcoólica', { skip: semBancoDeTeste }, () =>
     const pub = (await api('GET', '/publico/cardapio', { token: null })).corpo.categorias.flatMap((c) => c.produtos);
     assert.equal(pub.find((p) => p.id === skol.id).alcoolico, true);
     assert.ok(pub.filter((p) => p.id !== skol.id).every((p) => p.alcoolico === false));
+    // Campo de observação: a categoria decide (padrão: aparece).
+    assert.ok(pub.every((p) => p.aceitaObservacao === true));
+    const semObs = await api('PATCH', `/retaguarda/categorias/${cat.corpo.categoria.id}`, { corpo: { aceitaObservacao: false } });
+    assert.equal(semObs.corpo.categoria.aceitaObservacao, false);
+    const pub2 = (await api('GET', '/publico/cardapio', { token: null })).corpo.categorias.flatMap((c) => c.produtos);
+    assert.equal(pub2.find((p) => p.id === skol.id).aceitaObservacao, false);
+    await api('PATCH', `/retaguarda/categorias/${cat.corpo.categoria.id}`, { corpo: { aceitaObservacao: true } });
     const eq = (await api('GET', '/equipe/cardapio')).corpo.categorias.flatMap((c) => c.produtos);
     assert.equal(eq.find((p) => p.id === skol.id).alcoolico, true);
 

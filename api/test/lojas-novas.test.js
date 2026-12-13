@@ -130,6 +130,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     assert.equal(await prisma.imagemLoja.count({ where: { lojaId: loja.id } }), 1, 'só a logo: as fotos são links');
 
     const categorias = await prisma.categoria.findMany({ where: { lojaId: loja.id }, orderBy: { ordem: 'asc' }, include: { _count: { select: { produtos: true } } } });
+    assert.ok(categorias.every((c) => c.aceitaObservacao === false), 'farmácia: sem campo de observação no app');
     assert.deepEqual(categorias.map((c) => c.nome), [
       'Medicamentos sem receita',
       'Vitaminas e suplementos',

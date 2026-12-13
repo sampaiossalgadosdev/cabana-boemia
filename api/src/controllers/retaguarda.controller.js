@@ -51,9 +51,11 @@ const dicaObservacao = z
   .optional();
 /** Bebida alcoólica (+18): todos os produtos da categoria pedem a confirmação de maioridade no app. */
 const alcoolica = z.boolean({ error: 'Valor inválido' }).optional();
-const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao, alcoolica });
+/** Campo de observação no app (false = some; ex.: farmácia). */
+const aceitaObservacao = z.boolean({ error: 'Valor inválido' }).optional();
+const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao, alcoolica, aceitaObservacao });
 const categoriaAlterarSchema = z
-  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica })
+  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao })
   .superRefine(naoVazio);
 
 /** Área de entrega: um bairro da lista da cidade + a taxa da loja (o nome é do ADMIN). */

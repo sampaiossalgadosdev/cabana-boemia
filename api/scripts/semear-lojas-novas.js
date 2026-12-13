@@ -23,7 +23,8 @@
  *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
  *   ganha a foto de lá (só a foto: o nome e a descrição continuam os do JSON).
  *   Categoria com `dicaObservacao` (até 60): a dica do campo de observação no app; `alcoolica: true`
- *   = bebida alcoólica (+18: o app pede a confirmação de maioridade).
+ *   = bebida alcoólica (+18: o app pede a confirmação de maioridade); `aceitaObservacao: false` = o app
+ *   não mostra o campo de observação nos produtos dela (ex.: farmácia).
  *   Produto com `escolhas: [{ titulo, minimo, maximo, itens: [{ nome, precoCentavos (acréscimo) }] }]`
  *   (outras escolhas, ex.: "Açúcar" 1 a 1: Com / Sem / Adoçante).
  *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
@@ -93,6 +94,7 @@ export function conferirDados(d) {
       erros.push(`categoria ${c?.categoria}: dica da observação inválida (1 a 60 caracteres)`);
     }
     if (c?.alcoolica != null && typeof c.alcoolica !== 'boolean') erros.push(`categoria ${c?.categoria}: "alcoolica" é true ou false`);
+    if (c?.aceitaObservacao != null && typeof c.aceitaObservacao !== 'boolean') erros.push(`categoria ${c?.categoria}: "aceitaObservacao" é true ou false`);
     if (!c?.produtos?.length) erros.push(`categoria ${c?.categoria} sem produtos`);
     for (const p of c?.produtos ?? []) {
       const nome = p?.nome?.trim() ?? '';
@@ -218,8 +220,8 @@ export async function semearLoja(prisma, dados, pasta) {
       });
       await tx.bordaPizza.createMany({ data: (dados.bordas ?? []).map((nome, i) => ({ lojaId, nome, ordem: (i + 1) * 10 })) });
 
-      const categoria = async (nome, ordem, dicaObservacao = null, alcoolica = false) =>
-        (await tx.categoria.create({ data: { lojaId, nome, ordem, dicaObservacao, alcoolica }, select: { id: true } })).id;
+      const categoria = async (nome, ordem, dicaObservacao = null, alcoolica = false, aceitaObservacao = true) =>
+        (await tx.categoria.create({ data: { lojaId, nome, ordem, dicaObservacao, alcoolica, aceitaObservacao }, select: { id: true } })).id;
       const produtos = [];
       const base = { lojaId, tipoPreco: 'UNIDADE', precoCentavos: 0, ativo: true, disponivelHoje: true, imagemUrl };
       if (dados.monteSuaPizza) {
@@ -248,7 +250,7 @@ export async function semearLoja(prisma, dados, pasta) {
       const semFoto = chaves.filter((k) => !porChave.has(k));
       if (semFoto.length) throw new Error(`foto do banco de imagens não encontrada: ${[...new Set(semFoto)].join(', ')}`);
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
-        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10, c.dicaObservacao?.trim() || null, c.alcoolica === true);
+        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10, c.dicaObservacao?.trim() || null, c.alcoolica === true, c.aceitaObservacao !== false);
         c.produtos.forEach((p, j) => {
           const doBanco = p.imagemUrl ? null : p.fotoDoBanco ? porChave.get(p.fotoDoBanco) : banco.get(normalizarTermo(p.nome));
           produtos.push({

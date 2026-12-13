@@ -8,6 +8,7 @@ const SELECT_CATEGORIA = {
   ilhaId: true,
   dicaObservacao: true,
   alcoolica: true,
+  aceitaObservacao: true,
   _count: { select: { produtos: true } },
 };
 

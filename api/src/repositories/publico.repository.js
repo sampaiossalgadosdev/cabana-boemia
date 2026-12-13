@@ -28,7 +28,7 @@ export function listarProdutosDoSite(lojaId, turnoId, { somenteDisponiveisHoje =
       imagemUrl: true,
       controlaEstoque: true,
       estoque: true,
-      categoria: { select: { id: true, nome: true, dicaObservacao: true, alcoolica: true } },
+      categoria: { select: { id: true, nome: true, dicaObservacao: true, alcoolica: true, aceitaObservacao: true } },
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { estoque: true } } } },
       adicionais: SELECT_ADICIONAIS_ATIVOS,
       ...SELECT_OPCOES_CARDAPIO,

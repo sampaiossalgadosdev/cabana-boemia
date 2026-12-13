@@ -138,6 +138,9 @@ function Produto() {
             desabilitado={!podeConfirmar}
           />
 
+          {/* A categoria pode tirar o campo (ex.: farmácia). */}
+          {produtosPorId.get(produtoId)?.aceitaObservacao !== false ? (
+            <>
           <View style={s.rotuloLinha}>
             <Text style={s.rotulo}>Observação</Text>
             <Text style={s.contador}>
@@ -154,6 +157,8 @@ function Produto() {
             style={s.observacao}
             accessibilityLabel="Observação"
           />
+            </>
+          ) : null}
         </View>
       </ScrollView>
 

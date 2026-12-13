@@ -125,6 +125,8 @@ export async function cardapio(lojaId, agora = new Date()) {
       escolhas: escolhasDoCardapioAtivo(p),
       // Bebida alcoólica (+18, da categoria): o app pede a confirmação de maioridade (aditivo).
       alcoolico: Boolean(p.categoria.alcoolica),
+      // Campo de observação no app (false = some; a categoria decide; aditivo).
+      aceitaObservacao: p.categoria.aceitaObservacao !== false,
     });
   }
   return { ...base, pizzaria, categorias };

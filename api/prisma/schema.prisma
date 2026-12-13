@@ -396,6 +396,9 @@ model Categoria {
   /// Bebida alcoólica (+18): todo produto da categoria. O app pede a confirmação de 18 anos ou mais e o
   /// pedido grava a declaração; o cupom e o entregador avisam para conferir o documento.
   alcoolica      Boolean @default(false)
+  /// O app mostra o campo de observação nos produtos da categoria (false = some; ex.: farmácia).
+  /// Só o app do cliente: o PDV e o garçom continuam com a observação.
+  aceitaObservacao Boolean @default(true)
 
   loja     Loja           @relation(fields: [lojaId], references: [id])
   ilha     IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)

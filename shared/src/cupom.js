@@ -248,6 +248,17 @@ function rodape(l, pedido, { usuario = null, quando, prefixoData = '', rotulo = 
 const marca = (l) => l.pequeno(MARCA, { alinhar: 'centro' });
 
 /**
+ * Pedido com bebida alcoólica (categoria marcada +18): quem entrega confere o documento (venda para
+ * menor de 18 é proibida; o cliente declarou ter 18 anos ou mais no app). Depois do "COBRAR".
+ */
+function avisoDeAlcool(l, pedido) {
+  if (!pedido.temBebidaAlcoolica) return;
+  l.separador('*');
+  l.centro('BEBIDA ALCOÓLICA (+18)', { negrito: true, alto: true });
+  l.centro('Conferir documento na entrega', { negrito: true });
+}
+
+/**
  * Comanda de refação (Etapa 3 dos entregadores): o pedido foi perdido ou derrubado pelo
  * entregador do Taaki e a loja refaz. Aviso grande no topo, com o número do pedido original e o
  * nome do entregador (o pedido refeito volta para ele).
@@ -290,6 +301,7 @@ function ticket(l, trabalho, restaurante, { qrMapa }) {
   blocoTotais(l, pedido);
   l.separador();
   linhaCobrar(l, pedido);
+  if (!salao) avisoDeAlcool(l, pedido);
   // QR do pino do cliente: o entregador abre no celular.
   if (qrMapa && pedido.linkMapa && pedido.enderecoTexto) {
     l.pequeno('Mapa da entrega', { alinhar: 'centro' });

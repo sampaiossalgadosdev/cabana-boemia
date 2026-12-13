@@ -25,6 +25,8 @@ export const PARTES_DA_CHAVE = [
   (i) => chaveDaPizza(i.pizza),
   // Opção escolhida (ex.: Fanta Laranja e Uva custam igual): opções diferentes não se juntam.
   (i) => i.opcao?.opcaoId ?? null,
+  // Outras escolhas marcadas (ex.: Com açúcar / Sem açúcar, mesmo preço): também não se juntam.
+  (i) => (i.escolhas ?? []).map((e) => e.opcaoId).sort((a, b) => a - b).join(','),
 ];
 
 /**

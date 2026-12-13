@@ -645,3 +645,16 @@ test('refação: aviso grande no topo com o número original e o entregador, no 
   // Sem refação, nada muda.
   assert.ok(!cupomParaTexto(montarCupom(fixtures.pedidoSite, { colunas: 48 }), 48).includes('REFAÇÃO'));
 });
+
+test('pedido com bebida alcoólica: aviso para conferir o documento no ticket (não na OP nem no salão)', async () => {
+  const { ticketLongo } = await import('./fixtures/trabalhos.js');
+  const comAlcool = { ...ticketLongo, pedido: { ...ticketLongo.pedido, temBebidaAlcoolica: true } };
+  for (const colunas of [48, 32]) {
+    const texto = cupomParaTexto(montarCupom(comAlcool, { colunas }));
+    assert.match(texto, /BEBIDA ALCOÓLICA \(\+18\)/);
+    assert.match(texto, /Conferir documento na entrega/);
+    assert.ok(texto.indexOf('BEBIDA ALCOÓLICA') > texto.indexOf('COBRAR') || texto.indexOf('BEBIDA ALCOÓLICA') > texto.indexOf('NÃO COBRAR'));
+  }
+  const semAlcool = cupomParaTexto(montarCupom(ticketLongo, { colunas: 48 }));
+  assert.doesNotMatch(semAlcool, /BEBIDA ALCOÓLICA/);
+});

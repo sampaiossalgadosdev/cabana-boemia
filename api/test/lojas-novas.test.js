@@ -356,6 +356,8 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       'Ex.: quente ou gelado',
       'Ex.: quente ou gelado',
     ]);
+    // Bebida alcoólica (+18): Batidinhas e Cervejas.
+    assert.deepEqual(categorias.map((c) => c.alcoolica), [false, false, false, true, false, true]);
     assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 9, 5, 9, 12]);
     for (const c of categorias) {
       const linhas = esperado[c.nome].split('\n').map((l) => l.trim().split('|'));

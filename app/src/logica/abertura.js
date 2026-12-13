@@ -1,9 +1,11 @@
 /**
  * Animação de abertura do app (lógica pura, testada; o desenho fica em componentes/AberturaTaaki.js).
  *
- * Sequência (~1,75 s): a logo parada, igual ao splash nativo (sem o risco) → o risco se desenha
- * da esquerda para a direita (1 s) → o pingo laranja do "i" pisca (some e volta, 250 ms) → fade
- * para a tela inicial (300 ms). O carregamento (sessão, lojas, perfil) corre junto: se terminar
+ * Sequência (~2,05 s): o primeiro quadro é igual ao splash nativo (a logo sem o risco) e o risco já
+ * começa a se desenhar da esquerda para a direita (1 s, devagar no começo, acelera e freia no fim) → o pingo
+ * laranja do "i" pisca (some e volta, 250 ms) → a logo inteira fica parada meio segundo → fade para
+ * a tela inicial (300 ms). Ajuste do dono (2026-12-13): começar mais cedo e esperar depois do pingo.
+ * O carregamento (sessão, lojas, perfil) corre junto: se terminar
  * antes, a animação vai até o fim; se demorar mais, ela segura o último quadro até ficar pronto.
  *
  * Quando aparece (decisão do dono, 2026-12-12): só quando o app abre do zero (processo novo),
@@ -18,11 +20,12 @@ export const COR_FUNDO_ABERTURA = PECAS_LOGO.cores.fundo;
 /** Largura da logo (dp) no splash nativo e na animação (gerada para caber no círculo do Android 12+). */
 export const LARGURA_LOGO_ABERTURA = PECAS_LOGO.larguraSplash;
 
-export const PAUSA_INICIAL_MS = 200;
 export const DURACAO_RISCO_MS = 1000;
 export const DURACAO_PINGO_MS = 250;
+/** A logo inteira parada depois do pingo, antes do fade. */
+export const ESPERA_FINAL_MS = 500;
 export const DURACAO_SAIDA_MS = 300;
-export const DURACAO_TOTAL_MS = PAUSA_INICIAL_MS + DURACAO_RISCO_MS + DURACAO_PINGO_MS + DURACAO_SAIDA_MS;
+export const DURACAO_TOTAL_MS = DURACAO_RISCO_MS + DURACAO_PINGO_MS + ESPERA_FINAL_MS + DURACAO_SAIDA_MS;
 
 /**
  * O módulo vive enquanto o processo do app vive: voltar do segundo plano (ou a tela raiz montar

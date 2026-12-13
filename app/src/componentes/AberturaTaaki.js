@@ -9,8 +9,8 @@ import {
   DURACAO_PINGO_MS,
   DURACAO_RISCO_MS,
   DURACAO_SAIDA_MS,
+  ESPERA_FINAL_MS,
   LARGURA_LOGO_ABERTURA,
-  PAUSA_INICIAL_MS,
   aberturaPendente,
   alturaDaLogo,
   marcarAbertura,
@@ -82,17 +82,26 @@ export function AberturaTaaki({ pronto, decidido, papel = null, aoTerminar }) {
   const aoDesenhar = () => {
     if (comecou.current) return;
     comecou.current = true;
-    esconderSplash();
     if (modo === 'estatica') {
+      esconderSplash();
       risco.setValue(0);
       setTerminou(true);
       return;
     }
+    // O risco começa logo que o splash nativo sai (sem pausa), desenhado da esquerda para a direita:
+    // devagar no começo, acelera e freia no fim. Começar no quadro seguinte ao splash sair evita que os
+    // primeiros quadros (perdidos na troca) façam o começo do risco aparecer pronto.
+    SplashScreen.hideAsync()
+      .catch(() => {})
+      .then(() => requestAnimationFrame(desenhar));
+  };
+
+  const desenhar = () => {
     Animated.sequence([
-      Animated.delay(PAUSA_INICIAL_MS),
       Animated.timing(risco, { toValue: 0, duration: DURACAO_RISCO_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
       Animated.timing(pingo, { toValue: 0, duration: DURACAO_PINGO_MS / 2, easing: Easing.linear, useNativeDriver: false }),
       Animated.timing(pingo, { toValue: 1, duration: DURACAO_PINGO_MS / 2, easing: Easing.linear, useNativeDriver: false }),
+      Animated.delay(ESPERA_FINAL_MS),
     ]).start(() => setTerminou(true));
   };
 

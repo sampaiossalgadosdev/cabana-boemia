@@ -73,5 +73,7 @@ export function alternarSabor(escolhidos, sabor, maxSabores) {
 /** Preço no botão do produto: pizza = a faixa dos tamanhos ("R$ 35,00 a R$ 100,00"); senão o preço. */
 export function precoNoBotao(produto, pizzaria, formatar) {
   if (produto.pizza) return textoDaFaixa(pizzaria?.faixa ?? faixaDePreco(pizzaria?.tamanhos ?? [])) ?? 'sem tamanho';
+  // Escolha obrigatória (ex.: Copo/Jarra): a faixa das opções.
+  if (produto.opcoes?.itens?.length) return textoDaFaixa(faixaDePreco(produto.opcoes.itens));
   return formatar(produto.precoCentavos);
 }

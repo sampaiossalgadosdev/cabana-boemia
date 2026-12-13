@@ -14,6 +14,7 @@ import { opcoesDoItem } from '../../lib/salao.js';
 import { adicionarPizza, valorDaUnidadeDaLinha } from '../../lib/lancamento.js';
 import { precoNoBotao } from '../../lib/pizza.js';
 import { DialogoPizza } from '../DialogoPizza.jsx';
+import { DialogoOpcao } from '../DialogoOpcao.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoAdicionais } from '../salao/DialogosItem.jsx';
@@ -38,19 +39,26 @@ export function EtapaProdutos(props) {
   const [aviso, setAviso] = useState('');
   // Pizza tocada (sabor ou "Monte sua pizza"): abre o diálogo de tamanho, sabores e borda.
   const [pizzaDe, setPizzaDe] = useState(null);
+  // Escolha obrigatória (ex.: Copo/Jarra): o produto e a quantidade pedida esperam a escolha.
+  const [opcaoDe, setOpcaoDe] = useState(null);
   const grade = useRef(null);
 
   useEffect(() => {
     if (categoriaId != null && !categorias.some((c) => c.id === categoriaId)) setCategoriaId(null);
   }, [categorias, categoriaId]);
 
-  function adicionar(produto, quantidade = 1) {
+  function adicionar(produto, quantidade = 1, opcao = null) {
     if (produto.pizza) {
       setAviso('');
       setPizzaDe(produto);
       return quantidade;
     }
-    const r = adicionarQuantidade(linhas, produto, quantidade);
+    if (produto.opcoes?.itens?.length && !opcao) {
+      setAviso('');
+      setOpcaoDe({ produto, quantidade });
+      return quantidade;
+    }
+    const r = adicionarQuantidade(linhas, produto, quantidade, opcao);
     aoMudarLinhas(r.linhas);
     if (r.adicionadas < quantidade) {
       setAviso(r.adicionadas ? `Só ${r.adicionadas} de ${produto.nome}: acabou o saldo.` : `${produto.nome}: sem saldo.`);
@@ -146,6 +154,9 @@ export function EtapaProdutos(props) {
             aoMudarLinhas(novas);
           }}
           aoFechar={() => setPizzaDe(null)} />
+      )}
+      {opcaoDe && (
+        <DialogoOpcao produto={opcaoDe.produto} aoEscolher={(opcao) => adicionar(opcaoDe.produto, opcaoDe.quantidade, opcao)} aoFechar={() => setOpcaoDe(null)} />
       )}
     </div>
   );

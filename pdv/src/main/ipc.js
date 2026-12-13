@@ -148,6 +148,8 @@ export function pedidoParaApi(d) {
         observacao: opcional(i?.observacao, 140),
         ...(adicionais.length && { adicionais }),
         ...(pizza && { pizza }),
+        // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
+        ...(i?.opcaoId != null && { opcaoId: idValido(i.opcaoId, 'a opção') }),
       };
     }),
     formaPagamento: d.formaPagamento,
@@ -201,6 +203,7 @@ export function itemComandaParaApi(d) {
   if (adicionais.length) item.adicionais = adicionais;
   const pizza = pizzaParaApi(d.pizza);
   if (pizza) item.pizza = pizza;
+  if (d.opcaoId != null) item.opcaoId = idValido(d.opcaoId, 'a opção');
   return item;
 }
 

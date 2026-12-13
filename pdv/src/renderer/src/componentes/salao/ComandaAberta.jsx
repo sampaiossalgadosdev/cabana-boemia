@@ -27,6 +27,7 @@ import { DialogoDividir } from './DialogosReceber.jsx';
 import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuantidade, DialogoReimprimir } from './DialogosItem.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoPizza } from '../DialogoPizza.jsx';
+import { DialogoOpcao } from '../DialogoOpcao.jsx';
 import { pizzaParaApi, precoNoBotao } from '../../lib/pizza.js';
 
 /** Erros em que o cardápio mudou (recarrega a grade): estoque, produto, adicional, insumo, tamanho e borda da pizza. */
@@ -62,6 +63,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
   const [erroCardapio, setErroCardapio] = useState('');
   const [teclado, setTeclado] = useState(null); // produto por kg
   const [pizzaDe, setPizzaDe] = useState(null); // sabor ou "Monte sua pizza" (diálogo)
+  const [opcaoDe, setOpcaoDe] = useState(null); // produto com escolha obrigatória (ex.: Copo/Jarra)
   const [fechando, setFechando] = useState(false);
   const [pendentes, setPendentes] = useState(0);
   const [erro, setErro] = useState('');
@@ -232,8 +234,9 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
     return tarefa;
   }
 
-  // Pizza: abre o diálogo (tamanho, sabores, borda); o resto lança 1.
-  const lancarProduto = (p) => (p.pizza ? setPizzaDe(p) : lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro));
+  // Pizza: abre o diálogo (tamanho, sabores, borda); escolha obrigatória: a escolha; o resto lança 1.
+  const lancarProduto = (p) =>
+    p.pizza ? setPizzaDe(p) : p.opcoes?.itens?.length ? setOpcaoDe(p) : lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
   /** Resultado da busca: prato por kg abre o teclado de peso; o resto lança 1. */
   const escolherResultado = (p) => (p.porKg ? setTeclado(p) : lancarProduto(p));
 
@@ -657,6 +660,13 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
             for (let i = 0; i < quantidade; i += 1) await lancar(item);
           }}
           aoFechar={() => setPizzaDe(null)} />
+      )}
+      {opcaoDe && (
+        <DialogoOpcao
+          produto={opcaoDe}
+          aoEscolher={(opcao) => lancar({ produtoId: opcaoDe.id, quantidade: 1, opcaoId: opcao.opcaoId }).catch(tratarErro)}
+          aoFechar={() => setOpcaoDe(null)}
+        />
       )}
       {documentos && (
         <DialogoReimprimir documentos={documentos} aoEscolher={reimprimirDocumento} aoFechar={() => setDocumentos(null)} />

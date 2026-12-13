@@ -9,8 +9,8 @@ import {
   DURACAO_PINGO_MS,
   DURACAO_RISCO_MS,
   DURACAO_SAIDA_MS,
+  ESPERA_FINAL_MS,
   LARGURA_LOGO_ABERTURA,
-  PAUSA_INICIAL_MS,
   aberturaPendente,
   alturaDaLogo,
   marcarAbertura,
@@ -88,11 +88,12 @@ export function AberturaTaaki({ pronto, decidido, papel = null, aoTerminar }) {
       setTerminou(true);
       return;
     }
+    // O risco começa no primeiro quadro, já rápido (sem pausa nem arrancada lenta), e freia no fim.
     Animated.sequence([
-      Animated.delay(PAUSA_INICIAL_MS),
-      Animated.timing(risco, { toValue: 0, duration: DURACAO_RISCO_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
+      Animated.timing(risco, { toValue: 0, duration: DURACAO_RISCO_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
       Animated.timing(pingo, { toValue: 0, duration: DURACAO_PINGO_MS / 2, easing: Easing.linear, useNativeDriver: false }),
       Animated.timing(pingo, { toValue: 1, duration: DURACAO_PINGO_MS / 2, easing: Easing.linear, useNativeDriver: false }),
+      Animated.delay(ESPERA_FINAL_MS),
     ]).start(() => setTerminou(true));
   };
 

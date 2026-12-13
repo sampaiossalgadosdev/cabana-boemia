@@ -6,6 +6,7 @@ import {
   DURACAO_PINGO_MS,
   DURACAO_RISCO_MS,
   DURACAO_TOTAL_MS,
+  ESPERA_FINAL_MS,
   LARGURA_LOGO_ABERTURA,
   aberturaPendente,
   alturaDaLogo,
@@ -52,10 +53,11 @@ test('sai só com a animação terminada E o app pronto (carregamento não atras
   assert.equal(podeSair({ animacaoTerminou: true, pronto: true }), true);
 });
 
-test('tempos: risco ~1 s, pingo ~250 ms, total ~2 s', () => {
+test('tempos: risco ~1 s, pingo ~250 ms, meio segundo parado depois do pingo, total ~2 s', () => {
   assert.equal(DURACAO_RISCO_MS, 1000);
   assert.equal(DURACAO_PINGO_MS, 250);
-  assert.ok(DURACAO_TOTAL_MS >= 1500 && DURACAO_TOTAL_MS <= 2000, String(DURACAO_TOTAL_MS));
+  assert.equal(ESPERA_FINAL_MS, 500);
+  assert.ok(DURACAO_TOTAL_MS >= 1500 && DURACAO_TOTAL_MS <= 2100, String(DURACAO_TOTAL_MS));
 });
 
 test('splash nativo = primeiro quadro: mesma largura, mesmo fundo, mesma proporção', () => {

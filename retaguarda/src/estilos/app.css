@@ -1241,6 +1241,21 @@ textarea.entrada {
   margin-bottom: 8px;
 }
 
+/* Opção da escolha obrigatória: nome, preço, ativa, ↑ ↓ e ×; quebra no celular. */
+.linha-opcao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.linha-opcao > .entrada:first-child {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
 .linha-adicional {
   display: flex;
   justify-content: space-between;

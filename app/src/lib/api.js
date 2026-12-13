@@ -386,7 +386,10 @@ export const buscarAgoraDaLoja = (slug, { fetch } = {}) => requisitar('GET', daL
 /** POST /publico/agora/:id/denuncias { motivo, detalhe? } → 202 (sem login; não guarda quem denunciou). */
 export const denunciarAgora = (id, { motivo, detalhe }) => requisitar('POST', `/publico/agora/${id}/denuncias`, { corpo: { motivo, detalhe } });
 
-/** Dono: GET /retaguarda/agora → { agora, limite }. */
+/** POST /publico/agora/:id/visualizacao → 202 { contada } (sem login; o app manda uma vez por aparelho). */
+export const contarVisualizacaoAgora = (id) => requisitar('POST', `/publico/agora/${id}/visualizacao`);
+
+/** Dono: GET /retaguarda/agora → { agora: [{ ..., visualizacoes }], limite }. */
 export const listarAgoraDaEquipe = (token, loja) => requisitar('GET', '/retaguarda/agora', { token, loja });
 
 /** Dono: DELETE /retaguarda/agora/:id (204). */

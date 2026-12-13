@@ -184,6 +184,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           {estorno && <span className="selo selo--estorno">{estorno}</span>}
         </p>
         {faixa && <p className="faixa-online" role="note">{faixa}</p>}
+        {pedido.temBebidaAlcoolica && (
+          <p className="faixa-alcool" role="note">
+            Bebida alcoólica (+18): conferir documento na entrega
+          </p>
+        )}
         {avisoFinal && <p className={`chamado-entregador chamado-entregador--${avisoFinal.classe}`} role="note">{avisoFinal.texto}</p>}
         {aceite && <p className="aviso-aceite">Aguardando o aceite da loja. Depois de aceito, só o Taaki cancela.</p>}
         {esperando && (

@@ -28,6 +28,7 @@ import { DialogoAdicionais, DialogoEnviarCozinha, DialogoObservacao, DialogoQuan
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoPizza } from '../DialogoPizza.jsx';
 import { DialogoOpcao } from '../DialogoOpcao.jsx';
+import { DialogoEscolhas } from '../DialogoEscolhas.jsx';
 import { pizzaParaApi, precoNoBotao } from '../../lib/pizza.js';
 
 /** Erros em que o cardápio mudou (recarrega a grade): estoque, produto, adicional, insumo, tamanho e borda da pizza. */
@@ -236,7 +237,7 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
 
   // Pizza: abre o diálogo (tamanho, sabores, borda); escolha obrigatória: a escolha; o resto lança 1.
   const lancarProduto = (p) =>
-    p.pizza ? setPizzaDe(p) : p.opcoes?.itens?.length ? setOpcaoDe(p) : lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
+    p.pizza ? setPizzaDe(p) : p.escolhas?.length || p.opcoes?.itens?.length ? setOpcaoDe(p) : lancar({ produtoId: p.id, quantidade: 1 }).catch(tratarErro);
   /** Resultado da busca: prato por kg abre o teclado de peso; o resto lança 1. */
   const escolherResultado = (p) => (p.porKg ? setTeclado(p) : lancarProduto(p));
 
@@ -661,7 +662,16 @@ export function ComandaAberta({ comanda, agora, aoMudar, aoFechada, aoVoltar, gu
           }}
           aoFechar={() => setPizzaDe(null)} />
       )}
-      {opcaoDe && (
+      {opcaoDe?.escolhas?.length > 0 && (
+        <DialogoEscolhas
+          produto={opcaoDe}
+          aoConfirmar={({ opcao, escolhas }) =>
+            lancar({ produtoId: opcaoDe.id, quantidade: 1, ...(opcao && { opcaoId: opcao.opcaoId }), escolhas: escolhas.map((e) => e.opcaoId) }).catch(tratarErro)
+          }
+          aoFechar={() => setOpcaoDe(null)}
+        />
+      )}
+      {opcaoDe && !opcaoDe.escolhas?.length && (
         <DialogoOpcao
           produto={opcaoDe}
           aoEscolher={(opcao) => lancar({ produtoId: opcaoDe.id, quantidade: 1, opcaoId: opcao.opcaoId }).catch(tratarErro)}

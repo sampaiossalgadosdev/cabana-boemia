@@ -8,7 +8,7 @@ import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha, valorDaUnidade 
 import { motivoDoBloqueio } from './insumos.js';
 import { chaveDaPizza } from '@restaurante/shared/pizza';
 import { pizzaParaApi, valorDaUnidadeDaPizza } from './pizza.js';
-import { nomeComOpcao } from '@restaurante/shared/opcoes';
+import { chaveDasEscolhas, nomeComEscolhas, somaDasEscolhas } from '@restaurante/shared/escolhas';
 
 /** Limite da API por linha (itemPedidoSchema). */
 export const MAX_POR_LINHA = 20;
@@ -46,18 +46,30 @@ const idDaOpcao = (o) => o?.opcaoId ?? null;
 /** O produto pede a escolha obrigatória (ex.: Copo/Jarra)? O toque abre a escolha. */
 export const temOpcoes = (produto) => Boolean(produto?.opcoes?.itens?.length);
 
+/** O produto tem outras escolhas (ex.: Açúcar)? O toque abre o diálogo das escolhas. */
+export const temEscolhas = (produto) => Boolean(produto?.escolhas?.length);
+
+/** Escolhas marcadas (ids) no formato da linha, na ordem dos grupos: `{ opcaoId, grupo, nome, precoCentavos }`. */
+export function escolhasDaLinha(grupos = [], marcadas = []) {
+  const set = new Set(marcadas);
+  return grupos.flatMap((g) => g.itens.filter((o) => set.has(o.id)).map((o) => ({ opcaoId: o.id, grupo: g.titulo, nome: o.nome, precoCentavos: o.precoCentavos })));
+}
+
+const chaveDaLinha = (l) => chaveDasEscolhas(l.escolhas ?? []);
+
 /**
  * Toque no produto: +1 na linha sem observação e sem adicionais daquele
  * produto (ou linha nova). Linhas com observação ou adicionais ficam
  * separadas. Respeita saldo e limite. Produto com escolha obrigatória só entra com a `opcao`
  * escolhida (`{ opcaoId, nome }`; nome e preço da linha são os dela; opções diferentes, linhas diferentes).
  */
-export function adicionarProduto(linhas, produto, opcao = null) {
+export function adicionarProduto(linhas, produto, opcao = null, escolhas = []) {
   if (estadoDoProduto(produto, linhas).desabilitado) return linhas;
   const escolhida = opcao ? produto.opcoes?.itens?.find((o) => o.id === opcao.opcaoId) : null;
   if (temOpcoes(produto) && !escolhida) return linhas;
+  const chave = chaveDasEscolhas(escolhas);
   const i = linhas.findIndex(
-    (l) => l.produtoId === produto.id && l.observacao === '' && semAdicionais(l) && idDaOpcao(l.opcao) === idDaOpcao(opcao),
+    (l) => l.produtoId === produto.id && l.observacao === '' && semAdicionais(l) && idDaOpcao(l.opcao) === idDaOpcao(opcao) && chaveDaLinha(l) === chave,
   );
   if (i >= 0) {
     if (linhas[i].quantidade >= MAX_POR_LINHA) return linhas;
@@ -68,12 +80,14 @@ export function adicionarProduto(linhas, produto, opcao = null) {
     {
       chave: novaChave(),
       produtoId: produto.id,
-      nome: escolhida ? nomeComOpcao(produto.nome, escolhida.nome) : produto.nome,
-      precoCentavos: escolhida ? escolhida.precoCentavos : produto.precoCentavos,
+      // Nome e preço com a opção e as outras escolhas ("Suco (Jarra, Sem açúcar)"; opção + acréscimos).
+      nome: nomeComEscolhas(produto.nome, escolhida?.nome, escolhas.map((e) => e.nome)),
+      precoCentavos: (escolhida ? escolhida.precoCentavos : produto.precoCentavos) + somaDasEscolhas(escolhas),
       quantidade: 1,
       observacao: '',
       adicionais: [],
       ...(escolhida && { opcao: { opcaoId: escolhida.id, nome: escolhida.nome } }),
+      ...(escolhas.length && { escolhas }),
     },
   ];
 }
@@ -152,6 +166,7 @@ export function consolidar(linhas) {
         chaveDosAdicionais(s.adicionais) === chaveDosAdicionais(l.adicionais) &&
         chaveDaPizza(s.pizza) === chaveDaPizza(l.pizza) &&
         idDaOpcao(s.opcao) === idDaOpcao(l.opcao) &&
+        chaveDaLinha(s) === chaveDaLinha(l) &&
         s.quantidade + l.quantidade <= MAX_POR_LINHA,
     );
     if (igual) igual.quantidade += l.quantidade;
@@ -186,9 +201,20 @@ export function atualizarPrecos(linhas, produtosPorId, pizzaria = null) {
       const n = atuais.get(a.adicionalId);
       return n ? { ...a, nome: n.nome, precoCentavos: n.precoCentavos } : a;
     });
-    return op
-      ? { ...l, nome: nomeComOpcao(p.nome, op.nome), precoCentavos: op.precoCentavos, adicionais }
-      : { ...l, nome: p.nome, precoCentavos: p.precoCentavos, adicionais };
+    // Outras escolhas: o acréscimo de agora de cada uma; a que saiu fica (a API recusa com ESCOLHA_INDISPONIVEL).
+    const dosGrupos = new Map((p.escolhas ?? []).flatMap((g) => g.itens.map((o) => [o.id, o])));
+    const escolhas = (l.escolhas ?? []).map((e) => {
+      const o = dosGrupos.get(e.opcaoId);
+      return o ? { ...e, nome: o.nome, precoCentavos: o.precoCentavos } : e;
+    });
+    const base = op ? op.precoCentavos : p.precoCentavos;
+    return {
+      ...l,
+      nome: nomeComEscolhas(p.nome, op?.nome, escolhas.map((e) => e.nome)),
+      precoCentavos: base + somaDasEscolhas(escolhas),
+      adicionais,
+      ...(escolhas.length && { escolhas }),
+    };
   });
 }
 
@@ -214,6 +240,8 @@ export const itensParaApi = (linhas) =>
     ...(l.pizza && { pizza: pizzaParaApi(l.pizza) }),
     // Opção escolhida (só o id; o preço é o da opção no banco).
     ...(l.opcao && { opcaoId: l.opcao.opcaoId }),
+    // Outras escolhas: só os ids; o acréscimo é o do banco.
+    ...(l.escolhas?.length && { escolhas: l.escolhas.map((e) => e.opcaoId) }),
   }));
 
 /** "50" / "50,00" / "R$ 50,5" → centavos (Int) ou null se vazio/ inválido. */

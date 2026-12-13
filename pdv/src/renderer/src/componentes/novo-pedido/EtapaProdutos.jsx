@@ -15,6 +15,7 @@ import { adicionarPizza, valorDaUnidadeDaLinha } from '../../lib/lancamento.js';
 import { precoNoBotao } from '../../lib/pizza.js';
 import { DialogoPizza } from '../DialogoPizza.jsx';
 import { DialogoOpcao } from '../DialogoOpcao.jsx';
+import { DialogoEscolhas } from '../DialogoEscolhas.jsx';
 import { MenuContexto } from '../MenuContexto.jsx';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 import { DialogoAdicionais } from '../salao/DialogosItem.jsx';
@@ -47,10 +48,16 @@ export function EtapaProdutos(props) {
     if (categoriaId != null && !categorias.some((c) => c.id === categoriaId)) setCategoriaId(null);
   }, [categorias, categoriaId]);
 
-  function adicionar(produto, quantidade = 1, opcao = null) {
+  function adicionar(produto, quantidade = 1, opcao = null, escolhas = null) {
     if (produto.pizza) {
       setAviso('');
       setPizzaDe(produto);
+      return quantidade;
+    }
+    // Outras escolhas (ex.: Açúcar): o diálogo das escolhas (com a de preço junto, se houver).
+    if (produto.escolhas?.length && !escolhas) {
+      setAviso('');
+      setOpcaoDe({ produto, quantidade, escolhas: true });
       return quantidade;
     }
     if (produto.opcoes?.itens?.length && !opcao) {
@@ -58,7 +65,7 @@ export function EtapaProdutos(props) {
       setOpcaoDe({ produto, quantidade });
       return quantidade;
     }
-    const r = adicionarQuantidade(linhas, produto, quantidade, opcao);
+    const r = adicionarQuantidade(linhas, produto, quantidade, opcao, escolhas ?? []);
     aoMudarLinhas(r.linhas);
     if (r.adicionadas < quantidade) {
       setAviso(r.adicionadas ? `Só ${r.adicionadas} de ${produto.nome}: acabou o saldo.` : `${produto.nome}: sem saldo.`);
@@ -155,7 +162,14 @@ export function EtapaProdutos(props) {
           }}
           aoFechar={() => setPizzaDe(null)} />
       )}
-      {opcaoDe && (
+      {opcaoDe?.escolhas && (
+        <DialogoEscolhas
+          produto={opcaoDe.produto}
+          aoConfirmar={({ opcao, escolhas }) => adicionar(opcaoDe.produto, opcaoDe.quantidade, opcao, escolhas)}
+          aoFechar={() => setOpcaoDe(null)}
+        />
+      )}
+      {opcaoDe && !opcaoDe.escolhas && (
         <DialogoOpcao produto={opcaoDe.produto} aoEscolher={(opcao) => adicionar(opcaoDe.produto, opcaoDe.quantidade, opcao)} aoFechar={() => setOpcaoDe(null)} />
       )}
     </div>

@@ -396,6 +396,15 @@ input.detalhe-pedido__nfce {
   font-weight: 800;
   letter-spacing: 0.02em;
 }
+.faixa-alcool {
+  justify-self: start;
+  margin: 4px 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--cor-erro);
+  color: var(--cor-branco);
+  font-weight: 800;
+}
 .aviso-aceite {
   color: var(--cor-laranja);
   font-weight: 700;

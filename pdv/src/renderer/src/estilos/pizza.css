@@ -218,3 +218,33 @@
   color: var(--cor-primaria-na-base);
   font-weight: 700;
 }
+
+/* Outras escolhas (ex.: Açúcar, Molhos): um grupo por bloco; a opção marcada fica destacada. */
+.escolhas-produto {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+.grupo-escolha {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.grupo-escolha legend {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 6px;
+}
+.grupo-escolha__regra {
+  font-weight: 400;
+  font-size: 0.9rem;
+  color: var(--cor-texto-suave, #666);
+  margin-left: 6px;
+}
+.opcao-produto--marcada {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+}
+.opcao-produto:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

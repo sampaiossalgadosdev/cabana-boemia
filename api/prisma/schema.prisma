@@ -390,6 +390,9 @@ model Categoria {
   ativo  Boolean @default(true)
   /// Ilha de impressão dos produtos da categoria (null = a padrão da loja); o produto pode ter a própria.
   ilhaId Int?
+  /// Dica dentro do campo de observação do produto no app (ex.: "Ex.: sem açúcar, com gelo" nos
+  /// sucos). null = a padrão do app ("Ex.: sem cebola, ponto da carne…").
+  dicaObservacao String? @db.VarChar(60)
 
   loja     Loja           @relation(fields: [lojaId], references: [id])
   ilha     IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)

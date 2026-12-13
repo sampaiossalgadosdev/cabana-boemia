@@ -24,6 +24,9 @@ import { EscolhaDaOpcao } from '../componentes/Opcoes.js';
  * caracteres. Com `linha` (vindo da sacola), edita a linha da sacola. Produto com escolha
  * obrigatória (ex.: Copo/Jarra): o botão só libera depois de escolher; o preço é o da opção.
  */
+/** Dica do campo de observação quando a categoria não tem a dela (ex.: sucos: "Ex.: sem açúcar, com gelo"). */
+const DICA_OBSERVACAO_PADRAO = 'Ex.: sem cebola, ponto da carne…';
+
 export default function TelaProduto() {
   return (
     <ComTemaDaLoja>
@@ -127,7 +130,7 @@ function Produto() {
             value={observacao}
             onChangeText={setObservacao}
             maxLength={OBSERVACAO_MAX}
-            placeholder="Ex.: sem cebola, ponto da carne…"
+            placeholder={produtosPorId.get(produtoId)?.dicaObservacao || DICA_OBSERVACAO_PADRAO}
             placeholderTextColor={tema.cores.textoDesabilitado}
             multiline
             style={s.observacao}

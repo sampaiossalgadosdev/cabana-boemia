@@ -347,6 +347,15 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       include: { produtos: { orderBy: { ordem: 'asc' } } },
     });
     assert.deepEqual(categorias.map((c) => c.nome), ['Lanches', 'Porções', 'Sucos', 'Batidinhas', 'Refrigerantes', 'Cervejas']);
+    // Dica do campo de observação no app (lanches e porções ficam com a padrão do app).
+    assert.deepEqual(categorias.map((c) => c.dicaObservacao), [
+      null,
+      null,
+      'Ex.: sem açúcar, com gelo',
+      'Digite aqui a sua preferência',
+      'Ex.: quente ou gelado',
+      'Ex.: quente ou gelado',
+    ]);
     assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 9, 5, 9, 12]);
     for (const c of categorias) {
       const linhas = esperado[c.nome].split('\n').map((l) => l.trim().split('|'));

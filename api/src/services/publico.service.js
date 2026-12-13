@@ -119,6 +119,8 @@ export async function cardapio(lojaId, agora = new Date()) {
       // Escolha obrigatória `{ titulo, itens: [{ id, nome, precoCentavos }] }` ou null (aditivo). O
       // preço do item é o da opção; `precoCentavos` é o menor (apps antigos).
       opcoes: opcoesDoCardapio(p),
+      // Dica do campo de observação (a da categoria, ex.: "Ex.: sem açúcar, com gelo"); null = a padrão do app.
+      dicaObservacao: p.categoria.dicaObservacao ?? null,
     });
   }
   return { ...base, pizzaria, categorias };

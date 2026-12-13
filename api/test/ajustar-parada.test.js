@@ -24,6 +24,7 @@ describe('ajuste da Parada Obrigatória que já existe', { skip: semBancoDeTeste
   function jsonAntigo() {
     const d = JSON.parse(fs.readFileSync(path.join(API, 'prisma/lojas-novas/parada-obrigatoria.json'), 'utf8'));
     for (const c of d.catalogo) {
+      delete c.dicaObservacao;
       if (c.categoria === 'Sucos') c.produtos = SABORES.flatMap((s) => [{ nome: `Suco de ${s} (Copo)`, precoCentavos: 1000 }, { nome: `Suco de ${s} (Jarra)`, precoCentavos: 2000 }]);
       c.produtos = c.produtos.map((p) => {
         if (p.opcoes && c.categoria !== 'Sucos') return { nome: p.nome, precoCentavos: p.opcoes.itens[0].precoCentavos };
@@ -99,6 +100,16 @@ describe('ajuste da Parada Obrigatória que já existe', { skip: semBancoDeTeste
     const mini = await prisma.imagemCatalogo.findUnique({ where: { chave: 'guarana-conquista-200ml' } });
     assert.equal(refri.imagemUrl, `/api/publico/catalogo/imagens/${mini.id}`);
     assert.equal(refri.descricao, '');
+    // Dica do campo de observação nas categorias do JSON.
+    const dicas = Object.fromEntries((await prisma.categoria.findMany({ where: { lojaId } })).map((c) => [c.nome, c.dicaObservacao]));
+    assert.deepEqual(dicas, {
+      Lanches: null,
+      Porções: null,
+      Sucos: 'Ex.: sem açúcar, com gelo',
+      Batidinhas: 'Digite aqui a sua preferência',
+      Refrigerantes: 'Ex.: quente ou gelado',
+      Cervejas: 'Ex.: quente ou gelado',
+    });
     // Bebidas sem descrição (decisão do dono).
     assert.equal(await prisma.produto.count({ where: { lojaId, categoria: { nome: { in: ['Refrigerantes', 'Cervejas'] } }, NOT: { descricao: '' } } }), 0);
     const depois = await retrato();

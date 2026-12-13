@@ -371,14 +371,13 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       assert.equal(suco.tituloOpcoes, 'Tamanho', suco.nome);
       assert.deepEqual(await opcoesDe(suco.id), [['Copo', 1000], ['Jarra', 2000]], suco.nome);
     }
-    // Fanta: escolha "Sabor" Laranja / Uva pelo mesmo preço, com a descrição sem um sabor só.
+    // Fanta: escolha "Sabor" Laranja / Uva pelo mesmo preço.
     for (const [nome, preco] of [['Fanta 2L', 1200], ['Fanta 600ml', 700], ['Fanta Lata', 500]]) {
       const f = categorias[4].produtos.find((p) => p.nome === nome);
       assert.equal(f.tituloOpcoes, 'Sabor');
       assert.deepEqual(await opcoesDe(f.id), [['Laranja', preco], ['Uva', preco]], nome);
-      assert.match(f.descricao, /^Refrigerante Fanta, .+\. Escolha o sabor: laranja ou uva\.$/);
     }
-    // Fotos do banco de imagens: 13 bebidas com foto (e a descrição de lá); as outras 8 sem.
+    // Fotos do banco de imagens: 13 bebidas com foto; as outras 8 sem. Bebida nenhuma com descrição.
     const foto = async (chave) => `/api/publico/catalogo/imagens/${(await prisma.imagemCatalogo.findUnique({ where: { chave } })).id}`;
     const bebidas = [...categorias[4].produtos, ...categorias[5].produtos];
     const comFoto = {
@@ -401,8 +400,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       else assert.equal(b.imagemUrl, null, `${b.nome} sem foto no banco`);
     }
     assert.equal(bebidas.filter((b) => b.imagemUrl).length, 13);
-    assert.equal(bebidas.find((b) => b.nome === 'Coca-Cola 2L').descricao, 'Refrigerante Coca-Cola sabor original, garrafa PET de 2 litros.');
-    assert.equal(bebidas.find((b) => b.nome === 'Tropí Cola 2L').descricao, '');
+    assert.ok(bebidas.every((b) => b.descricao === ''), 'bebidas sem descrição');
   });
 
   test('parada obrigatória: 10 adicionais em todos os lanches e o cheddar de R$ 5 nas porções (menos salada e arroz)', async () => {

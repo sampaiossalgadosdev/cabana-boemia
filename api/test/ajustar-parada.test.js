@@ -94,12 +94,13 @@ describe('ajuste da Parada Obrigatória que já existe', { skip: semBancoDeTeste
       const f = await prisma.produto.findFirst({ where: { lojaId, nome }, include: { opcoes: { orderBy: { ordem: 'asc' } } } });
       assert.equal(f.tituloOpcoes, 'Sabor');
       assert.deepEqual(f.opcoes.map((o) => [o.nome, o.precoCentavos]), [['Laranja', preco], ['Uva', preco]]);
-      assert.match(f.descricao, /Escolha o sabor: laranja ou uva\.$/);
     }
     const refri = await prisma.produto.findFirst({ where: { lojaId, nome: 'Refri Mini 200ml' } });
     const mini = await prisma.imagemCatalogo.findUnique({ where: { chave: 'guarana-conquista-200ml' } });
     assert.equal(refri.imagemUrl, `/api/publico/catalogo/imagens/${mini.id}`);
-    assert.equal(refri.descricao, mini.descricao);
+    assert.equal(refri.descricao, '');
+    // Bebidas sem descrição (decisão do dono).
+    assert.equal(await prisma.produto.count({ where: { lojaId, categoria: { nome: { in: ['Refrigerantes', 'Cervejas'] } }, NOT: { descricao: '' } } }), 0);
     const depois = await retrato();
     assert.deepEqual(depois, { produtos: 83, opcoes: 9 * 2 + 3 * 2, comFoto: 13 });
     // Os adicionais dos lanches e das porções não mudaram.

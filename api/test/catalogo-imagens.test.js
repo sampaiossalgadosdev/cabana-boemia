@@ -133,7 +133,7 @@ describe('banco de imagens: cadastro, busca, rota e uso no produto', { skip: sem
     assert.equal(naoExiste.corpo.erro.codigo, 'IMAGEM_INVALIDA');
   });
 
-  test('loja nova por JSON: produto sem foto ganha a do banco pelo nome (e a descrição, se não tem)', async () => {
+  test('loja nova por JSON: produto sem foto ganha só a foto do banco pelo nome (a descrição fica a do JSON)', async () => {
     const { semearLojasNovas } = await import('../scripts/semear-lojas-novas.js');
     const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'lojas-novas-'));
     try {
@@ -159,7 +159,7 @@ describe('banco de imagens: cadastro, busca, rota e uso no produto', { skip: sem
       const coca = await prisma.imagemCatalogo.findUnique({ where: { chave: 'coca-cola-2l' } });
       const brahma = await prisma.imagemCatalogo.findUnique({ where: { chave: 'brahma-chopp-lata-350ml' } });
       assert.equal(p['Coca-Cola 2L'].imagemUrl, `/api/publico/catalogo/imagens/${coca.id}`);
-      assert.equal(p['Coca-Cola 2L'].descricao, coca.descricao, 'sem descrição: a do banco');
+      assert.equal(p['Coca-Cola 2L'].descricao, '', 'a descrição do banco não é aplicada');
       assert.equal(p['Brahma Lata'].imagemUrl, `/api/publico/catalogo/imagens/${brahma.id}`);
       assert.equal(p['Brahma Lata'].descricao, 'Gelada.', 'com descrição: a do JSON');
       assert.equal(p['Skol Lata'].imagemUrl, 'https://exemplo.com/skol.jpg', 'com foto: a do JSON');

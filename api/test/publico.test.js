@@ -73,6 +73,7 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
       'imagemUrl',
       'maxSacola',
       'nome',
+      'opcoes',
       'pizza',
       'precoCentavos',
       'sugerirNaSacola',

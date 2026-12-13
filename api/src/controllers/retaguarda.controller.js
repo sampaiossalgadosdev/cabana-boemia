@@ -17,6 +17,7 @@ import * as identidadeService from '../services/identidade.service.js';
 import * as ilhaService from '../services/ilha.service.js';
 import * as produtoLoteService from '../services/produtoLote.service.js';
 import * as pizzaService from '../services/pizza.service.js';
+import * as catalogoImagemService from '../services/catalogoImagem.service.js';
 import { DIRECOES_REAJUSTE, MODOS_REAJUSTE, PERCENTUAL_MAXIMO } from '@restaurante/shared/reajuste';
 
 // ───────── Schemas ─────────
@@ -77,7 +78,11 @@ const produtoSchema = z
       .max(500, 'Link da foto muito longo')
       // Também a foto guardada no banco ("/api/publico/imagens/12", ex.: a tampa da pizzaria).
       .refine(
-        (v) => v === '' || /^\/api\/publico\/imagens\/\d+$/.test(v) || (/^https:\/\/\S+$/.test(v) && URL.canParse(v)),
+        (v) =>
+          v === '' ||
+          /^\/api\/publico\/imagens\/\d+$/.test(v) ||
+          /^\/api\/publico\/catalogo\/imagens\/\d+$/.test(v) ||
+          (/^https:\/\/\S+$/.test(v) && URL.canParse(v)),
         'Use um link que comece com https://',
       )
       .transform((v) => v || null)
@@ -102,6 +107,28 @@ const produtoSchema = z
     pizza: z.enum(['SALGADA', 'DOCE', 'MONTAR'], { error: 'Tipo de pizza inválido' }).nullable().optional(),
     // Adicionais oferecidos no produto (ids da loja); ausente = não mexe (cliente antigo não apaga).
     adicionalIds: z.array(z.number({ error: 'Adicional inválido' }).int().positive(), { error: 'Adicionais inválidos' }).max(200).optional(),
+    // Opções (escolha obrigatória com preço por opção, ex.: Tamanho: Copo / Jarra); null = sem opções;
+    // ausente = não mexe. As regras (título, 1 a 10, nomes, preços) são conferidas no service.
+    opcoes: z
+      .object(
+        {
+          titulo: z.string({ error: 'Título inválido' }).max(100),
+          itens: z
+            .array(
+              z.object({
+                id: z.number({ error: 'Opção inválida' }).int().positive().optional(),
+                nome: z.string({ error: 'Nome da opção inválido' }).max(100),
+                precoCentavos: z.number({ error: 'Preço da opção inválido' }),
+                ativo: z.boolean().default(true),
+              }),
+              { error: 'Opções inválidas' },
+            )
+            .max(50),
+        },
+        { error: 'Opções inválidas' },
+      )
+      .nullable()
+      .optional(),
   })
   .superRefine((d, ctx) => {
     idsUnicos(d.turnoIds, ctx, 'turnoIds');
@@ -454,6 +481,11 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     },
     async obterProduto(req, res) {
       res.json({ produto: await produtoService.obter(req.lojaId, id(req)) });
+    },
+    /** `{ sugestao: { id, nome, descricao, imagemUrl } | null }` para o nome digitado. */
+    async sugestaoDeImagem(req, res) {
+      const { nome } = validar(z.object({ nome: z.string().trim().min(1).max(80) }), req.query);
+      res.json({ sugestao: await catalogoImagemService.sugestao(nome) });
     },
     async criarProduto(req, res) {
       res.status(201).json({ produto: await produtoService.criar(req.lojaId, validar(produtoSchema, req.body)) });

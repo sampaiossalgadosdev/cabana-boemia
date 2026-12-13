@@ -14,6 +14,7 @@ import * as lojaRepo from '../repositories/loja.repository.js';
 import * as lojaService from './loja.service.js';
 import * as equipeRepo from '../repositories/equipe.repository.js';
 import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
+import { opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
 import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
@@ -367,6 +368,7 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
   const categorias = [];
   for (const p of await equipeRepo.listarProdutosDoTurno(lojaId, turno.id)) {
     if (p.pizza && !pizzaria) continue;
+    if (semOpcaoAtiva(p)) continue; // opções todas desativadas: não tem como lançar
     const bloqueadoPorInsumo = bloqueioDoProduto(p, pendentes);
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
@@ -388,6 +390,8 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
       bloqueadoPorInsumo,
       // Adicionais ativos do produto (por unidade; o preço oficial é o da API no lançamento).
       adicionais: adicionaisDoCardapio(p),
+      // Escolha obrigatória (o PDV abre a escolha no toque): `{ titulo, itens }` ou null.
+      opcoes: opcoesDoCardapio(p),
     });
   }
   // "Prato por kg" do salão: botão próprio com teclado de gramas (a grade é só UNIDADE).

@@ -82,12 +82,16 @@ export const pizzaSchema = z.object(
  * quantidade): qualquer outro campo (ex.: precoCentavos) é descartado pelo zod
  * e o preço sai do banco.
  */
+/** Opção escolhida do produto (ex.: Jarra): obrigatória quando o produto tem opções (service). */
+export const opcaoIdSchema = z.number({ error: 'Opção inválida' }).int().positive().nullish();
+
 export const itemPedidoSchema = z.object({
   produtoId: z.number({ error: 'Item inválido' }).int().positive(),
   quantidade: z.number({ error: 'Quantidade inválida' }).int().min(1).max(20),
   observacao: opcional(140),
   adicionais: adicionaisSchema.optional(),
   pizza: pizzaSchema.optional(),
+  opcaoId: opcaoIdSchema,
 });
 
 /** Troco só faz sentido em dinheiro (o "maior que o total" é conferido no service). */

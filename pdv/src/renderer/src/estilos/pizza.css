@@ -174,3 +174,47 @@
   font-size: 14px;
   font-weight: 600;
 }
+
+/* Escolha obrigatória do produto (ex.: suco Copo/Jarra): um botão grande por opção. */
+.opcoes-produto {
+  display: grid;
+  gap: 8px;
+  min-width: min(420px, calc(100vw - 80px));
+}
+.opcao-produto {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 2px solid var(--cor-borda, #ddd);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 1.1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.opcao-produto:hover,
+.opcao-produto:focus-visible {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+  outline: none;
+}
+.opcao-produto__tecla {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cor-primaria);
+  color: var(--cor-primaria-texto);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.opcao-produto__nome {
+  font-weight: 700;
+}
+.opcao-produto__preco {
+  color: var(--cor-primaria-na-base);
+  font-weight: 700;
+}

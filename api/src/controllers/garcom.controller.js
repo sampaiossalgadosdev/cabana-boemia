@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
-import { adicionaisSchema, opcional } from './esquemas.js';
+import { adicionaisSchema, opcaoIdSchema, opcional } from './esquemas.js';
 import * as garcomService from '../services/garcom.service.js';
 
 const idEnvio = z.uuid({ error: 'Envio inválido' });
@@ -17,6 +17,7 @@ const itemSchema = z.object({
   quantidade: z.number({ error: 'Quantidade inválida' }).int().min(1).max(20),
   observacao: opcional(140),
   adicionais: adicionaisSchema.optional(),
+  opcaoId: opcaoIdSchema,
 });
 
 const lancarSchema = z

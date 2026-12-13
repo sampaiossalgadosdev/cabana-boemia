@@ -1,10 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo, paraBusca } from '../lib/formatar.js';
 import { ilhaDoProduto } from '../lib/ilhas.js';
 import { adicionaisEscolhidos, adicionaisFora, incluirAdicional, tirarAdicional, todosOsAdicionais } from '../lib/adicionais.js';
 import { NOME_TIPO_PIZZA, TIPOS_PIZZA, fotoValida, precoDaPizzaNaLista } from '../lib/pizza.js';
+import {
+  erroDasOpcoes,
+  faixaDoProduto,
+  ligarOpcoes,
+  linhaDeOpcao,
+  moverOpcao,
+  opcoesDoProduto,
+  opcoesParaApi,
+  precoDoProdutoComOpcoes,
+  tirarOpcao,
+} from '../lib/opcoes.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 async function carregarTudo() {
@@ -124,6 +135,7 @@ function ListaProdutos({ dados, aoEditar }) {
                     {!p.vendidoNoSite && <span className="etiqueta">Só no PDV</span>}
                     {p.sugerirNaSacola && <span className="etiqueta">Sugerido na sacola</span>}
                     {p.pizza && <span className="etiqueta etiqueta--ouro">{NOME_TIPO_PIZZA[p.pizza]}</span>}
+                    {p.opcoes && <span className="etiqueta">Escolha: {p.opcoes.titulo}</span>}
                     {!p.categoria.ativo && <span className="etiqueta etiqueta--aviso">Categoria inativa</span>}
                   </div>
                 </td>
@@ -131,6 +143,8 @@ function ListaProdutos({ dados, aoEditar }) {
                 <td className="num">
                   {p.pizza ? (
                     <span className="suave">{precoDaPizzaNaLista(dados.pizza.tamanhos)}</span>
+                  ) : p.opcoes ? (
+                    <span className="suave">{faixaDoProduto(p.opcoes.itens)}</span>
                   ) : (
                     <>
                       {formatarReais(p.precoCentavos)}
@@ -192,6 +206,7 @@ const vazio = (dados) => ({
   adicionalIds: [],
   ilhaId: '',
   pizza: '',
+  ...opcoesDoProduto(null),
 });
 
 const doProduto = (p) => ({
@@ -212,6 +227,8 @@ const doProduto = (p) => ({
   adicionalIds: (p.adicionais ?? []).map((a) => a.id),
   ilhaId: p.ilhaId ?? '',
   pizza: p.pizza ?? '',
+  // Escolha obrigatória (ex.: Tamanho: Copo / Jarra): título e opções com preço.
+  ...opcoesDoProduto(p),
 });
 
 /** "Segue a categoria (Pastel)" ou "Segue a categoria (Cozinha, a padrão)". */
@@ -243,9 +260,34 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     setF((x) => ({ ...x, [campo]: valor }));
     setErros((e) => (e[campo] ? { ...e, [campo]: undefined } : e));
   };
+
+  // Banco de imagens da plataforma: foto e descrição sugeridas pelo nome (ex.: "Coca-Cola 2L"),
+  // meio segundo depois de parar de digitar. O dono escolhe usar ou não.
+  const [sugestao, setSugestao] = useState(null);
+  const nomeDigitado = f?.nome?.trim() ?? '';
+  useEffect(() => {
+    if (!nomeDigitado) {
+      setSugestao(null);
+      return undefined;
+    }
+    let vivo = true;
+    const espera = setTimeout(() => {
+      api.produtos
+        .sugestaoDeImagem(nomeDigitado)
+        .then((r) => vivo && setSugestao(r.sugestao))
+        .catch(() => vivo && setSugestao(null));
+    }, 500);
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [nomeDigitado]);
+  const mostrarSugestao = sugestao && f && (f.imagemUrl.trim() !== sugestao.imagemUrl || (!f.descricao.trim() && sugestao.descricao));
   // Pizza: o preço é o do tamanho (Tamanhos de pizza); sem estoque, insumos nem adicionais.
   const pizza = Boolean(f?.pizza);
   const porKg = !pizza && f?.tipoPreco === 'POR_KG';
+  // Com escolha obrigatória o preço é o da opção (o do produto vira o menor, só para mostrar).
+  const comOpcoes = Boolean(f?.temOpcoes) && !pizza && !porKg;
 
   function validar() {
     const e = {};
@@ -253,6 +295,9 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     if (!f.categoriaId) e.categoriaId = 'Escolha a categoria';
     if (pizza) {
       // sem preço próprio
+    } else if (comOpcoes) {
+      const erro = erroDasOpcoes(f);
+      if (erro) e.opcoes = erro;
     } else if (f.precoCentavos == null) e.precoCentavos = 'Preço inválido';
     else if (f.ativo && f.precoCentavos <= 0) e.precoCentavos = 'Defina o preço antes de ativar';
     if (f.estoqueMinimo !== '' && !/^\d+$/.test(String(f.estoqueMinimo))) e.estoqueMinimo = 'Use um número inteiro';
@@ -272,7 +317,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       descricao: f.descricao.trim(),
       categoriaId: Number(f.categoriaId),
       tipoPreco: pizza ? 'UNIDADE' : f.tipoPreco,
-      precoCentavos: pizza ? 0 : f.precoCentavos,
+      precoCentavos: pizza ? 0 : comOpcoes ? precoDoProdutoComOpcoes(f) : f.precoCentavos,
       ativo: f.ativo,
       vendidoNoSite: f.vendidoNoSite,
       sugerirNaSacola: f.sugerirNaSacola,
@@ -284,6 +329,8 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       insumos: porKg || pizza ? [] : f.insumos.map((i) => ({ insumoId: Number(i.insumoId), quantidade: Number(i.quantidade) })),
       adicionalIds: porKg || pizza ? [] : f.adicionalIds,
       pizza: f.pizza || null,
+      // Escolha obrigatória (null = sem opções; pizza e quilo nunca têm).
+      opcoes: comOpcoes ? opcoesParaApi(f) : null,
       // Vazio = segue a ilha da categoria (ou a padrão).
       ilhaId: f.ilhaId ? Number(f.ilhaId) : null,
     };
@@ -348,11 +395,35 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                 />
               )}
             </Campo>
+            {mostrarSugestao && (
+              <div className="sugestao-imagem inteiro" role="group" aria-label="Foto do banco de imagens">
+                <img src={sugestao.imagemUrl} alt="" className="sugestao-imagem__foto" />
+                <div className="sugestao-imagem__texto">
+                  <strong>Foto do banco do Taaki: {sugestao.nome}</strong>
+                  <span className="suave">{sugestao.descricao}</span>
+                  <div className="acoes">
+                    <button type="button" className="botao botao--pequeno" onClick={() => mudar('imagemUrl', sugestao.imagemUrl)}>
+                      Usar a foto
+                    </button>
+                    <button
+                      type="button"
+                      className="botao botao--pequeno"
+                      onClick={() => {
+                        mudar('imagemUrl', sugestao.imagemUrl);
+                        mudar('descricao', sugestao.descricao);
+                      }}
+                    >
+                      Usar a foto e a descrição
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             <Campo
               rotulo="Foto (link)"
               erro={erros.imagemUrl}
               className="inteiro"
-              ajuda="Link https:// da imagem (ou /api/publico/imagens/N, uma imagem guardada no sistema). Vazio: um quadro neutro no lugar da foto."
+              ajuda="Link https:// da imagem (ou uma imagem guardada no sistema, como as do banco de imagens do Taaki). Vazio: o talher no lugar da foto."
             >
               {(id, d) => (
                 <input
@@ -443,17 +514,24 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                   ))}
                 </div>
               </div>
-              <Campo rotulo={porKg ? 'Preço do quilo (R$)' : 'Preço (R$)'} erro={erros.precoCentavos}>
-                {(id, d) => (
-                  <CampoDinheiro
-                    id={id}
-                    valor={f.precoCentavos}
-                    invalido={Boolean(erros.precoCentavos)}
-                    descritoPor={d}
-                    aoMudar={(c) => mudar('precoCentavos', c)}
-                  />
-                )}
-              </Campo>
+              {comOpcoes ? (
+                <div className="campo">
+                  <span className="campo__rotulo">Preço</span>
+                  <span>{faixaDoProduto(f.opcoes)} · pela opção escolhida</span>
+                </div>
+              ) : (
+                <Campo rotulo={porKg ? 'Preço do quilo (R$)' : 'Preço (R$)'} erro={erros.precoCentavos}>
+                  {(id, d) => (
+                    <CampoDinheiro
+                      id={id}
+                      valor={f.precoCentavos}
+                      invalido={Boolean(erros.precoCentavos)}
+                      descritoPor={d}
+                      aoMudar={(c) => mudar('precoCentavos', c)}
+                    />
+                  )}
+                </Campo>
+              )}
               </>
             )}
             <Campo rotulo="Ordem na categoria" erro={erros.ordem} ajuda="Menor aparece primeiro">
@@ -503,6 +581,17 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
               <span className="campo__ajuda">Aparece em "Peça também" na sacola do site. Nenhum marcado: o site sugere as bebidas.</span>
             </div>
           </div>
+
+          <SecaoOpcoes
+            f={f}
+            pizza={pizza}
+            porKg={porKg}
+            erro={erros.opcoes}
+            aoMudar={(novo) => {
+              setF((x) => ({ ...x, ...novo }));
+              setErros((e) => (e.opcoes ? { ...e, opcoes: undefined } : e));
+            }}
+          />
 
           <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none' }}>
             <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
@@ -626,6 +715,92 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
         </>
       )}
     </Dialogo>
+  );
+}
+
+/**
+ * Escolha obrigatória do produto (ex.: Tamanho: Copo R$ 10,00 / Jarra R$ 20,00; Sabor: Laranja /
+ * Uva). O cliente escolhe uma ao pedir, no app e no PDV; o preço do item é o da opção.
+ */
+function SecaoOpcoes({ f, pizza, porKg, erro, aoMudar }) {
+  const mudarOpcao = (chave, campo, valor) => aoMudar({ opcoes: f.opcoes.map((o) => (o.chave === chave ? { ...o, [campo]: valor } : o)) });
+  return (
+    <fieldset className="cartao" style={{ padding: '12px 16px 4px', margin: '4px 0 16px', boxShadow: 'none', minWidth: 0 }}>
+      <legend className="campo__rotulo" style={{ padding: '0 4px' }}>
+        Escolha obrigatória
+      </legend>
+      {pizza ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Pizza não tem esta escolha: o tamanho é escolhido na própria pizza.
+        </p>
+      ) : porKg ? (
+        <p className="suave" style={{ marginTop: 0 }}>
+          Produto por quilo não tem esta escolha.
+        </p>
+      ) : (
+        <>
+          <div className="campo">
+            <Interruptor
+              ligado={f.temOpcoes}
+              aoMudar={(v) => aoMudar(v ? ligarOpcoes(f) : { temOpcoes: false })}
+              rotulo="O cliente escolhe uma opção (ex.: Copo ou Jarra)"
+            />
+            <span className="campo__ajuda">O preço do produto passa a ser o da opção escolhida; no cardápio aparece a faixa (de R$ 10,00 a R$ 20,00).</span>
+          </div>
+          {f.temOpcoes && (
+            <div className="campo">
+              <Campo rotulo="Título da escolha" ajuda="Ex.: Tamanho, Sabor">
+                {(id, d) => (
+                  <input
+                    id={id}
+                    className="entrada"
+                    maxLength={30}
+                    placeholder="Tamanho"
+                    value={f.tituloOpcoes}
+                    aria-describedby={d}
+                    onChange={(e) => aoMudar({ tituloOpcoes: e.target.value })}
+                  />
+                )}
+              </Campo>
+              <span className="campo__rotulo">Opções (na ordem em que aparecem)</span>
+              {f.opcoes.map((o, i) => (
+                <div key={o.chave} className="linha-opcao">
+                  <input
+                    className="entrada"
+                    maxLength={40}
+                    placeholder="Copo"
+                    aria-label={`Nome da opção ${i + 1}`}
+                    value={o.nome}
+                    onChange={(e) => mudarOpcao(o.chave, 'nome', e.target.value)}
+                  />
+                  <CampoDinheiro valor={o.precoCentavos} aoMudar={(c) => mudarOpcao(o.chave, 'precoCentavos', c)} aria-label={`Preço da opção ${i + 1}`} />
+                  <label className="opcao" title="Desativada não aparece no cardápio">
+                    <input type="checkbox" checked={o.ativo} onChange={(e) => mudarOpcao(o.chave, 'ativo', e.target.checked)} />
+                    Ativa
+                  </label>
+                  <button type="button" className="botao botao--icone" aria-label={`Subir ${o.nome || 'opção'}`} disabled={i === 0} onClick={() => aoMudar({ opcoes: moverOpcao(f.opcoes, i, -1) })}>
+                    ↑
+                  </button>
+                  <button type="button" className="botao botao--icone" aria-label={`Descer ${o.nome || 'opção'}`} disabled={i === f.opcoes.length - 1} onClick={() => aoMudar({ opcoes: moverOpcao(f.opcoes, i, 1) })}>
+                    ↓
+                  </button>
+                  <button type="button" className="botao botao--icone botao--perigo" aria-label={`Tirar ${o.nome || 'opção'}`} onClick={() => aoMudar({ opcoes: tirarOpcao(f.opcoes, o.chave) })}>
+                    ×
+                  </button>
+                </div>
+              ))}
+              {erro && <span className="campo__erro">{erro}</span>}
+              <span className="campo__ajuda">Opção que já foi vendida e sai da lista fica guardada como desativada (os pedidos antigos continuam certos).</span>
+              <div>
+                <button type="button" className="botao botao--pequeno" disabled={f.opcoes.length >= 10} onClick={() => aoMudar({ opcoes: [...f.opcoes, linhaDeOpcao()] })}>
+                  + Opção
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }
 

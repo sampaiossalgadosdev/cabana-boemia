@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { SELECT_ADICIONAIS_ATIVOS } from './adicional.repository.js';
+import { SELECT_OPCOES_CARDAPIO } from './opcao.repository.js';
 import { SELECT_BAIRRO_ENDERECO } from '../services/bairro.service.js';
 
 const SELECT_ENDERECO = {
@@ -91,6 +92,7 @@ export function listarProdutosDoTurno(lojaId, turnoId, db = prisma) {
       categoria: { select: { id: true, nome: true } },
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { estoque: true } } } },
       adicionais: SELECT_ADICIONAIS_ATIVOS,
+      ...SELECT_OPCOES_CARDAPIO,
     },
     orderBy: [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }],
   });

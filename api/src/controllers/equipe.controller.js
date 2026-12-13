@@ -11,7 +11,7 @@ import * as comandaService from '../services/comanda.service.js';
 import * as caixaService from '../services/caixa.service.js';
 import * as ilhaService from '../services/ilha.service.js';
 import * as chamadoService from '../services/chamado.service.js';
-import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcional, pizzaSchema, telefone, trocoSoEmDinheiro } from './esquemas.js';
+import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, opcaoIdSchema, opcional, pizzaSchema, telefone, trocoSoEmDinheiro } from './esquemas.js';
 import * as insumoDiarioService from '../services/insumoDiario.service.js';
 
 const buscaSchema = z.object({
@@ -190,6 +190,8 @@ const itemComandaSchema = z.object({
   adicionais: adicionaisSchema.optional(),
   // Pizza: tamanho, sabores e borda (preço do tamanho, conferido no service).
   pizza: pizzaSchema.optional(),
+  // Opção escolhida (ex.: Jarra): obrigatória quando o produto tem opções.
+  opcaoId: opcaoIdSchema,
 });
 
 const itemIdSchema = z.object({

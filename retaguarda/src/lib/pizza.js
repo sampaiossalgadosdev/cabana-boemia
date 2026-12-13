@@ -78,5 +78,5 @@ export function lerTamanho(form) {
 /** Link da foto aceito no produto: vazio, https:// ou a imagem guardada no banco (/api/publico/imagens/12). */
 export function fotoValida(texto) {
   const v = String(texto ?? '').trim();
-  return v === '' || /^\/api\/publico\/imagens\/\d+$/.test(v) || /^https:\/\/\S+$/.test(v);
+  return v === '' || /^\/api\/publico\/(catalogo\/)?imagens\/\d+$/.test(v) || /^https:\/\/\S+$/.test(v);
 }

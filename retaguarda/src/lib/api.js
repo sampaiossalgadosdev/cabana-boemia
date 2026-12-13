@@ -118,6 +118,8 @@ export const api = {
     descricao: (id, descricao) => patch(`/retaguarda/produtos/${id}/descricao`, { descricao }),
     // Alterar em lote: { produtoIds, alteracao } (tudo ou nada).
     emLote: (corpo) => post('/retaguarda/produtos/lote', corpo),
+    // Banco de imagens da plataforma: foto e descrição sugeridas pelo nome ({ sugestao | null }).
+    sugestaoDeImagem: (nome) => get(`/retaguarda/catalogo-imagens/sugestao${consulta({ nome })}`),
   },
   cardapioDoDia: {
     obter: (turnoId) => get(`/retaguarda/cardapio-do-dia${consulta({ turnoId })}`),

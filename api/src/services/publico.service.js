@@ -6,6 +6,7 @@ import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
 import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
+import { opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as lojaService from './loja.service.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
@@ -91,8 +92,9 @@ export async function cardapio(lojaId, agora = new Date()) {
   for (const p of produtos) {
     if (turno && !temSaldo(p)) continue;
     if (bloqueioDoProduto(p, pendentes).length) continue;
-    // Pizza sem nenhum tamanho ativo não tem como ser pedida.
+    // Pizza sem nenhum tamanho ativo não tem como ser pedida; nem produto com opções sem nenhuma ativa.
     if (p.pizza && !pizzaria) continue;
+    if (semOpcaoAtiva(p)) continue;
     let cat = categorias.at(-1);
     if (cat?.id !== p.categoria.id) {
       cat = { id: p.categoria.id, nome: p.categoria.nome, produtos: [] };
@@ -114,6 +116,9 @@ export async function cardapio(lojaId, agora = new Date()) {
       maxSacola: turno ? Math.min(saldoDisponivel(p) ?? MAX_POR_ITEM, MAX_POR_ITEM) : null,
       // Adicionais ativos ligados ao produto `[{ id, nome, precoCentavos }]` (por unidade; aditivo).
       adicionais: adicionaisDoCardapio(p),
+      // Escolha obrigatória `{ titulo, itens: [{ id, nome, precoCentavos }] }` ou null (aditivo). O
+      // preço do item é o da opção; `precoCentavos` é o menor (apps antigos).
+      opcoes: opcoesDoCardapio(p),
     });
   }
   return { ...base, pizzaria, categorias };

@@ -271,6 +271,8 @@ export function corpoDoEnvio(e) {
       quantidade: i.quantidade,
       observacao: i.observacao || null,
       ...(i.adicionais?.length && { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }),
+      // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
+      ...(i.opcao && { opcaoId: i.opcao.opcaoId }),
     })),
   };
 }

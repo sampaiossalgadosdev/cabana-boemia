@@ -2,6 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef }
 import { Pressable, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { formatarPreco } from '../logica/dinheiro.js';
 import { textoDaFaixa } from '@restaurante/shared/pizza';
+import { textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
 import { useEstilos } from '../tema/tema.js';
 import { ImagemProduto } from './basicos.js';
 
@@ -60,7 +61,12 @@ function Divisoria() {
  */
 const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, faixaPizza }) {
   const s = useEstilos(criarEstilos);
-  const preco = produto.pizza ? (faixaPizza ?? '') : `${formatarPreco(produto.precoCentavos)}${produto.tipoPreco === 'POR_KG' ? ' /kg' : ''}`;
+  // Com escolha obrigatória (ex.: Copo/Jarra): a faixa das opções ("R$ 10,00 a R$ 20,00").
+  const preco = produto.pizza
+    ? (faixaPizza ?? '')
+    : produto.opcoes?.itens?.length
+      ? textoDaFaixaDasOpcoes(produto.opcoes.itens)
+      : `${formatarPreco(produto.precoCentavos)}${produto.tipoPreco === 'POR_KG' ? ' /kg' : ''}`;
   const montar = produto.pizza === 'MONTAR';
   return (
     <Pressable
@@ -209,7 +215,7 @@ const criarEstilos = (t) =>
     rodapeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
     preco: { fontSize: t.fontes.tamanho.medio, color: t.cores.preco, fontWeight: t.fontes.peso.forte },
     fechado: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave },
-    foto: { width: 104, height: 104, borderRadius: t.raio.pequeno },
+    foto: { width: 104, height: 104, borderRadius: t.raio.pequeno, borderWidth: 1, borderColor: t.cores.borda, overflow: 'hidden' },
     divisoria: { height: 1, backgroundColor: t.cores.borda, marginLeft: 16 },
     vazio: { textAlign: 'center', color: t.cores.textoSuave, padding: 32, fontSize: t.fontes.tamanho.normal },
   });

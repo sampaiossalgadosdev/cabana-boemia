@@ -8,6 +8,7 @@ import { chaveDosAdicionais, normalizarAdicionais, valorDaLinha, valorDaUnidade 
 import { motivoDoBloqueio } from './insumos.js';
 import { chaveDaPizza } from '@restaurante/shared/pizza';
 import { pizzaParaApi, valorDaUnidadeDaPizza } from './pizza.js';
+import { nomeComOpcao } from '@restaurante/shared/opcoes';
 
 /** Limite da API por linha (itemPedidoSchema). */
 export const MAX_POR_LINHA = 20;
@@ -40,22 +41,40 @@ export function estadoDoProduto(produto, linhas = []) {
 }
 
 const semAdicionais = (l) => !l.adicionais?.length && !l.pizza;
+const idDaOpcao = (o) => o?.opcaoId ?? null;
+
+/** O produto pede a escolha obrigatória (ex.: Copo/Jarra)? O toque abre a escolha. */
+export const temOpcoes = (produto) => Boolean(produto?.opcoes?.itens?.length);
 
 /**
  * Toque no produto: +1 na linha sem observação e sem adicionais daquele
  * produto (ou linha nova). Linhas com observação ou adicionais ficam
- * separadas. Respeita saldo e limite.
+ * separadas. Respeita saldo e limite. Produto com escolha obrigatória só entra com a `opcao`
+ * escolhida (`{ opcaoId, nome }`; nome e preço da linha são os dela; opções diferentes, linhas diferentes).
  */
-export function adicionarProduto(linhas, produto) {
+export function adicionarProduto(linhas, produto, opcao = null) {
   if (estadoDoProduto(produto, linhas).desabilitado) return linhas;
-  const i = linhas.findIndex((l) => l.produtoId === produto.id && l.observacao === '' && semAdicionais(l));
+  const escolhida = opcao ? produto.opcoes?.itens?.find((o) => o.id === opcao.opcaoId) : null;
+  if (temOpcoes(produto) && !escolhida) return linhas;
+  const i = linhas.findIndex(
+    (l) => l.produtoId === produto.id && l.observacao === '' && semAdicionais(l) && idDaOpcao(l.opcao) === idDaOpcao(opcao),
+  );
   if (i >= 0) {
     if (linhas[i].quantidade >= MAX_POR_LINHA) return linhas;
     return linhas.map((l, j) => (j === i ? { ...l, quantidade: l.quantidade + 1 } : l));
   }
   return [
     ...linhas,
-    { chave: novaChave(), produtoId: produto.id, nome: produto.nome, precoCentavos: produto.precoCentavos, quantidade: 1, observacao: '', adicionais: [] },
+    {
+      chave: novaChave(),
+      produtoId: produto.id,
+      nome: escolhida ? nomeComOpcao(produto.nome, escolhida.nome) : produto.nome,
+      precoCentavos: escolhida ? escolhida.precoCentavos : produto.precoCentavos,
+      quantidade: 1,
+      observacao: '',
+      adicionais: [],
+      ...(escolhida && { opcao: { opcaoId: escolhida.id, nome: escolhida.nome } }),
+    },
   ];
 }
 
@@ -132,6 +151,7 @@ export function consolidar(linhas) {
         s.observacao === obs &&
         chaveDosAdicionais(s.adicionais) === chaveDosAdicionais(l.adicionais) &&
         chaveDaPizza(s.pizza) === chaveDaPizza(l.pizza) &&
+        idDaOpcao(s.opcao) === idDaOpcao(l.opcao) &&
         s.quantidade + l.quantidade <= MAX_POR_LINHA,
     );
     if (igual) igual.quantidade += l.quantidade;
@@ -157,13 +177,18 @@ export function atualizarPrecos(linhas, produtosPorId, pizzaria = null) {
     }
     const p = produtosPorId.get(l.produtoId);
     if (!p) return l;
+    // Opção: o preço de agora dela; a que saiu fica (a API recusa com OPCAO_INDISPONIVEL).
+    const op = l.opcao ? p.opcoes?.itens?.find((o) => o.id === l.opcao.opcaoId) : null;
+    if (l.opcao && !op) return l;
     // Preço de agora dos adicionais; o que saiu do produto fica (a API recusa com ADICIONAL_INDISPONIVEL, com o nome).
     const atuais = new Map((p.adicionais ?? []).map((a) => [a.id, a]));
     const adicionais = (l.adicionais ?? []).map((a) => {
       const n = atuais.get(a.adicionalId);
       return n ? { ...a, nome: n.nome, precoCentavos: n.precoCentavos } : a;
     });
-    return { ...l, nome: p.nome, precoCentavos: p.precoCentavos, adicionais };
+    return op
+      ? { ...l, nome: nomeComOpcao(p.nome, op.nome), precoCentavos: op.precoCentavos, adicionais }
+      : { ...l, nome: p.nome, precoCentavos: p.precoCentavos, adicionais };
   });
 }
 
@@ -187,6 +212,8 @@ export const itensParaApi = (linhas) =>
     observacao: l.observacao || null,
     ...(l.adicionais?.length && { adicionais: l.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }),
     ...(l.pizza && { pizza: pizzaParaApi(l.pizza) }),
+    // Opção escolhida (só o id; o preço é o da opção no banco).
+    ...(l.opcao && { opcaoId: l.opcao.opcaoId }),
   }));
 
 /** "50" / "50,00" / "R$ 50,5" → centavos (Int) ou null se vazio/ inválido. */

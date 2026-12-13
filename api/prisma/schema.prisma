@@ -317,13 +317,13 @@ model Cliente {
   criadoEm              DateTime  @default(now())
   atualizadoEm          DateTime  @updatedAt
 
-  enderecos      Endereco[]
-  pedidos        Pedido[]
-  refreshTokens  RefreshTokenCliente[]
+  enderecos        Endereco[]
+  pedidos          Pedido[]
+  refreshTokens    RefreshTokenCliente[]
   dispositivosPush DispositivoPushCliente[]
-  consentimentos Consentimento[]
-  usosCampanha   UsoCampanhaFreteGratis[]
-  usoCupom       UsoCupomLancamento?
+  consentimentos   Consentimento[]
+  usosCampanha     UsoCampanhaFreteGratis[]
+  usoCupom         UsoCupomLancamento?
 
   @@index([telefone])
 }
@@ -401,29 +401,33 @@ model Categoria {
 
 /// Turnos, insumos e categoria do produto são da mesma loja (conferido no service).
 model Produto {
-  id              Int       @id @default(autoincrement())
+  id              Int        @id @default(autoincrement())
   lojaId          Int
   nome            String
-  descricao       String    @default("")
+  descricao       String     @default("")
   categoriaId     Int
-  tipoPreco       TipoPreco @default(UNIDADE)
+  tipoPreco       TipoPreco  @default(UNIDADE)
   precoCentavos   Int // UNIDADE: preço da unidade; POR_KG: preço do quilo
-  ativo           Boolean   @default(true)
-  disponivelHoje  Boolean   @default(false)
-  vendidoNoSite   Boolean   @default(true) // false: só aparece no PDV (ex.: Prato por kg)
-  sugerirNaSacola Boolean   @default(false) // "Peça também" na sacola do site
-  imagemUrl       String?   @db.VarChar(500) // link da foto (site); null = placeholder
-  controlaEstoque Boolean   @default(false)
+  ativo           Boolean    @default(true)
+  disponivelHoje  Boolean    @default(false)
+  vendidoNoSite   Boolean    @default(true) // false: só aparece no PDV (ex.: Prato por kg)
+  sugerirNaSacola Boolean    @default(false) // "Peça também" na sacola do site
+  imagemUrl       String?    @db.VarChar(500) // link da foto (site); null = placeholder
+  controlaEstoque Boolean    @default(false)
   estoque         Int? // saldo oficial quando controlaEstoque = true
   estoqueMinimo   Int?
-  ordem           Int       @default(0)
+  ordem           Int        @default(0)
   /// Ilha de impressão própria (vale acima da da categoria; null = segue a categoria).
   ilhaId          Int?
   /// Pizza (sabor salgado/doce ou "Monte sua pizza"): preço do tamanho, sem estoque (CHECK), sem
   /// insumos nem adicionais (service). Um só MONTAR por loja (índice parcial, migration `pizza`).
   pizza           TipoPizza?
-  criadoEm        DateTime  @default(now())
-  atualizadoEm    DateTime  @updatedAt
+  /// Opções do produto: UMA escolha obrigatória com preço por opção (ex.: "Tamanho": Copo / Jarra).
+  /// null = sem opções. Com opções, `precoCentavos` guarda o MENOR preço das ativas (apps antigos);
+  /// o preço do item é o da opção escolhida. Nunca em pizza nem por quilo (service).
+  tituloOpcoes    String?    @db.VarChar(30)
+  criadoEm        DateTime   @default(now())
+  atualizadoEm    DateTime   @updatedAt
 
   loja          Loja                  @relation(fields: [lojaId], references: [id])
   categoria     Categoria             @relation(fields: [categoriaId], references: [id])
@@ -434,6 +438,7 @@ model Produto {
   itensPedido   ItemPedido[]
   movimentacoes MovimentacaoEstoque[]
   saboresPedido ItemPedidoSabor[]
+  opcoes        OpcaoProduto[]
 
   @@unique([lojaId, nome])
   @@index([categoriaId])
@@ -543,6 +548,44 @@ model Adicional {
   itens    ItemPedidoAdicional[]
 
   @@unique([lojaId, nome])
+}
+
+/// Banco de imagens da plataforma (produtos de marca: refrigerantes, cervejas), não de uma loja: nome
+/// padrão, descrição e a foto, achados pelo nome do produto (`termos`, já normalizados: "cocacola2l").
+/// Cadastrado no deploy por `scripts/semear-catalogo-imagens.js` (chave única). `fonte` = de onde veio
+/// a imagem (para trocar rápido se pedirem). Imagem PNG/JPEG/WebP até 500 KB (CHECK).
+model ImagemCatalogo {
+  id           Int      @id @default(autoincrement())
+  chave        String   @unique @db.VarChar(80)
+  nome         String   @db.VarChar(80)
+  descricao    String   @db.VarChar(500)
+  termos       String[]
+  mime         String   @db.VarChar(20)
+  dados        Bytes
+  hash         String   @db.VarChar(64)
+  fonte        String   @db.VarChar(500)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([termos], type: Gin)
+}
+
+/// Opção de um produto com escolha obrigatória (ex.: Copo R$ 10,00 / Jarra R$ 20,00). Sem excluir
+/// depois de usada (o item guarda o snapshot); desativar tira do cardápio. Preço > 0 (CHECK).
+model OpcaoProduto {
+  id            Int      @id @default(autoincrement())
+  produtoId     Int
+  nome          String   @db.VarChar(40)
+  precoCentavos Int
+  ativo         Boolean  @default(true)
+  ordem         Int      @default(0)
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  produto Produto      @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  itens   ItemPedido[]
+
+  @@unique([produtoId, nome])
 }
 
 /// Adicionais oferecidos num produto (mesma loja, conferido no service).
@@ -739,6 +782,10 @@ model ItemPedido {
   bordaPizzaId          Int?
   bordaNomeSnapshot     String?          @db.VarChar(60)
   bordaPrecoCentavos    Int?
+  /// Opção escolhida (snapshot do nome; precoUnitarioCentavos = preço da opção; o nomeSnapshot já
+  /// vem com a opção: "Suco de Abacaxi (Jarra)"). CHECK: os dois juntos.
+  opcaoProdutoId        Int?
+  opcaoNomeSnapshot     String?          @db.VarChar(40)
 
   pedido        Pedido                  @relation(fields: [pedidoId], references: [id])
   recebimento   Recebimento?            @relation(fields: [recebimentoId], references: [id], onDelete: Restrict)
@@ -749,6 +796,7 @@ model ItemPedido {
   ilha          IlhaImpressao?          @relation(fields: [ilhaId], references: [id], onDelete: Restrict)
   tamanhoPizza  TamanhoPizza?           @relation(fields: [tamanhoPizzaId], references: [id], onDelete: Restrict)
   bordaPizza    BordaPizza?             @relation(fields: [bordaPizzaId], references: [id], onDelete: Restrict)
+  opcao         OpcaoProduto?           @relation(fields: [opcaoProdutoId], references: [id], onDelete: Restrict)
   movimentacoes MovimentacaoEstoque[]
   adicionais    ItemPedidoAdicional[]
   sabores       ItemPedidoSabor[]
@@ -758,6 +806,7 @@ model ItemPedido {
   @@index([produtoId])
   @@index([recebimentoId])
   @@index([envioGarcomId])
+  @@index([opcaoProdutoId])
   @@index([tamanhoPizzaId])
   @@index([bordaPizzaId])
 }

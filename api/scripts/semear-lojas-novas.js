@@ -18,6 +18,12 @@
  *   `adicionais` (só no catálogo comum): `[{ nome, precoCentavos, categorias: [nome], exceto?: [nome
  *   de produto] }]` cria cada adicional e o liga a todos os produtos daquelas categorias, menos os do
  *   `exceto` (nome que não é produto dessas categorias = erro).
+ *   Produto com `opcoes: { titulo, itens: [{ nome, precoCentavos }] }` (escolha obrigatória, ex.: suco
+ *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
+ *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
+ *   ganha a foto de lá e, sem descrição, a descrição de lá (o nome continua o do JSON).
+ *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
+ *   200ml" = "guarana-conquista-200ml"); chave que não existe no banco = erro.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
  * (advisory lock pelo slug) e o slug único garantem uma loja só.
  *
@@ -33,6 +39,8 @@ import { avaliarCor } from '@restaurante/shared/cores';
 import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
 import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
 import { normalizarWhatsapp } from '../src/services/configuracao.service.js';
+import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
+import { PREFIXO_IMAGEM_CATALOGO, mapaPorTermo, normalizarTermo } from '../src/services/catalogoImagem.service.js';
 
 const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
 export const PASTA_LOJAS_NOVAS = path.resolve(DIRETORIO, '../prisma/lojas-novas');
@@ -80,7 +88,10 @@ export function conferirDados(d) {
     for (const p of c?.produtos ?? []) {
       const nome = p?.nome?.trim() ?? '';
       if (!nome || nome.length > 80) erros.push(`produto com nome inválido: "${nome}"`);
-      if (!Number.isInteger(p?.precoCentavos) || p.precoCentavos <= 0) erros.push(`produto ${nome} com preço inválido`);
+      if (p?.opcoes) {
+        if (p.precoCentavos != null) erros.push(`produto ${nome} com opções não leva precoCentavos (é o da opção)`);
+        for (const e of errosDasOpcoes(p.opcoes)) erros.push(`produto ${nome}: ${e.mensagem}`);
+      } else if (!Number.isInteger(p?.precoCentavos) || p.precoCentavos <= 0) erros.push(`produto ${nome} com preço inválido`);
       if ((p?.descricao ?? '').length > 500) erros.push(`produto ${nome} com descrição longa demais`);
       if (p?.imagemUrl != null && (!/^https:\/\/\S+$/.test(p.imagemUrl) || p.imagemUrl.length > 500)) erros.push(`produto ${nome} com link de foto inválido`);
     }
@@ -214,24 +225,45 @@ export async function semearLoja(prisma, dados, pasta) {
           produtos.push({ ...base, categoriaId, nome: nomeDoSabor(s), descricao: s.descricao ?? '', pizza: tipo, ordem: (i + 1) * 10 }),
         );
       }
+      // Banco de imagens da plataforma: foto (e descrição, se o produto não tem) pelo nome.
+      const banco = dados.catalogo?.length ? await mapaPorTermo(tx) : new Map();
+      const chaves = (dados.catalogo ?? []).flatMap((c) => c.produtos.map((p) => p.fotoDoBanco).filter(Boolean));
+      const porChave = new Map(
+        (chaves.length ? await tx.imagemCatalogo.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true, descricao: true } }) : []).map((i) => [
+          i.chave,
+          { descricao: i.descricao, imagemUrl: `${PREFIXO_IMAGEM_CATALOGO}${i.id}` },
+        ]),
+      );
+      const semFoto = chaves.filter((k) => !porChave.has(k));
+      if (semFoto.length) throw new Error(`foto do banco de imagens não encontrada: ${[...new Set(semFoto)].join(', ')}`);
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
         const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10);
-        c.produtos.forEach((p, j) =>
+        c.produtos.forEach((p, j) => {
+          const doBanco = p.imagemUrl ? null : p.fotoDoBanco ? porChave.get(p.fotoDoBanco) : banco.get(normalizarTermo(p.nome));
           produtos.push({
             ...base,
             categoriaId,
             nome: p.nome.trim(),
-            descricao: p.descricao?.trim() ?? '',
-            precoCentavos: p.precoCentavos,
-            imagemUrl: p.imagemUrl ?? null,
+            descricao: p.descricao?.trim() || doBanco?.descricao || '',
+            precoCentavos: p.opcoes ? precoMinimoDasOpcoes(p.opcoes.itens) : p.precoCentavos,
+            tituloOpcoes: p.opcoes ? p.opcoes.titulo.trim() : null,
+            imagemUrl: p.imagemUrl ?? doBanco?.imagemUrl ?? null,
             ordem: (j + 1) * 10,
-          }),
-        );
+          });
+        });
       }
       const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true, nome: true } });
       await tx.produtoTurno.createMany({ data: criados.map((p) => ({ produtoId: p.id, turnoId: turno.id })) });
 
       const idPorNome = new Map(criados.map((p) => [p.nome, p.id]));
+      const opcoes = (dados.catalogo ?? []).flatMap((c) =>
+        c.produtos
+          .filter((p) => p.opcoes)
+          .flatMap((p) =>
+            p.opcoes.itens.map((o, i) => ({ produtoId: idPorNome.get(p.nome.trim()), nome: o.nome.trim(), precoCentavos: o.precoCentavos, ordem: (i + 1) * 10 })),
+          ),
+      );
+      if (opcoes.length) await tx.opcaoProduto.createMany({ data: opcoes });
       for (const [i, a] of (dados.adicionais ?? []).entries()) {
         const adicional = await tx.adicional.create({
           data: { lojaId, nome: a.nome.trim(), precoCentavos: a.precoCentavos, ordem: (i + 1) * 10 },

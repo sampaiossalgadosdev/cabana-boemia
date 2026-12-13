@@ -49,7 +49,13 @@ export const SELECT_ITEM = {
   bordaNomeSnapshot: true,
   bordaPrecoCentavos: true,
   sabores: { select: { produtoId: true, nomeSnapshot: true }, orderBy: { ordem: 'asc' } },
+  // Opção escolhida (ex.: Jarra), do momento da compra.
+  opcaoProdutoId: true,
+  opcaoNomeSnapshot: true,
 };
+
+/** Opção do produto (todas: o service filtra as ativas). */
+export const SELECT_OPCAO = { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true };
 
 export const SELECT_PEDIDO = {
   id: true,
@@ -162,6 +168,9 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { nome: true } } } },
       // Adicionais ligados: o preço do item sai daqui, nunca do corpo.
       adicionais: { select: { adicional: { select: { id: true, lojaId: true, nome: true, precoCentavos: true, ativo: true } } } },
+      // Opções (escolha obrigatória): o preço do item é o da opção escolhida, nunca o do corpo.
+      tituloOpcoes: true,
+      opcoes: { select: SELECT_OPCAO, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
     },
   });
 }

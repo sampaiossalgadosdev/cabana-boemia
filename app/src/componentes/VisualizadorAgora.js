@@ -181,7 +181,7 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
   );
 }
 
-/** Denúncia: o motivo (obrigatório) e um texto opcional. */
+/** Denúncia: o motivo (obrigatório) e um texto opcional. Fecha em "Cancelar" ou tocando fora da caixa. */
 function Denuncia({ foto, aoFechar }) {
   const d = useEstilos(criarEstilosDenuncia);
   const tema = useTema();
@@ -207,6 +207,8 @@ function Denuncia({ foto, aoFechar }) {
 
   return (
     <View style={d.denunciaFundo}>
+      {/* Toque na parte escura, fora da caixa, fecha (como o "Cancelar"); a caixa fica por cima. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={aoFechar} accessibilityRole="button" accessibilityLabel="Fechar a denúncia" />
       <RodapeSeguro style={d.denuncia} accessibilityViewIsModal>
         {enviada ? (
           <>

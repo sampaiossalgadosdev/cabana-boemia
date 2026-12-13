@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { mudarAdicional, quantidadeDoAdicional, valorDaLinha } from '@restaurante/shared/adicionais';
-import { nomeComOpcao, textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
+import { textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
+import { alternarEscolha, gruposPendentes, nomeComEscolhas, somaDasEscolhas, textoDaRegra } from '@restaurante/shared/escolhas';
 import {
   QUANTIDADE_MAX,
   bloqueiosDaSacola,
@@ -180,8 +181,14 @@ function DialogoItem({ produto, aoFechar, aoConfirmar }) {
   const limite = Math.min(QUANTIDADE_MAX, produto.saldo ?? QUANTIDADE_MAX);
   const opcoes = produto.opcoes?.itens ?? [];
   const opcao = opcoes.find((o) => o.id === opcaoId) ?? null;
-  const faltaEscolher = opcoes.length > 0 && !opcao;
-  const preco = opcao ? opcao.precoCentavos : produto.precoCentavos;
+  // Outras escolhas (ex.: Açúcar): o botão trava até o mínimo de cada grupo; o acréscimo soma.
+  const grupos = produto.escolhas ?? [];
+  const [marcadas, setMarcadas] = useState([]);
+  const pendentes = gruposPendentes(grupos, marcadas);
+  const faltaOpcao = opcoes.length > 0 && !opcao;
+  const faltaEscolher = faltaOpcao || pendentes.length > 0;
+  const escolhas = grupos.flatMap((g) => g.itens.filter((o) => marcadas.includes(o.id)).map((o) => ({ opcaoId: o.id, grupo: g.titulo, nome: o.nome, precoCentavos: o.precoCentavos })));
+  const preco = (opcao ? opcao.precoCentavos : produto.precoCentavos) + somaDasEscolhas(escolhas);
 
   return (
     <div className="folha" role="dialog" aria-modal="true" aria-labelledby="titulo-item">
@@ -215,6 +222,34 @@ function DialogoItem({ produto, aoFechar, aoConfirmar }) {
             ))}
           </div>
         )}
+        {grupos.map((g) => {
+          const noGrupo = g.itens.filter((o) => marcadas.includes(o.id)).length;
+          return (
+            <div key={g.id} className="adicionais" role={g.maximo === 1 ? 'radiogroup' : 'group'} aria-label={g.titulo}>
+              <span className="campo__rotulo">
+                {g.titulo} ({g.minimo > 0 ? 'obrigatório' : 'opcional'}, {textoDaRegra(g).toLowerCase()})
+              </span>
+              {g.itens.map((o) => {
+                const marcada = marcadas.includes(o.id);
+                return (
+                  <label key={o.id} className="adicional">
+                    <span className="adicional__nome">
+                      <input
+                        type={g.maximo === 1 ? 'radio' : 'checkbox'}
+                        name={`escolha-${g.id}`}
+                        checked={marcada}
+                        disabled={g.maximo > 1 && noGrupo >= g.maximo && !marcada}
+                        onChange={() => setMarcadas((m) => alternarEscolha(m, g, o.id))}
+                      />{' '}
+                      {o.nome}
+                    </span>
+                    <small>{o.precoCentavos ? `+ ${formatarDinheiro(o.precoCentavos)}` : ''}</small>
+                  </label>
+                );
+              })}
+            </div>
+          );
+        })}
         {produto.adicionais?.length > 0 && (
           <div className="adicionais">
             <span className="campo__rotulo">Adicionais (por unidade)</span>
@@ -254,17 +289,20 @@ function DialogoItem({ produto, aoFechar, aoConfirmar }) {
             onClick={() =>
               aoConfirmar({
                 produtoId: produto.id,
-                nome: nomeComOpcao(produto.nome, opcao?.nome),
+                nome: nomeComEscolhas(produto.nome, opcao?.nome, escolhas.map((e) => e.nome)),
                 precoCentavos: preco,
                 quantidade,
                 observacao,
                 adicionais,
                 ...(opcao && { opcao: { opcaoId: opcao.id, nome: opcao.nome } }),
+                ...(escolhas.length && { escolhas }),
               })
             }
           >
-            {faltaEscolher
+            {faltaOpcao
               ? `Escolha ${produto.opcoes.titulo.toLowerCase()}`
+              : pendentes.length
+                ? `Escolha ${pendentes[0].titulo.toLowerCase()}`
               : `Pôr na sacola · ${formatarDinheiro(valorDaLinha(preco, quantidade, adicionais))}`}
           </button>
         </div>

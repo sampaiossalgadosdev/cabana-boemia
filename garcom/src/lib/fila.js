@@ -273,6 +273,8 @@ export function corpoDoEnvio(e) {
       ...(i.adicionais?.length && { adicionais: i.adicionais.map((a) => ({ adicionalId: a.adicionalId, quantidade: a.quantidade })) }),
       // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
       ...(i.opcao && { opcaoId: i.opcao.opcaoId }),
+      // Outras escolhas: só os ids.
+      ...(i.escolhas?.length && { escolhas: i.escolhas.map((e) => e.opcaoId) }),
     })),
   };
 }

@@ -22,6 +22,7 @@
  *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
  *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
  *   ganha a foto de lá (só a foto: o nome e a descrição continuam os do JSON).
+ *   Categoria com `dicaObservacao` (até 60): a dica do campo de observação no app.
  *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
  *   200ml" = "guarana-conquista-200ml"); chave que não existe no banco = erro.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
@@ -84,6 +85,9 @@ export function conferirDados(d) {
   const catalogo = d?.catalogo ?? [];
   for (const c of catalogo) {
     if (!c?.categoria?.trim()) erros.push('categoria sem nome');
+    if (c?.dicaObservacao != null && (typeof c.dicaObservacao !== 'string' || !c.dicaObservacao.trim() || c.dicaObservacao.trim().length > 60)) {
+      erros.push(`categoria ${c?.categoria}: dica da observação inválida (1 a 60 caracteres)`);
+    }
     if (!c?.produtos?.length) erros.push(`categoria ${c?.categoria} sem produtos`);
     for (const p of c?.produtos ?? []) {
       const nome = p?.nome?.trim() ?? '';
@@ -208,7 +212,8 @@ export async function semearLoja(prisma, dados, pasta) {
       });
       await tx.bordaPizza.createMany({ data: (dados.bordas ?? []).map((nome, i) => ({ lojaId, nome, ordem: (i + 1) * 10 })) });
 
-      const categoria = async (nome, ordem) => (await tx.categoria.create({ data: { lojaId, nome, ordem }, select: { id: true } })).id;
+      const categoria = async (nome, ordem, dicaObservacao = null) =>
+        (await tx.categoria.create({ data: { lojaId, nome, ordem, dicaObservacao }, select: { id: true } })).id;
       const produtos = [];
       const base = { lojaId, tipoPreco: 'UNIDADE', precoCentavos: 0, ativo: true, disponivelHoje: true, imagemUrl };
       if (dados.monteSuaPizza) {
@@ -237,7 +242,7 @@ export async function semearLoja(prisma, dados, pasta) {
       const semFoto = chaves.filter((k) => !porChave.has(k));
       if (semFoto.length) throw new Error(`foto do banco de imagens não encontrada: ${[...new Set(semFoto)].join(', ')}`);
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
-        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10);
+        const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10, c.dicaObservacao?.trim() || null);
         c.produtos.forEach((p, j) => {
           const doBanco = p.imagemUrl ? null : p.fotoDoBanco ? porChave.get(p.fotoDoBanco) : banco.get(normalizarTermo(p.nome));
           produtos.push({

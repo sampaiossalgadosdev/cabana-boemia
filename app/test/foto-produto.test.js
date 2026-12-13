@@ -27,3 +27,9 @@ test('o produto aberto mostra sempre a área da foto (com o talher quando não h
     assert.match(codigo, /foto: \{ width: '100%', aspectRatio: 16 \/ 10 \}/, `${tela}: a mesma área para todo produto`);
   }
 });
+
+test('o campo de observação usa a dica da categoria (sucos, bebidas…) e, sem ela, a padrão', () => {
+  const codigo = ler('app/produto.js');
+  assert.match(codigo, /placeholder=\{produtosPorId\.get\(produtoId\)\?\.dicaObservacao \|\| DICA_OBSERVACAO_PADRAO\}/);
+  assert.match(codigo, /DICA_OBSERVACAO_PADRAO = 'Ex\.: sem cebola, ponto da carne…'/);
+});

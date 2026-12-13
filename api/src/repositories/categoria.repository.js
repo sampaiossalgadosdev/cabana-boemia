@@ -6,6 +6,7 @@ const SELECT_CATEGORIA = {
   ordem: true,
   ativo: true,
   ilhaId: true,
+  dicaObservacao: true,
   _count: { select: { produtos: true } },
 };
 

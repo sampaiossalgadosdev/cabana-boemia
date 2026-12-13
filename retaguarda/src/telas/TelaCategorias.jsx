@@ -4,7 +4,7 @@ import { errosPorCampo, moverNaOrdem } from '../lib/formatar.js';
 import { filtrarPorNome } from '../lib/busca.js';
 import { Campo, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
-/** Categorias: criar, renomear, ordem e ativar/desativar (sem excluir). */
+/** Categorias: criar, editar (nome e dica da observação no app), ordem e ativar/desativar (sem excluir). */
 export function TelaCategorias() {
   const carga = useCarregar(() => api.categorias.listar());
   const [editando, setEditando] = useState(null); // categoria | 'nova'
@@ -116,7 +116,7 @@ export function TelaCategorias() {
                           </td>
                           <td className="fim">
                             <button type="button" className="botao botao--pequeno" onClick={() => setEditando(c)}>
-                              Renomear
+                              Editar
                             </button>
                           </td>
                         </tr>
@@ -150,12 +150,14 @@ export function TelaCategorias() {
 function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
   const nova = categoria === 'nova';
   const [nome, setNome] = useState('');
+  const [dica, setDica] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aberta, setAberta] = useState(null);
   if (categoria !== aberta) {
     setAberta(categoria);
     setNome(categoria && !nova ? categoria.nome : '');
+    setDica(categoria && !nova ? (categoria.dicaObservacao ?? '') : '');
     setErro('');
     setSalvando(false);
   }
@@ -167,9 +169,10 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     }
     setSalvando(true);
     try {
-      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem });
-      else await api.categorias.alterar(categoria.id, { nome: nome.trim() });
-      await aoSalvar(nova ? `Categoria ${nome.trim()} criada.` : 'Categoria renomeada.');
+      const dicaObservacao = dica.trim() || null;
+      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao });
+      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao });
+      await aoSalvar(nova ? `Categoria ${nome.trim()} criada.` : 'Categoria salva.');
     } catch (err) {
       setErro(errosPorCampo(err).nome ?? err.message);
       setSalvando(false);
@@ -179,7 +182,7 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
   return (
     <Dialogo
       aberto={Boolean(categoria)}
-      titulo={nova ? 'Nova categoria' : 'Renomear categoria'}
+      titulo={nova ? 'Nova categoria' : 'Editar categoria'}
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -204,6 +207,22 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
             aria-invalid={Boolean(erro) || undefined}
             aria-describedby={d}
             onChange={(e) => setNome(e.target.value)}
+          />
+        )}
+      </Campo>
+      <Campo
+        rotulo="Dica da observação no app (opcional)"
+        ajuda="Aparece dentro do campo de observação dos produtos desta categoria. Vazio: “Ex.: sem cebola, ponto da carne…”."
+      >
+        {(id, d) => (
+          <input
+            id={id}
+            className="entrada"
+            maxLength={60}
+            placeholder="Ex.: sem açúcar, com gelo"
+            value={dica}
+            aria-describedby={d}
+            onChange={(e) => setDica(e.target.value)}
           />
         )}
       </Campo>

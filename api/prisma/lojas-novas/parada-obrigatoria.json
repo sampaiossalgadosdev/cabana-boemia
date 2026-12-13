@@ -62,6 +62,7 @@
     },
     {
       "categoria": "Sucos",
+      "dicaObservacao": "Ex.: sem açúcar, com gelo",
       "produtos": [
         {"nome": "Suco de Abacaxi", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
         {"nome": "Suco de Abacaxi com Hortelã", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
@@ -76,6 +77,7 @@
     },
     {
       "categoria": "Batidinhas",
+      "dicaObservacao": "Digite aqui a sua preferência",
       "produtos": [
         {"nome": "Batidinha de Abacaxi", "precoCentavos": 1000},
         {"nome": "Batidinha de Morango", "precoCentavos": 1000},
@@ -86,6 +88,7 @@
     },
     {
       "categoria": "Refrigerantes",
+      "dicaObservacao": "Ex.: quente ou gelado",
       "produtos": [
         {"nome": "Conquista 2L", "precoCentavos": 800},
         {"nome": "Tropí Cola 2L", "precoCentavos": 900},
@@ -100,6 +103,7 @@
     },
     {
       "categoria": "Cervejas",
+      "dicaObservacao": "Ex.: quente ou gelado",
       "produtos": [
         {"nome": "Conti Lata", "precoCentavos": 400},
         {"nome": "Conti Litrinho Azul", "precoCentavos": 300},

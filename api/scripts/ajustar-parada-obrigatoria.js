@@ -9,6 +9,8 @@
  * - Refrigerantes e cervejas: a foto do banco de imagens (pelo nome, ou `fotoDoBanco` do JSON) onde
  *   não há foto. SEM descrição (decisão do dono: produto pronto, não há o que descrever): a descrição
  *   que houver nas bebidas é apagada.
+ * - Dica do campo de observação no app por categoria (Sucos, Batidinhas, Refrigerantes, Cervejas),
+ *   a do JSON, só onde a categoria ainda não tem dica.
  * Idempotente: o que já está feito é pulado. Tudo numa transação (ou tudo ou nada).
  *
  * Uso: node scripts/ajustar-parada-obrigatoria.js            → só mostra o que faria (nada gravado)
@@ -109,6 +111,14 @@ export async function ajustarParada(prisma, { aplicar = false, arquivo = JSON_PA
         for (const p of produtos.filter((x) => ['Refrigerantes', 'Cervejas'].includes(x.categoria.nome) && x.descricao)) {
           await tx.produto.update({ where: { id: p.id }, data: { descricao: '' } });
           mudancas.push(`${p.nome}: descrição apagada`);
+        }
+
+        // 4. Dica do campo de observação no app (a do JSON), onde a categoria ainda não tem.
+        for (const c of dados.catalogo.filter((x) => x.dicaObservacao)) {
+          const cat = await tx.categoria.findFirst({ where: { lojaId, nome: c.categoria }, select: { id: true, dicaObservacao: true } });
+          if (!cat || cat.dicaObservacao) continue;
+          await tx.categoria.update({ where: { id: cat.id }, data: { dicaObservacao: c.dicaObservacao } });
+          mudancas.push(`${c.categoria}: dica da observação "${c.dicaObservacao}"`);
         }
 
         // Simulação: desfaz tudo (a transação não grava).

@@ -250,6 +250,18 @@ describe('opções do produto: cadastro, cardápio e preço no servidor', { skip
     assert.deepEqual(itens.map((i) => [i.nome, i.opcao?.nome]), [['Suco de Abacaxi (Jarra)', 'Jarra']]);
   });
 
+  test('dica da observação: a categoria guarda (vazio = a padrão) e o cardápio público manda em cada produto', async () => {
+    const r = await api('PATCH', `/retaguarda/categorias/${categoriaId}`, { corpo: { dicaObservacao: '  Ex.: sem açúcar, com gelo  ' } });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.categoria.dicaObservacao, 'Ex.: sem açúcar, com gelo');
+    const pub = (await api('GET', '/publico/cardapio', { token: null })).corpo;
+    const daCategoria = pub.categorias.find((c) => c.id === categoriaId).produtos;
+    assert.ok(daCategoria.length && daCategoria.every((p) => p.dicaObservacao === 'Ex.: sem açúcar, com gelo'));
+    assert.equal((await api('PATCH', `/retaguarda/categorias/${categoriaId}`, { corpo: { dicaObservacao: 'x'.repeat(61) } })).status, 400);
+    const limpa = await api('PATCH', `/retaguarda/categorias/${categoriaId}`, { corpo: { dicaObservacao: '' } });
+    assert.equal(limpa.corpo.categoria.dicaObservacao, null, 'vazio = a padrão do app');
+  });
+
   test('alterar em lote: +10% reajusta cada opção e o preço do produto', async () => {
     const precos = (await api('GET', `/retaguarda/produtos/${suco.id}`)).corpo.produto;
     const r = await api('POST', '/retaguarda/produtos/lote', {

@@ -41,9 +41,17 @@ const naoVazio = (d, ctx) => {
   if (Object.values(d).every((v) => v === undefined)) ctx.addIssue({ code: 'custom', message: 'Nada para alterar' });
 };
 
-const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true) });
+/** Dica do campo de observação no app (vazio = a padrão do app). */
+const dicaObservacao = z
+  .string({ error: 'Dica inválida' })
+  .trim()
+  .max(60, 'Dica com até 60 caracteres')
+  .transform((v) => v || null)
+  .nullable()
+  .optional();
+const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao });
 const categoriaAlterarSchema = z
-  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional() })
+  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao })
   .superRefine(naoVazio);
 
 /** Área de entrega: um bairro da lista da cidade + a taxa da loja (o nome é do ADMIN). */

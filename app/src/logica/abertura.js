@@ -2,7 +2,7 @@
  * Animação de abertura do app (lógica pura, testada; o desenho fica em componentes/AberturaTaaki.js).
  *
  * Sequência (~2,05 s): o primeiro quadro é igual ao splash nativo (a logo sem o risco) e o risco já
- * começa a se desenhar da esquerda para a direita (1 s, rápido no começo e freando no fim) → o pingo
+ * começa a se desenhar da esquerda para a direita (1 s, devagar no começo, acelera e freia no fim) → o pingo
  * laranja do "i" pisca (some e volta, 250 ms) → a logo inteira fica parada meio segundo → fade para
  * a tela inicial (300 ms). Ajuste do dono (2026-12-13): começar mais cedo e esperar depois do pingo.
  * O carregamento (sessão, lojas, perfil) corre junto: se terminar

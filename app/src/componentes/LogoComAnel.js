@@ -1,13 +1,14 @@
 /**
  * Logo da loja com o anel do Agora (estilo Instagram): com foto no ar, um anel laranja em volta e
- * tocar na logo abre as fotos. `mais` = o botão "+" do dono no canto (postar).
+ * tocar na logo abre as fotos. `mais` = o botão "+" do dono no canto (postar). `abrirSempre` = a
+ * logo abre mesmo sem foto no ar (o dono abre a lista do Agora dele).
  */
 import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTema } from '../tema/tema.js';
 import { LogoLoja } from './Loja.js';
 
-export function LogoComAnel({ nome, logoUrl, cor, tamanho = 56, temAgora = false, aoAbrir, mais = null }) {
+export function LogoComAnel({ nome, logoUrl, cor, tamanho = 56, temAgora = false, aoAbrir, mais = null, abrirSempre = false, rotuloAbrir }) {
   const tema = useTema();
   const anel = Math.max(3, Math.round(tamanho * 0.06));
   const folga = anel + 2;
@@ -24,8 +25,8 @@ export function LogoComAnel({ nome, logoUrl, cor, tamanho = 56, temAgora = false
   );
   return (
     <View style={{ width: total, height: total }}>
-      {temAgora && aoAbrir ? (
-        <Pressable onPress={aoAbrir} accessibilityRole="button" accessibilityLabel={`Ver o Agora de ${nome}`} hitSlop={4}>
+      {(temAgora || abrirSempre) && aoAbrir ? (
+        <Pressable onPress={aoAbrir} accessibilityRole="button" accessibilityLabel={rotuloAbrir ?? `Ver o Agora de ${nome}`} hitSlop={4}>
           {conteudo}
         </Pressable>
       ) : (

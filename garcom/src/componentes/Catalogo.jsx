@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { mudarAdicional, quantidadeDoAdicional, valorDaLinha } from '@restaurante/shared/adicionais';
+import { nomeComOpcao, textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
 import {
   QUANTIDADE_MAX,
   bloqueiosDaSacola,
@@ -158,19 +159,29 @@ function BotaoProduto({ produto: p, aoEscolher }) {
   return (
     <button type="button" className={`produto${bloqueio ? ' produto--bloqueado' : ''}`} disabled={desabilitado} onClick={aoEscolher}>
       <span className="produto__nome">{p.nome}</span>
-      <span className="produto__preco">{bloqueio ? 'Bloqueado' : p.esgotado ? 'Esgotado' : formatarDinheiro(p.precoCentavos)}</span>
+      <span className="produto__preco">
+        {bloqueio ? 'Bloqueado' : p.esgotado ? 'Esgotado' : p.opcoes?.itens?.length ? textoDaFaixaDasOpcoes(p.opcoes.itens) : formatarDinheiro(p.precoCentavos)}
+      </span>
       {bloqueio && <span className="produto__bloqueio">{bloqueio}</span>}
       {!desabilitado && p.saldo != null && p.saldo <= 5 && <span className="produto__saldo">restam {p.saldo}</span>}
     </button>
   );
 }
 
-/** Quantidade, adicionais (− e +) e observação do item; o total é prévia (o oficial é o do servidor). */
+/**
+ * Quantidade, escolha obrigatória (ex.: Copo/Jarra), adicionais (− e +) e observação do item; o
+ * total é prévia (o oficial é o do servidor).
+ */
 function DialogoItem({ produto, aoFechar, aoConfirmar }) {
   const [quantidade, setQuantidade] = useState(1);
   const [adicionais, setAdicionais] = useState([]);
   const [observacao, setObservacao] = useState('');
+  const [opcaoId, setOpcaoId] = useState(null);
   const limite = Math.min(QUANTIDADE_MAX, produto.saldo ?? QUANTIDADE_MAX);
+  const opcoes = produto.opcoes?.itens ?? [];
+  const opcao = opcoes.find((o) => o.id === opcaoId) ?? null;
+  const faltaEscolher = opcoes.length > 0 && !opcao;
+  const preco = opcao ? opcao.precoCentavos : produto.precoCentavos;
 
   return (
     <div className="folha" role="dialog" aria-modal="true" aria-labelledby="titulo-item">
@@ -191,6 +202,19 @@ function DialogoItem({ produto, aoFechar, aoConfirmar }) {
             </button>
           </span>
         </div>
+        {opcoes.length > 0 && (
+          <div className="adicionais" role="radiogroup" aria-label={produto.opcoes.titulo}>
+            <span className="campo__rotulo">{produto.opcoes.titulo} (obrigatório)</span>
+            {opcoes.map((o) => (
+              <label key={o.id} className="adicional">
+                <span className="adicional__nome">
+                  <input type="radio" name="opcao" checked={o.id === opcaoId} onChange={() => setOpcaoId(o.id)} /> {o.nome}
+                </span>
+                <small>{formatarDinheiro(o.precoCentavos)}</small>
+              </label>
+            ))}
+          </div>
+        )}
         {produto.adicionais?.length > 0 && (
           <div className="adicionais">
             <span className="campo__rotulo">Adicionais (por unidade)</span>
@@ -226,18 +250,22 @@ function DialogoItem({ produto, aoFechar, aoConfirmar }) {
           <button
             type="button"
             className="botao botao--primario botao--grande"
+            disabled={faltaEscolher}
             onClick={() =>
               aoConfirmar({
                 produtoId: produto.id,
-                nome: produto.nome,
-                precoCentavos: produto.precoCentavos,
+                nome: nomeComOpcao(produto.nome, opcao?.nome),
+                precoCentavos: preco,
                 quantidade,
                 observacao,
                 adicionais,
+                ...(opcao && { opcao: { opcaoId: opcao.id, nome: opcao.nome } }),
               })
             }
           >
-            Pôr na sacola · {formatarDinheiro(valorDaLinha(produto.precoCentavos, quantidade, adicionais))}
+            {faltaEscolher
+              ? `Escolha ${produto.opcoes.titulo.toLowerCase()}`
+              : `Pôr na sacola · ${formatarDinheiro(valorDaLinha(preco, quantidade, adicionais))}`}
           </button>
         </div>
       </div>

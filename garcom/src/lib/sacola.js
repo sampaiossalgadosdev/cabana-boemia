@@ -8,8 +8,9 @@ import { agruparItens } from '@restaurante/shared/itens';
 
 export const QUANTIDADE_MAX = 20;
 
-/** Mesma linha = mesmo produto, mesma observação e mesmos adicionais. */
-export const chaveDaLinha = (i) => `${i.produtoId}|${String(i.observacao ?? '').trim()}|${chaveDosAdicionais(i.adicionais)}`;
+/** Mesma linha = mesmo produto, mesma observação, mesmos adicionais e a mesma opção (ex.: Jarra). */
+export const chaveDaLinha = (i) =>
+  `${i.produtoId}|${String(i.observacao ?? '').trim()}|${chaveDosAdicionais(i.adicionais)}${i.opcao ? `|o${i.opcao.opcaoId}` : ''}`;
 
 /**
  * Põe na sacola (linha igual soma, até 20).

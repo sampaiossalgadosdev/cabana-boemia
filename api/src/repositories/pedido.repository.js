@@ -52,10 +52,25 @@ export const SELECT_ITEM = {
   // Opção escolhida (ex.: Jarra), do momento da compra.
   opcaoProdutoId: true,
   opcaoNomeSnapshot: true,
+  // Outras escolhas marcadas (grupo, nome e acréscimo da compra), na ordem dos grupos.
+  escolhas: { select: { opcaoEscolhaId: true, grupoTituloSnapshot: true, nomeSnapshot: true, precoCentavos: true }, orderBy: { ordem: 'asc' } },
 };
 
 /** Opção do produto (todas: o service filtra as ativas). */
 export const SELECT_OPCAO = { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true };
+
+/** Outras escolhas do produto (todos os grupos e opções: `problemaNasEscolhas` filtra as ativas). */
+export const SELECT_GRUPOS_ESCOLHA = {
+  select: {
+    id: true,
+    titulo: true,
+    minimo: true,
+    maximo: true,
+    ativo: true,
+    opcoes: { select: SELECT_OPCAO, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
+  },
+  orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+};
 
 export const SELECT_PEDIDO = {
   id: true,
@@ -77,6 +92,9 @@ export const SELECT_PEDIDO = {
   cupomLancamentoCentavos: true,
   cupomPercentual: true,
   cupomTetoCentavos: true,
+  // Bebida alcoólica: aviso de conferir o documento e a declaração de maioridade do cliente.
+  temBebidaAlcoolica: true,
+  maioridadeDeclaradaEm: true,
   totalCentavos: true,
   formaPagamento: true,
   trocoParaCentavos: true,
@@ -163,7 +181,8 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       controlaEstoque: true,
       // Ilha de impressão: a do produto, senão a da categoria, senão a padrão (gravada no item).
       ilhaId: true,
-      categoria: { select: { ativo: true, ilhaId: true } },
+      // Bebida alcoólica (+18) vem da categoria.
+      categoria: { select: { ativo: true, ilhaId: true, alcoolica: true } },
       turnos: { select: { turnoId: true } },
       insumos: { select: { insumoId: true, quantidade: true, insumo: { select: { nome: true } } } },
       // Adicionais ligados: o preço do item sai daqui, nunca do corpo.
@@ -171,6 +190,8 @@ export function buscarProdutosParaPedido(lojaId, ids, db = prisma) {
       // Opções (escolha obrigatória): o preço do item é o da opção escolhida, nunca o do corpo.
       tituloOpcoes: true,
       opcoes: { select: SELECT_OPCAO, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
+      // Outras escolhas: cada acréscimo marcado soma no preço da unidade.
+      gruposEscolha: SELECT_GRUPOS_ESCOLHA,
     },
   });
 }

@@ -85,6 +85,9 @@ export const pizzaSchema = z.object(
 /** Opção escolhida do produto (ex.: Jarra): obrigatória quando o produto tem opções (service). */
 export const opcaoIdSchema = z.number({ error: 'Opção inválida' }).int().positive().nullish();
 
+/** Outras escolhas marcadas (ids das opções; mínimo, máximo e acréscimo conferidos no service). */
+export const escolhasSchema = z.array(z.number({ error: 'Escolha inválida' }).int().positive()).max(75, 'Escolhas demais').optional();
+
 export const itemPedidoSchema = z.object({
   produtoId: z.number({ error: 'Item inválido' }).int().positive(),
   quantidade: z.number({ error: 'Quantidade inválida' }).int().min(1).max(20),
@@ -92,6 +95,7 @@ export const itemPedidoSchema = z.object({
   adicionais: adicionaisSchema.optional(),
   pizza: pizzaSchema.optional(),
   opcaoId: opcaoIdSchema,
+  escolhas: escolhasSchema,
 });
 
 /** Troco só faz sentido em dinheiro (o "maior que o total" é conferido no service). */

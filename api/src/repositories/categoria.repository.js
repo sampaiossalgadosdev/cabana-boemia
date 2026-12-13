@@ -7,6 +7,7 @@ const SELECT_CATEGORIA = {
   ativo: true,
   ilhaId: true,
   dicaObservacao: true,
+  alcoolica: true,
   _count: { select: { produtos: true } },
 };
 

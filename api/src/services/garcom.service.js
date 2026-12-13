@@ -130,6 +130,7 @@ export function comandaDoGarcom(c, impressao = new Map(), opcoes = {}) {
       observacao: i.observacao,
       adicionais: i.adicionais,
       opcao: i.opcao ?? null,
+      escolhas: i.escolhas ?? [],
       origemLancamento: i.origemLancamento ?? 'PDV',
       lancadoPor: i.lancadoPor ?? null,
       cozinha: situacaoNaCozinha(i, impressao.get(i.id), opcoes),
@@ -273,6 +274,7 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
         adicionais: item.adicionais,
         // Opção escolhida (ex.: Jarra); sem ela, num produto com opções, a linha volta recusada.
         opcaoId: item.opcaoId ?? null,
+        escolhas: item.escolhas ?? [],
       }));
       const recusa = produto ? recusaDaLinha(produto, unidades[0], pendentes) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
       if (recusa) {

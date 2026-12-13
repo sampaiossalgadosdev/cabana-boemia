@@ -105,7 +105,10 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
     setRecomecos((n) => n + 1);
   };
   // Segurar = pausa; o `onLongPress` (vazio) faz o soltar depois de segurar não contar como toque.
+  // `collapsable={false}`: sem cor nem filho, o Android (arquitetura nova) "achata" a área e o toque
+  // cai na foto por baixo, sem chegar aqui (visto no M23: tocar e segurar não faziam nada).
   const toque = {
+    collapsable: false,
     onPressIn: () => setPausado(true),
     onPressOut: () => setPausado(false),
     onLongPress: () => {},
@@ -137,7 +140,7 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
         />
         {!carregada ? <ActivityIndicator style={estilos.carregando} color={BRANCO} size="large" /> : null}
         {/* Toques: esquerda volta, direita avança; segurar pausa e soltar continua. */}
-        <View style={estilos.toques}>
+        <View style={estilos.toques} collapsable={false}>
           <Pressable style={estilos.metade} onPress={voltar} {...toque} accessibilityLabel="Foto anterior" />
           <Pressable style={estilos.metade} onPress={() => avancarRef.current()} {...toque} accessibilityLabel="Próxima foto" />
         </View>

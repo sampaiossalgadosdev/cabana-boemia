@@ -213,7 +213,8 @@ export function conferirTotalEsperado(
       itens: [...new Map(valores.linhas.filter((l) => !l.pizza).map((l) => [l.produto.id, l])).values()].map((l) => ({
         produtoId: l.produto.id,
         nome: l.produto.nome,
-        precoUnitarioCentavos: l.precoUnitarioCentavos,
+        // Sem os acréscimos das outras escolhas (o app soma os de agora, que vão em `escolhas`).
+        precoUnitarioCentavos: l.precoUnitarioCentavos - somaDasEscolhas(l.escolhas ?? []),
         // Preço de agora dos adicionais do produto (o app atualiza a sacola).
         adicionais: [...adicionaisDoProduto(l.produto).values()].map((a) => ({
           id: a.id,

@@ -165,7 +165,10 @@ export const ListaCardapio = forwardRef(function ListaCardapio(
         </>
       }
       stickySectionHeadersEnabled={false}
-      initialNumToRender={60}
+      // Todos os produtos desenhados de uma vez (até 400): o toque na aba só rola com a seção já
+      // medida. Com 60, no Android a aba de uma categoria lá embaixo parava no fim do que estava
+      // desenhado (visto no M23 com a Farmácia Teste, 240 produtos).
+      initialNumToRender={Math.min(400, Math.max(60, sections.reduce((n, sec) => n + sec.data.length + 1, 0)))}
       onViewableItemsChanged={aoMudarVisiveis}
       viewabilityConfig={VISIBILIDADE}
       // A seção ainda não foi desenhada (lista longa, ex.: Refrigerantes depois de 60 itens): rola até

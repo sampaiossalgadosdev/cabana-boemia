@@ -404,8 +404,8 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
         tamanhosPizza: [],
         itens: [
           // `adicionais`: preço de agora dos adicionais do produto (nenhum ligado aqui).
-          { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [] },
-          { produtoId: p['Coca-Cola 1L'].id, nome: 'Coca-Cola 1L', precoUnitarioCentavos: 900, adicionais: [] },
+          { produtoId: p['X-Bacon'].id, nome: 'X-Bacon', precoUnitarioCentavos: 1800, adicionais: [], opcoes: [] },
+          { produtoId: p['Coca-Cola 1L'].id, nome: 'Coca-Cola 1L', precoUnitarioCentavos: 900, adicionais: [], opcoes: [] },
         ],
       });
       assert.equal(await estoqueInsumo('Pão de lanche'), 50, 'nada baixado');

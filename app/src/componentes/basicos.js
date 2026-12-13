@@ -45,6 +45,11 @@ export function Botao({ titulo, onPress, variante = 'primario', desabilitado, ca
  * (aparece sem internet depois de vista uma vez). Sem link ou com erro:
  * placeholder neutro (prato e talheres), como no site.
  */
+/**
+ * Foto do produto: a imagem INTEIRA dentro da área (`contain`, sem cortar nem esticar) sobre fundo
+ * branco, para garrafas e fotos de qualquer formato ocuparem sempre a mesma área. Sem foto (ou se a
+ * imagem falhar), o talher na mesma área.
+ */
 export function ImagemProduto({ url: link, estilo, tamanhoIcone = 30 }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
@@ -62,7 +67,7 @@ export function ImagemProduto({ url: link, estilo, tamanhoIcone = 30 }) {
     <Image
       source={{ uri: url }}
       style={[s.foto, estilo]}
-      contentFit="cover"
+      contentFit="contain"
       cachePolicy="memory-disk"
       transition={150}
       onError={() => setFalhou(true)}
@@ -127,7 +132,7 @@ const criarEstilos = (t) =>
     texto_secundario: { color: t.cores.acaoTexto },
     texto_texto: { color: t.cores.acaoTexto },
     textoDesabilitado: { color: t.cores.textoDesabilitado },
-    foto: { backgroundColor: t.cores.placeholder },
+    foto: { backgroundColor: t.cores.superficie },
     semFoto: { backgroundColor: t.cores.placeholder, alignItems: 'center', justifyContent: 'center' },
     qtd: {
       flexDirection: 'row',

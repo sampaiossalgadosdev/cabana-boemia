@@ -79,7 +79,8 @@ function Produto() {
   return (
     <KeyboardAvoidingView style={s.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={s.conteudo} keyboardShouldPersistTaps="handled">
-        {produto.imagemUrl ? <ImagemProduto url={produto.imagemUrl} estilo={[s.foto, { marginTop: recuoTopo }]} /> : <View style={[s.semFoto, { marginTop: recuoTopo }]} />}
+        {/* Sempre a mesma área: a foto inteira ou, sem foto, o talher. */}
+        <ImagemProduto url={produto.imagemUrl} estilo={[s.foto, { marginTop: recuoTopo }]} tamanhoIcone={56} />
         <View style={s.corpo}>
           <Text style={s.nome} accessibilityRole="header">
             {produto.nome}
@@ -147,7 +148,6 @@ const criarEstilos = (t) =>
     centro: { alignItems: 'center', justifyContent: 'center', padding: 32 },
     conteudo: { paddingBottom: 24 },
     foto: { width: '100%', aspectRatio: 16 / 10 },
-    semFoto: { height: 56 },
     corpo: { padding: 16, gap: 8 },
     nome: { fontSize: t.fontes.tamanho.titulo, fontWeight: t.fontes.peso.pesado, color: t.cores.texto },
     descricao: { fontSize: t.fontes.tamanho.normal, color: t.cores.textoSuave, lineHeight: 21 },

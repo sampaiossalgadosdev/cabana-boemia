@@ -209,7 +209,7 @@ const criarEstilos = (t) =>
     rodapeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
     preco: { fontSize: t.fontes.tamanho.medio, color: t.cores.preco, fontWeight: t.fontes.peso.forte },
     fechado: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave },
-    foto: { width: 104, height: 104, borderRadius: t.raio.pequeno },
+    foto: { width: 104, height: 104, borderRadius: t.raio.pequeno, borderWidth: 1, borderColor: t.cores.borda, overflow: 'hidden' },
     divisoria: { height: 1, backgroundColor: t.cores.borda, marginLeft: 16 },
     vazio: { textAlign: 'center', color: t.cores.textoSuave, padding: 32, fontSize: t.fontes.tamanho.normal },
   });

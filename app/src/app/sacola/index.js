@@ -362,7 +362,7 @@ const criarEstilos = (t) =>
     divisoria: { height: 1, backgroundColor: t.cores.borda, marginLeft: 12 },
     item: { flexDirection: 'row', padding: 12, gap: 12, alignItems: 'center' },
     miniatura: { width: 60, height: 60 },
-    miniaturaFoto: { width: 60, height: 60, borderRadius: t.raio.pequeno },
+    miniaturaFoto: { width: 60, height: 60, borderRadius: t.raio.pequeno, borderWidth: 1, borderColor: t.cores.borda, overflow: 'hidden' },
     lapis: {
       position: 'absolute',
       right: -4,
@@ -394,7 +394,7 @@ const criarEstilos = (t) =>
     max: { fontSize: 11, color: t.cores.aviso, fontWeight: t.fontes.peso.medio },
     sugestoes: { gap: 12, paddingRight: 16 },
     sugestao: { width: 112 },
-    sugestaoFoto: { width: 112, height: 112, borderRadius: t.raio.pequeno },
+    sugestaoFoto: { width: 112, height: 112, borderRadius: t.raio.pequeno, borderWidth: 1, borderColor: t.cores.borda, overflow: 'hidden' },
     sugestaoMais: {
       position: 'absolute',
       right: 6,

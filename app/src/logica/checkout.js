@@ -21,6 +21,11 @@ export const CARDAPIO_MUDOU = new Set([
   'LOJA_FECHADA',
   'ADICIONAL_INDISPONIVEL',
   'INSUMO_PENDENTE',
+  // Bebida alcoólica sem a declaração (cardápio velho sem a marca): recarrega e pergunta no próximo envio.
+  'MAIORIDADE_NAO_CONFIRMADA',
+  // Outras escolhas: uma saiu do ar ou o produto passou a pedir uma (a conciliação tira a linha).
+  'ESCOLHA_INDISPONIVEL',
+  'ESCOLHA_OBRIGATORIA',
   // Pizza: o tamanho ou a borda saiu do ar (a conciliação tira a pizza da sacola com aviso).
   'TAMANHO_INDISPONIVEL',
   // Opção (escolha obrigatória) desativada ou o produto passou a pedir a escolha: a conciliação tira a linha.

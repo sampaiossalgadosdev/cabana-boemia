@@ -21,6 +21,7 @@ function reducer(estado, acao) {
             i.adicionais,
             i.pizza ?? null,
             i.opcao ?? null,
+            i.escolhas ?? [],
           ),
         acao.sacola.itens,
       );
@@ -29,7 +30,7 @@ function reducer(estado, acao) {
     case 'adicionar': {
       // Outra loja: quem chamou já confirmou que pode esvaziar.
       const base = estado.loja && estado.loja.slug !== acao.loja.slug ? [] : itens;
-      return { ...estado, loja: lojaDa(acao.loja), itens: adicionar(base, acao.produto, acao.quantidade, acao.observacao, acao.adicionais, acao.pizza ?? null, acao.opcao ?? null) };
+      return { ...estado, loja: lojaDa(acao.loja), itens: adicionar(base, acao.produto, acao.quantidade, acao.observacao, acao.adicionais, acao.pizza ?? null, acao.opcao ?? null, acao.escolhas ?? []) };
     }
     case 'editar':
       return { ...estado, itens: editar(itens, acao.id, acao.dados) };
@@ -102,8 +103,8 @@ export function CarrinhoProvider({ children }) {
        * @param {{ adicionalId: number, nome: string, precoCentavos: number, quantidade: number }[]} [adicionais] por unidade
        */
       // Pizza: `produto` = { id, nome da pizza, preço do tamanho } e `pizza` = tamanho, sabores e borda.
-      adicionar: (produto, quantidade, observacao, loja, adicionais = [], pizza = null, opcao = null) =>
-        despachar({ tipo: 'adicionar', produto, quantidade, observacao, loja, adicionais, pizza, opcao }),
+      adicionar: (produto, quantidade, observacao, loja, adicionais = [], pizza = null, opcao = null, escolhas = []) =>
+        despachar({ tipo: 'adicionar', produto, quantidade, observacao, loja, adicionais, pizza, opcao, escolhas }),
       editar: (id, dados) => despachar({ tipo: 'editar', id, dados }),
       remover: (id) => despachar({ tipo: 'remover', id }),
       substituir: (itens, loja) => despachar({ tipo: 'substituir', itens, loja }),

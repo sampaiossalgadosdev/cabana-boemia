@@ -26,6 +26,8 @@ import { VerificarTelefone } from './VerificarTelefone.js';
 import { TEXTO_CONFIRMAR_PARA_PEDIR, precisaVerificarParaPedir } from '../logica/loginCelular.js';
 import { AVISO_SOMENTE_ONLINE, ERRO_GENERICO, enderecoCompleto, formasDaRetirada, interpretarErroDoEnvio, textoEndereco, trocoDoCheckout } from '../logica/checkout.js';
 import { enderecoInicialNaLoja, taxaNaLoja } from '../logica/lojas.js';
+import { RECUSA_MAIORIDADE, temBebidaAlcoolica } from '../logica/maioridade.js';
+import { confirmarMaioridade } from '../lib/maioridade.js';
 import { useEstilos, useTema } from '../tema/tema.js';
 import { Botao } from './basicos.js';
 import { Campo, Opcao, TextoErro, Titulo } from './formulario.js';
@@ -59,7 +61,7 @@ export function Finalizacao({ onEditarTelefone }) {
   const tema = useTema();
   const { cliente, chamar, sair, aplicarCliente } = useCliente();
   const { itens, substituir } = useCarrinho();
-  const { dados: cardapio, podePedir, recarregar: recarregarCardapio, slug, loja } = useCardapio();
+  const { dados: cardapio, podePedir, recarregar: recarregarCardapio, slug, loja, produtosPorId } = useCardapio();
   const nomeLoja = loja?.nome || 'A loja';
   const { recarregar: recarregarUltimo, setPedidoEnviado } = useUltimoPedido();
 
@@ -362,6 +364,9 @@ export function Finalizacao({ onEditarTelefone }) {
     if (!podePedir) return setErro('Estamos fechados ou sem conexão agora: não dá para enviar o pedido.');
     if (precisaEmail && !emailValido(emailTexto)) return setErro('Informe um e-mail válido para pagar pelo app.');
     if (precisaVerificar) return setErro(TEXTO_CONFIRMAR_PARA_PEDIR);
+    // Bebida alcoólica: a declaração de 18+ (pergunta só se este aparelho ainda não confirmou).
+    const comAlcool = temBebidaAlcoolica(itens, produtosPorId);
+    if (comAlcool && !(await confirmarMaioridade())) return setErro(RECUSA_MAIORIDADE);
     setEnviando(true);
     let criado = false;
     try {
@@ -379,6 +384,7 @@ export function Finalizacao({ onEditarTelefone }) {
         chaveIdempotencia: chave.current,
         totalEsperadoCentavos: resumo.totalCentavos,
         lojaSlug: slug,
+        maioridadeConfirmada: comAlcool,
       });
       const r = await chamar((token) => api.enviarPedido(token, corpo));
       criado = true;

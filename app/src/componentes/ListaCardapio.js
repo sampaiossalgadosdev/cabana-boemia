@@ -73,7 +73,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, 
       onPress={() => onAbrir(produto)}
       disabled={desabilitado}
       accessibilityRole="button"
-      accessibilityLabel={`${produto.nome}${montar ? ', meio a meio' : ''}, ${preco}${desabilitado ? ', fechado agora' : ''}`}
+      accessibilityLabel={`${produto.nome}${montar ? ', meio a meio' : ''}${produto.alcoolico ? ', bebida alcoólica, maiores de 18' : ''}, ${preco}${desabilitado ? ', fechado agora' : ''}`}
       accessibilityState={{ disabled: Boolean(desabilitado) }}
       style={({ pressed }) => [s.card, montar && s.cardDestaque, pressed && s.cardPressionado]}
     >
@@ -82,6 +82,7 @@ const CardProduto = memo(function CardProduto({ produto, desabilitado, onAbrir, 
         <Text style={s.nome} numberOfLines={2}>
           {produto.nome}
         </Text>
+        {produto.alcoolico ? <Text style={s.seloAlcool}>+18</Text> : null}
         {produto.descricao ? (
           <Text style={s.descricao} numberOfLines={2}>
             {produto.descricao}
@@ -226,6 +227,17 @@ const criarEstilos = (t) =>
       borderRadius: t.raio.pilula,
       paddingHorizontal: 8,
       paddingVertical: 2,
+      overflow: 'hidden',
+    },
+    seloAlcool: {
+      alignSelf: 'flex-start',
+      fontSize: t.fontes.tamanho.pequeno,
+      fontWeight: t.fontes.peso.pesado,
+      color: t.cores.erro,
+      borderWidth: 1.5,
+      borderColor: t.cores.erro,
+      borderRadius: t.raio.pilula,
+      paddingHorizontal: 6,
       overflow: 'hidden',
     },
     cardTexto: { flex: 1, justifyContent: 'space-between', gap: 4 },

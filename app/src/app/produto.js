@@ -15,8 +15,12 @@ import { useEstilos, useTema } from '../tema/tema.js';
 import { ComTemaDaLoja } from '../componentes/Loja.js';
 import { EscolhaDeAdicionais } from '../componentes/Adicionais.js';
 import { valorDaLinha } from '@restaurante/shared/adicionais';
-import { nomeComOpcao, textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
-import { EscolhaDaOpcao } from '../componentes/Opcoes.js';
+import { textoDaFaixaDasOpcoes } from '@restaurante/shared/opcoes';
+import { gruposPendentes, nomeComEscolhas, somaDasEscolhas } from '@restaurante/shared/escolhas';
+import { EscolhaDaOpcao, EscolhasDoProduto } from '../componentes/Opcoes.js';
+import { escolhasDaLinha } from '../logica/carrinho.js';
+import { SeloMaioridade } from '../componentes/Maioridade.js';
+import { confirmarMaioridade } from '../lib/maioridade.js';
 
 /**
  * Produto (modal): quantidade 1–20 (até o saldo, `maxSacola`), adicionais do
@@ -60,7 +64,13 @@ function Produto() {
   const opcoes = produtosPorId.get(produtoId)?.opcoes ?? null;
   const [opcaoId, setOpcaoId] = useState(item?.opcao?.opcaoId ?? null);
   const opcao = opcoes?.itens?.find((o) => o.id === opcaoId) ?? null;
-  const faltaEscolher = Boolean(opcoes?.itens?.length) && !opcao;
+  // Outras escolhas (ex.: Açúcar): as marcadas da linha vêm de volta; o botão trava até o mínimo de cada grupo.
+  const grupos = produtosPorId.get(produtoId)?.escolhas ?? [];
+  const [marcadas, setMarcadas] = useState(() => (item?.escolhas ?? []).map((e) => e.opcaoId));
+  const pendentes = gruposPendentes(grupos, marcadas);
+  const faltaOpcao = Boolean(opcoes?.itens?.length) && !opcao;
+  const faltaEscolher = faltaOpcao || pendentes.length > 0;
+  const alcoolico = Boolean(produtosPorId.get(produtoId)?.alcoolico);
 
   const fechar = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -75,10 +85,14 @@ function Produto() {
 
   const semEstoque = limite === 0;
   const podeConfirmar = (item ? !semEstoque : podePedir && !semEstoque) && !faltaEscolher;
-  // Com a opção: o preço e o nome da linha são os da opção ("Suco de Abacaxi (Jarra)").
-  const precoUnidade = opcao ? opcao.precoCentavos : produto.precoCentavos;
-  const daOpcao = opcao
-    ? { opcao: { opcaoId: opcao.id, nome: opcao.nome }, nome: nomeComOpcao(produto.nome, opcao.nome), precoCentavos: opcao.precoCentavos }
+  // Com a opção e as outras escolhas: o preço da unidade = opção (ou produto) + acréscimos, e o nome
+  // da linha leva tudo ("Suco de Abacaxi (Jarra, Sem açúcar)").
+  const escolhas = escolhasDaLinha(grupos, marcadas);
+  const precoUnidade = (opcao ? opcao.precoCentavos : produto.precoCentavos) + somaDasEscolhas(escolhas);
+  const nomeDaLinha = nomeComEscolhas(produto.nome, opcao?.nome, escolhas.map((e) => e.nome));
+  const temEscolha = Boolean(opcao) || grupos.length > 0;
+  const daOpcao = temEscolha
+    ? { ...(opcao && { opcao: { opcaoId: opcao.id, nome: opcao.nome } }), escolhas, nome: nomeDaLinha, precoCentavos: precoUnidade }
     : null;
   const confirmar = async () => {
     if (item) {
@@ -88,8 +102,10 @@ function Produto() {
     // A sacola é de uma loja só: com itens de outra, pergunta se pode esvaziar.
     const daLoja = { slug, nome: loja?.nome || slug };
     if (!(await carrinho.confirmarLoja(daLoja))) return undefined;
+    // Bebida alcoólica: "Você tem 18 anos ou mais?" só na primeira vez deste aparelho.
+    if (alcoolico && !(await confirmarMaioridade())) return undefined;
     const linhaProduto = daOpcao ? { ...produto, nome: daOpcao.nome, precoCentavos: daOpcao.precoCentavos } : produto;
-    carrinho.adicionar(linhaProduto, quantidade, observacao, daLoja, adicionais, null, daOpcao?.opcao ?? null);
+    carrinho.adicionar(linhaProduto, quantidade, observacao, daLoja, adicionais, null, daOpcao?.opcao ?? null, escolhas);
     return fechar();
   };
 
@@ -102,10 +118,12 @@ function Produto() {
           <Text style={s.nome} accessibilityRole="header">
             {produto.nome}
           </Text>
+          {alcoolico ? <SeloMaioridade /> : null}
           {produto.descricao ? <Text style={s.descricao}>{produto.descricao}</Text> : null}
           <Text style={s.preco}>{opcoes?.itens?.length && !opcao ? textoDaFaixaDasOpcoes(opcoes.itens) : formatarPreco(precoUnidade)}</Text>
 
           <EscolhaDaOpcao opcoes={opcoes} escolhida={opcaoId} onEscolher={setOpcaoId} desabilitado={!item && !podePedir} />
+          <EscolhasDoProduto grupos={grupos} marcadas={marcadas} onMudar={setMarcadas} desabilitado={!item && !podePedir} />
 
           <Text style={s.rotulo}>Quantidade</Text>
           <View style={s.linhaQtd}>
@@ -147,8 +165,10 @@ function Produto() {
         ) : null}
         <Botao
           titulo={
-            faltaEscolher
+            faltaOpcao
               ? `Escolha ${opcoes.titulo.toLowerCase()}`
+              : pendentes.length
+                ? `Escolha ${pendentes[0].titulo.toLowerCase()}`
               : `${item ? 'Salvar alterações' : 'Adicionar'} · ${formatarPreco(valorDaLinha(precoUnidade, quantidade, adicionais))}`
           }
           onPress={confirmar}

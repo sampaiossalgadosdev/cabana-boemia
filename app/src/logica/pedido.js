@@ -9,7 +9,7 @@ import { textoAguardandoAceite, textoDaRecusa } from '@restaurante/shared/aceite
 import { taxaDeEntrega } from '@restaurante/shared/frete';
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
 import { adicionaisQueValem, adicionar, opcaoDeAgora, totalCentavos } from './carrinho.js';
-import { nomeComOpcao } from '@restaurante/shared/opcoes';
+import { nomeComEscolhas, somaDasEscolhas } from '@restaurante/shared/escolhas';
 import { linhasDaPizza } from '@restaurante/shared/pizza';
 import { pizzaDeAgora, pizzaParaCorpo } from './pizza.js';
 import { formatarPreco } from './dinheiro.js';
@@ -82,6 +82,8 @@ export function itensDoCorpo(itens) {
     ...(i.pizza ? { pizza: pizzaParaCorpo(i.pizza) } : {}),
     // Opção escolhida (ex.: Jarra): só o id; o preço é o da opção no banco.
     ...(i.opcao ? { opcaoId: i.opcao.opcaoId } : {}),
+    // Outras escolhas marcadas: só os ids; o acréscimo é o do banco.
+    ...(i.escolhas?.length ? { escolhas: i.escolhas.map((e) => e.opcaoId) } : {}),
   }));
 }
 
@@ -96,13 +98,15 @@ export function linhaDoPedido(item, produto, produtosPorId, pizzaria) {
     return { produto: { id: item.produtoId, nome: agora.nome, precoCentavos: agora.precoCentavos }, adicionais: [], pizza: agora.pizza };
   }
   // Opção (escolha obrigatória): a mesma de antes, se ainda está no cardápio (preço de agora).
-  const agora = opcaoDeAgora({ opcao: item.opcao ?? null }, produto);
+  // Outras escolhas: as mesmas, se ainda estão no cardápio (acréscimo de agora).
+  const agora = opcaoDeAgora({ opcao: item.opcao ?? null, escolhas: item.escolhas ?? [] }, produto);
   if (!agora) return null;
   return {
     produto: { ...produto, nome: agora.nome, precoCentavos: agora.precoCentavos },
     adicionais: adicionaisQueValem(item.adicionais, produto).adicionais,
     pizza: null,
     opcao: agora.opcao,
+    escolhas: agora.escolhas,
   };
 }
 
@@ -113,7 +117,7 @@ export function linhaDoPedido(item, produto, produtosPorId, pizzaria) {
  */
 export function corpoDoPedido(
   itens,
-  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug },
+  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug, maioridadeConfirmada = false },
 ) {
   // "Pix pelo app" (PIX_ONLINE) e "Cartão pelo app" (CARTAO_APP): pagamento online, sem forma
   // na entrega nem troco.
@@ -130,6 +134,8 @@ export function corpoDoPedido(
     ...(totalEsperadoCentavos != null ? { totalEsperadoCentavos } : {}),
     ...(formaPagamento === 'DINHEIRO' && trocoParaCentavos ? { trocoParaCentavos } : {}),
     ...(chaveIdempotencia ? { chaveIdempotencia } : {}),
+    // Bebida alcoólica: o cliente declarou ter 18 anos ou mais (a API grava a declaração).
+    ...(maioridadeConfirmada ? { maioridadeConfirmada: true } : {}),
   };
 }
 
@@ -180,7 +186,7 @@ export function repetirPedido(itensCarrinho, ultimoPedido, categorias, pizzaria 
       if (!indisponiveis.includes(item.nome)) indisponiveis.push(item.nome);
       continue;
     }
-    itens = adicionar(itens, linha.produto, item.quantidade, item.observacao ?? '', linha.adicionais, linha.pizza, linha.opcao ?? null);
+    itens = adicionar(itens, linha.produto, item.quantidade, item.observacao ?? '', linha.adicionais, linha.pizza, linha.opcao ?? null, linha.escolhas ?? []);
     adicionados += item.quantidade;
   }
   return { itens, adicionados, indisponiveis };
@@ -235,11 +241,18 @@ export function aplicarPrecosNovos(itens, precosNovos, tamanhosPizza = []) {
     // Opção: o preço de agora da opção da linha (`opcoes`); opção que saiu fica (a API recusa de novo).
     const daOpcao = item.opcao ? (novo.opcoes ?? []).find((o) => o.id === item.opcao.opcaoId) : null;
     if (item.opcao && !daOpcao) return item;
-    const preco = daOpcao ? daOpcao.precoCentavos : novo.precoUnitarioCentavos;
-    const nome = daOpcao ? nomeComOpcao(novo.nome, daOpcao.nome) : novo.nome;
+    // Outras escolhas: o acréscimo de agora de cada uma (`escolhas` = grupos); uma que saiu fica (a API recusa de novo).
+    const opcoesDosGrupos = new Map((novo.escolhas ?? []).flatMap((g) => g.itens.map((o) => [o.id, o])));
+    const escolhas = (item.escolhas ?? []).map((e) => {
+      const o = opcoesDosGrupos.get(e.opcaoId);
+      return o ? { ...e, nome: o.nome, precoCentavos: o.precoCentavos } : e;
+    });
+    const base = daOpcao ? daOpcao.precoCentavos : novo.precoUnitarioCentavos;
+    const preco = base + somaDasEscolhas(escolhas);
+    const nome = nomeComEscolhas(novo.nome, daOpcao?.nome, escolhas.map((e) => e.nome));
     if (preco !== item.precoCentavos) {
       alterados.set(item.opcao ? `opcao:${item.opcao.opcaoId}` : item.produtoId, { nome, de: item.precoCentavos, para: preco });
-      atualizado = { ...atualizado, nome, precoCentavos: preco };
+      atualizado = { ...atualizado, nome, precoCentavos: preco, ...(escolhas.length && { escolhas }) };
       mudou = true;
     }
     const precos = new Map((novo.adicionais ?? []).map((a) => [a.id, a]));

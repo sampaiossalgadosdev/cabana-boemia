@@ -63,7 +63,7 @@ test('conciliação: preço novo da opção atualiza; opção desativada ou esco
   const xBacon = { id: 9, nome: 'X Bacon', precoCentavos: 1800, adicionais: [], opcoes: null };
   const lanche = adicionar([], xBacon, 1);
   assert.equal(conciliar(lanche, cardapio([xBacon])).mudou, false);
-  assert.deepEqual(opcaoDeAgora({ opcao: null }, xBacon), { opcao: null, nome: 'X Bacon', precoCentavos: 1800 });
+  assert.deepEqual(opcaoDeAgora({ opcao: null }, xBacon), { opcao: null, escolhas: [], nome: 'X Bacon', precoCentavos: 1800 });
 });
 
 test('repetir pedido: a mesma opção com o preço de agora; opção fora do ar = indisponível', () => {

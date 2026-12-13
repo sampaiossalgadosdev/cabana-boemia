@@ -226,13 +226,13 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     }
   });
 
-  test('parada obrigatória: loja inativa, vermelha, com WhatsApp e logo, sem razão social nem endereço, turno sem horários', async () => {
+  test('parada obrigatória: loja inativa, vermelho-escura, com WhatsApp e logo, sem razão social nem endereço, turno sem horários', async () => {
     const loja = await prisma.loja.findUnique({ where: { slug: 'parada-obrigatoria' } });
     assert.equal(loja.nome, 'Parada Obrigatória');
     assert.equal(loja.ativa, false, 'nasce inativa');
     assert.equal(loja.oculta, false);
-    assert.equal(loja.corPrimaria, '#C8102E');
-    assert.equal(loja.corPrimariaPadrao, '#C8102E');
+    assert.equal(loja.corPrimaria, '#9E0A14');
+    assert.equal(loja.corPrimariaPadrao, '#9E0A14');
     assert.equal(loja.whatsapp, '5543996199210');
     assert.equal(loja.razaoSocial, null);
     assert.equal(loja.documento, null);

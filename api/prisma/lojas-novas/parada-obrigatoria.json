@@ -1,5 +1,5 @@
 {
-  "loja": {"slug": "parada-obrigatoria", "nome": "Parada Obrigatória", "corPrimaria": "#C8102E", "logo": "parada-obrigatoria-logo.png", "whatsapp": "(43) 99619-9210"},
+  "loja": {"slug": "parada-obrigatoria", "nome": "Parada Obrigatória", "corPrimaria": "#9E0A14", "logo": "parada-obrigatoria-logo.png", "whatsapp": "(43) 99619-9210"},
   "turno": {"nome": "Lanchonete"},
   "catalogo": [
     {

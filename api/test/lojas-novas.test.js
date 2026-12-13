@@ -25,6 +25,9 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     resetarBancoDeTeste();
     ({ prisma } = await import('../src/lib/prisma.js'));
     ({ semearLojasNovas } = await import('../scripts/semear-lojas-novas.js'));
+    // Como no deploy: o banco de imagens antes das lojas novas (a Parada usa as fotos de lá).
+    const { semearCatalogoImagens } = await import('../scripts/semear-catalogo-imagens.js');
+    await semearCatalogoImagens({ prisma, log: () => {}, avisar: () => {} });
     // Bairros da cidade para a área de entrega da farmácia (o desativado fica de fora).
     await prisma.bairro.createMany({ data: [{ nome: 'Centro' }, { nome: 'Vila Nova' }, { nome: 'Bairro Velho', ativo: false }] });
   });
@@ -37,7 +40,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     const r = await semearLojasNovas({ prisma, ...quieto });
     assert.deepEqual(r, [
       { slug: 'farmacia-teste', resultado: 'CRIADA', produtos: 240 },
-      { slug: 'parada-obrigatoria', resultado: 'CRIADA', produtos: 92 },
+      { slug: 'parada-obrigatoria', resultado: 'CRIADA', produtos: 83 },
       { slug: 'top-pizza', resultado: 'CRIADA', produtos: 69 },
     ]);
     const loja = await prisma.loja.findUnique({ where: { slug: 'top-pizza' } });
@@ -250,7 +253,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     assert.equal(imagens[0].mime, 'image/png');
     assert.ok(imagens[0].dados.length <= 500 * 1024);
     const turnos = await prisma.turno.findMany({ where: { lojaId: loja.id }, include: { horarios: true, _count: { select: { produtos: true } } } });
-    assert.deepEqual(turnos.map((t) => [t.nome, t.horarios.length, t._count.produtos]), [['Lanchonete', 0, 92]]);
+    assert.deepEqual(turnos.map((t) => [t.nome, t.horarios.length, t._count.produtos]), [['Lanchonete', 0, 83]]);
     assert.equal(await prisma.areaEntrega.count({ where: { lojaId: loja.id } }), 0);
     assert.equal(await prisma.ilhaImpressao.count({ where: { lojaId: loja.id, padrao: true } }), 1);
   });
@@ -306,8 +309,9 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
         Alcatra Acebolada e Pão Torrado|48
         Alcatra, Batata, Calabresa e Mandioca|55
         Filé de Tilápia, Panceta, Polenta e Anéis de Cebola|60`,
+      // Um por sabor com a escolha Copo (R$ 10) / Jarra (R$ 20): o preço do produto é o menor.
       Sucos: ['Abacaxi', 'Abacaxi com Hortelã', 'Acerola', 'Coco', 'Morango', 'Maracujá', 'Tangerina', 'Frutas Vermelhas', 'Uva']
-        .map((s) => `Suco de ${s} (Copo)|10\nSuco de ${s} (Jarra)|20`)
+        .map((s) => `Suco de ${s}|10`)
         .join('\n'),
       Batidinhas: `Batidinha de Abacaxi|10
         Batidinha de Morango|10
@@ -343,7 +347,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       include: { produtos: { orderBy: { ordem: 'asc' } } },
     });
     assert.deepEqual(categorias.map((c) => c.nome), ['Lanches', 'Porções', 'Sucos', 'Batidinhas', 'Refrigerantes', 'Cervejas']);
-    assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 18, 5, 9, 12]);
+    assert.deepEqual(categorias.map((c) => c.produtos.length), [22, 26, 9, 5, 9, 12]);
     for (const c of categorias) {
       const linhas = esperado[c.nome].split('\n').map((l) => l.trim().split('|'));
       assert.deepEqual(
@@ -353,13 +357,52 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
       );
     }
     const todos = categorias.flatMap((c) => c.produtos);
-    assert.ok(todos.every((p) => p.tipoPreco === 'UNIDADE' && p.ativo && p.disponivelHoje && p.pizza === null && p.imagemUrl === null && !p.controlaEstoque));
+    assert.ok(todos.every((p) => p.tipoPreco === 'UNIDADE' && p.ativo && p.disponivelHoje && p.pizza === null && !p.controlaEstoque));
     const lanches = categorias[0].produtos;
     assert.ok(lanches.every((p) => p.descricao.startsWith('Pão') && p.descricao.endsWith('.')), 'todo lanche com a descrição');
     assert.equal(lanches.find((p) => p.nome === 'X Strogonoff de Carne').descricao, 'Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de carne.');
     assert.equal(lanches.find((p) => p.nome === 'X Strogonoff de Frango').descricao, 'Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de frango.');
     assert.equal(lanches.find((p) => p.nome === 'X Burguer').descricao, 'Pão, hambúrguer, presunto, mussarela e batata palha.');
-    assert.ok(categorias.slice(1).every((c) => c.produtos.every((p) => p.descricao === '')), 'porções e bebidas sem descrição');
+    assert.ok(categorias.slice(1, 4).every((c) => c.produtos.every((p) => p.descricao === '' && p.imagemUrl === null)), 'porções, sucos e batidinhas sem descrição nem foto');
+
+    // Sucos: escolha obrigatória "Tamanho" Copo R$ 10 / Jarra R$ 20.
+    const opcoesDe = async (id) => (await prisma.opcaoProduto.findMany({ where: { produtoId: id }, orderBy: { ordem: 'asc' } })).map((o) => [o.nome, o.precoCentavos]);
+    for (const suco of categorias[2].produtos) {
+      assert.equal(suco.tituloOpcoes, 'Tamanho', suco.nome);
+      assert.deepEqual(await opcoesDe(suco.id), [['Copo', 1000], ['Jarra', 2000]], suco.nome);
+    }
+    // Fanta: escolha "Sabor" Laranja / Uva pelo mesmo preço, com a descrição sem um sabor só.
+    for (const [nome, preco] of [['Fanta 2L', 1200], ['Fanta 600ml', 700], ['Fanta Lata', 500]]) {
+      const f = categorias[4].produtos.find((p) => p.nome === nome);
+      assert.equal(f.tituloOpcoes, 'Sabor');
+      assert.deepEqual(await opcoesDe(f.id), [['Laranja', preco], ['Uva', preco]], nome);
+      assert.match(f.descricao, /^Refrigerante Fanta, .+\. Escolha o sabor: laranja ou uva\.$/);
+    }
+    // Fotos do banco de imagens: 13 bebidas com foto (e a descrição de lá); as outras 8 sem.
+    const foto = async (chave) => `/api/publico/catalogo/imagens/${(await prisma.imagemCatalogo.findUnique({ where: { chave } })).id}`;
+    const bebidas = [...categorias[4].produtos, ...categorias[5].produtos];
+    const comFoto = {
+      'Conquista 2L': 'guarana-conquista-2l',
+      'Fanta 2L': 'fanta-laranja-2l',
+      'Fanta 600ml': 'fanta-laranja-600ml',
+      'Fanta Lata': 'fanta-laranja-lata-350ml',
+      'Coca-Cola 2L': 'coca-cola-2l',
+      'Coca-Cola 1L': 'coca-cola-1l',
+      'Coca-Cola Lata': 'coca-cola-lata-350ml',
+      'Refri Mini 200ml': 'guarana-conquista-200ml',
+      'Brahma Lata': 'brahma-chopp-lata-350ml',
+      'Skol Lata': 'skol-lata-350ml',
+      'Original Garrafa': 'original-600ml',
+      'Original Lata': 'original-lata-350ml',
+      'Antarctica Lata': 'antarctica-pilsen-lata-350ml',
+    };
+    for (const b of bebidas) {
+      if (comFoto[b.nome]) assert.equal(b.imagemUrl, await foto(comFoto[b.nome]), b.nome);
+      else assert.equal(b.imagemUrl, null, `${b.nome} sem foto no banco`);
+    }
+    assert.equal(bebidas.filter((b) => b.imagemUrl).length, 13);
+    assert.equal(bebidas.find((b) => b.nome === 'Coca-Cola 2L').descricao, 'Refrigerante Coca-Cola sabor original, garrafa PET de 2 litros.');
+    assert.equal(bebidas.find((b) => b.nome === 'Tropí Cola 2L').descricao, '');
   });
 
   test('parada obrigatória: 10 adicionais em todos os lanches e o cheddar de R$ 5 nas porções (menos salada e arroz)', async () => {
@@ -395,7 +438,7 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     assert.equal(porcoes.filter((p) => p.adicionais.length).length, 24);
 
     const bebidas = produtos.filter((p) => !['Lanches', 'Porções'].includes(p.categoria.nome));
-    assert.equal(bebidas.length, 44);
+    assert.equal(bebidas.length, 35);
     assert.ok(bebidas.every((p) => p.adicionais.length === 0), 'nenhuma bebida com adicional');
 
     // No pedido: X Bacon com 2x Bacon extra = 18 + 2 × 3 = R$ 24,00; Batata Frita com o cheddar = R$ 25,00.

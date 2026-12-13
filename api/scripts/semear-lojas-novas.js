@@ -22,6 +22,8 @@
  *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
  *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
  *   ganha a foto de lá e, sem descrição, a descrição de lá (o nome continua o do JSON).
+ *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
+ *   200ml" = "guarana-conquista-200ml"); chave que não existe no banco = erro.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
  * (advisory lock pelo slug) e o slug único garantem uma loja só.
  *
@@ -38,7 +40,7 @@ import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
 import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
 import { normalizarWhatsapp } from '../src/services/configuracao.service.js';
 import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
-import { mapaPorTermo, normalizarTermo } from '../src/services/catalogoImagem.service.js';
+import { PREFIXO_IMAGEM_CATALOGO, mapaPorTermo, normalizarTermo } from '../src/services/catalogoImagem.service.js';
 
 const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
 export const PASTA_LOJAS_NOVAS = path.resolve(DIRETORIO, '../prisma/lojas-novas');
@@ -225,10 +227,19 @@ export async function semearLoja(prisma, dados, pasta) {
       }
       // Banco de imagens da plataforma: foto (e descrição, se o produto não tem) pelo nome.
       const banco = dados.catalogo?.length ? await mapaPorTermo(tx) : new Map();
+      const chaves = (dados.catalogo ?? []).flatMap((c) => c.produtos.map((p) => p.fotoDoBanco).filter(Boolean));
+      const porChave = new Map(
+        (chaves.length ? await tx.imagemCatalogo.findMany({ where: { chave: { in: chaves } }, select: { id: true, chave: true, descricao: true } }) : []).map((i) => [
+          i.chave,
+          { descricao: i.descricao, imagemUrl: `${PREFIXO_IMAGEM_CATALOGO}${i.id}` },
+        ]),
+      );
+      const semFoto = chaves.filter((k) => !porChave.has(k));
+      if (semFoto.length) throw new Error(`foto do banco de imagens não encontrada: ${[...new Set(semFoto)].join(', ')}`);
       for (const [i, c] of (dados.catalogo ?? []).entries()) {
         const categoriaId = await categoria(c.categoria.trim(), (i + 1) * 10);
         c.produtos.forEach((p, j) => {
-          const doBanco = p.imagemUrl ? null : banco.get(normalizarTermo(p.nome));
+          const doBanco = p.imagemUrl ? null : p.fotoDoBanco ? porChave.get(p.fotoDoBanco) : banco.get(normalizarTermo(p.nome));
           produtos.push({
             ...base,
             categoriaId,

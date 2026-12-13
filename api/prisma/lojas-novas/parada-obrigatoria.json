@@ -63,24 +63,15 @@
     {
       "categoria": "Sucos",
       "produtos": [
-        {"nome": "Suco de Abacaxi (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Abacaxi (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Abacaxi com Hortelã (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Abacaxi com Hortelã (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Acerola (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Acerola (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Coco (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Coco (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Morango (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Morango (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Maracujá (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Maracujá (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Tangerina (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Tangerina (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Frutas Vermelhas (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Frutas Vermelhas (Jarra)", "precoCentavos": 2000},
-        {"nome": "Suco de Uva (Copo)", "precoCentavos": 1000},
-        {"nome": "Suco de Uva (Jarra)", "precoCentavos": 2000}
+        {"nome": "Suco de Abacaxi", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Abacaxi com Hortelã", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Acerola", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Coco", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Morango", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Maracujá", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Tangerina", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Frutas Vermelhas", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}},
+        {"nome": "Suco de Uva", "opcoes": {"titulo": "Tamanho", "itens": [{"nome": "Copo", "precoCentavos": 1000}, {"nome": "Jarra", "precoCentavos": 2000}]}}
       ]
     },
     {
@@ -98,13 +89,13 @@
       "produtos": [
         {"nome": "Conquista 2L", "precoCentavos": 800},
         {"nome": "Tropí Cola 2L", "precoCentavos": 900},
-        {"nome": "Fanta 2L", "precoCentavos": 1200},
-        {"nome": "Fanta 600ml", "precoCentavos": 700},
-        {"nome": "Fanta Lata", "precoCentavos": 500},
+        {"nome": "Fanta 2L", "descricao": "Refrigerante Fanta, garrafa PET de 2 litros. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 1200}, {"nome": "Uva", "precoCentavos": 1200}]}},
+        {"nome": "Fanta 600ml", "descricao": "Refrigerante Fanta, garrafa de 600 ml. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 700}, {"nome": "Uva", "precoCentavos": 700}]}},
+        {"nome": "Fanta Lata", "descricao": "Refrigerante Fanta, lata de 350 ml. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 500}, {"nome": "Uva", "precoCentavos": 500}]}},
         {"nome": "Coca-Cola 2L", "precoCentavos": 1500},
         {"nome": "Coca-Cola 1L", "precoCentavos": 800},
         {"nome": "Coca-Cola Lata", "precoCentavos": 500},
-        {"nome": "Refri Mini 200ml", "precoCentavos": 300}
+        {"nome": "Refri Mini 200ml", "precoCentavos": 300, "fotoDoBanco": "guarana-conquista-200ml"}
       ]
     },
     {

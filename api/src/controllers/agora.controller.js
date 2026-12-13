@@ -29,11 +29,25 @@ export function criarLimitadorDenuncias({ limite = 10, janelaMs = 60 * 60 * 1000
   });
 }
 
-/** Dono da loja (pela área da loja no app; ADMIN com X-Loja): as fotos no ar, postar e apagar. */
+/**
+ * Visualizações por IP (só na memória da instância; o IP não é guardado): o app manda uma por foto
+ * e por aparelho; o limite só barra quem tenta inflar o número.
+ */
+export function criarLimitadorVisualizacoes({ limite = 60, janelaMs = 10 * 60 * 1000 } = {}) {
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).json({ erro: { mensagem: 'Muitas visualizações a partir desta rede. Tente mais tarde.', codigo: 'MUITAS_TENTATIVAS' } }),
+  });
+}
+
+/** Dono da loja (pela área da loja no app; ADMIN com X-Loja): as fotos no ar (com as visualizações), postar e apagar. */
 export function criarAgoraLojaController(relogio = () => new Date()) {
   return {
     async listar(req, res) {
-      res.json({ agora: await agoraService.noArDaLoja(req.lojaId, relogio()), limite: agoraService.MAX_ATIVOS });
+      res.json({ agora: await agoraService.noArDaLoja(req.lojaId, relogio(), { comVisualizacoes: true }), limite: agoraService.MAX_ATIVOS });
     },
     async publicar(req, res) {
       res.status(201).json({ agora: await agoraService.publicar(req.lojaId, req.usuario.id, req.body, relogio()) });
@@ -64,6 +78,11 @@ export function criarAgoraPublicoController(relogio = () => new Date()) {
         'Cross-Origin-Resource-Policy': 'cross-origin',
       });
       res.send(img.dados);
+    },
+    async visualizacao(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.set('Cache-Control', 'no-store');
+      res.status(202).json(await agoraService.registrarVisualizacao(id, relogio()));
     },
     async denunciar(req, res) {
       const { id } = validar(idSchema, req.params);

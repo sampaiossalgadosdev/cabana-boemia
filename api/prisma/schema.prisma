@@ -1616,6 +1616,8 @@ model Agora {
   expiraEm      DateTime
   denunciadoEm  DateTime?
   denuncias     Int       @default(0)
+  /// Total de visualizações (o app conta uma vez por aparelho; ninguém é identificado). Só o dono vê.
+  visualizacoes Int       @default(0)
   removidoEm    DateTime?
   removidoPorId Int?
   motivoRemocao String?   @db.VarChar(200)

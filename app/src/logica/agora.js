@@ -43,6 +43,13 @@ export function tempoDesde(criadoEm, agora = new Date()) {
 export const proximaFoto = (indice, total) => (indice + 1 < total ? indice + 1 : null);
 /** Foto anterior (fica na primeira). */
 export const fotoAnterior = (indice) => Math.max(0, indice - 1);
+/** Toque à esquerda: volta uma foto; na primeira, recomeça a mesma do início. */
+export const aoVoltar = (indice) => (indice > 0 ? { indice: indice - 1, recomecar: false } : { indice: 0, recomecar: true });
+/**
+ * Segurar o dedo por mais que isto é pausa (não toque): ao soltar, a foto continua de onde parou,
+ * sem passar nem voltar. O toque rápido passa (metade direita) ou volta (metade esquerda).
+ */
+export const SEGURAR_PARA_PAUSAR_MS = 250;
 
 /** Mensagem do erro ao postar, para a tela. */
 export function mensagemAoPostar(erro) {

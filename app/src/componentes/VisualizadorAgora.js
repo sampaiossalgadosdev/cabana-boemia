@@ -1,6 +1,7 @@
 /**
  * Visualizador do Agora (as fotos que a loja posta, 24 h no ar): tela cheia, barrinhas de progresso
- * em cima, cada foto 5 s, toque à direita = próxima, à esquerda = anterior, segurar = pausa.
+ * em cima, cada foto 5 s, toque à direita = próxima, à esquerda = anterior (na primeira, recomeça),
+ * segurar = pausa (soltar continua de onde parou, sem pular).
  * A barra anda pelo driver nativo (fora do JavaScript): lisa mesmo com o app ocupado.
  * Cliente: "Denunciar" e a visualização contada uma vez por aparelho depois de 1 s na tela.
  * Dono (`dono`): o total de visualizações embaixo, no centro (excluir fica na lista do dono).
@@ -15,10 +16,11 @@ import * as api from '../lib/api.js';
 import { urlDaImagem } from '../logica/lojas.js';
 import {
   MOTIVOS_DENUNCIA,
+  SEGURAR_PARA_PAUSAR_MS,
   TEMPO_PARA_CONTAR_MS,
   TEMPO_POR_FOTO_MS,
+  aoVoltar,
   contarVisualizacao,
-  fotoAnterior,
   proximaFoto,
   tempoDesde,
   textoVisualizacoes,
@@ -44,6 +46,7 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
   const [pausado, setPausado] = useState(false);
   const [denunciando, setDenunciando] = useState(false);
   const [carregadaId, setCarregadaId] = useState(null);
+  const [recomecos, setRecomecos] = useState(0); // voltar na primeira foto recomeça a barra
   const progresso = useRef(new Animated.Value(0)).current;
   // Quanto falta da foto da tela (o tempo é contado aqui; a barra só desenha).
   const relogio = useRef({ id: null, restante: TEMPO_POR_FOTO_MS });
@@ -93,7 +96,21 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
       animacao.stop();
       atual.restante = Math.max(0, base - (Date.now() - inicio));
     };
-  }, [fotoId, rodando, progresso]);
+  }, [fotoId, rodando, progresso, recomecos]);
+
+  const voltar = () => {
+    const { indice: anterior, recomecar } = aoVoltar(indice);
+    if (!recomecar) return setIndice(anterior);
+    relogio.current = { id: null, restante: TEMPO_POR_FOTO_MS };
+    setRecomecos((n) => n + 1);
+  };
+  // Segurar = pausa; o `onLongPress` (vazio) faz o soltar depois de segurar não contar como toque.
+  const toque = {
+    onPressIn: () => setPausado(true),
+    onPressOut: () => setPausado(false),
+    onLongPress: () => {},
+    delayLongPress: SEGURAR_PARA_PAUSAR_MS,
+  };
 
   // Cliente: 1 s na tela com a imagem carregada = vista (uma vez por aparelho; o dono não conta).
   useEffect(() => {
@@ -119,10 +136,10 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
           accessibilityLabel={`Foto do Agora de ${loja?.nome ?? 'a loja'}`}
         />
         {!carregada ? <ActivityIndicator style={estilos.carregando} color={BRANCO} size="large" /> : null}
-        {/* Toques: esquerda volta, direita avança, segurar pausa. */}
+        {/* Toques: esquerda volta, direita avança; segurar pausa e soltar continua. */}
         <View style={estilos.toques}>
-          <Pressable style={estilos.metade} onPress={() => setIndice(fotoAnterior(indice))} onPressIn={() => setPausado(true)} onPressOut={() => setPausado(false)} accessibilityLabel="Foto anterior" />
-          <Pressable style={estilos.metade} onPress={() => avancarRef.current()} onPressIn={() => setPausado(true)} onPressOut={() => setPausado(false)} accessibilityLabel="Próxima foto" />
+          <Pressable style={estilos.metade} onPress={voltar} {...toque} accessibilityLabel="Foto anterior" />
+          <Pressable style={estilos.metade} onPress={() => avancarRef.current()} {...toque} accessibilityLabel="Próxima foto" />
         </View>
         <SafeAreaView style={estilos.topo} edges={['top']} pointerEvents="box-none">
           <View style={estilos.barras}>

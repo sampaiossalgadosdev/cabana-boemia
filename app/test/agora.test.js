@@ -77,3 +77,10 @@ test('visualização: uma vez por aparelho; sem rede tenta de novo; o registro e
   dados.set(CHAVE_VISTOS, '{quebrado');
   assert.equal(await contarVisualizacao(10, { enviar, storage, agora }), true);
 });
+
+test('toques do visualizador: voltar na primeira recomeça; segurar é pausa, não toque', async () => {
+  const { aoVoltar, SEGURAR_PARA_PAUSAR_MS, TEMPO_POR_FOTO_MS } = await import('../src/logica/agora.js');
+  assert.deepEqual(aoVoltar(2), { indice: 1, recomecar: false });
+  assert.deepEqual(aoVoltar(0), { indice: 0, recomecar: true });
+  assert.ok(SEGURAR_PARA_PAUSAR_MS > 0 && SEGURAR_PARA_PAUSAR_MS < TEMPO_POR_FOTO_MS);
+});

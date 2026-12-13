@@ -34,3 +34,11 @@ test('subir, descer e tirar mudam só a lista', () => {
   assert.deepEqual(moverOpcao(e.opcoes, 0, -1).map((o) => o.nome), ['Copo', 'Jarra']);
   assert.deepEqual(tirarOpcao(e.opcoes, 'opcao-1').map((o) => o.nome), ['Jarra']);
 });
+
+test('a foto do banco de imagens do Taaki vale no campo da foto', async () => {
+  const { fotoValida } = await import('../src/lib/pizza.js');
+  assert.equal(fotoValida('/api/publico/catalogo/imagens/3'), true);
+  assert.equal(fotoValida('/api/publico/imagens/12'), true);
+  assert.equal(fotoValida('/api/publico/catalogo/x'), false);
+  assert.equal(fotoValida('http://inseguro.com/a.jpg'), false);
+});

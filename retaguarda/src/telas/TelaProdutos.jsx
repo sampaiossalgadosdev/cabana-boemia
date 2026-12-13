@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo, paraBusca } from '../lib/formatar.js';
@@ -260,6 +260,29 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     setF((x) => ({ ...x, [campo]: valor }));
     setErros((e) => (e[campo] ? { ...e, [campo]: undefined } : e));
   };
+
+  // Banco de imagens da plataforma: foto e descrição sugeridas pelo nome (ex.: "Coca-Cola 2L"),
+  // meio segundo depois de parar de digitar. O dono escolhe usar ou não.
+  const [sugestao, setSugestao] = useState(null);
+  const nomeDigitado = f?.nome?.trim() ?? '';
+  useEffect(() => {
+    if (!nomeDigitado) {
+      setSugestao(null);
+      return undefined;
+    }
+    let vivo = true;
+    const espera = setTimeout(() => {
+      api.produtos
+        .sugestaoDeImagem(nomeDigitado)
+        .then((r) => vivo && setSugestao(r.sugestao))
+        .catch(() => vivo && setSugestao(null));
+    }, 500);
+    return () => {
+      vivo = false;
+      clearTimeout(espera);
+    };
+  }, [nomeDigitado]);
+  const mostrarSugestao = sugestao && f && (f.imagemUrl.trim() !== sugestao.imagemUrl || (!f.descricao.trim() && sugestao.descricao));
   // Pizza: o preço é o do tamanho (Tamanhos de pizza); sem estoque, insumos nem adicionais.
   const pizza = Boolean(f?.pizza);
   const porKg = !pizza && f?.tipoPreco === 'POR_KG';
@@ -372,11 +395,35 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                 />
               )}
             </Campo>
+            {mostrarSugestao && (
+              <div className="sugestao-imagem inteiro" role="group" aria-label="Foto do banco de imagens">
+                <img src={sugestao.imagemUrl} alt="" className="sugestao-imagem__foto" />
+                <div className="sugestao-imagem__texto">
+                  <strong>Foto do banco do Taaki: {sugestao.nome}</strong>
+                  <span className="suave">{sugestao.descricao}</span>
+                  <div className="acoes">
+                    <button type="button" className="botao botao--pequeno" onClick={() => mudar('imagemUrl', sugestao.imagemUrl)}>
+                      Usar a foto
+                    </button>
+                    <button
+                      type="button"
+                      className="botao botao--pequeno"
+                      onClick={() => {
+                        mudar('imagemUrl', sugestao.imagemUrl);
+                        mudar('descricao', sugestao.descricao);
+                      }}
+                    >
+                      Usar a foto e a descrição
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             <Campo
               rotulo="Foto (link)"
               erro={erros.imagemUrl}
               className="inteiro"
-              ajuda="Link https:// da imagem (ou /api/publico/imagens/N, uma imagem guardada no sistema). Vazio: um quadro neutro no lugar da foto."
+              ajuda="Link https:// da imagem (ou uma imagem guardada no sistema, como as do banco de imagens do Taaki). Vazio: o talher no lugar da foto."
             >
               {(id, d) => (
                 <input

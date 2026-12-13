@@ -1241,6 +1241,30 @@ textarea.entrada {
   margin-bottom: 8px;
 }
 
+/* Sugestão do banco de imagens no cadastro do produto: a foto e os botões "Usar". */
+.sugestao-imagem {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.sugestao-imagem__foto {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  flex: none;
+}
+
+.sugestao-imagem__texto {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 /* Opção da escolha obrigatória: nome, preço, ativa, ↑ ↓ e ×; quebra no celular. */
 .linha-opcao {
   display: flex;

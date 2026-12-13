@@ -5,9 +5,10 @@
  *   obrigatória "Tamanho": Copo R$ 10,00 / Jarra R$ 20,00 (como no JSON). Os antigos são apagados
  *   (só se nenhum tiver pedido nem movimentação de estoque; senão, nada é feito e o script avisa).
  * - Fanta 2L, 600ml e Lata: escolha obrigatória "Sabor": Laranja / Uva, as duas pelo preço ATUAL do
- *   produto (se o dono mudou na retaguarda, vale o dele), e a descrição do JSON.
+ *   produto (se o dono mudou na retaguarda, vale o dele).
  * - Refrigerantes e cervejas: a foto do banco de imagens (pelo nome, ou `fotoDoBanco` do JSON) onde
- *   não há foto, e a descrição do banco onde não há descrição.
+ *   não há foto. SEM descrição (decisão do dono: produto pronto, não há o que descrever): a descrição
+ *   que houver nas bebidas é apagada.
  * Idempotente: o que já está feito é pulado. Tudo numa transação (ou tudo ou nada).
  *
  * Uso: node scripts/ajustar-parada-obrigatoria.js            → só mostra o que faria (nada gravado)
@@ -88,9 +89,8 @@ export async function ajustarParada(prisma, { aplicar = false, arquivo = JSON_PA
           const p = produtos.find((x) => x.nome === nome);
           const j = doJson.get(nome);
           if (!p || p.tituloOpcoes || !j?.opcoes) continue;
-          await tx.produto.update({ where: { id: p.id }, data: { tituloOpcoes: j.opcoes.titulo, descricao: p.descricao || j.descricao || '' } });
+          await tx.produto.update({ where: { id: p.id }, data: { tituloOpcoes: j.opcoes.titulo } });
           await tx.opcaoProduto.createMany({ data: j.opcoes.itens.map((o, k) => ({ produtoId: p.id, nome: o.nome, precoCentavos: p.precoCentavos, ordem: (k + 1) * 10 })) });
-          p.descricao = p.descricao || j.descricao || '';
           mudancas.push(`${nome}: escolha "${j.opcoes.titulo}" (${j.opcoes.itens.map((o) => o.nome).join(' / ')}) a R$ ${(p.precoCentavos / 100).toFixed(2).replace('.', ',')}`);
         }
 
@@ -101,13 +101,14 @@ export async function ajustarParada(prisma, { aplicar = false, arquivo = JSON_PA
           const chave = doJson.get(p.nome)?.fotoDoBanco;
           const foto = chave ? porChave.get(chave) : banco.get(normalizarTermo(p.nome));
           if (!foto) continue;
-          const dadosFoto = {
-            ...(!p.imagemUrl && { imagemUrl: foto.imagemUrl }),
-            ...(!p.descricao && { descricao: foto.descricao }),
-          };
-          if (!Object.keys(dadosFoto).length) continue;
-          await tx.produto.update({ where: { id: p.id }, data: dadosFoto });
-          mudancas.push(`${p.nome}: ${[dadosFoto.imagemUrl && 'foto', dadosFoto.descricao && 'descrição'].filter(Boolean).join(' e ')} do banco de imagens`);
+          if (p.imagemUrl) continue;
+          await tx.produto.update({ where: { id: p.id }, data: { imagemUrl: foto.imagemUrl } });
+          mudancas.push(`${p.nome}: foto do banco de imagens`);
+        }
+        // Bebidas sem descrição (decisão do dono): apaga a que houver.
+        for (const p of produtos.filter((x) => ['Refrigerantes', 'Cervejas'].includes(x.categoria.nome) && x.descricao)) {
+          await tx.produto.update({ where: { id: p.id }, data: { descricao: '' } });
+          mudancas.push(`${p.nome}: descrição apagada`);
         }
 
         // Simulação: desfaz tudo (a transação não grava).

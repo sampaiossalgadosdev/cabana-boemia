@@ -21,7 +21,7 @@
  *   Produto com `opcoes: { titulo, itens: [{ nome, precoCentavos }] }` (escolha obrigatória, ex.: suco
  *   Copo/Jarra) vai sem `precoCentavos`: o do produto é o menor das opções.
  *   Produto sem `imagemUrl` cujo nome está no banco de imagens da plataforma (ex.: "Coca-Cola 2L")
- *   ganha a foto de lá e, sem descrição, a descrição de lá (o nome continua o do JSON).
+ *   ganha a foto de lá (só a foto: o nome e a descrição continuam os do JSON).
  *   `fotoDoBanco: "chave"` liga uma foto do banco explicitamente (nome genérico, ex.: "Refri Mini
  *   200ml" = "guarana-conquista-200ml"); chave que não existe no banco = erro.
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
@@ -244,7 +244,7 @@ export async function semearLoja(prisma, dados, pasta) {
             ...base,
             categoriaId,
             nome: p.nome.trim(),
-            descricao: p.descricao?.trim() || doBanco?.descricao || '',
+            descricao: p.descricao?.trim() ?? '',
             precoCentavos: p.opcoes ? precoMinimoDasOpcoes(p.opcoes.itens) : p.precoCentavos,
             tituloOpcoes: p.opcoes ? p.opcoes.titulo.trim() : null,
             imagemUrl: p.imagemUrl ?? doBanco?.imagemUrl ?? null,

@@ -261,7 +261,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     setErros((e) => (e[campo] ? { ...e, [campo]: undefined } : e));
   };
 
-  // Banco de imagens da plataforma: foto e descrição sugeridas pelo nome (ex.: "Coca-Cola 2L"),
+  // Banco de imagens da plataforma: foto sugerida pelo nome (ex.: "Coca-Cola 2L"),
   // meio segundo depois de parar de digitar. O dono escolhe usar ou não.
   const [sugestao, setSugestao] = useState(null);
   const nomeDigitado = f?.nome?.trim() ?? '';
@@ -282,7 +282,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
       clearTimeout(espera);
     };
   }, [nomeDigitado]);
-  const mostrarSugestao = sugestao && f && (f.imagemUrl.trim() !== sugestao.imagemUrl || (!f.descricao.trim() && sugestao.descricao));
+  const mostrarSugestao = sugestao && f && f.imagemUrl.trim() !== sugestao.imagemUrl;
   // Pizza: o preço é o do tamanho (Tamanhos de pizza); sem estoque, insumos nem adicionais.
   const pizza = Boolean(f?.pizza);
   const porKg = !pizza && f?.tipoPreco === 'POR_KG';
@@ -400,20 +400,9 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                 <img src={sugestao.imagemUrl} alt="" className="sugestao-imagem__foto" />
                 <div className="sugestao-imagem__texto">
                   <strong>Foto do banco do Taaki: {sugestao.nome}</strong>
-                  <span className="suave">{sugestao.descricao}</span>
                   <div className="acoes">
                     <button type="button" className="botao botao--pequeno" onClick={() => mudar('imagemUrl', sugestao.imagemUrl)}>
                       Usar a foto
-                    </button>
-                    <button
-                      type="button"
-                      className="botao botao--pequeno"
-                      onClick={() => {
-                        mudar('imagemUrl', sugestao.imagemUrl);
-                        mudar('descricao', sugestao.descricao);
-                      }}
-                    >
-                      Usar a foto e a descrição
                     </button>
                   </div>
                 </div>

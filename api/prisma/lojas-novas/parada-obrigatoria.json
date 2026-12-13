@@ -89,9 +89,9 @@
       "produtos": [
         {"nome": "Conquista 2L", "precoCentavos": 800},
         {"nome": "Tropí Cola 2L", "precoCentavos": 900},
-        {"nome": "Fanta 2L", "descricao": "Refrigerante Fanta, garrafa PET de 2 litros. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 1200}, {"nome": "Uva", "precoCentavos": 1200}]}},
-        {"nome": "Fanta 600ml", "descricao": "Refrigerante Fanta, garrafa de 600 ml. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 700}, {"nome": "Uva", "precoCentavos": 700}]}},
-        {"nome": "Fanta Lata", "descricao": "Refrigerante Fanta, lata de 350 ml. Escolha o sabor: laranja ou uva.", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 500}, {"nome": "Uva", "precoCentavos": 500}]}},
+        {"nome": "Fanta 2L", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 1200}, {"nome": "Uva", "precoCentavos": 1200}]}},
+        {"nome": "Fanta 600ml", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 700}, {"nome": "Uva", "precoCentavos": 700}]}},
+        {"nome": "Fanta Lata", "opcoes": {"titulo": "Sabor", "itens": [{"nome": "Laranja", "precoCentavos": 500}, {"nome": "Uva", "precoCentavos": 500}]}},
         {"nome": "Coca-Cola 2L", "precoCentavos": 1500},
         {"nome": "Coca-Cola 1L", "precoCentavos": 800},
         {"nome": "Coca-Cola Lata", "precoCentavos": 500},

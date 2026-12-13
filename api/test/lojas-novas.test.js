@@ -164,6 +164,13 @@ describe('lojas novas no deploy (Top Pizza e Farmácia Teste)', { skip: semBanco
         { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100 }, { nome: 'X', precoCentavos: 200 }] }] },
         { ...base, turno: { nome: 'T', horarios: [{ diaSemana: 7, inicio: '08:00', fim: '18:00' }] } },
         { ...base, catalogo: [] },
+        { ...base, loja: { ...base.loja, whatsapp: '1234' } },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['Não existe'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'], exceto: ['Y'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'], exceto: ['X'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: -1, categorias: ['A'] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: [] }] },
+        { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'] }, { nome: 'Bacon', precoCentavos: 200, categorias: ['A'] }] },
       ];
       for (const dados of casos) {
         fs.writeFileSync(path.join(pasta, 'ruim.json'), JSON.stringify(dados));

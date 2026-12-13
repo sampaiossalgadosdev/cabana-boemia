@@ -14,6 +14,10 @@
  *     link https da foto.
  *   `areaEntrega: { todosOsBairros: true, taxaCentavos }` põe na área de entrega todos os bairros
  *   ativos da cidade naquele momento.
+ *   `loja.whatsapp` (opcional): o WhatsApp da loja, normalizado como na retaguarda (inválido = erro).
+ *   `adicionais` (só no catálogo comum): `[{ nome, precoCentavos, categorias: [nome], exceto?: [nome
+ *   de produto] }]` cria cada adicional e o liga a todos os produtos daquelas categorias, menos os do
+ *   `exceto` (nome que não é produto dessas categorias = erro).
  * Só INSERT, nunca UPDATE nem DELETE em nada que já existe. Dois processos ao mesmo tempo: a trava
  * (advisory lock pelo slug) e o slug único garantem uma loja só.
  *
@@ -28,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { avaliarCor } from '@restaurante/shared/cores';
 import { garantirIlhaPadrao } from '../src/services/ilha.service.js';
 import { PREFIXO_IMAGEM, tipoDaImagem } from '../src/services/identidade.service.js';
+import { normalizarWhatsapp } from '../src/services/configuracao.service.js';
 
 const DIRETORIO = path.dirname(fileURLToPath(import.meta.url));
 export const PASTA_LOJAS_NOVAS = path.resolve(DIRETORIO, '../prisma/lojas-novas');
@@ -42,6 +47,17 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Turno do JSON: texto (só o nome) ou `{ nome, horarios: [{ diaSemana, inicio, fim }] }`. */
 const turnoDe = (d) => (typeof d?.turno === 'object' && d.turno ? d.turno : { nome: d?.turno });
 
+/** Nomes (sem espaços nas pontas) dos produtos do catálogo que recebem o adicional. */
+function produtosDoAdicional(a, catalogo) {
+  const texto = (v) => String(v ?? '').trim();
+  const exceto = new Set((a.exceto ?? []).map(texto));
+  const categorias = new Set((a.categorias ?? []).map(texto));
+  return catalogo
+    .filter((c) => categorias.has(texto(c?.categoria)))
+    .flatMap((c) => (c?.produtos ?? []).map((p) => texto(p?.nome)))
+    .filter((n) => !exceto.has(n));
+}
+
 /** Confere o JSON antes de gravar (mensagem clara no log em vez de um erro do banco). */
 export function conferirDados(d) {
   const erros = [];
@@ -49,6 +65,7 @@ export function conferirDados(d) {
   if (!d?.loja?.nome?.trim()) erros.push('nome da loja vazio');
   if ((d?.loja?.descricao ?? '').length > 500) erros.push('descrição da loja passa de 500 caracteres');
   if (d?.loja?.corPrimaria && !avaliarCor(d.loja.corPrimaria).ok) erros.push(`cor ${d.loja.corPrimaria} não passa na regra de contraste`);
+  if (d?.loja?.whatsapp != null && !normalizarWhatsapp(d.loja.whatsapp)) erros.push(`WhatsApp da loja inválido: ${d.loja.whatsapp}`);
   for (const h of turnoDe(d).horarios ?? []) {
     if (!Number.isInteger(h.diaSemana) || h.diaSemana < 0 || h.diaSemana > 6 || !HORA.test(h.inicio) || !HORA.test(h.fim) || h.inicio === h.fim) {
       erros.push(`horário inválido: ${JSON.stringify(h)}`);
@@ -69,6 +86,30 @@ export function conferirDados(d) {
     }
   }
   if (!ehPizzaria(d) && !catalogo.length) erros.push('nenhum produto (nem pizzaria nem catálogo)');
+  const adicionais = d?.adicionais ?? [];
+  if (adicionais.length && ehPizzaria(d)) erros.push('adicionais só no catálogo comum');
+  const nomesDasCategorias = new Set(catalogo.map((c) => c?.categoria?.trim()));
+  for (const a of adicionais) {
+    const nome = a?.nome?.trim() ?? '';
+    if (!nome || nome.length > 60) erros.push(`adicional com nome inválido: "${nome}"`);
+    if (!Number.isInteger(a?.precoCentavos) || a.precoCentavos < 0) erros.push(`adicional ${nome} com preço inválido`);
+    if (!Array.isArray(a?.categorias) || !a.categorias.length) {
+      erros.push(`adicional ${nome} sem categorias`);
+      continue;
+    }
+    const semCategoria = a.categorias.filter((c) => !nomesDasCategorias.has(String(c ?? '').trim()));
+    if (semCategoria.length) {
+      erros.push(`adicional ${nome} com categoria que não existe: ${semCategoria.join(', ')}`);
+      continue;
+    }
+    const daCategoria = new Set(produtosDoAdicional({ ...a, exceto: [] }, catalogo));
+    const foraDaCategoria = (a.exceto ?? []).filter((n) => !daCategoria.has(String(n ?? '').trim()));
+    if (foraDaCategoria.length) erros.push(`adicional ${nome}: "exceto" com produto que não é das categorias dele: ${foraDaCategoria.join(', ')}`);
+    else if (!produtosDoAdicional(a, catalogo).length) erros.push(`adicional ${nome} sem nenhum produto`);
+  }
+  const nomesAdicionais = adicionais.map((a) => a?.nome?.trim());
+  const adicionaisRepetidos = nomesAdicionais.filter((n, i) => nomesAdicionais.indexOf(n) !== i);
+  if (adicionaisRepetidos.length) erros.push(`adicionais com o mesmo nome: ${[...new Set(adicionaisRepetidos)].join(', ')}`);
   if (ehPizzaria(d) && !d?.tamanhos?.length) erros.push('nenhum tamanho');
   for (const t of d?.tamanhos ?? []) {
     if (!(t.precoCentavos > 0) || !(t.fatias >= 1) || !(t.maxSabores >= 1 && t.maxSabores <= 6) || !(t.bordaPrecoCentavos >= 0)) {
@@ -110,7 +151,15 @@ export async function semearLoja(prisma, dados, pasta) {
 
       const cor = dados.loja.corPrimaria ?? null;
       const loja = await tx.loja.create({
-        data: { slug, nome: dados.loja.nome.trim(), descricao: dados.loja.descricao?.trim() || null, ativa: false, corPrimaria: cor, corPrimariaPadrao: cor },
+        data: {
+          slug,
+          nome: dados.loja.nome.trim(),
+          descricao: dados.loja.descricao?.trim() || null,
+          whatsapp: dados.loja.whatsapp ? normalizarWhatsapp(dados.loja.whatsapp) : '',
+          ativa: false,
+          corPrimaria: cor,
+          corPrimariaPadrao: cor,
+        },
         select: { id: true },
       });
       const lojaId = loja.id;
@@ -179,8 +228,19 @@ export async function semearLoja(prisma, dados, pasta) {
           }),
         );
       }
-      const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true } });
+      const criados = await tx.produto.createManyAndReturn({ data: produtos, select: { id: true, nome: true } });
       await tx.produtoTurno.createMany({ data: criados.map((p) => ({ produtoId: p.id, turnoId: turno.id })) });
+
+      const idPorNome = new Map(criados.map((p) => [p.nome, p.id]));
+      for (const [i, a] of (dados.adicionais ?? []).entries()) {
+        const adicional = await tx.adicional.create({
+          data: { lojaId, nome: a.nome.trim(), precoCentavos: a.precoCentavos, ordem: (i + 1) * 10 },
+          select: { id: true },
+        });
+        await tx.produtoAdicional.createMany({
+          data: produtosDoAdicional(a, dados.catalogo).map((nome) => ({ produtoId: idPorNome.get(nome), adicionalId: adicional.id })),
+        });
+      }
       return { slug, resultado: 'CRIADA', produtos: criados.length };
     },
     { maxWait: 10_000, timeout: 60_000 },

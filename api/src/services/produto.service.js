@@ -7,6 +7,9 @@
  *   produto sem saldo começa em 0; desligar mantém o número (só deixa de valer).
  * - `POR_KG` não controla estoque nem consome insumos, nem tem adicionais.
  * - Adicionais (`adicionalIds`): troca a lista inteira; ausente no PUT = não mexe.
+ * - Opções (`opcoes`: escolha obrigatória com preço por opção): troca a lista; ausente = não mexe.
+ *   O `precoCentavos` do produto vira o menor preço das opções ativas. Opção já vendida nunca é
+ *   apagada (o item do pedido aponta para ela): sai da lista = desativada.
  * - Toda mudança avisa o PDV (`cardapio:atualizado`) depois do commit.
  */
 import { prisma } from '../lib/prisma.js';
@@ -21,6 +24,7 @@ import { OPCOES_TRANSACAO } from './pedido.service.js';
 import { conferirIlhaDoProduto } from './ilha.service.js';
 import { ehImagemPropria } from './identidade.service.js';
 import * as imagemRepo from '../repositories/imagem.repository.js';
+import { errosDasOpcoes, precoMinimoDasOpcoes } from '@restaurante/shared/opcoes';
 
 const naoEncontrado = () => new ErroHttp(404, 'Produto não encontrado', { codigo: 'NAO_ENCONTRADO' });
 const invalido = (mensagem, codigo) => new ErroHttp(422, mensagem, { codigo });
@@ -49,6 +53,10 @@ export function produtoPublico(p) {
     ordem: p.ordem,
     turnos: p.turnos.map((t) => t.turno),
     insumos: p.insumos.map((pi) => ({ insumoId: pi.insumo.id, nome: pi.insumo.nome, quantidade: pi.quantidade })),
+    // Opções (escolha obrigatória), inclusive as desativadas; null = sem opções.
+    opcoes: p.tituloOpcoes
+      ? { titulo: p.tituloOpcoes, itens: (p.opcoes ?? []).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos, ativo: o.ativo })) }
+      : null,
     // Adicionais oferecidos (inclusive inativos, marcados), na ordem do dono.
     adicionais: (p.adicionais ?? [])
       .map((pa) => pa.adicional)
@@ -63,6 +71,13 @@ export function produtoPublico(p) {
  * @returns {ErroHttp | null}
  */
 export function conferirRegras(d) {
+  // Opções: só em produto por unidade que não é pizza; título, 1 a 10 opções, nomes e preços válidos.
+  if (d.opcoes) {
+    if (d.pizza) return invalido('Pizza não tem opções: o tamanho é escolhido na própria pizza.', 'OPCOES_INVALIDAS');
+    if (d.tipoPreco === 'POR_KG') return invalido('Produto por quilo não tem opções.', 'OPCOES_INVALIDAS');
+    const erros = errosDasOpcoes(d.opcoes);
+    if (erros.length) return new ErroHttp(400, erros[0].mensagem, { codigo: 'VALIDACAO', detalhes: erros });
+  }
   // Pizza: o preço é o do tamanho; sem estoque, insumos nem adicionais (por enquanto).
   if (d.pizza) {
     if (d.tipoPreco !== 'UNIDADE') return invalido('Pizza é vendida por unidade, não por quilo.', 'PIZZA_POR_UNIDADE');
@@ -129,7 +144,47 @@ const camposDoProduto = (d) => ({
   // Ausente = não mexe (formulário antigo não apaga a ilha).
   ...(d.ilhaId !== undefined && { ilhaId: d.ilhaId }),
   ...(d.pizza !== undefined && { pizza: d.pizza }),
+  // Opções: o título (null = sem opções); ausente = não mexe.
+  ...(d.opcoes !== undefined && { tituloOpcoes: d.opcoes ? d.opcoes.titulo.trim() : null }),
 });
+
+/** Com opções, o preço do produto é o menor das ativas (o que o card e os apps antigos mostram). */
+const comPrecoDasOpcoes = (d) => (d.opcoes ? { ...d, precoCentavos: precoMinimoDasOpcoes(d.opcoes.itens) ?? d.precoCentavos } : d);
+
+/**
+ * Troca as opções do produto pela lista (na ordem dada). Com `id` = a mesma opção (de outro produto =
+ * 422); sem `id` com o nome de uma que já existe = ela de volta. As que saem: apagadas se nunca
+ * vendidas, senão desativadas (o item do pedido aponta para elas). `null` = sem opções.
+ */
+async function definirOpcoes(tx, produtoId, opcoes) {
+  const atuais = await tx.opcaoProduto.findMany({ where: { produtoId }, select: { id: true, nome: true, _count: { select: { itens: true } } } });
+  const porId = new Map(atuais.map((o) => [o.id, o]));
+  const porNome = new Map(atuais.map((o) => [o.nome.toLowerCase(), o]));
+  const lista = (opcoes?.itens ?? []).map((o, i) => {
+    const nome = o.nome.trim();
+    const alvo = o.id != null ? porId.get(o.id) : porNome.get(nome.toLowerCase());
+    if (o.id != null && !alvo) throw invalido('Opção não encontrada neste produto.', 'OPCAO_INVALIDA');
+    return { alvo, dados: { nome, precoCentavos: o.precoCentavos, ativo: o.ativo !== false, ordem: (i + 1) * 10 } };
+  });
+  const ficam = new Set(lista.filter((l) => l.alvo).map((l) => l.alvo.id));
+  if (ficam.size !== lista.filter((l) => l.alvo).length) throw invalido('Opção repetida.', 'OPCAO_INVALIDA');
+  // Nome provisório antes do definitivo: trocar "Copo" e "Jarra" de lugar não esbarra no nome único.
+  for (const id of ficam) await tx.opcaoProduto.update({ where: { id }, data: { nome: `~${id}` } });
+  const nomesFinais = new Set(lista.map((l) => l.dados.nome.toLowerCase()));
+  for (const o of atuais.filter((x) => !ficam.has(x.id))) {
+    if (!o._count.itens) {
+      await tx.opcaoProduto.delete({ where: { id: o.id } });
+      continue;
+    }
+    // Já vendida: desativada. Se outra opção ficou com o nome dela, ela vira "Jarra (antiga 12)".
+    const nome = nomesFinais.has(o.nome.toLowerCase()) ? `${o.nome.slice(0, 24)} (antiga ${o.id})` : o.nome;
+    await tx.opcaoProduto.update({ where: { id: o.id }, data: { ativo: false, nome } });
+  }
+  for (const l of lista) {
+    if (l.alvo) await tx.opcaoProduto.update({ where: { id: l.alvo.id }, data: l.dados });
+    else await tx.opcaoProduto.create({ data: { produtoId, ...l.dados } });
+  }
+}
 
 async function gravar(lojaId, fn) {
   try {
@@ -154,7 +209,7 @@ export async function obter(lojaId, id) {
 
 /** Produto novo nasce disponível hoje (como no seed) e, se controla estoque, com saldo 0. */
 export function criar(lojaId, dados) {
-  const d = { ...dados, pizza: dados.pizza ?? null };
+  const d = comPrecoDasOpcoes({ ...dados, pizza: dados.pizza ?? null });
   const erro = conferirRegras(d);
   if (erro) throw erro;
   return gravar(lojaId, async (tx) => {
@@ -167,6 +222,7 @@ export function criar(lojaId, dados) {
     await produtoRepo.definirTurnos(id, d.turnoIds, tx);
     await produtoRepo.definirInsumos(id, d.insumos, tx);
     await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
+    if (d.opcoes) await definirOpcoes(tx, id, d.opcoes);
     return id;
   });
 }
@@ -177,7 +233,12 @@ export function atualizar(lojaId, id, dados) {
     const atual = await produtoRepo.buscarEstado(lojaId, id, tx);
     if (!atual) throw naoEncontrado();
     // Pizza ausente no PUT = não mexe (formulário antigo); as regras valem pelo valor que fica.
-    const d = { ...dados, id, pizza: dados.pizza !== undefined ? dados.pizza : atual.pizza };
+    const base = { ...dados, id, pizza: dados.pizza !== undefined ? dados.pizza : atual.pizza };
+    // Virou pizza ou por quilo: perde as opções. Opções ausentes no PUT = não mexe (e o preço do
+    // produto continua o menor das opções que ele já tem).
+    if (base.opcoes === undefined && atual.tituloOpcoes && (base.pizza || base.tipoPreco === 'POR_KG')) base.opcoes = null;
+    if (base.opcoes === undefined && atual.tituloOpcoes) base.precoCentavos = atual.precoCentavos;
+    const d = comPrecoDasOpcoes(base);
     const erro = conferirRegras(d);
     if (erro) throw erro;
     await conferirReferencias(lojaId, d, tx);
@@ -189,6 +250,7 @@ export function atualizar(lojaId, id, dados) {
     if (d.adicionalIds !== undefined || d.tipoPreco === 'POR_KG' || d.pizza) {
       await produtoRepo.definirAdicionais(id, d.adicionalIds ?? [], tx);
     }
+    if (d.opcoes !== undefined) await definirOpcoes(tx, id, d.opcoes);
     return id;
   });
 }

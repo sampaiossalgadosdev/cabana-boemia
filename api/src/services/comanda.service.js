@@ -186,6 +186,7 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null, agora = n
       observacao: item.observacao,
       adicionais: item.adicionais,
       pizza: item.pizza,
+      opcaoId: item.opcaoId ?? null,
     };
     // O produto e, na pizza, os sabores (todos conferidos: ativo e de categoria ativa).
     const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, [linha]);
@@ -273,7 +274,8 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
     if (
       itens.some((i) => i.pesoGramas != null) ||
       new Set(itens.map((i) => i.produtoId)).size > 1 ||
-      new Set(itens.map((i) => chaveDaPizza(pizzaDaLinha(i)))).size > 1
+      new Set(itens.map((i) => chaveDaPizza(pizzaDaLinha(i)))).size > 1 ||
+      new Set(itens.map((i) => i.opcaoProdutoId ?? null)).size > 1
     ) {
       throw new ErroHttp(422, 'Só dá para alterar a quantidade de itens do mesmo produto, vendidos por unidade', {
         codigo: 'LINHA_INVALIDA',
@@ -283,11 +285,11 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
 
     if (quantidade > atual) {
       const produtoId = itens[0].produtoId;
-      // Unidades novas com a observação, os adicionais e a pizza da linha (preço de agora;
-      // adicional, tamanho, borda ou sabor que saiu do ar = 409 e nada muda).
-      const { observacao, adicionais } = itens.at(-1);
+      // Unidades novas com a observação, os adicionais, a pizza e a opção da linha (preço de agora;
+      // adicional, tamanho, borda, sabor ou opção que saiu do ar = 409 e nada muda).
+      const { observacao, adicionais, opcaoProdutoId: opcaoId } = itens.at(-1);
       const pizza = pizzaDaLinha(itens.at(-1)) ?? undefined;
-      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais, pizza }));
+      const novos = Array.from({ length: quantidade - atual }, () => ({ produtoId, quantidade: 1, observacao, adicionais, pizza, opcaoId }));
       const { ids, produtosPorId, pizzaria } = await carregarParaValores(tx, lojaId, novos);
       conferirDisponiveis(ids, produtosPorId);
       const produto = produtosPorId.get(produtoId);

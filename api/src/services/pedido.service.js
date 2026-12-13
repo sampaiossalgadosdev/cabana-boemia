@@ -47,6 +47,7 @@ import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 import { ehPizza, ehSabor, idsDosSabores, problemaNaPizza, tituloDaPizza, valorDaPizza } from '@restaurante/shared/pizza';
 import * as pizzaService from './pizza.service.js';
+import { nomeComOpcao, opcoesAtivas, problemaNaOpcao } from '@restaurante/shared/opcoes';
 import { campanhaLigada, pagamentoOnlineDisponivel } from '../lib/pagamentoOnline.js';
 import * as conexaoRepo from '../repositories/conexaoMp.repository.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
@@ -218,6 +219,8 @@ export function conferirTotalEsperado(
           nome: a.nome,
           precoCentavos: a.precoCentavos,
         })),
+        // Preço de agora de cada opção ativa (o app atualiza a linha da opção escolhida).
+        opcoes: l.produto.tituloOpcoes ? opcoesAtivas(l.produto.opcoes ?? []).map((o) => ({ id: o.id, nome: o.nome, precoCentavos: o.precoCentavos })) : [],
       })),
     },
   });
@@ -257,6 +260,18 @@ export function resolverAdicionais(produto, escolhidos, indisponiveis = []) {
     resolvidos.push({ adicionalId: a.id, nome: a.nome, precoUnitarioCentavos: a.precoCentavos, quantidade: e.quantidade });
   }
   return resolvidos;
+}
+
+/**
+ * Opção escolhida do item conferida com o banco (`problemaNaOpcao`): produto com opções exige a
+ * escolha (422 OPCAO_OBRIGATORIA), a opção precisa estar ativa e ser dele (409 OPCAO_INDISPONIVEL);
+ * produto sem opções com `opcaoId` = 422 OPCAO_INVALIDA. O preço é SEMPRE o da opção no banco.
+ * @returns {null | { id: number, nome: string, precoCentavos: number }}
+ */
+export function resolverOpcao(produto, opcaoId) {
+  const p = problemaNaOpcao({ produto, opcaoId: opcaoId ?? null });
+  if (p) throw new ErroHttp(p.status, p.mensagem, { codigo: p.codigo, detalhes: { produtoId: produto.id, opcaoId: opcaoId ?? null } });
+  return opcaoId == null ? null : (produto.opcoes ?? []).find((o) => o.id === opcaoId);
 }
 
 /** 409 ADICIONAL_INDISPONIVEL (inativo, de outro produto ou de outra loja), com os nomes. */
@@ -316,6 +331,8 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, p
   const linhas = itens.map((item) => {
     const produto = produtosPorId.get(item.produtoId);
     const pizza = resolverPizza(produto, item, produtosPorId, pizzaria);
+    // Opção (escolha obrigatória): pizza e por quilo nunca têm (com opcaoId = 422 OPCAO_INVALIDA).
+    const opcao = resolverOpcao(produto, item.opcaoId);
     if (pizza) {
       resolverAdicionais(produto, item.adicionais, indisponiveis); // pizza com adicional = 422
       return {
@@ -344,14 +361,17 @@ export function calcularValores(itens, produtosPorId, taxaEntregaCentavos = 0, p
         totalCentavos: Math.round((produto.precoCentavos * item.pesoGramas) / 1000),
       };
     }
+    // Com opção, o preço da unidade é o da opção (o `precoCentavos` do produto é só o menor).
+    const preco = opcao ? opcao.precoCentavos : produto.precoCentavos;
     return {
       produto,
       quantidade: item.quantidade,
       pesoGramas: null,
       observacao: item.observacao ?? null,
-      precoUnitarioCentavos: produto.precoCentavos,
+      precoUnitarioCentavos: preco,
       adicionais,
-      totalCentavos: valorDaLinha(produto.precoCentavos, item.quantidade, adicionais),
+      opcao,
+      totalCentavos: valorDaLinha(preco, item.quantidade, adicionais),
     };
   });
   if (indisponiveis.length) throw erroAdicionalIndisponivel(indisponiveis);
@@ -567,6 +587,8 @@ export function pedidoPublico(p) {
       })),
       // Pizza: tamanho, sabores (na ordem; fração 1/N) e borda, do momento da compra.
       pizza: pizzaDoItem(i),
+      // Opção escolhida (ex.: Jarra), do momento da compra; o `nome` do item já vem com ela.
+      opcao: i.opcaoProdutoId != null ? { opcaoId: i.opcaoProdutoId, nome: i.opcaoNomeSnapshot } : null,
       // Comanda do salão: pago inteiro (recebimentoId) ou dividido em partes pagas à parte.
       recebimentoId: i.recebimentoId ?? null,
       partes: (i.partes ?? []).map((pt) => ({
@@ -666,7 +688,9 @@ export async function gravarItens(tx, pedidoId, linhas, usuarioId = null, { orig
       {
         pedidoId,
         produtoId: l.produto.id,
-        nomeSnapshot: l.pizza ? tituloDaPizza(l.pizza.tamanho.nome, l.pizza.tamanho.fatias) : l.produto.nome,
+        // Com opção, o nome já leva a opção ("Suco de Abacaxi (Jarra)"): cupom, PDV e relatórios mostram sem mudar.
+        nomeSnapshot: l.pizza ? tituloDaPizza(l.pizza.tamanho.nome, l.pizza.tamanho.fatias) : nomeComOpcao(l.produto.nome, l.opcao?.nome),
+        ...(l.opcao && { opcaoProdutoId: l.opcao.id, opcaoNomeSnapshot: l.opcao.nome }),
         precoUnitarioCentavos: l.precoUnitarioCentavos,
         quantidade: l.quantidade,
         pesoGramas: l.pesoGramas,

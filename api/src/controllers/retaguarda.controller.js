@@ -102,6 +102,28 @@ const produtoSchema = z
     pizza: z.enum(['SALGADA', 'DOCE', 'MONTAR'], { error: 'Tipo de pizza inválido' }).nullable().optional(),
     // Adicionais oferecidos no produto (ids da loja); ausente = não mexe (cliente antigo não apaga).
     adicionalIds: z.array(z.number({ error: 'Adicional inválido' }).int().positive(), { error: 'Adicionais inválidos' }).max(200).optional(),
+    // Opções (escolha obrigatória com preço por opção, ex.: Tamanho: Copo / Jarra); null = sem opções;
+    // ausente = não mexe. As regras (título, 1 a 10, nomes, preços) são conferidas no service.
+    opcoes: z
+      .object(
+        {
+          titulo: z.string({ error: 'Título inválido' }).max(100),
+          itens: z
+            .array(
+              z.object({
+                id: z.number({ error: 'Opção inválida' }).int().positive().optional(),
+                nome: z.string({ error: 'Nome da opção inválido' }).max(100),
+                precoCentavos: z.number({ error: 'Preço da opção inválido' }),
+                ativo: z.boolean().default(true),
+              }),
+              { error: 'Opções inválidas' },
+            )
+            .max(50),
+        },
+        { error: 'Opções inválidas' },
+      )
+      .nullable()
+      .optional(),
   })
   .superRefine((d, ctx) => {
     idsUnicos(d.turnoIds, ctx, 'turnoIds');

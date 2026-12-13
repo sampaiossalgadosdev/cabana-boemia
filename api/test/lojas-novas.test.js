@@ -175,6 +175,10 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
         { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: -1, categorias: ['A'] }] },
         { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: [] }] },
         { ...base, adicionais: [{ nome: 'Bacon', precoCentavos: 300, categorias: ['A'] }, { nome: 'Bacon', precoCentavos: 200, categorias: ['A'] }] },
+        // Produto com opções: sem precoCentavos e com as opções válidas.
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', precoCentavos: 100, opcoes: { titulo: 'Tamanho', itens: [{ nome: 'Copo', precoCentavos: 100 }] } }] }] },
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', opcoes: { titulo: 'Tamanho', itens: [{ nome: 'Copo', precoCentavos: 0 }] } }] }] },
+        { ...base, catalogo: [{ categoria: 'A', produtos: [{ nome: 'X', opcoes: { titulo: '', itens: [{ nome: 'Copo', precoCentavos: 100 }] } }] }] },
       ];
       for (const dados of casos) {
         fs.writeFileSync(path.join(pasta, 'ruim.json'), JSON.stringify(dados));

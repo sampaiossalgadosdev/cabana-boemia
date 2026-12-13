@@ -28,6 +28,9 @@ export const SELECT_PRODUTO = {
   adicionais: {
     select: { adicional: { select: { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true } } },
   },
+  // Opções (escolha obrigatória): todas, inclusive as desativadas, na ordem do dono.
+  tituloOpcoes: true,
+  opcoes: { select: { id: true, nome: true, precoCentavos: true, ativo: true, ordem: true }, orderBy: [{ ordem: 'asc' }, { id: 'asc' }] },
 };
 
 const ORDEM_CARDAPIO = [{ categoria: { ordem: 'asc' } }, { ordem: 'asc' }, { nome: 'asc' }];
@@ -44,7 +47,7 @@ export function buscarPorId(lojaId, id, db = prisma) {
 
 /** Só o necessário para decidir a transição de controle de estoque. */
 export function buscarEstado(lojaId, id, db = prisma) {
-  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true, pizza: true } });
+  return db.produto.findFirst({ where: { id, lojaId }, select: { id: true, controlaEstoque: true, estoque: true, pizza: true, tituloOpcoes: true, precoCentavos: true } });
 }
 
 /** Outro "Monte sua pizza" na loja (só pode haver um). */
@@ -131,7 +134,7 @@ export async function liberarTudo(lojaId, turnoId, db = prisma) {
  */
 export function travarParaLote(lojaId, ids, tx) {
   return tx.$queryRaw`
-    SELECT "id", "nome", "precoCentavos", "tipoPreco", "ativo", "disponivelHoje", "categoriaId", "ilhaId", "pizza"
+    SELECT "id", "nome", "precoCentavos", "tipoPreco", "ativo", "disponivelHoje", "categoriaId", "ilhaId", "pizza", "tituloOpcoes"
     FROM "Produto" WHERE "lojaId" = ${lojaId} AND "id" = ANY(${ids}::int[])
     ORDER BY "id" FOR UPDATE`;
 }

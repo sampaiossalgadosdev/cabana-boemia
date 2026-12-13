@@ -17,7 +17,7 @@
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
-import { conferirReajuste } from '@restaurante/shared/reajuste';
+import { conferirReajuste, reajustarPreco, PRECO_MAXIMO_CENTAVOS } from '@restaurante/shared/reajuste';
 import * as produtoRepo from '../repositories/produto.repository.js';
 import * as adicionalRepo from '../repositories/adicional.repository.js';
 import { OPCOES_TRANSACAO } from './pedido.service.js';
@@ -78,6 +78,23 @@ async function reajustarPrecos(tx, lojaId, linhas, { modo, direcao, valor, preco
   }
   if (acimaDoMaximo.length) {
     throw bloqueio('Estes produtos passariam de R$ 100.000,00', 'PRECO_INVALIDO', acimaDoMaximo.map(({ id, nome, atual, novo }) => ({ id, nome, atual, novo })));
+  }
+  // Produtos com opções: cada opção (ativa ou não) leva o mesmo reajuste; o preço do produto (o menor
+  // das ativas) já é o reajustado acima, porque o reajuste não muda a ordem dos preços.
+  const comOpcoes = linhas.filter((p) => p.tituloOpcoes);
+  const opcoes = comOpcoes.length
+    ? await tx.opcaoProduto.findMany({ where: { produtoId: { in: comOpcoes.map((p) => p.id) } }, select: { id: true, produtoId: true, precoCentavos: true } })
+    : [];
+  const opcoesNovas = opcoes.map((o) => ({ ...o, novo: reajustarPreco(o.precoCentavos, { modo, direcao, valor }) }));
+  const foraDaFaixa = (teste) => comOpcoes.filter((p) => opcoesNovas.some((o) => o.produtoId === p.id && teste(o.novo)));
+  if (foraDaFaixa((n) => n <= 0).length) {
+    throw bloqueio('Alguma opção destes produtos ficaria com preço zero ou negativo', 'PRECO_INVALIDO', resumo(foraDaFaixa((n) => n <= 0)));
+  }
+  if (foraDaFaixa((n) => n > PRECO_MAXIMO_CENTAVOS).length) {
+    throw bloqueio('Alguma opção destes produtos passaria de R$ 100.000,00', 'PRECO_INVALIDO', resumo(foraDaFaixa((n) => n > PRECO_MAXIMO_CENTAVOS)));
+  }
+  for (const o of opcoesNovas.filter((x) => x.novo !== x.precoCentavos)) {
+    await tx.opcaoProduto.update({ where: { id: o.id }, data: { precoCentavos: o.novo } });
   }
   const mudam = conta.filter((l) => l.novo !== l.atual);
   for (const l of mudam) await produtoRepo.definirPreco(lojaId, l.id, l.novo, tx);

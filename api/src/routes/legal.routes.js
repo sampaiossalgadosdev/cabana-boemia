@@ -59,7 +59,8 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li><strong>Telefone</strong> (celular), que você informa para receber o pedido.</li>
     <li><strong>Endereços de entrega</strong>: rua, número, complemento, ponto de referência e bairro.</li>
     <li><strong>Localização do endereço no mapa</strong> (latitude e longitude do pino), que você confirma no app: pela busca do endereço digitado, tocando ou arrastando o pino no mapa, ou pelo botão <strong>"Usar minha localização"</strong>. Nesse caso o app lê a localização do aparelho (GPS) <strong>uma vez, só quando você toca no botão</strong> e só com o app aberto, para posicionar o pino; nunca em segundo plano, e não guardamos o histórico de onde você esteve.</li>
-    <li><strong>Histórico de pedidos</strong>: itens, observações, valores, forma de pagamento, troco, data e hora, endereço (com a localização do pino no momento do pedido), loja e a distância da loja até o endereço.</li>
+    <li><strong>Histórico de pedidos</strong>: itens (com as escolhas de cada um), observações, valores, forma de pagamento, troco, data e hora, endereço (com a localização do pino no momento do pedido), loja e a distância da loja até o endereço.</li>
+    <li><strong>Declaração de maioridade</strong>: nos pedidos com bebida alcoólica, a data e a hora em que você declarou ter 18 anos ou mais. O app também guarda, só no seu celular, que você já respondeu, para não perguntar de novo.</li>
     <li><strong>Registros de acesso</strong>: endereço IP e data e hora de quando você entra na conta, quando o app renova a sua sessão, quando envia um pedido e quando exclui a conta.</li>
     <li><strong>Seus aceites e escolhas</strong>: a versão destes documentos que você aceitou e quando, e se você quer receber ofertas e novidades (com data e endereço IP de cada escolha).</li>
     <li><strong>Identificador de notificação do aparelho</strong>, se você permitir as notificações: usado só para avisar sobre o andamento do seu pedido (aceito, recusado ou cancelado porque a loja não respondeu a tempo).</li>
@@ -74,7 +75,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
     <li>Mostrar o seu histórico e permitir repetir pedidos (execução do contrato).</li>
     <li>Marcar no mapa o lugar exato da entrega e calcular a distância da loja até o endereço, para a entrega chegar ao lugar certo (execução do contrato).</li>
     <li>Avisar você, por notificação no celular, sobre o andamento do pedido (execução do contrato).</li>
-    <li>Cumprir obrigações legais, como a guarda de registros de acesso e de registros fiscais (obrigação legal).</li>
+    <li>Cumprir obrigações legais, como a guarda de registros de acesso e de registros fiscais e a proibição de vender bebida alcoólica a menores de 18 anos (obrigação legal).</li>
     <li>Proteger a plataforma contra fraude e abuso, por exemplo limitando tentativas de login (legítimo interesse).</li>
     <li>Guardar a prova do seu aceite destes documentos e das suas escolhas de comunicação (obrigação legal e exercício de direitos).</li>
     <li><strong>Somente se você autorizar</strong> (consentimento, opcional): enviar ofertas e novidades das lojas e do Taaki Delivery. Você liga ou desliga isso quando quiser em <strong>Perfil › Comunicações</strong>; desligar não afeta seus pedidos.</li>
@@ -133,7 +134,7 @@ export function paginaPrivacidade(email, c = CONTROLADOR, origem = undefined) {
 </section>
 <section>
   <h2>10. Crianças</h2>
-  <p>O app é destinado a maiores de 18 anos.</p>
+  <p>O app é destinado a maiores de 18 anos. A venda de bebida alcoólica é proibida para menores de 18 anos: antes do primeiro pedido com bebida alcoólica o app pergunta se você tem 18 anos ou mais, e o entregador ou a loja podem pedir um documento com foto na entrega.</p>
 </section>
 <section>
   <h2>11. Contato</h2>
@@ -177,6 +178,7 @@ export function paginaTermos(email, c = CONTROLADOR, origem = undefined) {
     <li>O cardápio, os preços e a disponibilidade são da loja e podem mudar. O total é conferido no envio: se algum preço mudou, o app avisa e pede nova confirmação antes de criar o pedido.</li>
     <li>O pedido está feito quando o app mostra "Pedido nº … recebido!" ou, nas lojas que confirmam cada pedido, quando a loja aceita. Essas lojas têm até 15 minutos para aceitar; se recusarem (com o motivo) ou não responderem nesse prazo, o pedido é cancelado e o valor pago pelo app volta integralmente pelo Mercado Pago. O tempo de entrega informado é uma estimativa.</li>
     <li>Pedidos só são aceitos no horário de funcionamento da loja e enquanto houver estoque.</li>
+    <li><strong>Bebida alcoólica</strong> só é vendida para maiores de 18 anos. Ao pedir, você declara ter 18 anos ou mais; o entregador ou a loja podem pedir um documento com foto na entrega e não entregar a bebida se a idade não for comprovada.</li>
   </ul>
 </section>
 <section>

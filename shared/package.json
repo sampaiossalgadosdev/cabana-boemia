@@ -26,7 +26,8 @@
     "./aceite": "./src/aceite.js",
     "./cupomLancamento": "./src/cupomLancamento.js",
     "./anuncios": "./src/anuncios.js",
-    "./pizza": "./src/pizza.js"
+    "./pizza": "./src/pizza.js",
+    "./opcoes": "./src/opcoes.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

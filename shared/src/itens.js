@@ -23,6 +23,8 @@ export const PARTES_DA_CHAVE = [
       .join(','),
   // Pizza (tamanho, sabores na ordem e borda): pizzas diferentes não se juntam.
   (i) => chaveDaPizza(i.pizza),
+  // Opção escolhida (ex.: Fanta Laranja e Uva custam igual): opções diferentes não se juntam.
+  (i) => i.opcao?.opcaoId ?? null,
 ];
 
 /**

@@ -1,0 +1,141 @@
+{
+  "loja": {"slug": "parada-obrigatoria", "nome": "Parada Obrigatória", "corPrimaria": "#C8102E", "logo": "parada-obrigatoria-logo.png", "whatsapp": "(43) 99619-9210"},
+  "turno": {"nome": "Lanchonete"},
+  "catalogo": [
+    {
+      "categoria": "Lanches",
+      "produtos": [
+        {"nome": "Misto Quente", "precoCentavos": 1000, "descricao": "Pão, presunto, mussarela e batata palha."},
+        {"nome": "X Burguer", "precoCentavos": 1200, "descricao": "Pão, hambúrguer, presunto, mussarela e batata palha."},
+        {"nome": "X Salada", "precoCentavos": 1400, "descricao": "Pão, hambúrguer, presunto, mussarela, tomate, alface, milho e batata palha."},
+        {"nome": "X Bacon", "precoCentavos": 1800, "descricao": "Pão, hambúrguer, presunto, mussarela, bacon, tomate, alface, milho e batata palha."},
+        {"nome": "X Calabresa", "precoCentavos": 1800, "descricao": "Pão, hambúrguer, presunto, mussarela, calabresa, tomate, alface, milho e batata palha."},
+        {"nome": "X Frango", "precoCentavos": 1800, "descricao": "Pão, hambúrguer, presunto, mussarela, frango, catupiry, tomate, alface, milho e batata palha."},
+        {"nome": "X Egg", "precoCentavos": 1600, "descricao": "Pão, hambúrguer, presunto, mussarela, ovo, tomate, alface, milho e batata palha."},
+        {"nome": "X Tudo", "precoCentavos": 2200, "descricao": "Pão, hambúrguer, presunto, mussarela, bacon, calabresa, frango, catupiry, ovo, salsicha, tomate, alface, milho e batata palha."},
+        {"nome": "X Preferido", "precoCentavos": 2600, "descricao": "Pão, 2 hambúrgueres, 2 presuntos, 2 mussarelas, bacon, calabresa, frango, catupiry, 2 ovos, 2 salsichas, tomate, alface, cebola, milho e batata palha."},
+        {"nome": "X Corneta", "precoCentavos": 1600, "descricao": "Pão, 2 hambúrgueres, presunto, mussarela, tomate, alface, cebola, milho e batata palha."},
+        {"nome": "X Costela", "precoCentavos": 1700, "descricao": "Pão, costela, mussarela, tomate, alface, milho e batata palha."},
+        {"nome": "X Alcatra", "precoCentavos": 2000, "descricao": "Pão, alcatra, mussarela, tomate, alface, cebola, milho e batata palha."},
+        {"nome": "X Cala-Bacon", "precoCentavos": 1700, "descricao": "Pão, hambúrguer, presunto, mussarela, bacon, calabresa, tomate, pimentão, cebola, alface e milho."},
+        {"nome": "Cachorro Quente", "precoCentavos": 1400, "descricao": "Pão, salsicha, molho, presunto, mussarela, tomate, milho, alface e batata palha."},
+        {"nome": "Cachorro Quente Especial", "precoCentavos": 1700, "descricao": "Pão, 2 salsichas, molho, presunto, mussarela, bacon, calabresa, pimentão, cebola e batata palha."},
+        {"nome": "Dog Frango", "precoCentavos": 1800, "descricao": "Pão, salsicha, frango, catupiry, mussarela, tomate, milho, alface e batata palha."},
+        {"nome": "X Trevo", "precoCentavos": 1600, "descricao": "Pão, hambúrguer, salsicha, ovo, presunto, mussarela, tomate, milho, alface e batata palha."},
+        {"nome": "Dog Egg", "precoCentavos": 1600, "descricao": "Pão, salsicha, molho, ovo, presunto, mussarela, tomate, milho, alface e batata palha."},
+        {"nome": "Dog Parada", "precoCentavos": 1600, "descricao": "Pão, salsicha, molho, carne moída, purê, mussarela, tomate, milho, alface e batata palha."},
+        {"nome": "Dog Parada Especial", "precoCentavos": 2000, "descricao": "Pão, salsicha, molho, carne moída, purê, mussarela, bacon, calabresa, tomate, milho, alface e batata palha."},
+        {"nome": "X Strogonoff de Carne", "precoCentavos": 1800, "descricao": "Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de carne."},
+        {"nome": "X Strogonoff de Frango", "precoCentavos": 1800, "descricao": "Pão, mussarela, tomate, milho, alface, batata palha e strogonoff de frango."}
+      ]
+    },
+    {
+      "categoria": "Porções",
+      "produtos": [
+        {"nome": "Batata Frita", "precoCentavos": 2000},
+        {"nome": "Batata Frita com Calabresa", "precoCentavos": 2400},
+        {"nome": "Batata, Queijo e Bacon", "precoCentavos": 2700},
+        {"nome": "Batata, Queijo, Bacon, Calabresa e Cheddar", "precoCentavos": 3200},
+        {"nome": "Frango à Passarinho", "precoCentavos": 3000},
+        {"nome": "Calabresa Acebolada", "precoCentavos": 2800},
+        {"nome": "Calabresa e Polenta Frita", "precoCentavos": 3000},
+        {"nome": "Presunto e Queijo", "precoCentavos": 2500},
+        {"nome": "Salame", "precoCentavos": 2000},
+        {"nome": "Panceta e Mandioca", "precoCentavos": 3000},
+        {"nome": "Anéis de Cebola", "precoCentavos": 2500},
+        {"nome": "Sambiquira", "precoCentavos": 3000},
+        {"nome": "Lambari", "precoCentavos": 3800},
+        {"nome": "Queixinho da Tilápia", "precoCentavos": 2500},
+        {"nome": "Tilápia em Posta", "precoCentavos": 2500},
+        {"nome": "Filé de Tilápia", "precoCentavos": 3800},
+        {"nome": "Pacu", "precoCentavos": 3000},
+        {"nome": "Polenta", "precoCentavos": 2000},
+        {"nome": "Salada (Tomate, Alface e Cebola)", "precoCentavos": 1000},
+        {"nome": "Arroz", "precoCentavos": 1000},
+        {"nome": "Mandioca Frita", "precoCentavos": 1500},
+        {"nome": "Mandioca Frita e Bacon", "precoCentavos": 2000},
+        {"nome": "Costela Acebolada com Mandioca", "precoCentavos": 4500},
+        {"nome": "Alcatra Acebolada e Pão Torrado", "precoCentavos": 4800},
+        {"nome": "Alcatra, Batata, Calabresa e Mandioca", "precoCentavos": 5500},
+        {"nome": "Filé de Tilápia, Panceta, Polenta e Anéis de Cebola", "precoCentavos": 6000}
+      ]
+    },
+    {
+      "categoria": "Sucos",
+      "produtos": [
+        {"nome": "Suco de Abacaxi (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Abacaxi (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Abacaxi com Hortelã (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Abacaxi com Hortelã (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Acerola (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Acerola (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Coco (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Coco (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Morango (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Morango (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Maracujá (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Maracujá (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Tangerina (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Tangerina (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Frutas Vermelhas (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Frutas Vermelhas (Jarra)", "precoCentavos": 2000},
+        {"nome": "Suco de Uva (Copo)", "precoCentavos": 1000},
+        {"nome": "Suco de Uva (Jarra)", "precoCentavos": 2000}
+      ]
+    },
+    {
+      "categoria": "Batidinhas",
+      "produtos": [
+        {"nome": "Batidinha de Abacaxi", "precoCentavos": 1000},
+        {"nome": "Batidinha de Morango", "precoCentavos": 1000},
+        {"nome": "Batidinha de Maracujá", "precoCentavos": 1200},
+        {"nome": "Batidinha de Vinho", "precoCentavos": 1200},
+        {"nome": "Caipirinha", "precoCentavos": 1200}
+      ]
+    },
+    {
+      "categoria": "Refrigerantes",
+      "produtos": [
+        {"nome": "Conquista 2L", "precoCentavos": 800},
+        {"nome": "Tropí Cola 2L", "precoCentavos": 900},
+        {"nome": "Fanta 2L", "precoCentavos": 1200},
+        {"nome": "Fanta 600ml", "precoCentavos": 700},
+        {"nome": "Fanta Lata", "precoCentavos": 500},
+        {"nome": "Coca-Cola 2L", "precoCentavos": 1500},
+        {"nome": "Coca-Cola 1L", "precoCentavos": 800},
+        {"nome": "Coca-Cola Lata", "precoCentavos": 500},
+        {"nome": "Refri Mini 200ml", "precoCentavos": 300}
+      ]
+    },
+    {
+      "categoria": "Cervejas",
+      "produtos": [
+        {"nome": "Conti Lata", "precoCentavos": 400},
+        {"nome": "Conti Litrinho Azul", "precoCentavos": 300},
+        {"nome": "Brahma Lata", "precoCentavos": 500},
+        {"nome": "Brahma Litrinho", "precoCentavos": 400},
+        {"nome": "Brahma Garrafa", "precoCentavos": 900},
+        {"nome": "Skol Lata", "precoCentavos": 500},
+        {"nome": "Skol Litrinho", "precoCentavos": 400},
+        {"nome": "Skol Garrafa", "precoCentavos": 1000},
+        {"nome": "Original Garrafa", "precoCentavos": 1200},
+        {"nome": "Original Lata", "precoCentavos": 600},
+        {"nome": "Antarctica Garrafa", "precoCentavos": 1000},
+        {"nome": "Antarctica Lata", "precoCentavos": 500}
+      ]
+    }
+  ],
+  "adicionais": [
+    {"nome": "Bacon", "precoCentavos": 300, "categorias": ["Lanches"]},
+    {"nome": "Calabresa", "precoCentavos": 300, "categorias": ["Lanches"]},
+    {"nome": "Frango", "precoCentavos": 300, "categorias": ["Lanches"]},
+    {"nome": "Hambúrguer", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Catupiry", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Cheddar", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Salsicha", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Ovo", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Mussarela", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Presunto", "precoCentavos": 200, "categorias": ["Lanches"]},
+    {"nome": "Cheddar (porção)", "precoCentavos": 500, "categorias": ["Porções"], "exceto": ["Salada (Tomate, Alface e Cebola)", "Arroz"]}
+  ]
+}

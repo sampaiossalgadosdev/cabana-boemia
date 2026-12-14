@@ -257,6 +257,7 @@ model Usuario {
   desvinculosTelefone        DesvinculoTelefone[]
   agorasCriados              Agora[]                @relation("AgoraCriadoPor")
   agorasRemovidos            Agora[]                @relation("AgoraRemovidoPor")
+  versoesAppAlteradas        VersaoApp[]
 
   @@index([lojaId])
 }
@@ -1899,6 +1900,36 @@ model ConfiguracaoPlataforma {
   /// Anúncio em tela cheia depois do pedido: segundos até o X ficar clicável (1 a 15, CHECK).
   anuncioTelaCheiaSegundos    Int       @default(3)
   atualizadoEm                DateTime  @updatedAt
+}
+
+/// Controle de atualizações do app (uma linha por plataforma, criadas pela migration em SILENCIOSA).
+/// O ADMIN escolhe o modo; o app compara o PRÓPRIO NÚMERO DE BUILD (versionCode/buildNumber) com o
+/// mínimo (abaixo dele, bloqueia na OBRIGATORIA) e o mais recente (abaixo dele, aviso opcional).
+/// Regras em shared/src/atualizacao.js; CHECKs na migration.
+enum PlataformaApp {
+  ANDROID
+  IOS
+}
+
+enum ModoAtualizacao {
+  SILENCIOSA
+  OPCIONAL
+  OBRIGATORIA
+}
+
+model VersaoApp {
+  plataforma      PlataformaApp   @id
+  modo            ModoAtualizacao @default(SILENCIOSA)
+  buildMinimo     Int?
+  buildRecente    Int?
+  /// Complemento do texto padrão da tela (nunca substitui o título).
+  mensagem        String?         @db.VarChar(200)
+  /// Só no IOS: o número do app na App Store (o link da loja).
+  appStoreId      String?         @db.VarChar(12)
+  atualizadoEm    DateTime        @default(now()) @updatedAt
+  atualizadoPorId Int?
+
+  atualizadoPor Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: SetNull)
 }
 
 /// Tabela de bairros do Taaki: a taxa de TODAS as lojas com entregador do Taaki (modoEntrega

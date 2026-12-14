@@ -1,0 +1,74 @@
+# O que NÃO vai para o EAS Build (o envio do `eas build`, que sai da raiz do repositório).
+#
+# Com este arquivo o EAS ignora TODOS os .gitignore (o da raiz e o app/.gitignore): as regras
+# deles estão copiadas abaixo. Mudou um .gitignore? Copie a mudança para cá também.
+# Regra também vale para arquivo versionado: o que casar aqui é apagado da cópia enviada.
+# Não excluir os workspaces (api, pdv, retaguarda, site, shared, garcom): o `npm ci` do EAS
+# roda na raiz com o package-lock.json do monorepo inteiro e falha sem eles.
+# Conferir o envio: (na pasta app/)
+#   npx eas-cli@latest build:inspect -p android --profile production --stage archive --output <pasta> --force
+
+# ---- Só nesta máquina, fora do build ----
+# Prints e gravações dos testes no aparelho (centenas de MB).
+testes-aparelho/
+# Anotações locais de segurança.
+docs/seguranca/
+# Arquivos soltos na raiz (logos e imagens recebidas, por exemplo). As logos usadas pelo
+# sistema ficam em shared/assets e api/prisma.
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.pdf
+/*.zip
+# Artefatos de build baixados.
+*.apk
+*.aab
+
+# ---- Cópia do .gitignore da raiz ----
+node_modules/
+.env
+# .env.railway e afins têm segredos; só o .env.example é versionado.
+.env.*
+!.env.example
+dist/
+out/
+
+# Builds copiados para a API pelo npm run build da raiz.
+api/public/
+
+# Ícone gerado da logo pelo npm run dist -w pdv.
+pdv/recursos/icon.png
+
+# Prints de testes manuais (Chrome headless / PDV), só locais.
+prints-teste/
+
+# Ícones do PWA gerados da logo pelo dev/build do site (site/scripts/gerar-icones.mjs).
+site/public/icones/
+
+# Resultados gerados pelos testes e roteiros da auditoria.
+api/auditoria/resultados/
+
+# ---- Cópia do app/.gitignore (com o caminho app/ na frente) ----
+app/**/node_modules/
+app/**/.expo/
+app/**/dist/
+app/**/web-build/
+app/**/expo-env.d.ts
+app/**/.kotlin/
+app/**/*.orig.*
+app/**/*.jks
+app/**/*.p8
+app/**/*.p12
+app/**/*.key
+app/**/*.mobileprovision
+app/**/.metro-health-check*
+app/**/npm-debug.*
+app/**/yarn-debug.*
+app/**/yarn-error.*
+app/**/.DS_Store
+app/**/*.pem
+app/**/.env*.local
+app/**/*.tsbuildinfo
+/app/ios
+/app/android

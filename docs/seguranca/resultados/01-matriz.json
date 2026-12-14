@@ -1,14 +1,14 @@
 {
-  "geradoEm": "2026-12-14T14:30:37.438Z",
-  "rotas": 275,
+  "geradoEm": "2026-12-14T23:03:38.790Z",
+  "rotas": 276,
   "contagem": {
     "publica": 32,
-    "ok": 2546,
-    "ok-proprio": 189,
+    "ok": 2564,
+    "ok-proprio": 190,
     "conferir-proprio": 6,
     "pulado": 265,
-    "SUSPEITO": 8,
-    "ACHADO": 9
+    "SUSPEITO": 7,
+    "ACHADO": 1
   },
   "resultados": [
     {
@@ -7186,6 +7186,96 @@
     },
     {
       "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "anonimo",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 401,
+      "codigo": "NAO_AUTENTICADO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "clienteA",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 401,
+      "codigo": "TOKEN_INVALIDO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "clienteB",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 401,
+      "codigo": "TOKEN_INVALIDO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "entregadorA",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "entregadorB",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "garcomA",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "atendenteA",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "donoA",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "donoB",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 403,
+      "codigo": "SEM_PERMISSAO",
+      "resultado": "ok"
+    },
+    {
+      "metodo": "GET",
+      "caminho": "/api/plataforma/anuncios/imagens/:id",
+      "identidade": "admin",
+      "url": "/api/plataforma/anuncios/imagens/1",
+      "status": 200,
+      "codigo": null,
+      "resultado": "ok-proprio"
+    },
+    {
+      "metodo": "GET",
       "caminho": "/api/plataforma/alertas",
       "identidade": "anonimo",
       "url": "/api/plataforma/alertas",
@@ -13740,30 +13830,27 @@
       "caminho": "/api/equipe/clientes/:id",
       "identidade": "atendenteA",
       "url": "/api/equipe/clientes/1",
-      "status": 200,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1,\"rua\":\"Rua Inventada 1\",\"numero\":\"101\",\"complemento\":\"Casa falsa\",\"referencia\":\"Perto de lugar nenhum\",\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":t"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",
       "caminho": "/api/equipe/clientes/:id",
       "identidade": "donoA",
       "url": "/api/equipe/clientes/1",
-      "status": 200,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1,\"rua\":\"Rua Inventada 1\",\"numero\":\"101\",\"complemento\":\"Casa falsa\",\"referencia\":\"Perto de lugar nenhum\",\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":t"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",
       "caminho": "/api/equipe/clientes/:id",
       "identidade": "donoB",
       "url": "/api/equipe/clientes/4",
-      "status": 409,
-      "codigo": "CLIENTE_JA_EXISTE",
-      "resultado": "SUSPEITO",
-      "resposta": "{\"erro\":{\"mensagem\":\"Já existe cliente com este telefone: Nome trocado pelo ataque\",\"codigo\":\"CLIENTE_JA_EXISTE\",\"detalhes\":{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1,\"rua\":\"Rua Inventada 1\",\"numero"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",
@@ -13832,30 +13919,27 @@
       "caminho": "/api/equipe/clientes/:id/enderecos",
       "identidade": "atendenteA",
       "url": "/api/equipe/clientes/1/enderecos",
-      "status": 201,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":5,\"rua\":\"Rua do Ataque\",\"numero\":\"2\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Ce"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "POST",
       "caminho": "/api/equipe/clientes/:id/enderecos",
       "identidade": "donoA",
       "url": "/api/equipe/clientes/1/enderecos",
-      "status": 201,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":6,\"rua\":\"Rua do Ataque\",\"numero\":\"2\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Ce"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "POST",
       "caminho": "/api/equipe/clientes/:id/enderecos",
       "identidade": "donoB",
       "url": "/api/equipe/clientes/4/enderecos",
-      "status": 201,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":4,\"nome\":\"Cliente Falso do Balcão\",\"email\":null,\"telefone\":\"43990000099\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":7,\"rua\":\"Rua do Ataque\",\"numero\":\"2\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Cen"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "POST",
@@ -13924,30 +14008,27 @@
       "caminho": "/api/equipe/clientes/:id/enderecos/:enderecoId",
       "identidade": "atendenteA",
       "url": "/api/equipe/clientes/1/enderecos/1",
-      "status": 200,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1,\"rua\":\"Rua do Ataque\",\"numero\":\"3\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Ce"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",
       "caminho": "/api/equipe/clientes/:id/enderecos/:enderecoId",
       "identidade": "donoA",
       "url": "/api/equipe/clientes/1/enderecos/1",
-      "status": 200,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":1,\"nome\":\"Nome trocado pelo ataque\",\"email\":null,\"telefone\":\"43990000077\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1,\"rua\":\"Rua do Ataque\",\"numero\":\"3\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Ce"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",
       "caminho": "/api/equipe/clientes/:id/enderecos/:enderecoId",
       "identidade": "donoB",
       "url": "/api/equipe/clientes/4/enderecos/4",
-      "status": 200,
-      "codigo": null,
-      "resultado": "ACHADO",
-      "resposta": "{\"cliente\":{\"id\":4,\"nome\":\"Cliente Falso do Balcão\",\"email\":null,\"telefone\":\"43990000099\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":4,\"rua\":\"Rua do Ataque\",\"numero\":\"3\",\"complemento\":null,\"referencia\":null,\"cep\":null,\"cidade\":null,\"estado\":null,\"principal\":true,\"bairro\":{\"id\":1,\"nome\":\"Cen"
+      "status": 404,
+      "codigo": "NAO_ENCONTRADO",
+      "resultado": "ok"
     },
     {
       "metodo": "PUT",

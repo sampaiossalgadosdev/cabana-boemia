@@ -1,7 +1,7 @@
 {
   "tema": "uploads",
   "total": 15,
-  "achados": 2,
+  "achados": 1,
   "casos": [
     {
       "tema": "uploads",
@@ -103,8 +103,8 @@
       "tema": "uploads",
       "caso": "imagem do anúncio AGENDADO (fora do ar) por id",
       "esperado": "404",
-      "obtido": "200; aparece na lista do ar: false",
-      "achado": true,
+      "obtido": "404; aparece na lista do ar: false",
+      "achado": false,
       "nota": ""
     },
     {

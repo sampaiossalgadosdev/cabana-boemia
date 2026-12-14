@@ -111,7 +111,7 @@
       "tema": "estados",
       "caso": "recusa com estorno disparada 3 vezes ao mesmo tempo",
       "esperado": "1 estorno",
-      "obtido": "200/409/409; refunds 1",
+      "obtido": "409/200/409; refunds 1",
       "achado": false,
       "nota": ""
     }

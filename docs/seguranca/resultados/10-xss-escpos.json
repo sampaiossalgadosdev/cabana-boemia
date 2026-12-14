@@ -55,7 +55,7 @@
       "tema": "xss-escpos",
       "caso": "link de anúncio \"https://x.example/\u0000\"",
       "esperado": "só https válido",
-      "obtido": "500 ERRO_INTERNO",
+      "obtido": "400 JSON_INVALIDO",
       "achado": false,
       "nota": ""
     },

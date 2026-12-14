@@ -1,7 +1,7 @@
 {
   "tema": "socket",
   "total": 23,
-  "achados": 3,
+  "achados": 0,
   "casos": [
     {
       "tema": "socket",
@@ -157,33 +157,33 @@
     },
     {
       "tema": "socket",
-      "caso": "GHSA-v775 (engine.io < 6.6.12): 1 requisição de upgrade + RST, sem login",
+      "caso": "GHSA-v775 (engine.io < 6.6.12): upgrade + RST, sem login, 20 vezes seguidas",
       "esperado": "processo continua",
-      "obtido": "PROCESSO MORREU (código 1): Unhandled 'error' event\r",
-      "achado": true,
+      "obtido": "continua vivo: aguentou 20 de 20; /api/health depois: 200",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "socket",
       "caso": "GHSA-c8pq (engine.io < 6.6.13): 8 POSTs de polling com 200 mil pedaços de 1 byte, sem login",
       "esperado": "413 sem crescer memória",
-      "obtido": "status [200,200,200,200,200,200,200,200], RSS 0→255 MB em 3634 ms, vivo=true",
-      "achado": true,
+      "obtido": "status [\"erro\",\"erro\",\"erro\",\"erro\",\"erro\",\"erro\",\"erro\",\"erro\"], RSS 113→126 MB em 449 ms, vivo=true",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "socket",
       "caso": "GHSA-37g9 (ws < 8.23.0): pings por 15 s sem ler os pongs, sem login",
       "esperado": "conexão encerrada, memória estável",
-      "obtido": "636000 pings, RSS 0→528 MB, conexão aberta=false, vivo=false",
-      "achado": true,
+      "obtido": "2000 pings, RSS 113→114 MB, conexão aberta=false, vivo=true",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "socket",
       "caso": "2000 conexões websocket anônimas sem CONNECT (de um IP só)",
       "esperado": "limite por IP ou recusa",
-      "obtido": "1784 abertas, RSS 0→152 MB, vivo=true",
+      "obtido": "1752 abertas, RSS 113→148 MB, vivo=true",
       "achado": false,
       "nota": "o engine.io aceita e mantém até o connectTimeout (45 s) sem autenticar; não há limite por IP"
     }

@@ -7,7 +7,7 @@
       "tema": "login-tempo",
       "caso": "tempo intercalado: existente x inexistente (mediana de 30)",
       "esperado": "diferença < 50 ms",
-      "obtido": "447 ms x 424 ms",
+      "obtido": "4 ms x 5 ms",
       "achado": false,
       "nota": ""
     }

@@ -1,7 +1,7 @@
 {
   "tema": "ids-no-corpo",
   "total": 14,
-  "achados": 1,
+  "achados": 0,
   "casos": [
     {
       "tema": "ids-no-corpo",
@@ -95,7 +95,7 @@
       "tema": "ids-no-corpo",
       "caso": "PDV: pedido do cliente 1 com o endereço do cliente 2",
       "esperado": "422 ENDERECO_INVALIDO",
-      "obtido": "422 ENDERECO_INVALIDO",
+      "obtido": "422 CLIENTE_INVALIDO",
       "achado": false,
       "nota": ""
     },
@@ -103,15 +103,15 @@
       "tema": "ids-no-corpo",
       "caso": "PDV: pedido para um cliente que nunca comprou na loja (só pelo id)",
       "esperado": "documentar (mesma raiz dos clientes)",
-      "obtido": "201; endereço no pedido: sim",
-      "achado": true,
+      "obtido": "422 CLIENTE_INVALIDO; endereço no pedido: não",
+      "achado": false,
       "nota": "com o id sequencial de qualquer cliente, a loja cria um pedido e lê o endereço dele no pedido devolvido"
     },
     {
       "tema": "ids-no-corpo",
       "caso": "chave de idempotência de um pedido da loja B usada pela loja A",
       "esperado": "409 CHAVE_EM_USO (sem devolver o pedido de B)",
-      "obtido": "409 CHAVE_EM_USO ",
+      "obtido": "422 CLIENTE_INVALIDO ",
       "achado": false,
       "nota": ""
     }

@@ -1,7 +1,7 @@
 {
   "tema": "entrada",
   "total": 37,
-  "achados": 10,
+  "achados": 0,
   "casos": [
     {
       "tema": "entrada",
@@ -31,47 +31,47 @@
       "tema": "entrada",
       "caso": "byte nulo em PUT /cliente/me",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "byte nulo em POST /cliente/enderecos",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "byte nulo em POST /equipe/comandas",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "byte nulo em POST /equipe/clientes",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "byte nulo em POST /retaguarda/categorias",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "byte nulo em POST /publico/agora/1/denuncias",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "404 NAO_ENCONTRADO",
+      "obtido": "400 JSON_INVALIDO",
       "achado": false,
       "nota": ""
     },
@@ -175,47 +175,47 @@
       "tema": "entrada",
       "caso": "par substituto solto em PUT /cliente/me",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "par substituto solto em POST /cliente/enderecos",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "par substituto solto em POST /equipe/comandas",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "par substituto solto em POST /equipe/clientes",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "par substituto solto em POST /retaguarda/categorias",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "500 ERRO_INTERNO",
-      "achado": true,
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "entrada",
       "caso": "par substituto solto em POST /publico/agora/1/denuncias",
       "esperado": "2xx ou 400 (nunca 500)",
-      "obtido": "404 NAO_ENCONTRADO",
+      "obtido": "400 JSON_INVALIDO",
       "achado": false,
       "nota": ""
     },
@@ -231,7 +231,7 @@
       "tema": "entrada",
       "caso": "JSON com 40 mil níveis de aninhamento (80 KB)",
       "esperado": "400/413 rápido",
-      "obtido": "400 VALIDACAO em 19 ms",
+      "obtido": "400 JSON_INVALIDO em 7 ms",
       "achado": false,
       "nota": ""
     },
@@ -295,7 +295,7 @@
       "tema": "entrada",
       "caso": "linhas no log de erro durante o ataque",
       "esperado": "documentar",
-      "obtido": "10 (ver 09-entrada-erros-log.txt)",
+      "obtido": "0 (ver 09-entrada-erros-log.txt)",
       "achado": false,
       "nota": ""
     }

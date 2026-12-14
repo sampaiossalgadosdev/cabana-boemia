@@ -1,7 +1,7 @@
 {
   "tema": "dinheiro",
   "total": 33,
-  "achados": 2,
+  "achados": 1,
   "casos": [
     {
       "tema": "dinheiro",
@@ -255,15 +255,15 @@
       "tema": "dinheiro",
       "caso": "estoque preso: Pix nunca pagos de uma conta (sem limite de pedidos)",
       "esperado": "limite de pedidos pendentes por cliente",
-      "obtido": "4 pedidos Pix pendentes; pão da loja B 495→95; X-Falso no cardápio: true",
-      "achado": true,
+      "obtido": "1 pedidos Pix pendentes; pão da loja B 495→395; X-Falso no cardápio: true",
+      "achado": false,
       "nota": "cada Pix pendente segura o estoque por 15 min e o cliente pode repetir; o produto some da vitrine para todos"
     },
     {
       "tema": "dinheiro",
       "caso": "cancelamento com estorno disparado 3 vezes ao mesmo tempo (loja 2x + cliente)",
       "esperado": "1 estorno",
-      "obtido": "respostas 200/409/409; estornos no banco 1; chamadas de refund ao MP 1",
+      "obtido": "respostas 409/200/409; estornos no banco 1; chamadas de refund ao MP 1",
       "achado": false,
       "nota": ""
     }

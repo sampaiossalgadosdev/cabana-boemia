@@ -145,22 +145,33 @@ async function iniciarFilho() {
   const morreu = new Promise((ok) => proc.on('exit', (code, sinal) => ok({ code, sinal })));
   for (let i = 0; i < 200 && !porta; i++) await esperar(100);
   if (!porta) throw new Error(`filho não subiu: ${saida.slice(0, 500)}`);
+  // Espera a primeira medição de memória: sem isso o "antes" dos ataques saía 0 e a "diferença" era o
+  // tamanho do servidor parado (falso achado na Fase 3).
+  for (let i = 0; i < 40 && !pico; i++) await esperar(100);
   return { proc, porta, morreu, pico: () => pico, erros: () => saida, vivo: () => proc.exitCode === null && proc.signalCode === null };
 }
 const parar = (f) => f.vivo() && f.proc.kill();
 
 if (!process.argv.includes('--so-auth')) {
   // B1. GHSA-v775-f652-7rv6: upgrade num caminho que não é do engine.io + RST antes de 1 s.
+  // Repetido 20 vezes seguidas no MESMO servidor (antes da correção, a 1ª já derrubava: 5 de 5 no fp-check).
   let f = await iniciarFilho();
-  const sock = net.connect(f.porta, '127.0.0.1', () => {
-    sock.write('GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
-    setTimeout(() => sock.resetAndDestroy(), 10);
-  });
-  sock.on('error', () => {});
-  const fim = await Promise.race([f.morreu, esperar(3000).then(() => null)]);
-  p.registrar('GHSA-v775 (engine.io < 6.6.12): 1 requisição de upgrade + RST, sem login', {
-    esperado: 'processo continua', obtido: fim ? `PROCESSO MORREU (código ${fim.code}): ${f.erros().match(/Unhandled 'error' event[^\n]*|ECONNRESET[^\n]*/)?.[0] ?? ''}` : 'continua vivo',
-    achado: !!fim,
+  const RODADAS_V775 = 20;
+  let fim = null;
+  let aguentou = 0;
+  for (let k = 0; k < RODADAS_V775 && !fim; k++) {
+    const sock = net.connect(f.porta, '127.0.0.1', () => {
+      sock.write('GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      setTimeout(() => sock.resetAndDestroy(), 10);
+    });
+    sock.on('error', () => {});
+    fim = await Promise.race([f.morreu, esperar(1500).then(() => null)]);
+    if (!fim) aguentou++;
+  }
+  const saude = fim ? null : await fetch(`http://127.0.0.1:${f.porta}/api/health`).then((x) => x.status).catch(() => 'erro');
+  p.registrar(`GHSA-v775 (engine.io < 6.6.12): upgrade + RST, sem login, ${RODADAS_V775} vezes seguidas`, {
+    esperado: 'processo continua', obtido: fim ? `PROCESSO MORREU na ${aguentou + 1}ª (código ${fim.code}): ${f.erros().match(/Unhandled 'error' event[^\n]*|ECONNRESET[^\n]*/)?.[0] ?? ''}` : `continua vivo: aguentou ${aguentou} de ${RODADAS_V775}; /api/health depois: ${saude}`,
+    achado: !!fim || saude !== 200,
   });
   parar(f);
 

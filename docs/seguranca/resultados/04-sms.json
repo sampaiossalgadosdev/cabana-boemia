@@ -1,7 +1,7 @@
 {
   "tema": "sms",
-  "total": 15,
-  "achados": 5,
+  "total": 16,
+  "achados": 1,
   "casos": [
     {
       "tema": "sms",
@@ -61,10 +61,18 @@
     },
     {
       "tema": "sms",
+      "caso": "cota dos números novos esgotada: cliente com conta verificada ainda recebe o código",
+      "esperado": "200",
+      "obtido": 200,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
       "caso": "cota global por hora esgotada por um atacante",
       "esperado": "documentar",
-      "obtido": "60 SMS com 6 IPs; cliente legítimo depois: HTTP 503 SMS_INDISPONIVEL; alertas SMS_LIMITE: 1",
-      "achado": true,
+      "obtido": "40 SMS com 20 IPs; número novo depois: HTTP 503 SMS_INDISPONIVEL; alertas SMS_LIMITE: 1",
+      "achado": false,
       "nota": "com 10 por IP/hora: 6 IPs travam a hora; a cota do dia (300) cai com 2 IPs em 15 h (ou 6 IPs em 5 h). Ninguém mais entra nem verifica o telefone até virar o período."
     },
     {
@@ -87,9 +95,9 @@
       "tema": "sms",
       "caso": "revisor: qualquer conta Google que saiba o código fica DONA da conta do revisor (fusão)",
       "esperado": "documentar",
-      "obtido": "200 unificada=true",
+      "obtido": "422 unificada=false",
       "achado": false,
-      "nota": "a conta do revisor passa a ter o Google do atacante; o revisor continua entrando pelo celular (conta compartilhada)"
+      "nota": ""
     },
     {
       "tema": "sms",
@@ -102,25 +110,25 @@
     {
       "tema": "sms",
       "caso": "PUT /cliente/me revela se um celular tem conta (409 x 200)",
-      "esperado": "resposta igual / limitada",
-      "obtido": "com conta: 409; sem conta: 200; 100 sondagens sem 429 em 1320 ms: 100",
-      "achado": true,
+      "esperado": "resposta igual / limitada (B2: 5 números por hora)",
+      "obtido": "com conta: 409; sem conta: 200; de 100 sondagens, sem 429 em 498 ms: 2",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "sms",
-      "caso": "POST /equipe/clientes com telefone existente devolve o cadastro de outra loja/plataforma",
-      "esperado": "sem dados pessoais",
-      "obtido": "409 {\"cliente\":{\"id\":1,\"nome\":\"Cliente Falso Um\",\"email\":\"cliente1@seguranca.invalid\",\"telefone\":\"43990000001\",\"observacao\":null,\"doSite\":false,\"enderecos\":[{\"id\":1",
-      "achado": true,
+      "caso": "POST /equipe/clientes com telefone de cliente que não é da loja devolve o cadastro",
+      "esperado": "409 só com o nome, sem e-mail nem endereços, mensagem sem dados",
+      "obtido": "409 Já existe cliente com este telefone. {\"id\":1,\"nome\":\"Cliente Falso Um\",\"email\":null,\"telefone\":\"43990000001\",\"observacao\":null,\"doSite\":true,\"enderecos\":[]}",
+      "achado": false,
       "nota": ""
     },
     {
       "tema": "sms",
       "caso": "GET /equipe/clientes busca na base INTEIRA da plataforma",
       "esperado": "só clientes da loja",
-      "obtido": "200, 4 clientes, com endereço: 4",
-      "achado": true,
+      "obtido": "200, 3 clientes, com endereço: 3",
+      "achado": false,
       "nota": ""
     }
   ]

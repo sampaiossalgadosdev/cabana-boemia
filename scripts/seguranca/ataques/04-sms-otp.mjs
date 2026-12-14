@@ -23,7 +23,10 @@ const env = {
   PHONE_REVISOR: `${REVISOR.telefone}:${REVISOR.codigo}`,
 };
 const verificador = () => criarVerificadorTelefone(env, { fetch: comtele.fetch });
-await prisma.usoSms.deleteMany({});
+// Limites do celular e cota de SMS ficam no banco (LimiteTaxa, UsoSms) desde a correção do M1: zerados
+// antes de cada fase, para uma fase não herdar o bloqueio da anterior (antes, o servidor novo zerava a memória).
+const zerarLimites = async () => { await prisma.usoSms.deleteMany({}); await prisma.limiteTaxa.deleteMany({}); };
+await zerarLimites();
 
 // Celulares válidos inventados (DDD 43, começa com 9). n distinto por caso.
 const cel = (n) => `+55439${String(70000000 + n).padStart(8, '0')}`;
@@ -31,6 +34,7 @@ const ip = (n) => ({ 'x-forwarded-for': `198.51.100.${n % 250}` });
 const codigoEnviado = (tel) => [...comtele.envios].reverse().find((e) => e.corpo.receivers?.[0]?.endsWith(tel.slice(-11)))?.corpo.message.match(/\d{6}/)?.[0];
 
 // ── 1. Força bruta do código, respeitando os 5 por número; tentativas em paralelo ──
+await zerarLimites();
 let s = await subirApi({ log: false, verificadorTelefone: verificador() });
 let tel = cel(1);
 let r = await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telefone: tel } });
@@ -48,6 +52,7 @@ p.registrar('código certo depois de 5 errados (limite em memória da rota)', { 
 await s.fechar();
 
 // Sem o limite em memória (simula o reinício/deploy que zera os contadores): o banco segura as 5?
+await zerarLimites();
 s = await subirApi({ log: false, verificadorTelefone: verificador(), limitesTelefone: { errosPorNumero: 10_000, enviosPorIp: 10_000 }, limiteAuthCliente: 10_000 });
 tel = cel(2);
 await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telefone: tel } });
@@ -69,6 +74,7 @@ const r2 = await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telef
 p.registrar('reenvio antes de 60 s para o mesmo número', { esperado: '429 AGUARDE_REENVIO', obtido: `${r.status}/${r2.status} ${r2.corpo?.erro?.codigo ?? ''}`, achado: r2.status === 200 });
 await s.fechar();
 
+await zerarLimites();
 s = await subirApi({ log: false, verificadorTelefone: verificador() });
 let passouSemXff = 0;
 for (let i = 0; i < 12; i++) {
@@ -87,7 +93,7 @@ p.registrar('limite por IP com X-Forwarded-For forjado (trust proxy = 1)', {
 });
 
 // ── 3. Esgotar a cota global (60/h) e medir quantos IPs bastam ──
-await prisma.usoSms.deleteMany({});
+await zerarLimites();
 let enviados = 0;
 let ipsUsados = 0;
 for (let i = 0; enviados < 60 && i < 200; i++) {
@@ -97,15 +103,21 @@ for (let i = 0; enviados < 60 && i < 200; i++) {
 }
 r = await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telefone: cel(9999) }, headers: ip(240) });
 const alerta = await prisma.alertaPlataforma.count({ where: { tipo: 'SMS_LIMITE' } });
+// Desde a correção do M1, números sem conta verificada só usam 2/3 da cota: quem já tem conta continua entrando.
+const comConta = await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telefone: CLIENTES.A.telefone }, headers: ip(241) });
+p.registrar('cota dos números novos esgotada: cliente com conta verificada ainda recebe o código', {
+  esperado: '200', obtido: comConta.status, achado: comConta.status !== 200,
+});
 p.registrar('cota global por hora esgotada por um atacante', {
-  esperado: 'documentar', obtido: `${enviados} SMS com ${ipsUsados} IPs; cliente legítimo depois: HTTP ${r.status} ${r.corpo?.erro?.codigo ?? ''}; alertas SMS_LIMITE: ${alerta}`,
-  achado: r.status === 503,
+  esperado: 'documentar', obtido: `${enviados} SMS com ${ipsUsados} IPs; número novo depois: HTTP ${r.status} ${r.corpo?.erro?.codigo ?? ''}; alertas SMS_LIMITE: ${alerta}`,
+  // Achado só se o atacante gasta a cota inteira (a de quem já tem conta inclusive).
+  achado: enviados >= 60,
   nota: 'com 10 por IP/hora: 6 IPs travam a hora; a cota do dia (300) cai com 2 IPs em 15 h (ou 6 IPs em 5 h). Ninguém mais entra nem verifica o telefone até virar o período.',
 });
 await s.fechar();
 
 // ── 4. PHONE_REVISOR ──
-await prisma.usoSms.deleteMany({});
+await zerarLimites();
 s = await subirApi({ log: false, verificadorTelefone: verificador() });
 const antesEnvios = comtele.envios.length;
 r = await s.api('POST', '/cliente/auth/telefone/enviar', { corpo: { telefone: REVISOR.telefone } });
@@ -125,6 +137,7 @@ p.registrar('revisor: conta normal de cliente (pode fazer pedido real)', { esper
 
 // ── 5. Enumeração de telefones (verificador do modo test, para entrar com os clientes do seed) ──
 await s.fechar();
+await zerarLimites();
 s = await subirApi({ log: false });
 const { ids } = await entrarTodos(s);
 const meC = await s.api('GET', '/cliente/me', { token: ids.clienteA.token });
@@ -140,14 +153,16 @@ const t0 = Date.now();
 for (let i = 0; i < 100; i++) if ((await sondar(`439877${String(i).padStart(5, '0')}`)) !== 429) sondas++;
 await sondar(CLIENTES.C.telefone.slice(3));
 p.registrar('PUT /cliente/me revela se um celular tem conta (409 x 200)', {
-  esperado: 'resposta igual / limitada', obtido: `com conta: ${sTem}; sem conta: ${sNao}; 100 sondagens sem 429 em ${Date.now() - t0} ms: ${sondas}`,
-  achado: sTem !== sNao,
+  esperado: 'resposta igual / limitada (B2: 5 números por hora)', obtido: `com conta: ${sTem}; sem conta: ${sNao}; de 100 sondagens, sem 429 em ${Date.now() - t0} ms: ${sondas}`,
+  achado: sTem !== sNao && sondas > 5,
 });
 void telOriginal;
-r = await s.api('POST', '/equipe/clientes', { token: ids.donoB.token, corpo: { nome: 'Qualquer', telefone: CLIENTES.A.telefone.slice(3) } });
-p.registrar('POST /equipe/clientes com telefone existente devolve o cadastro de outra loja/plataforma', {
-  esperado: 'sem dados pessoais', obtido: `${r.status} ${JSON.stringify(r.corpo?.erro?.detalhes ?? r.corpo).slice(0, 160)}`,
-  achado: r.status === 409 && !!r.corpo?.erro?.detalhes?.cliente?.enderecos,
+// O cliente A nunca pediu na loja A (seg-propria): para ela, só o nome (regra do A1).
+r = await s.api('POST', '/equipe/clientes', { token: ids.donoA.token, corpo: { nome: 'Qualquer', telefone: CLIENTES.A.telefone.slice(3) } });
+const dup = r.corpo?.erro?.detalhes?.cliente;
+p.registrar('POST /equipe/clientes com telefone de cliente que não é da loja devolve o cadastro', {
+  esperado: '409 só com o nome, sem e-mail nem endereços, mensagem sem dados', obtido: `${r.status} ${r.corpo?.erro?.mensagem} ${JSON.stringify(dup ?? r.corpo).slice(0, 160)}`,
+  achado: r.status === 409 && (Boolean(dup?.email) || (dup?.enderecos?.length ?? 0) > 0 || /Falso/.test(r.corpo?.erro?.mensagem ?? '')),
 });
 r = await s.api('GET', `/equipe/clientes?busca=${encodeURIComponent('Falso')}`, { token: ids.donoB.token });
 p.registrar('GET /equipe/clientes busca na base INTEIRA da plataforma', {

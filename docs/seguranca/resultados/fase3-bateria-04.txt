@@ -1,0 +1,4 @@
+04-sms-otp.mjs: 1 achado(s) em 16 casos. (10 s, código 0)
+
+Varredura dos logs (o que a API escreveu):
+  nada encontrado

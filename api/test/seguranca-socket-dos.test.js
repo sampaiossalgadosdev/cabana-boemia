@@ -43,7 +43,7 @@ test('engine.io e ws do runtime da API estão nas versões corrigidas', () => {
   const dirEngine = require.resolve('engine.io', { paths: [dirSocketIo] });
   const ws = versao('ws', dirEngine);
   assert.ok(maiorOuIgual(engine, '6.6.13'), `engine.io ${engine} < 6.6.13 (GHSA-v775, GHSA-c8pq)`);
-  assert.ok(maiorOuIgual(ws, '8.23.0'), `ws ${ws} < 8.23.0 (GHSA-37g9)`);
+  assert.ok(maiorOuIgual(ws, '8.23.2'), `ws ${ws} < 8.23.2 (GHSA-37g9; a versão do lockfile)`);
 });
 
 test('upgrade fora do caminho do Socket.IO seguido de RST não derruba o processo', async () => {
@@ -75,5 +75,17 @@ test('upgrade fora do caminho do Socket.IO seguido de RST não derruba o process
     process.off('uncaughtException', aoErro);
     io.close();
     await new Promise((ok) => servidor.close(() => ok()));
+  }
+});
+
+test('package-lock.json (o que o npm ci do Railway instala) tem engine.io e ws corrigidos', () => {
+  const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8'));
+  const engine = lock.packages['node_modules/engine.io']?.version;
+  const ws = lock.packages['node_modules/ws']?.version;
+  assert.ok(engine && maiorOuIgual(engine, '6.6.13'), `lockfile com engine.io ${engine} < 6.6.13`);
+  assert.ok(ws && maiorOuIgual(ws, '8.23.2'), `lockfile com ws ${ws} < 8.23.2`);
+  // O engine.io do socket.io não pode ter uma cópia própria (aninhada) com versão vulnerável.
+  for (const [k, v] of Object.entries(lock.packages)) {
+    if (/node_modules\/(socket\.io|engine\.io)\/node_modules\/(engine\.io|ws)$/.test(k)) assert.fail(`cópia aninhada ${k} ${v.version}`);
   }
 });

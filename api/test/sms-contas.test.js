@@ -406,10 +406,18 @@ describe('SMS e contas', { skip: semBancoDeTeste }, () => {
       assert.equal(r.status, 422, JSON.stringify(r.corpo));
       assert.equal(r.corpo.erro.codigo, 'TELEFONE_NAO_VERIFICADO');
     }
-    // O PDV continua lançando para o mesmo cliente sem verificação.
+    // O PDV continua lançando para o mesmo cliente sem verificação (acha pelo telefone completo e
+    // digita o endereço: o da conta do app só aparece para a loja depois de um pedido nela).
+    const achado = await api('GET', '/equipe/clientes?busca=43991230001', { token: tkDono });
+    assert.equal(achado.corpo.clientes[0].id, g.cliente.id);
+    const comEndereco = await api('POST', `/equipe/clientes/${g.cliente.id}/enderecos`, {
+      token: tkDono,
+      corpo: { rua: 'Rua do PDV', numero: '7', bairroId: g.endereco.bairroId ?? g.endereco.bairro?.id },
+    });
+    assert.equal(comEndereco.status, 201, JSON.stringify(comEndereco.corpo));
     const pdv = await api('POST', '/equipe/pedidos', {
       token: tkDono,
-      corpo: { clienteId: g.cliente.id, enderecoId: g.endereco.id, itens: [{ produtoId: produto.id, quantidade: 1 }], formaPagamento: 'PIX' },
+      corpo: { clienteId: g.cliente.id, enderecoId: comEndereco.corpo.cliente.enderecos[0].id, itens: [{ produtoId: produto.id, quantidade: 1 }], formaPagamento: 'PIX' },
     });
     assert.equal(pdv.status, 201, JSON.stringify(pdv.corpo));
 

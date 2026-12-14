@@ -511,9 +511,12 @@ describe('pedidos: transação, estoque atômico e preço do servidor', { skip: 
       assert.deepEqual(cardapio.corpo.freteGratis, { minimoCentavos: 4100 });
 
       const c = await novoCliente();
+      // Conta do site atendida pelo WhatsApp: a loja acha pelo telefone e digita o endereço.
+      const noPdv = await prisma.endereco.create({ data: { clienteId: c.cliente.id, lojaId: 1, rua: 'Rua das Flores', numero: '120', bairroId: centro.id, principal: true } });
+      await prisma.clienteLoja.create({ data: { clienteId: c.cliente.id, lojaId: 1 } });
       const r = await api('POST', '/equipe/pedidos', {
         token: tokenDono,
-        corpo: { clienteId: c.cliente.id, enderecoId: c.endereco.id, itens: [{ produtoId: p['X-Bacon'].id, quantidade: 3 }], formaPagamento: 'PIX' },
+        corpo: { clienteId: c.cliente.id, enderecoId: noPdv.id, itens: [{ produtoId: p['X-Bacon'].id, quantidade: 3 }], formaPagamento: 'PIX' },
       });
       assert.equal(r.status, 201, JSON.stringify(r.corpo));
       assert.equal(r.corpo.pedido.taxaEntregaCentavos, 0);

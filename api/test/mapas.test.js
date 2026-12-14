@@ -456,7 +456,9 @@ describe('mapas: serviço, endereço, pedido, loja e rotas (banco)', { skip: sem
   });
 
   test('pedido do PDV com endereço sem pino: sem distância; sem pino da loja também; comanda não calcula', async () => {
-    const semPino = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua G', numero: '3', bairroId: centro.id } });
+    // Endereço digitado pela loja no PDV (o PDV só usa os da loja ou os já usados em pedidos dela).
+    const semPino = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua G', numero: '3', bairroId: centro.id, lojaId: lojaCabana.id } });
+    await prisma.clienteLoja.upsert({ where: { clienteId_lojaId: { clienteId: cliente.id, lojaId: lojaCabana.id } }, create: { clienteId: cliente.id, lojaId: lojaCabana.id }, update: {} });
     const pedir = () =>
       api('POST', '/equipe/pedidos', {
         token: tk.ana,

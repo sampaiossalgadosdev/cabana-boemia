@@ -203,7 +203,8 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     const { gerarTokenCliente } = await import('../src/lib/tokens.js');
     const tel = `4397${String(300000 + ++seq * 17).slice(-6)}0`.slice(0, 11);
     const cliente = await prisma.cliente.create({
-      data: { nome: `Cliente ${seq}`, email: `l${seq}@teste.com`, telefone: tel, telefoneVerificado: verificado, telefoneVerificadoEm: verificado ? agora : null },
+      // Pede pelo app e pelo PDV da loja (o PDV só lança para os clientes da loja).
+      data: { nome: `Cliente ${seq}`, email: `l${seq}@teste.com`, telefone: tel, telefoneVerificado: verificado, telefoneVerificadoEm: verificado ? agora : null, criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } },
     });
     const endereco = await prisma.endereco.create({
       data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua C', numero: '30', bairroId: centro.id, principal: true, ...PINO_CLIENTE },

@@ -283,9 +283,9 @@ async function unirContas(tx, origemId, destinoId, telefone) {
   });
 
   // Endereços de A (mais novos primeiro) até o limite de B; os de B continuam como estão.
-  const deB = await tx.endereco.count({ where: { clienteId: b.id } });
+  const deB = await tx.endereco.count({ where: { clienteId: b.id, lojaId: null } });
   const vagas = Math.max(0, ENDERECOS_MAX - deB);
-  const deA = await tx.endereco.findMany({ where: { clienteId: a.id }, orderBy: { criadoEm: 'desc' }, select: { id: true } });
+  const deA = await tx.endereco.findMany({ where: { clienteId: a.id, lojaId: null }, orderBy: { criadoEm: 'desc' }, select: { id: true } });
   const levar = deA.slice(0, vagas).map((e) => e.id);
   if (levar.length) {
     await tx.endereco.updateMany({
@@ -294,6 +294,12 @@ async function unirContas(tx, origemId, destinoId, telefone) {
     });
   }
 
+  // Endereços digitados pelas lojas e os vínculos com as lojas vão juntos (auditoria de 14/12/2026).
+  await tx.endereco.updateMany({ where: { clienteId: a.id, lojaId: { not: null } }, data: { clienteId: b.id, principal: false } });
+  await tx.$executeRaw`
+    INSERT INTO "ClienteLoja" ("clienteId", "lojaId", "observacao", "criadoEm")
+    SELECT ${b.id}, "lojaId", "observacao", "criadoEm" FROM "ClienteLoja" WHERE "clienteId" = ${a.id}
+    ON CONFLICT DO NOTHING`;
   await tx.pedido.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
   await tx.consentimento.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });
   await tx.usoCampanhaFreteGratis.updateMany({ where: { clienteId: a.id }, data: { clienteId: b.id } });

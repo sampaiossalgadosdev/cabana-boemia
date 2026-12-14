@@ -29,6 +29,7 @@ import { avisarEncerrado as avisarChamadoEncerrado, notificarEntregador } from '
 import { emitirParaEntregadores } from '../lib/eventos.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
+import * as clienteLojaRepo from '../repositories/clienteLoja.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import { calcularTurnoAtivo } from './turno.service.js';
@@ -1241,6 +1242,7 @@ async function criarNaTransacao(tx, d) {
       nomeCliente: d.cliente?.nome ?? (d.mesaRotulo ? `Mesa ${d.mesaRotulo}` : 'Cliente'),
       telefone: d.cliente?.telefone ?? null,
       enderecoTexto: d.endereco?.texto ?? null,
+      enderecoId: d.endereco?.id ?? null,
       bairroNome: bairro?.nome ?? null,
       subtotalCentavos: valores.subtotalCentavos,
       taxaEntregaCentavos: valores.taxaEntregaCentavos,
@@ -1282,6 +1284,9 @@ async function criarNaTransacao(tx, d) {
 
   // 8. Itens (snapshot de nome e preço) + histórico de estoque por item.
   await gravarItens(tx, pedidoId, valores.linhas, d.usuarioId);
+
+  // 8a. O cliente passa a ser desta loja (a equipe dela o encontra no PDV). Auditoria de 14/12/2026.
+  if (d.cliente?.id) await clienteLojaRepo.vincular(d.cliente.id, d.lojaId, tx);
 
   // 9. Campanha da primeira compra: reservada agora (usada na aprovação/finalização). Outro
   //    pedido do mesmo telefone reservou no meio: o total mudou (409, nada fica gravado).
@@ -1411,7 +1416,7 @@ async function enderecoDoCliente(cliente, enderecoId, { exigirCompleto = false }
       detalhes: { enderecoId },
     });
   }
-  return { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
+  return { id: endereco.id, texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
 }
 
 /**
@@ -1546,12 +1551,14 @@ export async function criarPedidoDoWhatsapp(
   },
   { usuarioId, agora, mapas } = {},
 ) {
-  const cliente = await clienteRepo.buscarPorId(clienteId);
+  // Só cliente vinculado à loja (já pediu, foi cadastrado ou buscado pelo telefone completo) e só
+  // endereço que a loja pode ver (auditoria de segurança, 14/12/2026).
+  const cliente = await clienteLojaRepo.clienteVinculado(clienteId, lojaId);
   if (!cliente) throw new ErroHttp(422, 'Escolha o cliente', { codigo: 'CLIENTE_INVALIDO' });
   // Retirada no balcão (só encomenda) não tem endereço; o resto exige um endereço do cliente.
   let endereco = null;
   if (!retirarNoBalcao) {
-    endereco = enderecoId ? await enderecoRepo.buscarDoCliente(cliente.id, enderecoId) : null;
+    endereco = enderecoId ? await clienteLojaRepo.enderecoVisivelParaLoja(cliente, enderecoId, lojaId) : null;
     if (!endereco) {
       throw new ErroHttp(422, 'Escolha um endereço de entrega do cliente', { codigo: 'ENDERECO_INVALIDO' });
     }
@@ -1561,7 +1568,7 @@ export async function criarPedidoDoWhatsapp(
     canal: 'WHATSAPP',
     itens,
     cliente: { id: cliente.id, nome: cliente.nome, telefone: cliente.telefone },
-    endereco: endereco && { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) },
+    endereco: endereco && { id: endereco.id, texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) },
     pagamento: { forma: formaPagamento, trocoParaCentavos: trocoParaCentavos ?? null },
     entrega: { encomenda, agendadoPara, retirarNoBalcao },
     ajustes: { descontoCentavos, taxaManualCentavos: taxaEntregaCentavos },

@@ -13,6 +13,8 @@ import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import * as lojaService from './loja.service.js';
 import * as equipeRepo from '../repositories/equipe.repository.js';
+import * as clienteLojaRepo from '../repositories/clienteLoja.repository.js';
+import { normalizarTelefone } from '@restaurante/shared/telefone';
 import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import { escolhaImpossivel, escolhasDoCardapioAtivo, opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
@@ -213,23 +215,31 @@ export async function definirTempoEstimado(lojaId, minutos, agora = new Date()) 
 }
 
 // ───────── Clientes (lançamento do WhatsApp) ─────────
+//
+// Auditoria de segurança (14/12/2026): o cadastro do cliente é da plataforma, mas a equipe de uma
+// loja só vê os clientes vinculados a ela (pedido na loja, cadastro pelo PDV ou o telefone completo
+// digitado) e, de cada um, só os endereços que pode usar (ver clienteLoja.repository). Nome,
+// telefone e e-mail só mudam no cadastro feito pela própria loja (sem conta no app); a anotação da
+// equipe é de cada loja. O endereço digitado pela loja vale para ela e não entra na conta do app.
 
 export const BUSCA_LIMITE = 10;
 
 /**
- * Cliente com endereços (principal primeiro) e o bairro de cada um visto pela
- * loja (taxa dela; `ativo` = a loja entrega lá).
- * `doSite`: cadastro feito pelo login do Google (nome e e-mail são do cliente).
+ * Cliente visto pela loja, com os endereços que ela pode usar (principal primeiro) e o bairro de
+ * cada um visto por ela (taxa dela; `ativo` = a loja entrega lá).
+ * `doSite` (nome antigo, o PDV 0.3.26 lê): o cadastro NÃO é desta loja, então nome e e-mail ficam
+ * travados no PDV (e o telefone, se houver). O e-mail só sai no cadastro da própria loja.
  */
 function clienteDaEquipe(c, lojaId, modoEntrega) {
+  const daLoja = clienteLojaRepo.ehDaLoja(c, lojaId);
   return {
     id: c.id,
     nome: c.nome,
-    email: c.email ?? null,
+    email: daLoja ? (c.email ?? null) : null,
     telefone: c.telefone,
-    observacao: c.observacao ?? null,
-    doSite: Boolean(c.googleId),
-    enderecos: c.enderecos.map((e) => ({
+    observacao: c.lojasVinculadas?.[0]?.observacao ?? null,
+    doSite: !daLoja,
+    enderecos: clienteLojaRepo.enderecosVisiveis(c, lojaId).map((e) => ({
       id: e.id,
       rua: e.rua,
       numero: e.numero,
@@ -244,85 +254,143 @@ function clienteDaEquipe(c, lojaId, modoEntrega) {
   };
 }
 
-const clienteJaExiste = (existente, lojaId, modoEntrega) =>
-  new ErroHttp(409, `Já existe cliente com este telefone: ${existente.nome}`, {
+/** 409 com o cliente que já tem o telefone: a loja digitou o número completo, então passa a vê-lo. */
+async function clienteJaExiste(existente, lojaId) {
+  await clienteLojaRepo.vincular(existente.id, lojaId);
+  return new ErroHttp(409, `Já existe cliente com este telefone: ${existente.nome}`, {
     codigo: 'CLIENTE_JA_EXISTE',
-    detalhes: { cliente: clienteDaEquipe(existente, lojaId, modoEntrega) },
+    detalhes: { cliente: clienteDaEquipe(existente, lojaId, await modoEntregaDaLoja(lojaId)) },
   });
+}
 
 const clienteNaoEncontrado = () => new ErroHttp(404, 'Cliente não encontrado', { codigo: 'NAO_ENCONTRADO' });
 
+async function vinculadoOu404(lojaId, id, db = prisma) {
+  const c = await clienteLojaRepo.clienteVinculado(id, lojaId, db);
+  if (!c) throw clienteNaoEncontrado();
+  return c;
+}
+
+const resposta = async (lojaId, id) =>
+  clienteDaEquipe(await clienteLojaRepo.clienteVinculado(id, lojaId), lojaId, await modoEntregaDaLoja(lojaId));
+
 /**
- * Busca por nome, ignorando acento e maiúsculas ("joao" acha "João", pela
- * coluna nomeBusca), ou por trecho do telefone (a partir de 3 dígitos).
+ * Busca por nome (sem acento nem maiúsculas, pela coluna nomeBusca) ou trecho do telefone (a partir
+ * de 3 dígitos) entre os clientes DESTA loja. Telefone completo (celular com DDD) acha também quem
+ * ainda não é da loja: só o nome e os endereços que ela já usou (nenhum, para quem nunca pediu lá),
+ * e o cliente passa a ser da loja (o atendimento pelo telefone segue normal).
  * @param {string} busca já com trim e pelo menos 2 caracteres
  */
 export async function buscarClientes(lojaId, busca) {
   const digitos = busca.replace(/\D/g, '');
-  const clientes = await equipeRepo.buscarClientes(
-    { termo: paraBusca(busca), digitos: digitos.length >= 3 ? digitos : null },
+  const vinculados = await clienteLojaRepo.buscarVinculados(
+    { lojaId, termo: paraBusca(busca), digitos: digitos.length >= 3 ? digitos : null },
     BUSCA_LIMITE,
   );
+  const completo = normalizarTelefone(busca);
+  let porTelefone = [];
+  if (completo) {
+    porTelefone = (await clienteLojaRepo.buscarPorTelefoneCompleto(completo, lojaId, BUSCA_LIMITE)).filter(
+      (c) => !vinculados.some((v) => v.id === c.id),
+    );
+    await clienteLojaRepo.vincularVarios(porTelefone.map((c) => c.id), lojaId);
+  }
   const modo = await modoEntregaDaLoja(lojaId);
-  return clientes.map((c) => clienteDaEquipe(c, lojaId, modo));
+  return [...porTelefone, ...vinculados].slice(0, BUSCA_LIMITE).map((c) => clienteDaEquipe(c, lojaId, modo));
+}
+
+/** Pino do endereço digitado (se vier): a mesma regra do endereço do cliente (raio da cidade). */
+function comPino(endereco) {
+  const { latitude, longitude, ...resto } = endereco;
+  const pin = enderecoService.pinoDoCorpo({ latitude, longitude });
+  return { ...resto, latitude: pin?.latitude ?? null, longitude: pin?.longitude ?? null };
 }
 
 /**
- * Cadastro rápido: cliente (+ endereço principal, se vier), numa transação.
- * Sem endereço: encomenda retirada no balcão. Telefone já cadastrado = 409
- * CLIENTE_JA_EXISTE com o cliente existente (o PDV seleciona ele).
+ * Cadastro rápido: cliente desta loja (+ endereço principal, se vier), numa transação. Sem
+ * endereço: encomenda retirada no balcão. Telefone já cadastrado = 409 CLIENTE_JA_EXISTE com o
+ * cliente existente (só o nome e o que a loja pode ver; o PDV seleciona ele).
  */
 export async function criarCliente(lojaId, { nome, telefone, email = null, observacao = null, endereco = null }) {
-  const existente = await equipeRepo.buscarClientePorTelefone(telefone);
-  if (existente) throw clienteJaExiste(existente, lojaId, await modoEntregaDaLoja(lojaId));
-  if (endereco) {
-    // Pino (se vier) com a mesma regra do endereço do cliente (raio da cidade).
-    const { latitude, longitude, ...resto } = endereco;
-    const pin = enderecoService.pinoDoCorpo({ latitude, longitude });
-    endereco = { ...resto, latitude: pin?.latitude ?? null, longitude: pin?.longitude ?? null };
-  }
+  const existente = await clienteLojaRepo.primeiroPorTelefone(telefone, lojaId);
+  if (existente) throw await clienteJaExiste(existente, lojaId);
+  if (endereco) endereco = comPino(endereco);
   const id = await prisma.$transaction(async (tx) => {
     // Cadastro único entre lojas: o endereço aponta para um bairro da cidade.
     if (endereco) await enderecoService.garantirBairroAtivo(endereco.bairroId, tx);
-    const cliente = await equipeRepo.criarCliente({ nome, telefone, email, observacao }, tx);
-    if (endereco) await tx.endereco.create({ data: { ...endereco, clienteId: cliente.id, principal: true } });
+    const cliente = await clienteLojaRepo.criarCliente({ nome, telefone, email, lojaId }, tx);
+    await clienteLojaRepo.definirObservacao(cliente.id, lojaId, observacao, tx);
+    if (endereco) await clienteLojaRepo.criarEndereco({ ...endereco, clienteId: cliente.id, lojaId, principal: true }, tx);
     return cliente.id;
   });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId, await modoEntregaDaLoja(lojaId));
+  return resposta(lojaId, id);
 }
 
 /**
- * Edição pelo PDV. Cadastro do site (login Google): nome e e-mail são do
- * cliente e não mudam aqui; o telefone só é preenchido se estiver vazio; a
- * observação (anotação da equipe) muda sempre. Telefone de outro cliente = 409.
+ * Edição pelo PDV. A anotação (observação) é desta loja e muda sempre. Nome, telefone e e-mail só
+ * mudam no cadastro feito por esta loja no PDV (sem conta no app); nos outros são ignorados (o PDV
+ * os mostra travados). Telefone de outro cliente = 409. Cliente que não é da loja = 404.
  */
 export async function atualizarCliente(lojaId, id, { nome, telefone, email = null, observacao = null }) {
-  const atual = await equipeRepo.buscarClientePorId(id);
-  if (!atual) throw clienteNaoEncontrado();
-  const dados = { observacao };
-  if (!atual.googleId) Object.assign(dados, { nome, telefone, email });
-  else if (!atual.telefone) dados.telefone = telefone;
-  if (dados.telefone && dados.telefone !== atual.telefone) {
-    const outro = await equipeRepo.buscarClientePorTelefone(dados.telefone, undefined, id);
-    if (outro) throw clienteJaExiste(outro, lojaId, await modoEntregaDaLoja(lojaId));
+  const atual = await vinculadoOu404(lojaId, id);
+  await clienteLojaRepo.definirObservacao(id, lojaId, observacao);
+  if (clienteLojaRepo.ehDaLoja(atual, lojaId)) {
+    if (telefone !== atual.telefone) {
+      const outro = await clienteLojaRepo.primeiroPorTelefone(telefone, lojaId, id);
+      if (outro) throw await clienteJaExiste(outro, lojaId);
+    }
+    // Telefone trocado pelo PDV: o novo não foi confirmado por código.
+    await clienteLojaRepo.atualizarCliente(id, { nome, telefone, email, ...desfazVerificacaoSeMudou(atual, telefone) });
   }
-  // Telefone trocado pelo PDV: o novo não foi confirmado por código.
-  await equipeRepo.atualizarCliente(id, { ...dados, ...desfazVerificacaoSeMudou(atual, dados.telefone) });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(id), lojaId, await modoEntregaDaLoja(lojaId));
+  return resposta(lojaId, id);
 }
 
-/** Endereço novo para cliente existente (vira o principal: é para onde vai agora). */
+/**
+ * Endereço novo digitado pela loja: vale para os pedidos dela (vira o principal dela: é para onde
+ * vai agora) e não entra na conta do app. Até ENDERECOS_MAX por cliente e loja.
+ */
 export async function adicionarEndereco(lojaId, clienteId, endereco) {
-  if (!(await equipeRepo.buscarClientePorId(clienteId))) throw clienteNaoEncontrado();
-  await enderecoService.criar(clienteId, { ...endereco, principal: true }, { lojaId });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId, await modoEntregaDaLoja(lojaId));
+  await vinculadoOu404(lojaId, clienteId);
+  const dados = comPino(endereco);
+  await prisma.$transaction(async (tx) => {
+    await enderecoService.garantirBairroAtivo(dados.bairroId, tx);
+    if ((await clienteLojaRepo.contarNoEscopo(clienteId, lojaId, tx)) >= enderecoService.ENDERECOS_MAX) {
+      throw new ErroHttp(409, `Limite de ${enderecoService.ENDERECOS_MAX} endereços. Corrija um dos que já existem.`, {
+        codigo: 'LIMITE_ENDERECOS',
+      });
+    }
+    await clienteLojaRepo.desmarcarPrincipaisDoEscopo(clienteId, lojaId, null, tx);
+    await clienteLojaRepo.criarEndereco({ ...dados, clienteId, lojaId, principal: true }, tx);
+  });
+  return resposta(lojaId, clienteId);
 }
 
-/** Corrige um endereço do cliente (de outro cliente = 404); vira o principal, como o novo. */
+/**
+ * Corrige um endereço que a loja pode ver. Endereço da conta do app (o cliente cadastrou, a loja só
+ * usou num pedido) não muda aqui: 409 ENDERECO_DO_APP (a loja digita um endereço novo). Vira o
+ * principal do escopo dele, como o novo.
+ */
 export async function atualizarEndereco(lojaId, clienteId, enderecoId, endereco) {
-  if (!(await equipeRepo.buscarClientePorId(clienteId))) throw clienteNaoEncontrado();
-  await enderecoService.atualizar(clienteId, enderecoId, { ...endereco, principal: true }, { lojaId });
-  return clienteDaEquipe(await equipeRepo.buscarClientePorId(clienteId), lojaId, await modoEntregaDaLoja(lojaId));
+  const cliente = await vinculadoOu404(lojaId, clienteId);
+  const atual = await clienteLojaRepo.enderecoVisivelParaLoja(cliente, enderecoId, lojaId);
+  if (!atual) throw new ErroHttp(404, 'Endereço não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  if (atual.lojaId !== lojaId && !clienteLojaRepo.ehDaLoja(cliente, lojaId)) {
+    throw new ErroHttp(409, 'Este endereço é do cadastro do cliente no app e não pode ser mudado aqui. Escolha "Endereço novo" e digite o endereço.', {
+      codigo: 'ENDERECO_DO_APP',
+    });
+  }
+  const { latitude, longitude, ...dados } = endereco;
+  let pin = enderecoService.pinoDoCorpo({ latitude, longitude });
+  // Rua, número ou bairro mudaram: o pino antigo aponta para o lugar antigo.
+  const mudou = atual.rua.trim() !== dados.rua.trim() || atual.numero.trim() !== dados.numero.trim() || atual.bairro.id !== dados.bairroId;
+  if (pin === undefined && mudou) pin = null;
+  await prisma.$transaction(async (tx) => {
+    await enderecoService.garantirBairroAtivo(dados.bairroId, tx);
+    await clienteLojaRepo.desmarcarPrincipaisDoEscopo(clienteId, atual.lojaId, enderecoId, tx);
+    const campos = { ...dados, principal: true, ...(pin === undefined ? {} : { latitude: pin?.latitude ?? null, longitude: pin?.longitude ?? null }) };
+    await clienteLojaRepo.atualizarEndereco(enderecoId, campos, tx);
+  });
+  return resposta(lojaId, clienteId);
 }
 
 // ───────── Cardápio do PDV ─────────

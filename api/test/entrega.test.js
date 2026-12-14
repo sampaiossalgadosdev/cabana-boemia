@@ -63,7 +63,7 @@ describe('entregadores do Taaki (Etapa 3: entrega e exceções)', { skip: semBan
 
   async function novoCliente(bairro = centro) {
     const { gerarTokenCliente } = await import('../src/lib/tokens.js');
-    const cliente = await prisma.cliente.create({ data: { nome: `Cliente ${++seq}`, email: `c${seq}@etapa3.test`, telefone: '43999990001' } });
+    const cliente = await prisma.cliente.create({ data: { nome: `Cliente ${++seq}`, email: `c${seq}@etapa3.test`, telefone: '43999990001', criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } } }); // pede pelo app e pelo PDV da loja
     const endereco = await prisma.endereco.create({
       data: { clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: bairro.id, principal: true, complemento: 'Casa verde', referencia: 'Perto da igreja' },
     });

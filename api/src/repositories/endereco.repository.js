@@ -13,21 +13,23 @@ const SELECT = {
   bairro: SELECT_BAIRRO_ENDERECO, // bairro da cidade + áreas (o service mostra pela loja)
 };
 
+// Estas funções são da CONTA do cliente (app e site): só os endereços sem loja. Os digitados
+// pela loja no PDV (lojaId preenchido) ficam em clienteLoja.repository (auditoria de 14/12/2026).
 export function listarDoCliente(clienteId, db = prisma) {
   return db.endereco.findMany({
-    where: { clienteId },
+    where: { clienteId, lojaId: null },
     select: SELECT,
     orderBy: [{ principal: 'desc' }, { criadoEm: 'desc' }, { id: 'desc' }],
   });
 }
 
 export function contarDoCliente(clienteId, db = prisma) {
-  return db.endereco.count({ where: { clienteId } });
+  return db.endereco.count({ where: { clienteId, lojaId: null } });
 }
 
 /** Só encontra se o endereço for do cliente (endereço de outro = inexistente). */
 export function buscarDoCliente(clienteId, id, db = prisma) {
-  return db.endereco.findFirst({ where: { id, clienteId }, select: SELECT });
+  return db.endereco.findFirst({ where: { id, clienteId, lojaId: null }, select: SELECT });
 }
 
 export function criar(dados, db = prisma) {
@@ -45,14 +47,14 @@ export function remover(id, db = prisma) {
 /** Desmarca o principal do cliente (menos o `exceto`, se vier). */
 export function desmarcarPrincipais(clienteId, exceto, db = prisma) {
   return db.endereco.updateMany({
-    where: { clienteId, principal: true, ...(exceto && { id: { not: exceto } }) },
+    where: { clienteId, lojaId: null, principal: true, ...(exceto && { id: { not: exceto } }) },
     data: { principal: false },
   });
 }
 
 export function maisRecente(clienteId, db = prisma) {
   return db.endereco.findFirst({
-    where: { clienteId },
+    where: { clienteId, lojaId: null },
     orderBy: [{ criadoEm: 'desc' }, { id: 'desc' }],
     select: { id: true },
   });

@@ -314,7 +314,8 @@ describe('painel de delivery/encomendas do PDV', { skip: semBancoDeTeste }, () =
 
   test('cliente do site: nome e e-mail não mudam pelo PDV; observação muda', async () => {
     const site = await prisma.cliente.create({
-      data: { googleId: 'g-123', nome: 'Maria do Site', email: 'maria@gmail.com', telefone: '43999990004' },
+      // Conta do site que já pediu nesta loja (só os clientes da loja aparecem para a equipe).
+      data: { googleId: 'g-123', nome: 'Maria do Site', email: 'maria@gmail.com', telefone: '43999990004', lojasVinculadas: { create: { lojaId: 1 } } },
     });
     const r = await api('PUT', `/equipe/clientes/${site.id}`, {
       corpo: { nome: 'Outro', telefone: '43999990005', email: 'outro@x.com', observacao: 'Casa amarela' },
@@ -322,8 +323,9 @@ describe('painel de delivery/encomendas do PDV', { skip: semBancoDeTeste }, () =
     assert.equal(r.status, 200, JSON.stringify(r.corpo));
     assert.equal(r.corpo.cliente.doSite, true);
     assert.equal(r.corpo.cliente.nome, 'Maria do Site');
-    assert.equal(r.corpo.cliente.email, 'maria@gmail.com');
+    assert.equal(r.corpo.cliente.email, null, 'o e-mail da conta não sai para a loja');
     assert.equal(r.corpo.cliente.telefone, '43999990004');
+    assert.equal((await prisma.cliente.findUnique({ where: { id: site.id } })).email, 'maria@gmail.com');
     assert.equal(r.corpo.cliente.observacao, 'Casa amarela');
   });
 

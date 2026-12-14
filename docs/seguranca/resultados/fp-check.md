@@ -250,7 +250,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o texto.
   - Limites matemáticos: não há limite numérico: um caractere basta.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: cada requisição com o caractere falha sozinha no INSERT/UPDATE do Postgres; duas simultâneas falham cada uma na sua transação, sem estado compartilhado (a transação é desfeita), então paralelizar não muda o resultado.
   - Análise adversarial: o atacante não obtém nada: resposta genérica e escrita desfeita.
 - Fase 3 (impacto; real x robustez; primário x profundidade): robustez operacional (500 e ruído no log); nada sai, nada é gravado, o processo não cai. O banco é o controle primário e segura.
 - Fase 4 (provas):
@@ -277,7 +277,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: PASSA.
   - 3 Impacto real: FALHA (só robustez).
   - 4 Prova: PASSA.
-  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
+  - 5 Limites: não se aplica.
   - 6 Ambiente: PASSA — o corpo chega intacto à API (o proxy do Railway não normaliza JSON; o Cloudflare está só como DNS no `api`), o Postgres de produção usa UTF-8 como o local (mesma recusa `22021`), e o log do Railway recebe o mesmo `console.error`. Nenhuma camada evita o 500; o veredito vem do gate 3.
 - Veredito: **BUG #9 FALSE POSITIVE** — robustez, sem impacto de segurança; correção barata recomendada.
 
@@ -288,7 +288,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o número; a sonda troca o telefone do próprio atacante (reversível).
   - Limites matemáticos: 100 sondagens em 0,9 s ⇒ ~110/s por conta; varrer um DDD inteiro (~10⁸) leva dias por conta, mas uma lista-alvo sai em segundos.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: cada sonda é um PUT independente que lê `buscarVerificadoPorTelefone` e grava o telefone do próprio atacante; sondas paralelas da mesma conta só trocam o número dela entre si, e o 409/200 de cada uma reflete o estado das contas de terceiros, que a sonda não altera; paralelizar só aumenta a vazão (~110/s sequencial).
   - Análise adversarial: combinado com o A1, o número vira nome e endereço pela equipe de qualquer loja.
 - Fase 3 (impacto; real x robustez; primário x profundidade): vazamento de existência de conta (um bit por número), baixo valor isolado. Controle primário ausente (limite).
 - Fase 4 (provas):
@@ -326,7 +326,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum sem um token roubado antes; o token sem `exp` exige o segredo.
   - Limites matemáticos: janela máxima de 7 dias (cliente); indefinida para o socket (até sair de todos ou desativar).
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: o corte por `sessoesValidasDesde` é lido do banco a cada requisição (`autenticarCliente`/`autenticar`); uma requisição em voo no instante do "sair de todos" pode passar uma vez (leitura antes da gravação), o que não estende a sessão além dessa requisição; o socket só é conferido no handshake, por isso continua (Fase 0).
   - Análise adversarial: só prolonga um roubo já ocorrido.
 - Fase 3 (impacto; real x robustez; primário x profundidade): estende um acesso que o atacante já tem; não cria acesso novo. Defesa em profundidade.
 - Fase 4 (provas):
@@ -353,7 +353,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (exige roubo prévio do token).
   - 3 Impacto real: FALHA (nenhum acesso novo).
   - 4 Prova: PASSA.
-  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
+  - 5 Limites: não se aplica.
   - 6 Ambiente: não se aplica — a validade dos tokens é decidida só pela API (segredos no Railway, sem estado em proxy ou CDN); nenhuma camada de infraestrutura encurta ou corta tokens. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #11 FALSE POSITIVE** — endurecimento de sessão (corte no reuso e no logout; socket cai no vencimento).
 
@@ -364,7 +364,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: só com o token vazado.
   - Limites matemáticos: o token `ExponentPushToken[…]` tem ~22 caracteres aleatórios (≈ 62²² ≈ 2,7·10³⁹): não adivinhável.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: dois registros simultâneos do mesmo token resolvem pelo upsert do Postgres (chave primária = token): o último a confirmar fica com o aparelho; não há estado intermediário explorável além do próprio sequestro descrito.
   - Análise adversarial: sem vazamento (aparelho da vítima, logs do app), não há como.
 - Fase 3 (impacto; real x robustez; primário x profundidade): com o token: os avisos de pedido (status e número) ou o alarme do chamado de um entregador deixam de chegar ao dono. Defesa em profundidade.
 - Fase 4 (provas):
@@ -440,7 +440,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum sobre a variável.
   - Limites matemáticos: custo 4 = 2⁴ contra 2¹² iterações do custo 12: 256 vezes mais rápido de quebrar offline.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: o custo é lido uma vez ao carregar o módulo (`senha.js:4`); não há reconfiguração em tempo de execução nem estado concorrente: todo hash gerado depois do boot usa o mesmo custo.
   - Análise adversarial: só importa se a variável estiver errada e os hashes vazarem.
 - Fase 3 (impacto; real x robustez; primário x profundidade): nenhum sem erro de configuração; com ele, enfraquece os hashes. Defesa em profundidade.
 - Fase 4 (provas):
@@ -477,8 +477,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `api/src/services/identidade.service.js` e `anuncio.service.js` guardam o `Buffer` como veio (tipo pelos bytes). Quem envia: DONO ou ADMIN, sobre a própria loja. O app reencoda a foto do Agora (mapeamento, seção 8). Ambiente: imagens públicas por id. Referência: `11-uploads.mjs`.
 - Fase 2 (explorabilidade):
   - Controle do atacante: o atacante não envia essas imagens; só as baixa.
-  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Limites matemáticos: o tamanho do EXIF está dentro do limite do arquivo (500 KB para logo e anúncio, 600 KB no Agora); não há conta que restrinja ou amplie o vazamento: qualquer imagem com GPS dentro do limite o expõe.
+  - Corrida/concorrência: o upload grava os bytes numa única instrução; envios simultâneos do mesmo dono só substituem a logo (a faxina apaga as órfãs), sem efeito no metadado.
   - Análise adversarial: o dado exposto é a posição de quem fotografou a própria logo ou produto (normalmente a loja, cujo endereço já é público).
 - Fase 3 (impacto; real x robustez; primário x profundidade): privacidade do próprio uploader; nenhum dado de terceiro. Não é controle de segurança.
 - Fase 4 (provas):
@@ -505,7 +505,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (o dado é do próprio uploader).
   - 3 Impacto real: FALHA.
   - 4 Prova: PASSA (positiva executável; negativa por leitura, com a justificativa).
-  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
+  - 5 Limites: não se aplica.
   - 6 Ambiente: não se aplica — nenhuma camada entre o upload e o banco (Railway, proxy, Cloudflare só DNS no `api`) reescreve imagens; o efeito em produção é igual ao local. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #15a FALSE POSITIVE** — privacidade do próprio dono; recomendação de higiene.
 
@@ -516,7 +516,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o id.
   - Limites matemáticos: ids sequenciais: varrer 1..N custa N requisições.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: a leitura da imagem é um SELECT por id sem estado; requisições simultâneas devolvem a mesma imagem; a faxina das imagens soltas só apaga as não ligadas a anúncio, então a imagem agendada continua disponível o tempo todo.
   - Análise adversarial: ver campanhas antes do lançamento ou desativadas.
 - Fase 3 (impacto; real x robustez; primário x profundidade): vazamento real de conteúdo comercial não publicado (baixo valor). Controle primário ausente.
 - Fase 4 (provas):
@@ -554,7 +554,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o conteúdo; IPs reais necessários em produção.
   - Limites matemáticos: K IPs ⇒ 5K solicitações/hora; cada formulário até 10 KB.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Corrida/concorrência: o express-rate-limit em memória incrementa de forma síncrona por chave (provado em `04-sms.json`: 40 paralelas, 5 avaliadas); envios simultâneos do mesmo IP não furam o limite de 5; só IPs diferentes somam.
   - Análise adversarial: gera trabalho manual e ruído na fila do ADMIN.
 - Fase 3 (impacto; real x robustez; primário x profundidade): operacional; nenhuma conta é apagada sem o ADMIN conferir; nada sai.
 - Fase 4 (provas):
@@ -591,8 +591,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `pdv/src/main/config.js:28`; `pdv/electron-builder.yml` (sem `electronFuses`); `pdv/src/main/ipc.js:356-367` (regex ancoradas do `openExternal`); `pdv/src/main/index.js:190-224` (origem confiável, navegação e popups negados). Contrato: a sessão é cifrada com DPAPI do próprio usuário do Windows (quem roda código nessa conta já a decifra). Ambiente: o PDV instalado aponta para `https://api.taakidelivery.com.br` por padrão.
 - Fase 2 (explorabilidade):
   - Controle do atacante: (a) nenhum sem o operador digitar `http://`; (b) RunAsNode exige execução local; (c) exige controlar o servidor do PDV.
-  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Limites matemáticos: (a) qualquer host; (c) porta de 1 a 65535 aceita do servidor sem faixa (provado com 22); o conteúdo enviado é limitado a um cupom ESC/POS (1.121 bytes no teste), sem controle do atacante sobre os bytes além do texto já limpo.
+  - Corrida/concorrência: (c) o agente imprime em fila, um trabalho por vez por destino (`agente.js`); não há como intercalar bytes de dois trabalhos num mesmo destino; (a)/(b) não envolvem concorrência.
   - Análise adversarial: cada caminho exige uma condição que já dá o mesmo poder (rede aberta e erro do operador, acesso local, servidor comprometido).
 - Fase 3 (impacto; real x robustez; primário x profundidade): (a) login em texto claro só com erro do operador; (b) nenhum ganho além do acesso local; (c) TCP para a rede da loja só com bytes de cupom. Defesa em profundidade.
 - Fase 4 (provas):
@@ -619,7 +619,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (pré-condições do operador ou locais).
   - 3 Impacto real: FALHA.
   - 4 Prova: PASSA (as três partes com prova executável e negativas).
-  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
+  - 5 Limites: não se aplica.
   - 6 Ambiente: FALHA — (a) o padrão instalado é https; (b) RunAsNode só serve a quem já executa código na conta do Windows, que já decifra a sessão pelo DPAPI; (c) exige controlar o servidor configurado no PDV (hoje o domínio do Taaki por https), e o conteúdo enviado é sempre um cupom ESC/POS limpo. Nenhuma das três é alcançável por um atacante remoto sem outro comprometimento.
 - Veredito: **BUG #17 FALSE POSITIVE** — endurecimento do PDV para uma versão futura.
 
@@ -629,8 +629,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `api/src/services/loja.service.js:53`, `api/src/lib/estadoOauth.js:57`, `api/src/middlewares/limitarLogin.js`, `api/src/lib/pagamentoOnline.js`, `api/src/lib/verificadorTelefone.js:48`, `api/src/lib/cifra.js`, `api/src/middlewares/exigirPapel.js`. Hoje: toda rota com `lojaDaEquipe` tem `exigirPapel` que exclui o ENTREGADOR; o `concluir` confere a configuração antes do `lerState`; os limites vêm do código. Referência: `sharp-edges` #1, #9, #11 a #14, #17.
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum hoje (não há caminho).
-  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
-  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
+  - Limites matemáticos: `limit: NaN` não bloqueia nenhuma das 30 requisições (provado); `lerState` com segredo vazio aceita qualquer `state` com HMAC de chave vazia (custo zero para forjar); `lojaDoUsuario` aceita qualquer slug ou id existente.
+  - Corrida/concorrência: `lojaDoUsuario` e `lerState` são funções puras por chamada; o limitador com `NaN` não tem contagem que dependa de ordem; nenhuma das armadilhas depende de duas operações simultâneas.
   - Análise adversarial: a matriz é a prova de que não há caminho hoje.
 - Fase 3 (impacto; real x robustez; primário x profundidade): nenhum hoje; potencial alto se reutilizadas sem a proteção. Armadilhas de defesa em profundidade.
 - Fase 4 (provas):
@@ -657,7 +657,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (sem caminho hoje).
   - 3 Impacto real: FALHA hoje.
   - 4 Prova: PASSA (armadilhas provadas por unidade; negativa pela matriz).
-  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
+  - 5 Limites: não se aplica.
   - 6 Ambiente: não se aplica — as armadilhas estão no código e em variáveis do operador; nenhuma camada de infraestrutura muda o comportamento delas, e hoje não há caminho alcançável (gate 2).
 - Veredito: **BUG #18 FALSE POSITIVE** — armadilhas; endurecimento barato recomendado (principalmente `lojaDoUsuario` só para o ADMIN).
 

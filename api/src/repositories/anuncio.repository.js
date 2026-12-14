@@ -21,6 +21,14 @@ export function noAr(agora, limite, db = prisma) {
   });
 }
 
+/** A imagem (2:1 ou vertical) de algum anúncio no ar agora? (a rota pública só serve essas) */
+export async function imagemNoAr(imagemId, agora, db = prisma) {
+  const n = await db.anuncio.count({
+    where: { ativo: true, inicio: { lte: agora }, fim: { gt: agora }, OR: [{ imagemId }, { imagemVerticalId: imagemId }] },
+  });
+  return n > 0;
+}
+
 /** Ativos, não encerrados, com o período cruzando [inicio, fim) (sem o `semId`). */
 export function contarAtivosNoPeriodo({ semId, inicio, fim, agora }, db = prisma) {
   return db.anuncio.count({

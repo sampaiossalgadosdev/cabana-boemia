@@ -315,6 +315,11 @@ export function criarAnunciosController(relogio = () => new Date()) {
     async listar(req, res) {
       res.json({ anuncios: await anuncioService.listarParaPlataforma(relogio()) });
     },
+    async imagem(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json(await anuncioService.imagemParaAdmin(id));
+    },
+
     async enviarImagem(req, res) {
       res.status(201).json(await anuncioService.enviarImagem(req.body, relogio()));
     },

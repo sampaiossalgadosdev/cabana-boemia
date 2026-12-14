@@ -181,6 +181,7 @@ export const api = {
     anuncios: {
       listar: () => get('/plataforma/anuncios'),
       enviarImagem: (arquivo) => post('/plataforma/anuncios/imagens', arquivo),
+      imagem: (id) => get(`/plataforma/anuncios/imagens/${id}`),
       criar: (dados) => post('/plataforma/anuncios', dados),
       alterar: (id, dados) => patch(`/plataforma/anuncios/${id}`, dados),
       metricas: ({ de, ate, anuncioId } = {}) => get(`/plataforma/anuncios/metricas${consulta({ de, ate, anuncioId })}`),

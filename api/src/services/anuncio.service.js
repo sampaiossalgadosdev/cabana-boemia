@@ -128,6 +128,21 @@ export async function imagem(id) {
   return img;
 }
 
+/**
+ * Rota pública: só a imagem de um anúncio no ar. A de anúncio agendado (a peça antes do lançamento),
+ * encerrado, desativado ou enviada e não usada não sai pelo id (auditoria de segurança, 14/12/2026).
+ */
+export async function imagemPublica(id, agora = new Date()) {
+  if (!(await repo.imagemNoAr(id, agora))) throw new ErroHttp(404, 'Imagem não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  return imagem(id);
+}
+
+/** ADMIN (retaguarda): qualquer imagem de anúncio, em base64 (a prévia não passa pela rota pública). */
+export async function imagemParaAdmin(id) {
+  const img = await imagem(id);
+  return { mime: img.mime, base64: Buffer.from(img.dados).toString('base64') };
+}
+
 const invalido = (campo, mensagem, codigo = 'VALIDACAO', status = 400) =>
   new ErroHttp(status, mensagem, { codigo, detalhes: [{ campo, mensagem }] });
 

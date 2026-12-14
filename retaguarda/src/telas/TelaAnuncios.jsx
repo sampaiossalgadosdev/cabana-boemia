@@ -11,6 +11,7 @@ import {
 } from '../lib/formatar.js';
 import { problemaDoArquivo } from '../lib/imagem.js';
 import { ResultadosAnuncios } from './ResultadosAnuncios.jsx';
+import { ImagemAnuncio } from '../componentes/ImagemAnuncio.jsx';
 import { DESTINOS_ANUNCIO, LIMITE_ANUNCIOS, imagemVerticalParaApi, textoDaTelaCheia, verticalNaTela, MENSAGEM_WHATSAPP_ANUNCIO, problemaDoWhatsapp, textoDoDestino, whatsappParaCampo } from '../lib/anuncios.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
@@ -89,7 +90,7 @@ export function TelaAnuncios() {
                         <tr key={a.id} className={a.situacao === 'NO_AR' ? undefined : 'linha--inativa'}>
                           <td className="produto-nome">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <img className="anuncio-miniatura" src={a.imagemUrl} alt="" />
+                              <ImagemAnuncio className="anuncio-miniatura" url={a.imagemUrl} alt="" />
                               <div>
                                 {a.anuncianteNome}
                                 <div className="suave">{formatarDocumento(a.anuncianteDocumento)}</div>
@@ -388,7 +389,7 @@ function SeletorImagem({ rotulo, ajuda, url, alt, vertical = false, enviando, oc
     <div className="campo inteiro">
       <span className="campo__rotulo">{rotulo}</span>
       <div className="seletor-cor">
-        {url && <img className={vertical ? 'anuncio-previa anuncio-previa--vertical' : 'anuncio-previa'} src={url} alt={alt} />}
+        {url && <ImagemAnuncio className={vertical ? 'anuncio-previa anuncio-previa--vertical' : 'anuncio-previa'} url={url} alt={alt} />}
         <label className="botao">
           {enviando ? 'Enviando…' : url ? 'Trocar imagem…' : 'Escolher imagem…'}
           <input

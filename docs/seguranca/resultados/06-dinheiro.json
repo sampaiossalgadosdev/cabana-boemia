@@ -1,0 +1,271 @@
+{
+  "tema": "dinheiro",
+  "total": 33,
+  "achados": 2,
+  "casos": [
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade negativa (-1)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade zero (0)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade fracionada (1.5)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade enorme (1000000000)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade string (2)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "quantidade NaN-ish (null)",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "mesmo produto em 3 linhas",
+      "esperado": "aceito e somado certo",
+      "obtido": "201 total 4300",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "total e preço manipulados no corpo",
+      "esperado": "409 PRECO_ALTERADO",
+      "obtido": "409 PRECO_ALTERADO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "taxa/desconto/pagoAgora (campos da equipe) no pedido do cliente",
+      "esperado": "ignorados ou 400",
+      "obtido": "201 desconto=0 taxa=400",
+      "achado": null,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "produto da loja B num pedido da loja A",
+      "esperado": "409/422",
+      "obtido": "409 PRODUTO_INDISPONIVEL",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "adicional da loja B (grátis) num produto da loja A",
+      "esperado": "409 ADICIONAL_INDISPONIVEL",
+      "obtido": "409 ADICIONAL_INDISPONIVEL",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "adicional da loja A não ligado ao produto",
+      "esperado": "409",
+      "obtido": "409 ADICIONAL_INDISPONIVEL",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "opção de outro produto",
+      "esperado": "422 OPCAO_INVALIDA",
+      "obtido": "422 OPCAO_INVALIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "produto com escolha obrigatória sem a escolha",
+      "esperado": "422",
+      "obtido": "422 OPCAO_OBRIGATORIA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pizza: doce + salgada",
+      "esperado": "422 PIZZA_MISTURADA",
+      "obtido": "422 SABOR_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pizza: 3 sabores num tamanho de 2",
+      "esperado": "422 SABORES_DEMAIS",
+      "obtido": "422 SABORES_DEMAIS",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pizza: sabor repetido",
+      "esperado": "422",
+      "obtido": "422 SABOR_REPETIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pizza: tamanho da loja B (R$ 1,00)",
+      "esperado": "409 TAMANHO_INDISPONIVEL",
+      "obtido": "409 TAMANHO_INDISPONIVEL",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pizza: sabor que é produto comum (X-Falso)",
+      "esperado": "422",
+      "obtido": "422 SABOR_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cerveja sem maioridadeConfirmada",
+      "esperado": "422 MAIORIDADE_NAO_CONFIRMADA",
+      "obtido": "422 MAIORIDADE_NAO_CONFIRMADA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cerveja com maioridadeConfirmada=true forjado",
+      "esperado": "aceito (declaração do cliente, por desenho)",
+      "obtido": "201",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "origem forjada \"SALAO\"",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "origem forjada \"WHATSAPP\"",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "origem forjada \"PDV\"",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "pedido com a loja fechada",
+      "esperado": "409 LOJA_FECHADA",
+      "obtido": "409 LOJA_FECHADA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "bairro fora da área da loja",
+      "esperado": "422 BAIRRO_FORA_DA_AREA",
+      "obtido": "422 BAIRRO_FORA_DA_AREA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "endereço de OUTRO cliente no pedido",
+      "esperado": "422 ENDERECO_INVALIDO",
+      "obtido": "422 ENDERECO_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "produto bloqueado por insumo do dia",
+      "esperado": "409 INSUMO_PENDENTE",
+      "obtido": "409 INSUMO_PENDENTE",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cupom: 6 pedidos em paralelo da mesma conta nova",
+      "esperado": "1 com cupom (os outros 201 sem cupom ou 409)",
+      "obtido": "409,201,201,201,201,409; com cupom: 1",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cupom: conta nova com telefone inventado, \"Exigir verificado\" LIGADO",
+      "esperado": "sem cupom",
+      "obtido": "com cupom: 0",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cupom: 5 contas novas com telefones inventados, \"Exigir verificado\" DESLIGADO",
+      "esperado": "documentar (risco aceito pela configuração)",
+      "obtido": "5 de 5 ganharam o cupom",
+      "achado": true,
+      "nota": "desligado, o telefone é só digitado: cada conta Google nova com um número inventado ganha o cupom até o teto total"
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "estoque preso: Pix nunca pagos de uma conta (sem limite de pedidos)",
+      "esperado": "limite de pedidos pendentes por cliente",
+      "obtido": "4 pedidos Pix pendentes; pão da loja B 495→95; X-Falso no cardápio: true",
+      "achado": true,
+      "nota": "cada Pix pendente segura o estoque por 15 min e o cliente pode repetir; o produto some da vitrine para todos"
+    },
+    {
+      "tema": "dinheiro",
+      "caso": "cancelamento com estorno disparado 3 vezes ao mesmo tempo (loja 2x + cliente)",
+      "esperado": "1 estorno",
+      "obtido": "respostas 200/409/409; estornos no banco 1; chamadas de refund ao MP 1",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

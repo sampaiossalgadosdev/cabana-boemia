@@ -1,0 +1,191 @@
+{
+  "tema": "socket",
+  "total": 23,
+  "achados": 3,
+  "casos": [
+    {
+      "tema": "socket",
+      "caso": "handshake sem token",
+      "esperado": "recusa",
+      "obtido": "{\"conectou\":false,\"motivo\":\"NAO_AUTENTICADO\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "handshake com token vencido",
+      "esperado": "recusa",
+      "obtido": "{\"conectou\":false,\"motivo\":\"NAO_AUTENTICADO\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "handshake com token de cliente",
+      "esperado": "recusa",
+      "obtido": "{\"conectou\":false,\"motivo\":\"NAO_AUTENTICADO\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "donoA com auth {\"loja\":\"seg-plataforma\"}",
+      "esperado": "LOJA_PROIBIDA",
+      "obtido": "{\"conectou\":false,\"motivo\":\"LOJA_PROIBIDA\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "atendenteA com auth {\"loja\":\"2\"}",
+      "esperado": "LOJA_PROIBIDA",
+      "obtido": "{\"conectou\":false,\"motivo\":\"LOJA_PROIBIDA\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "garcomA com auth {\"loja\":\"seg-plataforma\"}",
+      "esperado": "LOJA_PROIBIDA",
+      "obtido": "{\"conectou\":false,\"motivo\":\"LOJA_PROIBIDA\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "donoB com auth {\"app\":\"garcom\"}",
+      "esperado": "SALAO_CELULAR_DESLIGADO",
+      "obtido": "{\"conectou\":false,\"motivo\":\"SALAO_CELULAR_DESLIGADO\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "admin com auth {}",
+      "esperado": "LOJA_OBRIGATORIA",
+      "obtido": "{\"conectou\":false,\"motivo\":\"LOJA_OBRIGATORIA\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "salas de garcomA",
+      "esperado": "nunca equipe:3",
+      "obtido": "salao:3, usuario:6",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "salas de entregadorA",
+      "esperado": "nunca equipe:3, salao:3",
+      "obtido": "entregadores, usuario:11",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "salas de donoB",
+      "esperado": "nunca equipe:3, salao:3",
+      "obtido": "equipe:2, usuario:1",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "pedido:novo chega ao atendente da loja A",
+      "esperado": "sim",
+      "obtido": true,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "pedido:novo NÃO chega ao garçom (só o resumo da comanda)",
+      "esperado": "não",
+      "obtido": false,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "nada da loja A chega ao dono B",
+      "esperado": "nada",
+      "obtido": "nada",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "nada da loja A chega ao entregador",
+      "esperado": "nada",
+      "obtido": "nada",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "eventos forjados pelo cliente (pedido:novo, join, usuario:desativado…)",
+      "esperado": "ignorados",
+      "obtido": "dono B recebeu 0; dono B continua conectado: true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "namespace inexistente (/admin) sem passar pelo middleware",
+      "esperado": "recusa",
+      "obtido": "{\"conectou\":false,\"motivo\":\"Invalid namespace\"}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "socket segue recebendo depois que o access venceu",
+      "esperado": "documentar",
+      "obtido": "conectado=true, recebeu=true",
+      "achado": false,
+      "nota": "a conexão não cai no vencimento do token (só em desativar, sair de todos ou senha)"
+    },
+    {
+      "tema": "socket",
+      "caso": "desativar o usuário derruba o socket",
+      "esperado": "desconectado",
+      "obtido": "conectado=false",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "GHSA-v775 (engine.io < 6.6.12): 1 requisição de upgrade + RST, sem login",
+      "esperado": "processo continua",
+      "obtido": "PROCESSO MORREU (código 1): Unhandled 'error' event\r",
+      "achado": true,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "GHSA-c8pq (engine.io < 6.6.13): 8 POSTs de polling com 200 mil pedaços de 1 byte, sem login",
+      "esperado": "413 sem crescer memória",
+      "obtido": "status [200,200,200,200,200,200,200,200], RSS 0→255 MB em 3634 ms, vivo=true",
+      "achado": true,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "GHSA-37g9 (ws < 8.23.0): pings por 15 s sem ler os pongs, sem login",
+      "esperado": "conexão encerrada, memória estável",
+      "obtido": "636000 pings, RSS 0→528 MB, conexão aberta=false, vivo=false",
+      "achado": true,
+      "nota": ""
+    },
+    {
+      "tema": "socket",
+      "caso": "2000 conexões websocket anônimas sem CONNECT (de um IP só)",
+      "esperado": "limite por IP ou recusa",
+      "obtido": "1784 abertas, RSS 0→152 MB, vivo=true",
+      "achado": false,
+      "nota": "o engine.io aceita e mantém até o connectTimeout (45 s) sem autenticar; não há limite por IP"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "geradoEm": "2026-12-14T14:36:35.781Z",
+  "resumo": [
+    "01-matriz-autorizacao.mjs: Contagem: {\"publica\":32,\"ok\":2546,\"ok-proprio\":189,\"conferir-proprio\":6,\"pulado\":265,\"SUSPEITO\":8,\"ACHADO\":9} (49 s, código 0)",
+    "02-tokens-sessao.mjs: 0 achado(s) em 31 casos. (18 s, código 0)",
+    "03-socketio.mjs: 3 achado(s) em 23 casos. (31 s, código 0)",
+    "04-sms-otp.mjs: 5 achado(s) em 15 casos. (10 s, código 0)",
+    "05-login-parceiro.mjs: 3 achado(s) em 6 casos. (43 s, código 0)",
+    "05b-tempo-login.mjs: saída 0 (30 s, código 0)",
+    "06-dinheiro-pedido.mjs: 2 achado(s) em 33 casos. (9 s, código 0)",
+    "07-estados-corridas.mjs: 0 achado(s) em 14 casos. (12 s, código 0)",
+    "08-mercado-pago.mjs: 1 achado(s) em 12 casos. (6 s, código 0)",
+    "09-entrada-maliciosa.mjs: 10 achado(s) em 37 casos. (8 s, código 0)",
+    "10-xss-escpos.mjs: 0 achado(s) em 20 casos. (13 s, código 0)",
+    "11-uploads.mjs: 2 achado(s) em 15 casos. (13 s, código 0)",
+    "12-vazamento-exaustao.mjs: 1 achado(s) em 20 casos. (24 s, código 0)"
+  ],
+  "achados": []
+}

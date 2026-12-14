@@ -1,4 +1,89 @@
-# Taaki Delivery: verificação e ataques (Fase 1)
+# Taaki Delivery: auditoria de segurança, relatório final
+
+Data: 14/12/2026. Branch `seguranca/correcoes` (sem push, sem merge, sem deploy). Tudo foi feito e atacado só no ambiente local (Postgres em localhost, `api/.env` local, trava `scripts/seguranca/trava-local.mjs` em todo script de ataque). Nenhuma requisição foi feita à produção, ao Railway, ao Cloudflare, ao Mercado Pago, à Comtele, à Expo, ao Google nem à Apple.
+
+Resumo: os 7 achados verdadeiros (C1, A1, M1, M2, M3, B2 e o B7 da imagem de anúncio) estão corrigidos, cada um com um teste automático que falha sem a correção. Também entraram o revisor preso à conta de demonstração, a exclusão de conta sem as observações e quatro reforços pequenos (B1, B6, B10, `ehProducao`). A bateria de ataques e a matriz das 275 rotas foram rodadas de novo. O que sobrou é Bloco B (endurecimento para depois do lançamento) ou configuração.
+
+## 1. O que foi corrigido
+
+Um commit por assunto, em `seguranca/correcoes`. "Base × corrigido" quer dizer que o teste foi rodado com o diff da correção desfeito (tem que falhar) e com a correção (tem que passar); resultado em `resultados/fase3-base-vs-corrigido.txt`.
+
+| Achado | O que mudou | Teste que protege | Prova |
+|---|---|---|---|
+| **C1** Socket.IO derrubava a API sem login | `engine.io` 6.6.13 e `ws` 8.23.2 no runtime da API (dentro da faixa do `socket.io` 4.8.4) | `api/test/seguranca-socket-dos.test.js`: o gatilho contra o Socket.IO da API, a versão instalada e a versão do `package-lock.json` | Ataque 03: ver "C1 em detalhe" abaixo |
+| **A1** a equipe de qualquer loja lia e alterava a base de clientes inteira | Vínculo cliente × loja (`ClienteLoja`), endereço digitado pela loja (`Endereco.lojaId`), endereço usado no pedido (`Pedido.enderecoId`), dono do cadastro (`Cliente.criadoPorLojaId`); regras escolhidas pelo dono (abaixo) | `api/test/seguranca-clientes-loja.test.js` (6 casos, inclusive o atendimento pelo telefone do começo ao fim) | Matriz: 9 achados → 1 (o falso positivo já descartado); ataque 13: 1 → 0; os 6 casos falham sem a correção (no commit) |
+| **M1** um atacante esgotava a cota de SMS | Números sem conta verificada usam só 2/3 da cota (hora e dia); limites do celular no banco (`LimiteTaxa`) | `api/test/seguranca-sms.test.js` | Ataque 04: com a cota dos números novos esgotada, quem já tem conta ainda recebe o código (200) |
+| **M2** senha do ADMIN e dos donos testável sem bloqueio por conta | 10 erros na conta = 15 min, depois 30, 60, até 2 h (nunca permanente); limites de login no banco | `api/test/seguranca-login.test.js` | Ataque 05: 3 achados → 1 (o que sobra está no Bloco B) |
+| **M3** cliente prendia o estoque com Pix nunca pago | No máximo um pedido esperando pagamento pelo app por cliente e por telefone (409 `PAGAMENTO_PENDENTE`) | caso "segurança (M3)" em `api/test/pagamento-pix.test.js` | Base × corrigido: falha na base, passa corrigido |
+| **Revisor** (parte do M5) `PHONE_REVISOR` aceitava qualquer conta | O código fixo não entra em conta que já pediu em loja da vitrine, não se liga a outra conta e só pede em loja escondida | `api/test/seguranca-revisor.test.js` | Base × corrigido: 3 de 4 falham na base; ataque 04: a fusão agora dá 422 |
+| **B2** enumeração de telefones | `PUT /cliente/me`: no máximo 5 números diferentes por conta por hora (429); o 409 do cadastro do PDV não traz mais o nome na mensagem | `api/test/seguranca-perfil-telefone.test.js` e a mensagem do 409 em `seguranca-clientes-loja.test.js` | Ataque 04: de 100 sondagens, só 2 escaparam do 429 |
+| **B7** imagem de anúncio fora do ar baixável pelo id | A rota pública só serve a imagem de anúncio no ar; o ADMIN vê as outras por `GET /plataforma/anuncios/imagens/:id` | `api/test/seguranca-imagem-anuncio.test.js` e `retaguarda/test/anuncios.test.js` | Base × corrigido |
+| **Exclusão de conta** observações ficavam nos pedidos | `Pedido.observacao` e `ItemPedido.observacao` viram "[removido]"; o registro do pedido fica; a página `/excluir-conta` e a confirmação do app dizem isso | `api/test/seguranca-exclusao.test.js` | Base × corrigido |
+| **B1** byte nulo e meio emoji davam 500 | Recusados na leitura do JSON: 400 `JSON_INVALIDO` | `api/test/seguranca-pequenos.test.js` | Ataque 09: 10 achados → 0 |
+| **B6** `BCRYPT_CUSTO` baixo valia em produção | Em produção, nunca abaixo de 12 | `seguranca-pequenos.test.js` | Base × corrigido |
+| **B10** (parte) `X-Loja` aceito para qualquer papel sem loja | Só o ADMIN escolhe a loja pelo `X-Loja` | `seguranca-pequenos.test.js` | Base × corrigido |
+| `ehProducao` | "Production" ou " production " também são produção | `seguranca-pequenos.test.js` | Base × corrigido |
+| `trust proxy` | **Nada mudou no código**: com o Cloudflare só como DNS na raiz e na api, `trust proxy = 1` está certo (só o proxy do Railway fica na frente). Nota no CLAUDE.md: rever se o proxy laranja for ligado. | (configuração) | Ataque 04: o `X-Forwarded-For` forjado só passa sem proxy (local) |
+
+Regras do A1 (decisões do dono): a loja só vê os clientes que já pediram nela; cliente novo para ela só aparece com o telefone completo digitado, e só com o nome; endereços, só os já usados em pedidos daquela loja ou digitados por ela (o digitado pela loja vale para a loja e não entra na conta do app); a loja não edita nome, telefone nem e-mail de conta do app (o cadastro feito por ela no PDV, sem conta, continua editável); o aviso de "cliente já existe" não traz dados da pessoa. O PDV 0.3.26 continua funcionando sem reinstalar (o formato da resposta não mudou).
+
+Correções "fora do Bloco A" que entraram por serem pequenas e sem risco: B1, B6, B10 (só o `X-Loja`) e `ehProducao`.
+
+### C1 em detalhe (os três pontos pedidos)
+
+1. **O ataque foi rodado de novo contra a versão atualizada.** É o mesmo gatilho do fp-check ("5 de 5": upgrade num caminho que não é do Socket.IO seguido de RST), agora repetido **20 vezes seguidas no mesmo servidor**: **aguentou 20 de 20** e respondeu `/api/health` 200 depois. Antes da correção o processo morria na primeira. Os outros dois avisos também: 8 POSTs de polling com 200 mil pedaços de 1 byte foram recusados com a memória subindo 13 MB (antes: 200, 255 MB); a enxurrada de pings teve a conexão encerrada pelo servidor, com 1 MB a mais (antes: 528 MB e o processo morto). Resultado em `resultados/03-socket.json`. (A Fase 3 achou um erro no roteiro: a memória "antes" era lida antes da primeira medição e saía 0; corrigido.)
+2. **Existe teste automático**: `api/test/seguranca-socket-dos.test.js` falha se o `engine.io` instalado for menor que 6.6.13 ou o `ws` menor que 8.23.2, e falha também se o `package-lock.json` tiver versões menores ou uma cópia aninhada do `engine.io`/`ws` dentro do `socket.io`. Conferido: com o `ws` trocado para 8.21.3 no lockfile, o teste falha ("lockfile com ws 8.21.3 < 8.23.2").
+3. **O `package-lock.json` commitado** tem `node_modules/engine.io` 6.6.13 e `node_modules/ws` 8.23.2 (as cópias do `ws` 7.5.15 são do Expo e do React Native, fora do runtime da API). O build do Railway instala com `npm ci` pela variável `RAILPACK_NODE_NPM_INSTALL` (documentada no CLAUDE.md e conferida pelo `api/test/env-railway.test.js`), e o `npm ci` instala exatamente o lockfile (falha se ele não bate com os `package.json`). **Não deu para conferir o valor da variável no Railway daqui**: o `api/.env.railway` não está nesta máquina, então o `env-railway.test.js` foi pulado, e eu não acesso o Railway. Ver "o que é só seu".
+
+## 2. Fase 3: o que foi rodado de novo
+
+- **Bateria de ataques** (`rodar-todos.mjs`, tudo, com o seed falso recriado), saída em `resultados/fase3-bateria*.txt` e nos `resultados/NN-*.json`. Achados antes → depois: 01 matriz 9 → 1 (falso positivo conhecido), 02 tokens 0 → 0, 03 socket 3 → 0, 04 SMS 5 → 1 (`X-Forwarded-For` local, M4), 05 login 3 → 1 (spraying, Bloco B), 06 dinheiro 2 → 1 (cupom com "Exigir verificado" desligado, M6, configuração), 07 estados 0 → 0, 08 Mercado Pago 1 → 1 (B5), 09 entrada 10 → 0, 10 XSS/ESC-POS 0 → 0, 11 uploads 2 → 1 (EXIF, B7), 12 vazamento 1 → 1 (B8), 13 ids no corpo 1 → 0, 14 push 2 → 2 (B4). A varredura dos logs não achou token, senha, telefone nem endereço.
+- **Matriz das 275 rotas** (10 identidades, 6 variantes de `X-Loja`): 2.564 ok (antes 2.546), 1 achado (antes 9) e 7 suspeitos (antes 8), todos já descartados na Fase 1: `PATCH /retaguarda/bairros/1` (o bairro é da cidade e está na área das duas lojas), o 422 `ILHA_INVALIDA` (checagem de dono com outro código) e os 409 do chamado (por desenho).
+- **Roteiros atualizados para as regras novas** (sem afrouxar nada): o 04 zera os limites, agora guardados no banco, antes de cada fase (antes o servidor novo zerava a memória e as fases ficavam independentes; sem isso a 5ª fase nem entrava, com 429). Ele também testa o 409 do cadastro com um cliente que não é da loja e confere a reserva de SMS para quem já tem conta. O 03 corrige a medição de memória e repete o C1 20 vezes.
+- **Validação pós-correção** (método da `post-patch-validation`, feito à mão): o executor da skill monta cada revisão num worktree sem `node_modules` e com um só cliente Prisma gerado (o do schema novo), o que quebra a base nas consultas a `Cliente`. O equivalente: para cada correção sem migration, desfazer só o diff do commit (`git apply -R` nos arquivos de `api/src`), rodar o teste dela, restaurar e rodar de novo. As 7 (revisor, M3, B2 limite, B2 aviso, B7, exclusão, reforços pequenos) falham na base pela assertion de segurança e passam corrigidas. **Lacuna**: A1, M1 e M2 têm migration e não entraram nesse rodízio; a prova base × corrigido deles é a registrada no commit ("falham sem a correção"), feita pela sessão anterior. O C1 foi provado pelo ataque (acima).
+- **Análise de variantes** (mesma causa em outro lugar):
+  - imagens públicas por id em sequência: `/publico/agora/imagens` (só no ar) e `/publico/catalogo/imagens` (públicas por natureza) estão certas. `/publico/imagens/:id` (logos e fotos de produto) serve também as de loja inativa, como uma loja ainda não lançada: baixa sensibilidade, Bloco B;
+  - enumeração de telefone: as outras respostas que diferem por número (`TELEFONE_EM_USO` na verificação da conta logada, `NUMERO_RESERVADO`) exigem o código SMS do número ou só revelam o número do revisor; a busca da equipe pelo telefone completo é a regra aceita do A1;
+  - acesso da equipe a clientes: pedidos, comandas e socket já filtravam pela loja; o resto passa pelo `ClienteLoja` (matriz e ataque 13 limpos);
+  - dados que sobrevivem à exclusão de conta: só `DesvinculoTelefone.telefone` (registro do ADMIN ao desvincular um número). As ocorrências e os alertas não têm dado do cliente. Bloco B: decidir se anonimiza.
+- **Suíte inteira** (depois de todas as correções, `resultados/fase3-suite-final.txt`): API **960/965** (base 929/934: 31 testes novos; as 5 falhas são as mesmas da base, de ambiente: `TAAKI_HOSTS` com localhost faz 4 testes de `estaticos.test.js` não verem o site da Cabana, e `CONTATO_TITULAR_EMAIL` preenchido no `api/.env` local quebra 1 de `dominios.test.js`), PDV 241/241, retaguarda 122/122 (base 121), site 63/63, shared 275/275, app 284/284, garçom 38/38, nenhum pulado. Nesta máquina a suíte roda com uma cópia do `node.exe` (a imagem do Node em memória ficou corrompida e dava `SyntaxError` falso).
+
+## 3. O que fica para depois do lançamento (Bloco B)
+
+- **M4** `trust proxy` por variável validada (`TRUST_PROXY`) e log do `req.ip` a cada deploy. Hoje o valor 1 está certo (Cloudflare só DNS).
+- **M2** resto: limite por IP somando contas (o spraying de 40 senhas em 5 contas do mesmo IP passa: 8 por conta, abaixo do bloqueio de 10); 2FA para o ADMIN (decisão sua).
+- **M1** resto: os 2/3 dos números novos ainda caem com uns 4 IPs (10 envios por IP por hora); limite por DDD não foi feito.
+- **M5** resto: a API recusar subir em produção com `PHONE_TEST_*` presentes (hoje é tarefa no Railway).
+- **B1** resto: logar só o tipo e o código do erro do Prisma, sem o objeto inteiro.
+- **B3** sessão do cliente: corte no reuso do refresh e no logout; socket da equipe cai quando o access vence; `maxAge` no verify.
+- **B4** token de push: não mover um token já ligado a outra conta em silêncio.
+- **B5** OAuth do Mercado Pago com nonce de uso único; **B11** deduplicar o webhook por `x-request-id` + `data.id`.
+- **B7** resto: tirar o EXIF/GPS das imagens no servidor (exige biblioteca de imagem; decisão sua).
+- **B8** limite global por hora no `/excluir-conta` e nas denúncias do Agora.
+- **B9** PDV: `http://` só na rede local e fuses do Electron (exige reinstalar o PDV).
+- **B10** resto: segredos do Mercado Pago com tamanho mínimo e distintos, `lerState` sem segredo vazio, `limit: NaN`, AAD na cifra dos tokens.
+- Variantes: `/publico/imagens/:id` de loja inativa; `DesvinculoTelefone.telefone` depois da exclusão.
+
+## 4. O que fazer em produção no dia do deploy
+
+- **Migrations** (rodam sozinhas no `npm start`): `20261214173000_limites_e_bloqueio_login`, `20261214180000_sms_cota_numeros_novos`, `20261214190000_clientes_por_loja` (preenche os vínculos cliente × loja, o endereço usado nos pedidos antigos e o dono dos cadastros do PDV a partir dos pedidos). Fazer o backup do banco antes, como nas outras migrations com preenchimento.
+- **Railway, variáveis**: apagar `PHONE_TEST_EM_PRODUCAO` e `PHONE_TEST_NUMBERS`; conferir que `RAILPACK_NODE_NPM_INSTALL` começa com `npm ci` e tem `--workspace=garcom`; `BCRYPT_CUSTO` pode ficar 12 (abaixo disso o código agora ignora). Nenhuma variável nova.
+- **PDV**: nenhuma reinstalação por causa destas correções (o 0.3.26 continua igual). Depois do deploy, numa loja: digitar o telefone completo de um cliente que já pediu e conferir que ele aparece com os endereços; digitar o de um cliente que nunca pediu ali e conferir que aparece só o nome.
+- **Retaguarda** vai junto com a API (prévias das imagens de anúncio pela rota do ADMIN). **App**: o texto novo da exclusão vai no próximo build (não é obrigatório para o deploy).
+- **Painel**: manter "Exigir telefone verificado" ligado no cupom de lançamento (M6).
+- Depois do deploy, conferir no log que não aparece "TESTE EM PRODUÇÃO".
+
+## 5. O que é só seu, fora do código
+
+- **Railway**: conferir o `RAILPACK_NODE_NPM_INSTALL` (`npm ci …`) e apagar as variáveis de teste (acima). Eu não acesso o Railway.
+- **Cloudflare**: manter a raiz e a `api` em "DNS only" (cinza). Se um dia ligar o proxy laranja nelas, me avisar antes: o `trust proxy` precisa mudar.
+- **Decisões pendentes**: 2FA para o ADMIN (e para os donos?); biblioteca de imagem para tirar o EXIF; reinstalar o PDV para o B9; anonimizar ou não o `DesvinculoTelefone` na exclusão; até quando manter o `PHONE_REVISOR` (depois da aprovação das lojas de apps).
+- **Revisão jurídica**: o texto novo da `/excluir-conta` ("as observações que você escreveu") junto com o resto da política.
+- **Merge e deploy**: a branch está pronta para revisão; nada foi enviado.
+
+---
+
+# Anexo: verificação e ataques (Fase 1)
 
 Data: 14/12/2026. Branch `seguranca/correcoes`, criada de `seguranca/ambiente-local` (`391a4a6`). Commits só de scripts, testes e resultados (`3e9eae5` a `144ed0f`), sem push e sem merge. Nenhum código de produção foi alterado. Todos os ataques rodaram só no ambiente local: cada script importa a trava (`scripts/seguranca/trava-local.mjs`), que aborta se o banco ou a URL não forem locais e bloqueia qualquer conexão para fora da máquina. Nenhuma requisição foi feita a taakidelivery.com.br, Railway, Mercado Pago, Comtele, Expo, Google ou Apple. As únicas saídas de rede foram downloads de ferramentas e regras (registro do Semgrep, npm audit, leitura de três avisos de segurança no GitHub, `uv` pelo pip, e os metadados públicos do npm/OSV/Scorecard que o coletor da cadeia de suprimentos consulta). Nenhum valor de segredo aparece aqui.
 
@@ -119,34 +204,6 @@ A verificação formal de falso positivo (fp-check: fases 1 a 5, as 13 perguntas
 - A1 + B2: o cliente descobre quais números têm conta; a equipe de qualquer loja transforma o número em nome, e-mail e endereços.
 - C1 sozinho já tira tudo do ar.
 
-## Plano de correção (ordem de execução, um commit por assunto)
+## Plano e perguntas da Fase 1: o que foi decidido
 
-1. Dependências do runtime da API: `engine.io` ≥ 6.6.13 e `ws` ≥ 8.23.0 (C1), sem troca de major; o ataque 03 vira teste.
-2. Clientes no PDV (A1), conforme a regra que você escolher; os casos da matriz e do 13 viram testes.
-3. Pedidos aguardando pagamento: limite por cliente e por telefone (M3).
-4. Login de parceiro: limite por conta e por IP no banco, piso do BCRYPT em produção (M2, B6).
-5. SMS: limites por IP e por DDD, cota reservada para quem já tem conta, limite por IP na verificação da conta logada (M1, parte de M5).
-6. Travas de configuração: recusar subir com `PHONE_TEST_*` em produção, revisor só no número reservado, segredos com mínimo e distintos, `lojaDoUsuario` só para o ADMIN, `ehProducao` normalizado, limites validados (M5, B10).
-7. Entrada: rejeitar byte nulo e substitutos soltos; log do erro sem o objeto inteiro (B1).
-8. `trust proxy` por variável validada (M4), depois da sua conferência do Cloudflare.
-9. Sessão do cliente: corte no reuso do refresh e no logout; socket cai no vencimento (B3).
-10. Telefone: limite e resposta uniforme na troca (B2); push sem reatribuição silenciosa (B4).
-11. OAuth do Mercado Pago com nonce de uso único (B5); deduplicação do webhook (B11).
-12. Imagens: anúncio só no período; EXIF, se você aprovar a dependência (B7). Limite global no `/excluir-conta` e nas denúncias (B8).
-13. PDV (`http` só na rede local, fuses): só se der para reinstalar o PDV junto; senão fica para depois (B9).
-
-Para cada item: o script de ataque vira teste automático que falha antes e passa depois, a suíte inteira roda e há revisão antes do próximo.
-
-## Perguntas que dependem de você
-
-- Base de clientes no PDV (A1). Proposta mais segura sem quebrar o atendimento por telefone: (a) a busca por nome e por trecho de telefone mostra só clientes que já têm pedido na loja; (b) cliente que ainda não comprou ali só aparece com o telefone completo (11 dígitos) digitado, e aí a loja vê só nome e os endereços que ela mesma cadastrou (não os do app); (c) a loja não edita nome, telefone nem e-mail de conta do app (Google, Apple, celular), só a observação interna e os endereços que ela criou; (d) o 409 do cadastro rápido diz só "já existe cliente com este telefone" e seleciona o cliente sem devolver os dados de quem não é cliente da loja; (e) pedido do PDV só para cliente visível para a loja. Aceita assim, ou prefere outra regra?
-- Bloqueio por conta e 2FA: aplico já o bloqueio por conta (ex.: 10 falhas = espera de 15 min, crescente) para todos os papéis? 2FA (TOTP no celular) para o ADMIN antes do lançamento, ou depois? E para o dono?
-- PHONE_REVISOR: manter (a Play e a Apple precisam), limitar a um número reservado e a uma conta de demonstração marcada, ou desligar depois da aprovação das lojas?
-- Rate limits em memória: aceitar por enquanto (processo único no Railway, zeram a cada deploy) ou persistir no Postgres (os de login e de SMS primeiro)?
-- Exclusão de conta: apagar ou anonimizar `Pedido.observacao` e `ItemPedido.observacao` (texto livre que pode ter nome, telefone e referência)?
-- trust proxy e Cloudflare: no painel do Cloudflare, em DNS, veja se os registros `taakidelivery.com.br` (raiz), `www` e `api` estão com a nuvem laranja (Proxied) ou cinza (DNS only). Com `api` cinza (como diz o CLAUDE.md) o valor 1 está certo para `api.taakidelivery.com.br`; se a raiz ou o `www` estiverem laranja, o app do garçom e a retaguarda acessados por eles contam o IP do Cloudflare. Me diga o estado de cada um.
-- EXIF das imagens (B7): posso acrescentar uma biblioteca de imagem ao runtime da API (ex.: `sharp`, binária) para regravar sem metadados, ou prefere só documentar (o app do dono já limpa o Agora)?
-- PDV: dá para reinstalar o PDV nas lojas junto com o deploy desta correção (B9), ou deixo o PDV para depois do lançamento?
-- C1 e a atualização de dependência: confirmo que posso atualizar só `engine.io`/`ws` (patch dentro da faixa do `socket.io` 4.8.4)?
-
-A Fase 2 só começa com a sua aprovação deste plano.
+O plano de 13 itens foi aprovado e executado na ordem do Bloco A (C1, M2, M1, revisor, M3, A1, B2, B7, exclusão de conta, trust proxy), mais os reforços pequenos (B1, B6, B10, ehProducao). Respostas do dono: A1 com as regras da seção 1; bloqueio por conta para todos os papéis (2FA ainda em aberto); PHONE_REVISOR mantido até a aprovação das lojas, preso à conta de demonstração; limites de login e de SMS no Postgres (os outros continuam na memória); observações dos pedidos anonimizadas na exclusão; Cloudflare só DNS na raiz e na api (o www só redireciona); atualização só do engine.io e do ws. EXIF e PDV (B9) ficaram para depois.

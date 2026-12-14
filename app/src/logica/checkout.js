@@ -61,6 +61,18 @@ export function errosPorCampo(erro, generico = ERRO_GENERICO) {
   return Object.keys(porCampo).length ? porCampo : { geral: erro?.status ? erro.message : generico };
 }
 
+/** Texto do 429 da troca de telefone (no máximo 5 números diferentes por conta por hora). */
+export const MENSAGEM_TROCAS_DE_TELEFONE = 'Você já trocou de telefone várias vezes. Tente de novo em até 1 hora.';
+
+/**
+ * Erros do "Seu telefone" (PUT /cliente/me): o 429 (limite de trocas de número, auditoria de
+ * segurança de 14/12/2026) vai embaixo do campo do celular; o resto como `errosPorCampo`.
+ */
+export function errosDoPerfil(erro, generico = ERRO_GENERICO) {
+  if (erro?.status === 429) return { telefone: MENSAGEM_TROCAS_DE_TELEFONE };
+  return errosPorCampo(erro, generico);
+}
+
 /**
  * Formulário de endereço: rua, número, bairro, complemento e ponto de referência obrigatórios
  * (os dois últimos com 2+ letras: o entregador acha a casa por eles). `completo: false` confere

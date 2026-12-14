@@ -4,6 +4,8 @@ import {
   textoEndereco,
   enderecoInicial,
   errosPorCampo,
+  errosDoPerfil,
+  MENSAGEM_TROCAS_DE_TELEFONE,
   validarEndereco,
   trocoDoCheckout,
   interpretarErroDoEnvio,
@@ -162,4 +164,16 @@ test('envio: 422 TELEFONE_NAO_VERIFICADO abre a verificação do celular', async
     acao: 'verificar',
     mensagem: 'Confirme seu celular com o código por SMS para fazer o pedido.',
   });
+});
+
+test('segurança (B2): 429 da troca de telefone aparece no campo do celular', () => {
+  const r = errosDoPerfil(new ErroApiFalso(429, 'MUITAS_TENTATIVAS', 'Muitas trocas de telefone. Aguarde e tente de novo mais tarde.'));
+  assert.deepEqual(r, { telefone: MENSAGEM_TROCAS_DE_TELEFONE });
+  assert.equal(MENSAGEM_TROCAS_DE_TELEFONE, 'Você já trocou de telefone várias vezes. Tente de novo em até 1 hora.');
+  // O resto continua como antes: erro no campo e a mensagem da API.
+  assert.deepEqual(
+    errosDoPerfil(new ErroApiFalso(409, 'TELEFONE_EM_USO', 'x', [{ campo: 'telefone', mensagem: 'Este celular já está em outra conta.' }])),
+    { telefone: 'Este celular já está em outra conta.' },
+  );
+  assert.deepEqual(errosDoPerfil(new ErroApiFalso(422, 'NOME_OBRIGATORIO', 'Informe seu nome')), { geral: 'Informe seu nome' });
 });

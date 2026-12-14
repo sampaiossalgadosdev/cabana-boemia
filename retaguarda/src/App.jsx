@@ -31,6 +31,7 @@ import {
   IconeMoto,
   IconeConta,
   IconeCamera,
+  IconeAtualizacao,
 } from './componentes/Icones.jsx';
 import { TelaLogin } from './telas/TelaLogin.jsx';
 import { TelaCardapioDoDia } from './telas/TelaCardapioDoDia.jsx';
@@ -60,6 +61,7 @@ import { TelaEntregadores } from './telas/TelaEntregadores.jsx';
 import { TelaEntregas } from './telas/TelaEntregas.jsx';
 import { TelaPagamentoEntregadores } from './telas/TelaPagamentoEntregadores.jsx';
 import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
+import { TelaAtualizacaoApp } from './telas/TelaAtualizacaoApp.jsx';
 import { TelaCupomLancamento } from './telas/TelaCupomLancamento.jsx';
 import { TelaMinhaConta } from './telas/TelaMinhaConta.jsx';
 import { TelaAgora } from './telas/TelaAgora.jsx';
@@ -93,6 +95,7 @@ const ICONES = {
   entregas: IconeMoto,
   'pagamento-entregadores': IconeCofre,
   'cupom-lancamento': IconeCupom,
+  'atualizacao-app': IconeAtualizacao,
   'config-plataforma': IconeConfig,
   conta: IconeConta,
   agora: IconeCamera,
@@ -127,6 +130,7 @@ const COMPONENTES = {
   entregas: TelaEntregas,
   'pagamento-entregadores': TelaPagamentoEntregadores,
   'cupom-lancamento': TelaCupomLancamento,
+  'atualizacao-app': TelaAtualizacaoApp,
   'config-plataforma': TelaConfigPlataforma,
   conta: TelaMinhaConta,
   agora: TelaAgora,

@@ -215,3 +215,12 @@ export const IconeCamera = (p) => (
     <circle cx="12" cy="13" r="3.5" />
   </Svg>
 );
+
+/** Seta para cima no celular (Atualizações do app). */
+export const IconeAtualizacao = (p) => (
+  <Svg {...p}>
+    <rect x="6" y="2.5" width="12" height="19" rx="2" />
+    <path d="M12 15V8M9 11l3-3 3 3" />
+    <path d="M10.5 18.5h3" />
+  </Svg>
+);

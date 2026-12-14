@@ -24,6 +24,8 @@ import { areaDoPapel } from '../logica/parceiro.js';
 import { iniciarMetricasAnuncios } from '../lib/metricasAnuncios.js';
 import { useCobrirTela } from '../estado/Cobertura.js';
 import { AberturaTaaki } from '../componentes/AberturaTaaki.js';
+import { AtualizacaoProvider, useAtualizacao } from '../estado/Atualizacao.js';
+import { AvisoAtualizacao } from '../componentes/AvisoAtualizacao.js';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -61,6 +63,9 @@ function Navegacao() {
   const tema = useTema();
   const { status: statusEntregador } = useEntregador();
   const { status: statusParceiro, papel } = useParceiro();
+  // Aviso ou bloqueio de atualização na frente: as outras camadas do cliente esperam.
+  const { tela: telaAtualizacao } = useAtualizacao();
+  const atualizacaoNaFrente = telaAtualizacao === 'OPCIONAL' || telaAtualizacao === 'OBRIGATORIA';
   // Telas por cima (aceite, nome, celular, Pix) só depois da abertura: senão um Modal cobriria a animação.
   const [abrindo, setAbrindo] = useState(true);
   // Parceiro logado: a área dele cobre as lojas (o mesmo app). O Stack continua montado por baixo
@@ -99,7 +104,7 @@ function Navegacao() {
         <View style={StyleSheet.absoluteFill}>
           <AreaLoja />
         </View>
-      ) : abrindo ? null : (
+      ) : abrindo || atualizacaoNaFrente ? null : (
         <>
           <AceiteTermos />
           <PedirNome />
@@ -107,6 +112,8 @@ function Navegacao() {
           <RetomarPix />
         </>
       )}
+      {/* Controle de atualizações: por cima de tudo (também da área do entregador e da loja), depois da abertura. */}
+      <AvisoAtualizacao liberado={!abrindo} />
       <Abertura aoTerminar={() => setAbrindo(false)} />
     </>
   );
@@ -125,7 +132,9 @@ export default function LayoutRaiz() {
                 <ParceiroProvider>
                   <UltimoPedidoProvider>
                     <EntregadorProvider>
-                      <Navegacao />
+                      <AtualizacaoProvider>
+                        <Navegacao />
+                      </AtualizacaoProvider>
                     </EntregadorProvider>
                   </UltimoPedidoProvider>
                 </ParceiroProvider>

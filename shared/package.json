@@ -28,7 +28,8 @@
     "./anuncios": "./src/anuncios.js",
     "./pizza": "./src/pizza.js",
     "./opcoes": "./src/opcoes.js",
-    "./escolhas": "./src/escolhas.js"
+    "./escolhas": "./src/escolhas.js",
+    "./atualizacao": "./src/atualizacao.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

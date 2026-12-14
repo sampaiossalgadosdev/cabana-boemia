@@ -16,7 +16,30 @@ Passo a passo de build, envio, versão e dos formulários de privacidade das loj
 
 Mude os três no mesmo commit (`chore(app): versão X (versionCode N, buildNumber N)`), junto com `"version"` do `app/package.json`.
 
-Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS), ainda 0.3.0 (a versão de exibição só muda com o OK do dono).
+Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS) e o **controle de atualizações** (primeiro build com ele), ainda 0.3.0 (a versão de exibição só muda com o OK do dono).
+
+### Regras do iOS
+
+- **`ios.buildNumber` nunca reinicia**: sempre sobe, mesmo quando a `version` muda (a Apple permitiria recomeçar a cada versão, mas o controle de atualizações compara pelo número de build; um número que volta faria o app novo parecer velho).
+- **Depois que uma versão é aprovada na App Store, o próximo envio de iOS precisa de `version` maior** (ex.: 0.3.0 → 0.3.1): a App Store Connect não aceita build novo numa versão já aprovada.
+- **Deixe o iOS em Silenciosa** no painel (retaguarda › plataforma › Atualizações do app) **enquanto houver build em revisão na Apple**: o revisor não pode cair num aviso nem num bloqueio.
+
+## 1.1 Controle de atualizações (painel do ADMIN)
+
+Retaguarda › plataforma › **Atualizações do app**: por plataforma (Android e iOS), o modo **Silenciosa** (o app não mostra nada), **Opcional** (abaixo do build mais recente, aviso com "Atualizar agora" e "Mais tarde"; o "Mais tarde" esconde por 24 horas ou até o build mais recente mudar) ou **Obrigatória** (abaixo do build mínimo, tela de bloqueio só com "Atualizar agora"; entre o mínimo e o mais recente, o aviso opcional). A mensagem do painel aparece embaixo do texto padrão (o título nunca muda). O iOS só sai de Silenciosa com o **ID da App Store** preenchido (os números do link `apps.apple.com/app/id…`).
+
+- Os números são de **build** (`android.versionCode`, `ios.buildNumber`), não a `version` "0.3.0".
+- Só vale para builds que têm o controle: **a partir do versionCode 5 no Android e do primeiro build de iOS**. O versionCode 4 (e os APKs de teste "5" gerados antes do controle) ignoram tudo.
+- O entregador no meio de uma entrega (inclusive com dinheiro pendente) só vê uma faixa; quando termina, o app o deixa offline e bloqueia.
+- Sem resposta da API (sem internet, mais de 4 s), vale a última configuração recebida, só para o bloqueio. A API responder com erro (ex.: 404 antes do deploy) = o app segue normal.
+
+**Antes de marcar Obrigatória (ou Opcional):**
+
+1. Confira no **Play Console** (Android) ou na **App Store Connect** (iOS) que o build que você vai pôr como mínimo (ou mais recente) **já está publicado e liberado para todos** na faixa em que os clientes estão (no teste fechado, só os testadores recebem). Com um número que a loja ainda não tem, ninguém consegue atualizar e todos ficam bloqueados.
+2. No iOS, o link da App Store só funciona depois que o app estiver publicado na App Store.
+3. Salve, abra o app num aparelho com o build antigo e confira o aviso ou o bloqueio. Para desfazer, volte para **Silenciosa** (vale na próxima abertura do app ou na volta do segundo plano depois de 30 min).
+
+**Testar sem publicar**: no Expo Go ou no export web, `EXPO_PUBLIC_BUILD_TESTE=5` finge o build (nunca num build de loja); com a API de dev, troque o modo no painel e abra o app de novo. Num APK de teste (perfil `preview`, aponta para produção): ajuste o painel de produção por poucos minutos e volte a Silenciosa logo depois, conferindo antes que só aparelhos de teste têm build com o controle. O teste real do "Atualizar agora" é pelo teste fechado do Play (o APK instalado à mão tem outra assinatura e o Play não atualiza por cima dele).
 
 ## 2. Build
 

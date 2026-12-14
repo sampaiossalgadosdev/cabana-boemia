@@ -254,6 +254,11 @@ export const api = {
       salvar: (dados) => put('/plataforma/cupom-lancamento', dados),
       relatorio: ({ de, ate } = {}) => get(`/plataforma/cupom-lancamento/relatorio${consulta({ de, ate })}`),
     },
+    // Controle de atualizações do app (modo e builds por plataforma).
+    versoesApp: {
+      listar: () => get('/plataforma/versoes-app'),
+      salvar: (plataforma, dados) => put(`/plataforma/versoes-app/${plataforma}`, dados),
+    },
     configuracoes: {
       obter: () => get('/plataforma/configuracoes'),
       salvar: (dados) => put('/plataforma/configuracoes', dados),

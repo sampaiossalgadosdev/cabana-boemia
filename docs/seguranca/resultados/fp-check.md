@@ -1,4 +1,4 @@
-# Verificação de falso positivo (fp-check) dos seis achados principais
+# Verificação de falso positivo (fp-check) de todos os achados da Fase 1
 
 Feita com a skill fp-check (Trail of Bits), sobre o código local e as provas executáveis de `scripts/seguranca/ataques/` (resultados em `docs/seguranca/resultados/`). Caminho escolhido: verificação padrão para os seis (componente único, classe de bug conhecida), com as exigências por classe de `bug-class-verification.md` (DoS para C1, M1 e M3; lógica de acesso para A1 e M2; configuração/ambiente para M4).
 
@@ -154,9 +154,158 @@ Interpretação do gate 3 (impacto real): a referência cita RCE, escalada e vaz
 - Gates: 1 PASSA; 2 FALHA em produção (alcance só demonstrado sem proxy); 3 PASSA se alcançável; 4 PASSA localmente; 5 não se aplica; 6 FALHA (a proteção do ambiente, o proxy do Railway, provavelmente bloqueia; não há evidência do contrário).
 - Veredito: **BUG #6 FALSE POSITIVE** (como vulnerabilidade de produção) — o forjamento só foi provado sem proxy; com o proxy do Railway como único salto, o valor usado é o do proxy. Fica como item de configuração a conferir (Cloudflare laranja muda o número de saltos) e como endurecimento (`TRUST_PROXY` por variável), não como achado.
 
-## Resumo
+## Resumo dos seis principais
 
 - Contagem: 5 TRUE POSITIVES, 1 FALSE POSITIVE.
 - TRUE POSITIVES: #1 DoS pré-autenticação do Socket.IO (engine.io/ws); #2 base de clientes aberta à equipe de qualquer loja; #3 cota global de SMS esgotável; #4 login de parceiro sem limite por conta nem global por IP; #5 estoque preso por Pix não pago.
 - FALSE POSITIVE: #6 `X-Forwarded-For` forjável: só provado sem proxy; em produção a proteção do ambiente (proxy do Railway como último salto) deve impedir, até prova em contrário.
 - Cadeias: #6 reprovado tira o "um computador só" das cadeias com #3 e #4; os dois continuam viáveis com IPs reais (6 para o SMS; K para o login). #2 + a enumeração de telefones (B2) permanece: descobrir quem tem conta e, pela equipe de qualquer loja, obter nome e endereços.
+
+## Os demais achados (M5, M6, B1 a B11)
+
+Mesmo processo, em formato compacto: cada bug com as fases 0 a 5, as 13 perguntas do checklist (respondidas em grupo quando a resposta é a mesma: "n/a" = não se aplica à classe), os 6 gates e o veredito. Gate 3 com a mesma interpretação do topo.
+
+### BUG #7 (M5): variáveis de teste do login com celular armadas no Railway; PHONE_REVISOR; verificação sem limite por IP
+
+- Fase 0: (a) `PHONE_TEST_EM_PRODUCAO=sim` e `PHONE_TEST_NUMBERS` seguem no Railway e só são conferidas com `PHONE_VERIFIER=test`; (b) o `PHONE_REVISOR` aceita qualquer celular e um código fixo sem validade; (c) `POST /cliente/telefone/verificar` não tem o limite de falhas por IP. Ameaça: (a) só quem altera o Railway; (b) quem souber o código do revisor; (c) um cliente logado.
+- Fase 1: `api/src/lib/verificadorTelefone.js:70`, `:132`, `:182-195`; `api/src/routes/cliente.routes.js:68`. Fronteira: (a) é configuração do operador (confiável), não entrada do atacante; (b) o código vai documentado à Play e à Apple; (c) a rota tem o limite de 5 erros por número (memória) e o contador de 5 tentativas por código no banco, que o revisor não usa. Ambiente: hoje `PHONE_VERIFIER` está vazio no Railway segundo o CLAUDE.md (não conferido por regra).
+- Fase 2: (a) o atacante não controla as variáveis; (b) controla o número e o código só se souber o par; limites: 5 tentativas a cada 15 min por número → 480/dia → ~2.083 dias para varrer 10⁶ códigos; (c) idem (b), só contra o revisor. Corrida: n/a.
+- Fase 3: (a) nenhum impacto sem a ação do operador; (b) e (c) tomada da conta de demonstração (sem dados reais de cliente; pode fazer pedidos reais, mas paga ou é recusada pela loja).
+- Fase 4: pseudocódigo (b): conta Google qualquer → `POST /cliente/telefone/verificar {telefone: revisor, codigo: fixo}` → contas unidas. Executável: `04-sms.json` (unificada=true). Negativa (a): com `PHONE_VERIFIER` vazio o login pelo celular responde 503 para qualquer número de teste (conferido no CLAUDE.md e no `fumaca.mjs` com o modo test só no ambiente local); negativa (c): o código errado do revisor para no 6º erro (limite por número, `04-sms.json`).
+- Fase 5 (13 perguntas): 1/1a a validação de (a) é a trava do boot, que só olha `test`; 2 há aviso no log, não recusa; 3 (b) confirmado, (a) não alcançável pelo atacante; 4 (a) fonte confiável (operador); 5 conta acima; 6 n/a; 7 contrato: o revisor é exigência das lojas de apps; 8 (a) é armazenamento interno confiável; 9 (a) é padrão perigoso, não vulnerabilidade; 10 n/a; 11 impacto real só na conta de demonstração; 12 defesa em profundidade; 13 aplicado.
+- Gates: 1 PASSA; 2 FALHA para (a) (o atacante não alcança a configuração) e PASSA para (b) só com o código vazado; 3 FALHA (a conta tomada é a de demonstração, sem dados de terceiros); 4 PASSA; 5 PASSA; 6 n/a.
+- Veredito: **BUG #7 FALSE POSITIVE** — armadilha de configuração e conta de demonstração sem dados de terceiros; fica como endurecimento (travas no boot, revisor num número reservado, limite por IP) e como tarefa no Railway (apagar as variáveis).
+
+### BUG #8 (M6): cupom reaproveitável com "Exigir telefone verificado" desligado
+
+- Fase 0: com a opção desligada pelo ADMIN, contas novas com telefones inventados ganham o cupom (até o teto total). Ameaça: cliente comum.
+- Fase 1: `api/src/services/cupomLancamento.service.js` (por desenho: desligado, o telefone é só digitado). Proteção do ambiente: a opção, que nasce ligada e só o ADMIN muda.
+- Fase 2: controle do atacante: contas e telefones; limite: o teto total do cupom; corrida: n/a (trava `pg_advisory_xact_lock`, `06-dinheiro.json`: corrida de 6 deu 1 cupom).
+- Fase 3: prejuízo financeiro do Taaki até o teto, só com a opção desligada.
+- Fase 4: executável `06-dinheiro.json` (5 de 5 ganharam com a opção desligada). Negativa: com a opção ligada, 0 (mesmo arquivo).
+- Fase 5: 1-1a a validação existe e é a opção; 2 n/a; 3 confirmado só com a opção desligada; 4 configuração do ADMIN (confiável); 5 limite = teto; 6 n/a; 7 contrato documentado no CLAUDE.md; 8 configuração interna; 9 n/a; 10 corrida tratada; 11 impacto real só com a opção desligada; 12 a opção é o controle primário e funciona; 13 aplicado.
+- Gates: 1 PASSA; 2 FALHA com a configuração padrão (ligada); 3 PASSA se desligada; 4 PASSA; 5 PASSA; 6 FALHA (a opção ligada bloqueia totalmente).
+- Veredito: **BUG #8 FALSE POSITIVE** — comportamento documentado de uma opção do ADMIN; recomendação operacional: manter ligada.
+
+### BUG #9 (B1): byte nulo e par substituto solto dão 500 e o erro do Prisma vai ao log
+
+- Fase 0: qualquer texto com `\u0000` ou substituto solto faz o Postgres recusar, a rota responde 500 e o `console.error(err)` grava o erro inteiro.
+- Fase 1: zod aceita esses caracteres; `api/src/middlewares/erro.js:40`. A resposta ao cliente é genérica ("Erro interno"). O log contém só a mensagem do Postgres (`22021 ... 0x00`), sem valores (`09-entrada-erros-log.txt`, varredura `99-varredura-logs.json`).
+- Fase 2: controle total do texto; limites n/a; corrida n/a.
+- Fase 3: nenhuma informação chega ao atacante; nada é gravado; o processo não cai. Robustez operacional (ruído de log e 500 nas métricas).
+- Fase 4: `09-entrada.json` (10 casos). Negativa: o mesmo campo com controles de terminal, RTL e zero-width responde 200/201 (mesmo arquivo).
+- Fase 5: 1-1a validação ausente para esses caracteres; 2 o Postgres é a defesa e funciona (nada gravado); 3 confirmado; 4 entrada externa; 5-6 n/a; 7 contrato do Postgres: recusa `0x00` em texto; 8 n/a; 9 reproduzido; 10 n/a; 11 só operacional; 12 o banco é o controle e segura; 13 aplicado.
+- Gates: 1 PASSA; 2 PASSA; 3 FALHA (só robustez, sem vazamento nem dano); 4 PASSA; 5 n/a; 6 n/a.
+- Veredito: **BUG #9 FALSE POSITIVE** — robustez (500 e log), sem impacto de segurança; correção barata recomendada.
+
+### BUG #10 (B2): enumeração de telefones com conta pelo PUT /cliente/me
+
+- Fase 0: um cliente logado troca o próprio telefone por números alheios; 409 = o número está verificado em outra conta, 200 = não está. Sem limite (100 sondagens em 0,9 s).
+- Fase 1: `api/src/services/cliente.service.js:199-212`; rota `PUT /cliente/me` só com `autenticarCliente`. Fronteira: cliente x existência de contas de terceiros. Ambiente: nenhum limite.
+- Fase 2: controle total do número; conta de cliente é grátis; 100 sondagens/s; corrida n/a. Efeito colateral: a sonda troca o telefone do atacante (ele volta depois).
+- Fase 3: revela se um número tem conta verificada no Taaki (um bit por número). Somado ao A1, vira nome e endereço.
+- Fase 4: `04-sms.json` (409 x 200, 100 sondagens sem 429). Negativa: o envio de código (`/telefone/enviar`) responde igual para qualquer número (não enumera; `04-sms.json`).
+- Fase 5: 1-1a nenhuma validação limita; 2 n/a; 3 confirmado; 4 entrada externa; 5 n/a; 6 n/a; 7 o 409 é proposital (avisar o próprio dono do número); 8 n/a; 9 reproduzido; 10 n/a; 11 vazamento real, de baixo valor isolado; 12 controle primário ausente (limite); 13 aplicado.
+- Gates: 1 PASSA; 2 PASSA; 3 PASSA (vazamento de existência de conta); 4 PASSA; 5 PASSA; 6 PASSA.
+- Veredito: **BUG #10 TRUE POSITIVE** — enumeração de telefones com conta, sem limite (baixa).
+
+### BUG #11 (B3): sessões que sobrevivem (token de 7 dias do cliente, socket depois do vencimento, token sem exp)
+
+- Fase 0: o token do cliente vale 7 dias mesmo depois do logout e da detecção de reuso do refresh; o socket da equipe continua aberto depois que o access vence; `jwt.verify` aceita token sem `exp`.
+- Fase 1: `api/src/lib/tokens.js:6`, `api/src/services/cliente.service.js:185`, `api/src/lib/tempoReal.js:46`. Pré-condição de todos: o atacante já tem um token válido (roubado) ou o segredo.
+- Fase 2: controle: só com o token já em mãos; limites: 7 dias; corrida n/a.
+- Fase 3: estende o uso de um token já roubado; não cria acesso novo. Defesa em profundidade.
+- Fase 4: `02-tokens.json`, `03-socket.json`. Negativa: "sair de todos" corta o token do cliente e o da equipe na hora (mesmos arquivos).
+- Fase 5: 1-1a o corte existe ("sair de todos"); 2 o refresh é revogado; 3 confirmado; 4 token roubado é pré-condição; 5 n/a; 6 n/a; 7 contrato do JWT: sem estado, só o corte o invalida; 8 n/a; 9 reproduzido; 10 n/a; 11 extensão de um acesso que o atacante já tem; 12 defesa em profundidade; 13 aplicado.
+- Gates: 1 PASSA; 2 FALHA (exige um token roubado antes); 3 FALHA (nenhum acesso novo); 4 PASSA; 5 n/a; 6 n/a.
+- Veredito: **BUG #11 FALSE POSITIVE** — endurecimento de sessão (cortar no reuso e no logout), não vulnerabilidade sozinha.
+
+### BUG #12 (B4): sequestro do token de push
+
+- Fase 0: o registro do aparelho é upsert pelo token; quem souber o token Expo de outra pessoa passa a recebê-lo.
+- Fase 1: `api/src/services/pushCliente.service.js:23`, `api/src/repositories/chamado.repository.js:175`. Entrada: o token (até 200 caracteres). O token Expo tem ~22 caracteres aleatórios e só existe no aparelho da vítima e nos serviços da Expo.
+- Fase 2: controle só se o token vazar (não é adivinhável: espaço de busca da ordem de 62²²); corrida n/a.
+- Fase 3: com o token, o atacante recebe os avisos de pedido da vítima (status, sem dados pessoais além do número do pedido) ou cala o alarme do chamado de um entregador.
+- Fase 4: `14-push.json` (A → B nos dois casos). Negativa: sem saber o token, não há como apontar o aparelho de outra pessoa (o corpo só aceita o token).
+- Fase 5: 1-1a nenhuma prova de posse; 2 n/a; 3 confirmado com token conhecido; 4 o token não é público; 5 espaço de busca acima; 6 n/a; 7 contrato da Expo: token é identificador, não segredo forte; 8 n/a; 9 reproduzido; 10 n/a; 11 impacto pequeno e condicionado; 12 defesa em profundidade; 13 aplicado.
+- Gates: 1 PASSA; 2 FALHA (depende de vazamento do token); 3 FALHA (impacto de baixo valor); 4 PASSA; 5 PASSA (não adivinhável); 6 n/a.
+- Veredito: **BUG #12 FALSE POSITIVE** — exige o token vazado; endurecimento recomendado (não reatribuir em silêncio).
+
+### BUG #13 (B5): state do OAuth do Mercado Pago reutilizável
+
+- Fase 0: o `state` assinado vale várias vezes em 10 min e não fica preso ao navegador de quem começou; com um `state` vazado, o atacante conclui o fluxo com o `code` da conta Mercado Pago dele e liga a conta dele à loja da vítima.
+- Fase 1: `api/src/lib/estadoOauth.js:45-76`, `api/src/services/conexaoMp.service.js:94-127`. O `state` vai na URL de autorização do Mercado Pago (domínio do Mercado Pago) e volta no retorno; o retorno confere que o usuário do `state` ainda é dono. Não há cookie do fluxo.
+- Fase 2: controle: o `code` (do atacante) sim; o `state` só se vazar (assinado com HMAC de segredo de 32+ caracteres: não forjável; nonce de 9 bytes). Corrida: n/a.
+- Fase 3: se vazar, desvio dos pagamentos online da loja para a conta do atacante (impacto alto); sem vazamento, nada.
+- Fase 4: `08-mercadopago.json` (duas trocas de code com o mesmo state). Negativa: `state` adulterado → `STATE_INVALIDO`, sem troca de code (mesmo arquivo).
+- Fase 5: 1-1a a assinatura e a validade são conferidas; 2 o dono é reconferido; 3 confirmado o reuso, não o vazamento; 4 o `state` não é entrada controlável; 5 n/a; 6 n/a; 7 contrato OAuth: o `state` deveria ser de uso único e preso à sessão; 8 n/a; 9 reproduzido o reuso; 10 n/a; 11 impacto alto, mas condicionado; 12 defesa em profundidade (a assinatura é o controle primário e funciona); 13 aplicado.
+- Gates: 1 PASSA; 2 FALHA (sem um vazamento do `state`, o atacante não alcança); 3 PASSA se alcançado; 4 PASSA; 5 PASSA (não forjável); 6 n/a.
+- Veredito: **BUG #13 FALSE POSITIVE** — depende de outro vazamento; endurecimento de prioridade média (nonce de uso único e cookie do fluxo), pelo impacto se combinado.
+
+### BUG #14 (B6): BCRYPT_CUSTO sem piso em produção
+
+- Fase 0: `BCRYPT_CUSTO=4` vale com `NODE_ENV=production`.
+- Fase 1: `api/src/lib/senha.js:4`. Fonte: variável do operador. Hashes atuais: custo 12 (`05-login.json`).
+- Fase 2: o atacante não controla a variável. Fase 3: nenhum impacto sem erro do operador. Fase 4: `05-login.json` (custo 4 aceito); negativa: os hashes do banco são 12 (mesmo arquivo).
+- Fase 5: 1-1a o piso é 4; 2 n/a; 3 confirmado só com a variável; 4 configuração confiável; 5 n/a; 6 n/a; 7 contrato do bcryptjs: aceita 4; 8 armazenamento interno; 9 armadilha, não vulnerabilidade; 10 n/a; 11 teórico; 12 n/a; 13 aplicado.
+- Gates: 2 FALHA; 3 FALHA; 6 FALHA (a configuração padrão é 12). Demais PASSAM.
+- Veredito: **BUG #14 FALSE POSITIVE** — armadilha de configuração; endurecimento (piso 12 em produção).
+
+### BUG #15a (B7, EXIF): metadados das imagens não removidos no servidor
+
+- Fase 0/1: logo, foto de produto e anúncio são guardados com os bytes originais (`api/src/services/identidade.service.js`, `anuncio.service.js`); quem envia é o dono ou o ADMIN, sobre a própria loja; o Agora já sai limpo do app.
+- Fase 2: o atacante não controla o que o dono envia. Fase 3: expõe a localização de quem tirou a foto da logo/produto (normalmente a própria loja, cujo endereço já é público). Fase 4: `11-uploads.json` (GPSLatitude servido); negativa: a foto do Agora enviada pelo app não tem EXIF (reencodada; leitura do `app/src/lib/fotoAgora.js` registrada no mapeamento).
+- Fase 5: 1-1a nenhuma limpeza no servidor; 2 o app limpa o Agora; 3 confirmado; 4 dado do próprio dono; 5-6 n/a; 7 n/a; 8 conteúdo enviado por quem tem a conta; 9 reproduzido; 10 n/a; 11 baixo valor; 12 defesa em profundidade; 13 aplicado.
+- Gates: 2 FALHA (o dado é do próprio uploader); 3 FALHA. Demais PASSAM.
+- Veredito: **BUG #15a FALSE POSITIVE** — privacidade do próprio dono; recomendação de higiene.
+
+### BUG #15b (B7, anúncio): imagem de anúncio agendado baixável pelo id
+
+- Fase 0/1: `GET /api/publico/anuncios/imagens/:id` (`api/src/services/anuncio.service.js:125`) serve qualquer imagem de anúncio pelo id sequencial, sem conferir o período nem se está ativo.
+- Fase 2: controle total do id (sequencial, enumerável); sem login. Fase 3: vazamento de peça publicitária antes do lançamento ou de anúncio desativado (informação comercial de terceiros, baixo valor).
+- Fase 4: `11-uploads.json` (200 para o agendado que não aparece na lista do ar). Negativa: a foto do Agora apagada responde 404 (mesmo arquivo), o que mostra que o padrão certo existe em outra rota.
+- Fase 5: 1-1a sem validação de período; 2 n/a; 3 confirmado; 4 entrada externa; 5 ids sequenciais; 6 n/a; 7 n/a; 8 n/a; 9 reproduzido; 10 n/a; 11 vazamento real e pequeno; 12 controle primário ausente; 13 aplicado.
+- Gates: todos PASSAM (gate 3 por ser vazamento de conteúdo não publicado).
+- Veredito: **BUG #15b TRUE POSITIVE** — vazamento de imagens de anúncios fora do ar (baixa).
+
+### BUG #16 (B8): /excluir-conta e denúncias só com limite por IP
+
+- Fase 0/1: `api/src/routes/exclusao.routes.js:87-102` (5 por IP/hora, campo-isca) e o limite de denúncias (10 por IP/hora). Com muitos IPs, a tabela cresce.
+- Fase 2: controle do atacante com K IPs: 5K solicitações/hora. Fase 3: trabalho manual do ADMIN e crescimento de tabela; nenhuma conta é apagada sem o ADMIN conferir. Fase 4: `12-vazamento.json` (30 com XFF, local); negativa: do mesmo IP, a 6ª é recusada (comportamento do limitador).
+- Fase 5: 1-1a limitador por IP; 2 campo-isca; 3 confirmado; 4 entrada externa; 5 5K/h; 6 n/a; 7 n/a; 8 n/a; 9 reproduzido; 10 n/a; 11 só operacional; 12 o ADMIN é o controle primário da exclusão; 13 aplicado.
+- Gates: 3 FALHA (operacional). Demais PASSAM.
+- Veredito: **BUG #16 FALSE POSITIVE** — robustez operacional; limite global recomendado.
+
+### BUG #17 (B9): PDV com http:// para qualquer host, sem fuses e confiando no servidor
+
+- Fase 0/1: `pdv/src/main/config.js:28` aceita `http:` para qualquer host; sem fuses no `pdv/electron-builder.yml`; a configuração de impressora de rede vem do servidor. Pré-condições: alguém digitar um endereço `http://` público (operador), ter acesso local à conta do Windows (que já decifra a sessão DPAPI) ou controlar o servidor que o PDV usa.
+- Fase 2: nenhuma das três é controlável por um atacante remoto sem outro passo. Fase 3: com as pré-condições, roubo de login em rede aberta; execução local (que o usuário do Windows já tem); TCP para a rede da loja só com bytes de cupom.
+- Fase 4: leitura do código (`ipc.js:356-367`, `index.js:190-224`); negativa: as URLs externas só abrem com as regex ancoradas e a janela nega navegação e popups (leitura).
+- Fase 5: 1-1a validação só do esquema; 2 sandbox, contextIsolation e CSP corretos; 3 não reproduzido em execução (Electron não aberto nesta fase); 4 configuração do operador; 5-6 n/a; 7 contrato do Electron: RunAsNode exige acesso local; 8 configuração interna; 9 padrão de risco, não vulnerabilidade; 10 n/a; 11 teórico; 12 defesa em profundidade; 13 aplicado.
+- Gates: 2 FALHA; 3 FALHA; 4 FALHA para a parte do TCP (sem prova executável). Demais PASSAM.
+- Veredito: **BUG #17 FALSE POSITIVE** — endurecimento do PDV, para uma versão futura.
+
+### BUG #18 (B10): armadilhas para código futuro (sharp-edges)
+
+- Fase 0/1: `lojaDoUsuario` aceita qualquer `X-Loja` para papel sem loja (`api/src/services/loja.service.js:53`); segredos do Mercado Pago sem mínimo; `lerState` aceita segredo vazio; `ehProducao` com texto exato; `limit: NaN`; cifra sem AAD; `exigirPapel('DONO')` deixando o ADMIN.
+- Fase 2: nenhuma alcançável hoje: toda rota com `lojaDaEquipe` tem `exigirPapel` que exclui o ENTREGADOR (matriz: 0 casos), os segredos são do operador, a conferência de configuração roda antes do `lerState`, os limites vêm do código. Fase 3: nenhum hoje.
+- Fase 4: provas pela matriz (entregador recebe 403 em todas as rotas de loja, `01-matriz.json`) e pela leitura. Sem prova executável positiva (não há caminho atual); a negativa é a própria matriz.
+- Fase 5: 1-1a as rotas atuais validam antes; 2 sim; 3 sem caminho; 4 fontes confiáveis; 5-6 n/a; 7 contratos documentados no `sharp-edges`; 8 configuração interna; 9 padrões, não vulnerabilidades; 10 n/a; 11 teórico; 12 armadilhas de defesa em profundidade; 13 aplicado.
+- Gates: 2 FALHA; 3 FALHA; 4 FALHA (sem caminho para provar).
+- Veredito: **BUG #18 FALSE POSITIVE** — armadilhas; endurecimento barato recomendado (principalmente `lojaDoUsuario` só para o ADMIN).
+
+### BUG #19 (B11): webhook com corpo não assinado e deduplicação pelo id do corpo
+
+- Fase 0/1: `api/src/services/pagamento.service.js:1294-1338`: `type`, `action`, `user_id` e `corpo.id` fora da assinatura; deduplicação pelo `corpo.id`. Pré-condição: uma notificação válida capturada (10 min).
+- Fase 2: com a captura, o atacante reenvia com outro `id`; a API reconsulta o pagamento no Mercado Pago e concilia (idempotente); o "desvinculado" exige 401/403 do Mercado Pago. Fase 3: só consultas extras; nenhum efeito no pedido, na conexão nem em alertas.
+- Fase 4: `08-mercadopago.json` (20 reenvios = 20 consultas, status, impressões e número do dia iguais; "deauthorized" forjado não desconecta; `user_id` desconhecido ignorado). Negativa: assinatura errada, vencida ou de outro `data.id` = 401 (mesmo arquivo).
+- Fase 5: 1-1a a assinatura cobre o `data.id`, que é o que importa; 2 reconsulta no Mercado Pago; 3 confirmado sem efeito; 4 entrada capturada; 5 janela de 10 min; 6 n/a; 7 contrato do Mercado Pago: só o manifesto é assinado; 8 n/a; 9 reproduzido; 10 n/a; 11 sem impacto; 12 a reconsulta é o controle primário e funciona; 13 aplicado.
+- Gates: 3 FALHA (sem impacto). Demais PASSAM.
+- Veredito: **BUG #19 FALSE POSITIVE** — sem efeito; deduplicar por `x-request-id` + `data.id` é higiene.
+
+## Resumo geral
+
+- Contagem: 7 TRUE POSITIVES, 13 FALSE POSITIVES (contando 15a e 15b separados).
+- TRUE POSITIVES: #1 DoS pré-autenticação do Socket.IO (crítica); #2 base de clientes aberta à equipe de qualquer loja (alta); #3 cota de SMS esgotável (média); #4 login sem limite por conta (média); #5 estoque preso por Pix (média); #10 enumeração de telefones (baixa); #15b imagem de anúncio fora do ar (baixa).
+- FALSE POSITIVES (ficam como endurecimento ou configuração, não como vulnerabilidade): #6 X-Forwarded-For só sem proxy; #7 variáveis de teste e revisor (configuração e conta de demonstração); #8 cupom com a opção desligada (configuração); #9 byte nulo (robustez); #11 sessões que sobrevivem (exige token roubado); #12 push (exige token vazado); #13 state do OAuth (exige vazamento); #14 bcrypt (configuração); #15a EXIF (dado do próprio dono); #16 spam de solicitações (operacional); #17 PDV (pré-condições locais ou do operador); #18 armadilhas sem caminho; #19 webhook sem efeito.
+- Cadeias reavaliadas: #13 + um vazamento do `state` (ex.: captura de tela ou histórico compartilhado) seria grave: por isso ele sobe na ordem do endurecimento. #2 + #10 continua: descobrir quem tem conta e obter os dados pela equipe de qualquer loja.

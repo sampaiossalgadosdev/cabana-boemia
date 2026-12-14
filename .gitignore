@@ -21,3 +21,6 @@ site/public/icones/
 # Resultados gerados pelos testes e roteiros da auditoria (JSONs, comandas em .txt e capturas de
 # tela), só locais. Os testes, os roteiros e o RELATORIO.md são versionados.
 api/auditoria/resultados/
+
+# Logs e capturas dos testes no aparelho (logcat pode ter chaves e dados): só locais.
+testes-aparelho/

@@ -127,8 +127,13 @@ export async function entrarComApple({ appleId, email }, { nome, comRefresh = fa
  * prova a posse do número, não a da conta de outra pessoa que o digitou.
  * Mesma sessão do Google/Apple (refresh rotativo no app) e o mesmo aceite no login.
  */
-export async function entrarComTelefone(telefone, { comRefresh = false, aceite, ip, agora = new Date() } = {}) {
+export async function entrarComTelefone(telefone, { comRefresh = false, aceite, ip, agora = new Date(), demonstracao = false } = {}) {
   let cliente = await clienteRepo.buscarVerificadoPorTelefone(telefone);
+  // Código fixo do revisor das lojas: só entra na conta de demonstração, nunca numa conta que já
+  // pediu numa loja da vitrine (número de uma pessoa de verdade). Auditoria de 14/12/2026.
+  if (demonstracao && cliente && (await prisma.pedido.count({ where: { clienteId: cliente.id, loja: { oculta: false } } }))) {
+    throw new ErroHttp(403, 'Este número não pode entrar com o código de revisão.', { codigo: 'CONTA_DEMONSTRACAO_INVALIDA' });
+  }
   if (!cliente) {
     try {
       cliente = await clienteRepo.criarComTelefoneVerificado(telefone, agora);
@@ -414,4 +419,12 @@ export async function excluirConta(clienteId, { appleAuthorizationCode, revogarA
     if (!apple.revogado) console.warn(`Exclusão de conta: login da Apple não revogado (${apple.motivo}).`);
   }
   return { pedidosAnonimizados, apple };
+}
+
+/** Conta de demonstração (revisor das lojas de apps): pedidos só na loja escondida dos revisores. */
+export async function garantirLojaDeDemonstracao(lojaId) {
+  const loja = await prisma.loja.findUnique({ where: { id: lojaId }, select: { oculta: true } });
+  if (!loja?.oculta) {
+    throw new ErroHttp(422, 'Conta de demonstração: pedidos só na loja de demonstração.', { codigo: 'CONTA_DEMONSTRACAO' });
+  }
 }

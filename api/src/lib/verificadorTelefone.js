@@ -183,6 +183,8 @@ export function comRevisor(verificador, revisor) {
   if (!revisor) return verificador;
   return {
     nome: verificador.nome,
+    // O app usa para prender o número à conta de demonstração (cliente.controller).
+    numeroDoRevisor: revisor.telefone,
     async enviarCodigo(telefone, opcoes) {
       if (telefone === revisor.telefone) return;
       return verificador.enviarCodigo(telefone, opcoes);

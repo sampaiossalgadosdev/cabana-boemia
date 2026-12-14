@@ -1375,6 +1375,26 @@ model CodigoTelefone {
   @@index([expiraEm])
 }
 
+/// Contadores dos limites de taxa (login e SMS) no banco: janela fixa por chave, sobrevivem ao
+/// deploy e valem para todas as instâncias (src/lib/limiteNoBanco.js). Auditoria de 14/12/2026.
+model LimiteTaxa {
+  chave      String   @id @db.VarChar(200)
+  contagem   Int
+  reiniciaEm DateTime
+
+  @@index([reiniciaEm])
+}
+
+/// Bloqueio do login da equipe por conta (e-mail digitado, exista ou não): a cada 10 senhas erradas,
+/// 15 min, 30, 60, no máximo 2 h; sem falha por 24 h, zera (bloqueioLogin.service.js).
+model TentativaLogin {
+  email         String    @id @db.VarChar(254)
+  falhas        Int       @default(0)
+  nivel         Int       @default(0)
+  bloqueadoAte  DateTime?
+  ultimaFalhaEm DateTime
+}
+
 /// Contador global de SMS enviados (proteção de custo): `periodo` = "AAAA-MM-DDTHH" (hora) ou
 /// "AAAA-MM-DD" (dia), no horário de Brasília. Reserva atômica (INSERT … ON CONFLICT … WHERE).
 model UsoSms {

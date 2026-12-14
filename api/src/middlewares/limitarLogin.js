@@ -1,4 +1,5 @@
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import { storeDeLimite } from '../lib/limiteNoBanco.js';
 
 /**
  * Rate limit do login por IP + email. Só tentativas que falham contam
@@ -7,6 +8,7 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
  */
 export function criarLimitadorLogin({ limite = 10, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('login:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,
@@ -30,6 +32,7 @@ export function criarLimitadorLogin({ limite = 10, janelaMs = 15 * 60 * 1000 } =
 /** Troca da própria senha: 5 senhas atuais erradas por usuário em 15 min (só falhas contam). */
 export function criarLimitadorTrocaSenha({ limite = 5, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('troca-senha:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,
@@ -49,6 +52,7 @@ export function criarLimitadorTrocaSenha({ limite = 5, janelaMs = 15 * 60 * 1000
  */
 export function criarLimitadorAuthCliente({ limite = 20, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('auth-cliente:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,

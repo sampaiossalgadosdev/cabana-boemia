@@ -1,3 +1,4 @@
+import * as bloqueioLogin from './bloqueioLogin.service.js';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { compararSenha, obterHashFicticio } from '../lib/senha.js';
@@ -50,12 +51,18 @@ export async function sessaoDepoisDoCorte(usuario, corte, db = prisma) {
 
 const semId = ({ id, ...tokens }) => tokens;
 
-export async function login({ email, senha }) {
+export async function login({ email, senha }, agora = new Date()) {
+  // Bloqueio por conta (qualquer IP), temporário e progressivo: ver bloqueioLogin.service.js.
+  await bloqueioLogin.conferirBloqueio(email, agora);
   const usuario = await usuarioRepo.buscarPorEmail(normalizarEmail(email));
   // Compara mesmo sem usuário, para o tempo de resposta não revelar emails.
   const senhaOk = await compararSenha(senha, usuario?.senhaHash ?? (await obterHashFicticio()));
 
-  if (!usuario || !senhaOk) throw credenciaisInvalidas();
+  if (!usuario || !senhaOk) {
+    await bloqueioLogin.registrarFalha(email, agora);
+    throw credenciaisInvalidas();
+  }
+  await bloqueioLogin.registrarSucesso(email);
   if (!usuario.ativo) {
     const quem = usuario.papel === 'ENTREGADOR' ? 'Entregador desativado. Fale com o Taaki.' : 'Usuário desativado. Fale com o dono.';
     throw new ErroHttp(403, quem, { codigo: 'USUARIO_INATIVO' });

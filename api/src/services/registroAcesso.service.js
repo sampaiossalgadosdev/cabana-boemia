@@ -1,5 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { limparSms } from './verificacaoSms.service.js';
+import { limparLimitesVencidos } from '../lib/limiteNoBanco.js';
+import { limparTentativasAntigas } from './bloqueioLogin.service.js';
 
 /**
  * Registros de acesso do cliente (Marco Civil da Internet, art. 15): IP e
@@ -68,6 +70,10 @@ export function iniciarLimpezaDiaria({ intervaloMs = INTERVALO_LIMPEZA_MS, agora
     limparSms(agora(), db)
       .then((r) => r.codigos + r.usos > 0 && console.log(`[sms] limpeza: ${r.codigos} códigos vencidos, ${r.usos} contadores antigos.`))
       .catch((erro) => console.warn(`[sms] limpeza falhou: ${erro.message}`));
+    // Limites de taxa no banco (login, SMS) e o bloqueio de login por conta: o que já venceu.
+    Promise.all([limparLimitesVencidos(agora(), db), limparTentativasAntigas(agora(), db)])
+      .then(([l, t]) => l + t > 0 && console.log(`[limites] limpeza: ${l} contadores e ${t} bloqueios vencidos.`))
+      .catch((erro) => console.warn(`[limites] limpeza falhou: ${erro.message}`));
   };
   rodar();
   const timer = setInterval(rodar, intervaloMs);

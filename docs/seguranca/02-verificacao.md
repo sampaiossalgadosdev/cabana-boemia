@@ -17,6 +17,8 @@ Data: 14/12/2026. Branch `seguranca/correcoes`, criada de `seguranca/ambiente-lo
 
 ## Achados (do mais grave para o menos grave)
 
+A verificação formal de falso positivo (fp-check: fases 1 a 5, as 13 perguntas, os 6 gates e o veredito) dos seis achados principais está em `docs/seguranca/resultados/fp-check.md`, com as provas positivas e negativas em `scripts/seguranca/ataques/15-fp-check-provas.mjs`. Resultado: C1, A1, M1, M2 e M3 TRUE POSITIVE; M4 FALSE POSITIVE como vulnerabilidade de produção (fica como conferência e endurecimento). Os demais achados foram verificados pela reprodução e pela leitura do código, com o veredito em cada um.
+
 ### C1. Qualquer pessoa, sem login, derruba a API com uma requisição (Socket.IO)
 
 - Gravidade: crítica. Antes do lançamento.
@@ -64,11 +66,11 @@ Data: 14/12/2026. Branch `seguranca/correcoes`, criada de `seguranca/ambiente-lo
 
 ### M4. O IP do cliente pode ser forjado se o proxy repassar o X-Forwarded-For (a conferir em produção)
 
-- Gravidade: média, inconclusiva para produção. Conferir antes do lançamento.
+- Gravidade: rebaixado a item de configuração (fp-check: FALSE POSITIVE como vulnerabilidade de produção). Conferir antes do lançamento.
 - Como explorar: com `trust proxy = 1`, o Express usa o último valor do `X-Forwarded-For`. Localmente (sem proxy) o cliente escreve esse valor e todos os limites por IP deixam de valer (SMS, login, `/excluir-conta`, denúncias, métricas). Em produção, se o proxy do Railway acrescentar o IP real no fim, está certo; se o Cloudflare (proxy laranja) entrar na frente, `req.ip` vira o IP do Cloudflare e todos os clientes dividem os mesmos contadores (um bloqueia o outro) e o registro do Marco Civil guarda o IP errado.
 - Prova: `04-sms.json` (12 de 12 envios com XFF diferente passaram o limite de 10), `05-login.json`, `12-vazamento.json` (30 solicitações de exclusão anônimas).
 - Onde: `api/src/app.js:108`.
-- fp-check: verdadeiro localmente; em produção não confirmado (depende da infraestrutura; não testei a borda real, por regra).
+- fp-check: FALSE POSITIVE em produção (gates 2 e 6): o forjamento só foi provado sem proxy; com o proxy do Railway como único salto, o valor usado é o do proxy. Vira endurecimento (`TRUST_PROXY` por variável) e conferência do Cloudflare. M1 e M2 continuam valendo com IPs reais (6 IPs para o SMS; K IPs para o login).
 - Correção: ler o número de saltos (ou as faixas do proxy) de uma variável `TRUST_PROXY` validada; registrar no log o `req.ip` de uma requisição de teste a cada deploy. Ver a pergunta sobre o Cloudflare.
 
 ### M5. Variáveis de teste do login com celular continuam armadas no Railway

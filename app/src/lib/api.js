@@ -37,6 +37,19 @@ export class ErroApi extends Error {
   }
 }
 
+/**
+ * Identificação do app em toda requisição à API (X-App-Build e X-App-Plataforma): o número de build
+ * do binário e android/ios. Injetada por src/plataforma.js (aqui não há React Native). A API só
+ * aceita, sem gravar nem recusar nada.
+ */
+let cabecalhosDoApp = {};
+export function usarIdentidadeDoApp({ build, plataforma } = {}) {
+  const c = {};
+  if (build) c['x-app-build'] = String(build);
+  if (plataforma) c['x-app-plataforma'] = plataforma;
+  cabecalhosDoApp = c;
+}
+
 /** Sem resposta do servidor (sem internet, DNS, tempo esgotado): não é ErroApi nem cancelamento nosso. */
 export const ehErroDeRede = (erro) => Boolean(erro) && !(erro instanceof ErroApi) && erro.name !== 'AbortError';
 
@@ -76,7 +89,7 @@ export async function requisitar(
   rota,
   { corpo, token, loja, signal, semCache = false, fetch: f = globalThis.fetch, tempoLimiteMs = TEMPO_LIMITE_MS } = {},
 ) {
-  const headers = { accept: 'application/json' };
+  const headers = { accept: 'application/json', ...cabecalhosDoApp };
   if (corpo !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
   // ADMIN na área da loja: a loja escolhida (a API usa a do cadastro para o DONO).
@@ -154,6 +167,13 @@ export const enviarEventosAnuncios = (eventos, { fetch } = {}) => requisitar('PO
 
 /** GET /publico/app → { plataforma, contato, documentos: { versao, ... } } (tela "Sobre" e aceite dos termos) */
 export const buscarDadosDoApp = () => requisitar('GET', '/publico/app');
+
+/**
+ * Controle de atualizações: GET /publico/app/atualizacao?plataforma= → { plataforma, modo,
+ * buildMinimo, buildRecente, mensagem, linkLoja }. Tempo curto (4 s): o app nunca espera por ela.
+ */
+export const buscarAtualizacao = (plataforma, { fetch, tempoLimiteMs = 4_000 } = {}) =>
+  requisitar('GET', `/publico/app/atualizacao?plataforma=${encodeURIComponent(plataforma)}`, { semCache: true, fetch, tempoLimiteMs });
 
 // ───── Cliente (login, pedidos e perfil entram no próximo passo do app) ─────
 
@@ -400,7 +420,7 @@ export const apagarAgora = (token, loja, id) => requisitar('DELETE', `/retaguard
  * O fetch do React Native manda o Blob do arquivo local sem passar por base64.
  */
 export async function postarAgora(token, loja, arquivo, { tipo = 'image/jpeg', fetch: f = globalThis.fetch, tempoLimiteMs = 60_000 } = {}) {
-  const headers = { accept: 'application/json', 'content-type': tipo, authorization: `Bearer ${token}` };
+  const headers = { accept: 'application/json', ...cabecalhosDoApp, 'content-type': tipo, authorization: `Bearer ${token}` };
   if (loja) headers['x-loja'] = loja;
   const limite = comTempoLimite(undefined, tempoLimiteMs);
   let res;

@@ -46,7 +46,9 @@ export function telefoneE164(valor) {
 
 /** Produção = NODE_ENV=production (Railway) ou o ambiente "production" que o Railway injeta. */
 export function ehProducao(env = process.env) {
-  return env.NODE_ENV === 'production' || env.RAILWAY_ENVIRONMENT_NAME === 'production';
+  // Sem diferenciar maiúsculas nem espaços: "Production" não pode desligar as travas de produção.
+  const eh = (v) => String(v ?? '').trim().toLowerCase() === 'production';
+  return eh(env.NODE_ENV) || eh(env.RAILWAY_ENVIRONMENT_NAME);
 }
 
 /**

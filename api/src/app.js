@@ -78,6 +78,14 @@ export function urlParaLog(url) {
  *   `conexaoMp`: serviço da conexão com o Mercado Pago (padrão: o do ambiente; os testes simulam).
  *   `pagamentos`: serviço do pagamento online (Pix, webhook; padrão: o do ambiente; os testes simulam).
  */
+const TEXTO_INVALIDO = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+export function recusarTextoInvalido(chave, valor) {
+  if (TEXTO_INVALIDO.test(chave) || (typeof valor === 'string' && TEXTO_INVALIDO.test(valor))) {
+    throw new SyntaxError('Texto com caractere inválido');
+  }
+  return valor;
+}
+
 export function criarApp({
   corsOrigins = lerOrigensCors(process.env.CORS_ORIGINS),
   log = true,
@@ -124,7 +132,9 @@ export function criarApp({
       credentials: true,
     }),
   );
-  app.use(express.json({ limit: '100kb' }));
+  // Texto com \u0000 ou meio par de surrogates: o Postgres não grava (virava 500 no meio da
+  // transação). Recusado já na leitura do corpo: 400 JSON_INVALIDO (auditoria de 14/12/2026).
+  app.use(express.json({ limit: '100kb', reviver: recusarTextoInvalido }));
   if (log) {
     morgan.token('url', (req) => urlParaLog(req.originalUrl || req.url));
     app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));

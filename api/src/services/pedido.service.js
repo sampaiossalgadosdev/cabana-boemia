@@ -939,6 +939,28 @@ export async function criarPedido({
   return { pedido: pedidoPublico(resultado.pedido), criado: true };
 }
 
+/**
+ * Um pedido esperando o pagamento online por vez para o cliente e para o telefone (outra conta com
+ * o mesmo número também espera). Travas na ordem (cliente, depois telefone) antes de qualquer outra:
+ * dois pedidos ao mesmo tempo não passam juntos. O reenvio com a mesma chave segue (vira o mesmo pedido).
+ */
+async function conferirPagamentoPendente(tx, cliente, chaveIdempotencia) {
+  const chaves = [cliente?.id && `cliente:${cliente.id}`, cliente?.telefone && `telefone:${cliente.telefone}`].filter(Boolean);
+  for (const k of chaves) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pagamento-pendente:${k}`}, 0))`;
+  const ou = [cliente?.id && { clienteId: cliente.id }, cliente?.telefone && { telefone: cliente.telefone }].filter(Boolean);
+  if (!ou.length) return;
+  const pendente = await tx.pedido.findFirst({
+    where: { status: 'AGUARDANDO_PAGAMENTO', OR: ou },
+    select: { id: true, chaveIdempotencia: true },
+  });
+  if (!pendente || (chaveIdempotencia && pendente.chaveIdempotencia === chaveIdempotencia)) return;
+  throw new ErroHttp(
+    409,
+    'Você já tem um pedido esperando o pagamento pelo app. Pague esse pedido ou espere ele vencer (até 15 minutos). Pagando na entrega, dá para pedir agora.',
+    { codigo: 'PAGAMENTO_PENDENTE', detalhes: { pedidoId: pendente.id } },
+  );
+}
+
 /** Regras do corpo que não dependem do banco (400 VALIDACAO e afins). */
 function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, pagamentoOnline, totalEsperadoCentavos }) {
   if (!CANAIS.includes(canal)) throw new ErroHttp(400, 'Canal inválido', { codigo: 'VALIDACAO' });
@@ -1141,6 +1163,10 @@ async function calcularCobranca(tx, d) {
 }
 
 async function criarNaTransacao(tx, d) {
+  // 0a. Pagamento pelo app: no máximo um pedido esperando o pagamento por cliente e por telefone.
+  //     O pedido não pago segura o estoque por 15 minutos (auditoria de segurança, 14/12/2026).
+  if (d.pagamentoOnline) await conferirPagamentoPendente(tx, d.cliente, d.chaveIdempotencia);
+
   // 0. "Pago agora": trava o caixa aberto antes de tudo (mesma ordem de travas
   //    da finalização: caixa → resto). O pedido já entra neste caixa.
   let caixaId = null;

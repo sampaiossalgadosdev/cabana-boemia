@@ -67,6 +67,31 @@ export function criarLimitadorAuthCliente({ limite = 20, janelaMs = 15 * 60 * 10
   });
 }
 
+/**
+ * Troca do telefone no perfil (PUT /cliente/me): até 5 números diferentes por conta por hora. O 409
+ * TELEFONE_EM_USO diz se um número já tem conta; sem limite, uma conta testava números em lote
+ * (auditoria de segurança, 14/12/2026). Mudar só o nome (o mesmo telefone) não conta. Na memória.
+ * `normalizar`: o telefone do corpo → 11 dígitos (o mesmo do schema), ou null.
+ */
+export function criarLimitadorTrocaTelefone({ limite = 5, janelaMs = 60 * 60 * 1000, normalizar } = {}) {
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: (req) => {
+      const novo = normalizar(req.body?.telefone);
+      return !novo || novo === req.cliente?.telefone;
+    },
+    keyGenerator: (req) => `cliente:${req.cliente?.id}`,
+    handler: (req, res) => {
+      res.status(429).json({
+        erro: { mensagem: 'Muitas trocas de telefone. Aguarde e tente de novo mais tarde.', codigo: 'MUITAS_TENTATIVAS' },
+      });
+    },
+  });
+}
+
 /** Segundos até o limitador liberar (para o app mostrar o contador). */
 const segundosParaLiberar = (req) =>
   Math.max(1, Math.ceil(((req.rateLimit?.resetTime?.getTime?.() ?? Date.now()) - Date.now()) / 1000));

@@ -277,7 +277,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: PASSA.
   - 3 Impacto real: FALHA (só robustez).
   - 4 Prova: PASSA.
-  - 5 Limites: não se aplica.
+  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
   - 6 Ambiente: PASSA — o corpo chega intacto à API (o proxy do Railway não normaliza JSON; o Cloudflare está só como DNS no `api`), o Postgres de produção usa UTF-8 como o local (mesma recusa `22021`), e o log do Railway recebe o mesmo `console.error`. Nenhuma camada evita o 500; o veredito vem do gate 3.
 - Veredito: **BUG #9 FALSE POSITIVE** — robustez, sem impacto de segurança; correção barata recomendada.
 
@@ -353,7 +353,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (exige roubo prévio do token).
   - 3 Impacto real: FALHA (nenhum acesso novo).
   - 4 Prova: PASSA.
-  - 5 Limites: não se aplica.
+  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
   - 6 Ambiente: não se aplica — a validade dos tokens é decidida só pela API (segredos no Railway, sem estado em proxy ou CDN); nenhuma camada de infraestrutura encurta ou corta tokens. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #11 FALSE POSITIVE** — endurecimento de sessão (corte no reuso e no logout; socket cai no vencimento).
 
@@ -505,7 +505,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (o dado é do próprio uploader).
   - 3 Impacto real: FALHA.
   - 4 Prova: PASSA (positiva executável; negativa por leitura, com a justificativa).
-  - 5 Limites: não se aplica.
+  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
   - 6 Ambiente: não se aplica — nenhuma camada entre o upload e o banco (Railway, proxy, Cloudflare só DNS no `api`) reescreve imagens; o efeito em produção é igual ao local. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #15a FALSE POSITIVE** — privacidade do próprio dono; recomendação de higiene.
 
@@ -619,7 +619,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (pré-condições do operador ou locais).
   - 3 Impacto real: FALHA.
   - 4 Prova: PASSA (as três partes com prova executável e negativas).
-  - 5 Limites: não se aplica.
+  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
   - 6 Ambiente: FALHA — (a) o padrão instalado é https; (b) RunAsNode só serve a quem já executa código na conta do Windows, que já decifra a sessão pelo DPAPI; (c) exige controlar o servidor configurado no PDV (hoje o domínio do Taaki por https), e o conteúdo enviado é sempre um cupom ESC/POS limpo. Nenhuma das três é alcançável por um atacante remoto sem outro comprometimento.
 - Veredito: **BUG #17 FALSE POSITIVE** — endurecimento do PDV para uma versão futura.
 
@@ -657,7 +657,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 Alcance: FALHA (sem caminho hoje).
   - 3 Impacto real: FALHA hoje.
   - 4 Prova: PASSA (armadilhas provadas por unidade; negativa pela matriz).
-  - 5 Limites: não se aplica.
+  - 5 Limites: não se aplica — nenhuma grandeza numérica decide o resultado (ver "Limites matemáticos" na Fase 2); o gate não reprova nem aprova o achado.
   - 6 Ambiente: não se aplica — as armadilhas estão no código e em variáveis do operador; nenhuma camada de infraestrutura muda o comportamento delas, e hoje não há caminho alcançável (gate 2).
 - Veredito: **BUG #18 FALSE POSITIVE** — armadilhas; endurecimento barato recomendado (principalmente `lojaDoUsuario` só para o ADMIN).
 

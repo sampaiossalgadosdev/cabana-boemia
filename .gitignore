@@ -28,3 +28,6 @@ testes-aparelho/
 # Saída dos ataques da auditoria (logs locais com dados falsos)
 scripts/seguranca/.logs/
 docs/seguranca/resultados/estatica/semgrep.sarif
+# Saídas novas da auditoria e o mapeamento ficam só locais (os resultados já versionados continuam).
+docs/seguranca/resultados/
+docs/seguranca/01-mapeamento.md

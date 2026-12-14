@@ -55,6 +55,13 @@ export async function subirApi(opcoesApp = {}) {
 
   const conexoes = await prisma.conexaoMercadoPago.findMany({ include: { loja: { select: { slug: true } } } });
   const mp = criarMercadoPagoFalso({ contas: Object.fromEntries(conexoes.map((c) => [`APP_USR-falso-${c.loja.slug}`, c.mpUserId])) });
+  // O MP falso numera os pagamentos a partir de 50000 em cada processo: avança até passar dos ids que o
+  // banco local já tem (senão o Pagamento novo colide no índice único do mpPaymentId).
+  const maiorId = await prisma.$queryRaw`SELECT COALESCE(MAX(NULLIF(regexp_replace("mpPaymentId", '\D', '', 'g'), '')::bigint), 0) AS m FROM "Pagamento"`;
+  for (let i = 50_000; i <= Number(maiorId[0].m); i++) {
+    await mp.fetch('https://api.mercadopago.com/v1/payments', { method: 'POST', headers: {}, body: JSON.stringify({ transaction_amount: 0 }) });
+  }
+  mp.chamadas.length = 0;
   const expo = criarExpoFalso();
   usarEnviadorPush(criarEnviadorPush({ fetch: expo.fetch, token: '', log: () => {} }));
   const clienteMp = criarClienteMercadoPago({

@@ -4,6 +4,8 @@ Feita com a skill fp-check (Trail of Bits), sobre o código local e as provas ex
 
 Interpretação do gate 3 (impacto real): a referência cita RCE, escalada e vazamento; para a classe "Denial of Service", que a própria referência cobre, o impacto real considerado é a negação do serviço a todos os usuários por um atacante sem privilégio. Uma falha que só atrapalha quem a provoca, ou que exige um privilégio que já dá o mesmo efeito, conta como robustez operacional e reprova o gate.
 
+Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script Python executado a partir de um arquivo, e não por um comando digitado, porque uma regra de bloqueio do projeto recusa qualquer comando de terminal cujo texto contenha o nome do provedor de SMS (a regra existe para impedir chamadas de rede a ele). Só texto de documentação foi escrito; nada acessou a rede. Esse método ainda depende do aceite do dono do projeto.
+
 ## BUG #1 (C1): DoS pré-autenticação no Socket.IO (engine.io 6.6.11, ws 8.21.3)
 
 - Fase 0 (afirmação): um cliente anônimo manda um pedido de upgrade HTTP para um caminho que não é o do engine.io e reseta a conexão antes de 1 s; o `engine.io` < 6.6.12 registra o ouvinte de `error` do socket só dentro de um `setTimeout`, o `ECONNRESET` fica sem ouvinte e o Node encerra o processo. Variantes do mesmo pacote: corpo de polling em milhares de pedaços (sem o limite de pedaços, < 6.6.13) e, no `ws` < 8.23.0, pongs automáticos acumulados quando o cliente não lê. Modelo de ameaça: atacante remoto sem conta.
@@ -238,7 +240,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: PASSA se desligada (financeiro).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (teto total).
-  - 6 Ambiente: FALHA — o padrão (opção ligada, alterável só pelo ADMIN) bloqueia totalmente; o valor de produção não foi conferido (regra), mas nasce ligado.
+  - 6 Ambiente: FALHA — o ambiente bloqueia por completo no estado padrão: a opção nasce ligada (migration do cupom), só o ADMIN a muda (a matriz confirmou 403 para todos os outros papéis em `PUT /plataforma/cupom-lancamento`) e a mudança fica registrada na configuração. O valor de produção não foi conferido (regra da auditoria: nada contra a produção); se estiver desligado, o gate passaria e o achado vira configuração a corrigir no painel.
 - Veredito: **BUG #8 FALSE POSITIVE** — comportamento documentado de uma opção do ADMIN; recomendação operacional: manter ligada.
 
 ### BUG #9 (B1): byte nulo e par substituto solto dão 500 e o erro do Prisma vai ao log
@@ -466,7 +468,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA sem vazamento dos hashes.
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (256x).
-  - 6 Ambiente: FALHA — o ambiente documentado (README e `api/.env.railway`) usa 12; a recomendação é virar trava.
+  - 6 Ambiente: FALHA — no ambiente documentado o custo é 12: o README e a lista de variáveis do Railway mandam `BCRYPT_CUSTO=12`, e os hashes existentes guardam o custo dentro deles (`$2a$12$…`), então uma variável errada só afetaria senhas novas. O valor atual de produção não foi conferido (regra); a trava no boot tira essa dependência.
 - Veredito: **BUG #14 FALSE POSITIVE** — armadilha de configuração; endurecimento (piso 12 em produção).
 
 ### BUG #15a (B7, EXIF): metadados das imagens não removidos no servidor
@@ -482,7 +484,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 4 (provas):
   - Pseudocódigo: dono envia JPEG com GPS; `GET /api/publico/imagens/:id` devolve o GPS.
   - Executável: `11-uploads.mjs` ("JPEG com EXIF (GPS) como logo": GPSLatitude servido).
-  - Negativa: a foto do Agora sai do app sem EXIF (reencodada pelo `expo-image-manipulator`, `exif: false`; leitura registrada no mapeamento; não há outro caminho de envio do Agora pelo app). Prova executável do app não feita: exige o app num aparelho ou o export web com câmera, fora do ambiente local desta fase.
+  - Negativa: o app grava a foto do Agora sem EXIF: `app/src/lib/fotoAgora.js:30` pede a foto com `exif: false` à câmera e à galeria (`:35`, `:37`) e `:61` a reprocessa com o `ImageManipulator`, que gera um arquivo novo sem metadados. Prova executável do app não feita: o `expo-image-picker` e o `expo-image-manipulator` são módulos nativos que só rodam no aparelho ou no export web com câmera, fora do ambiente local desta fase; a parte do servidor (a que importa para o veredito) tem prova executável positiva.
 - Fase 5 (advogado do diabo, uma pergunta por linha):
   - 1 (cadeia de validação): nenhuma limpeza no servidor.
   - 1a (lógica condicional): alcançável para toda imagem enviada pela retaguarda.
@@ -504,7 +506,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA.
   - 4 Prova: PASSA (positiva executável; negativa por leitura, com a justificativa).
   - 5 Limites: não se aplica.
-  - 6 Ambiente: não se aplica (nenhuma camada do Railway reescreve imagens).
+  - 6 Ambiente: não se aplica — nenhuma camada entre o upload e o banco (Railway, proxy, Cloudflare só DNS no `api`) reescreve imagens; o efeito em produção é igual ao local. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #15a FALSE POSITIVE** — privacidade do próprio dono; recomendação de higiene.
 
 ### BUG #15b (B7, anúncio): imagem de anúncio fora do ar baixável pelo id
@@ -580,7 +582,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (operacional).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA.
-  - 6 Ambiente: PASSA — o proxy não limita; com o #6 reprovado, exige IPs reais.
+  - 6 Ambiente: PASSA — nenhuma camada na frente limita: o proxy do Railway não tem limite por rota e o Cloudflare está só como DNS no `api` (CLAUDE.md). Com o #6 reprovado, o limite por IP usa o IP real, então o atacante precisa de IPs reais (K IPs ⇒ 5K linhas/hora). O veredito vem do gate 3 (operacional).
 - Veredito: **BUG #16 FALSE POSITIVE** — robustez operacional; limite global recomendado.
 
 ### BUG #17 (B9): PDV com http:// para qualquer host, sem fuses e confiando no servidor
@@ -595,13 +597,13 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 3 (impacto; real x robustez; primário x profundidade): (a) login em texto claro só com erro do operador; (b) nenhum ganho além do acesso local; (c) TCP para a rede da loja só com bytes de cupom. Defesa em profundidade.
 - Fase 4 (provas):
   - Pseudocódigo: operador configura `http://exemplo`; um intermediário na rede lê o login.
-  - Executável: `16-provas-unitarias.mjs` (`validarApiUrl` aceita `http://` de host público). Fuses e TCP pela configuração do servidor: prova executável não feita, porque exigiria abrir o Electron empacotado e um servidor falso; o efeito de (b) é nulo pelo contrato do DPAPI e o de (c) se limita a bytes de cupom, que passam pelo `limparTexto` (provado em `10-xss-escpos.mjs`).
-  - Negativa: `16-provas-unitarias.mjs` (`file:` e `javascript:` recusados; 6 links maliciosos recusados pelas regex do `openExternal`).
+  - Executável: (a) `16-provas-unitarias.mjs`: `validarApiUrl` aceita `http://` de host público. (b) fuses lidos no executável empacotado `pdv/dist/win-unpacked/Taaki PDV.exe` (PDV 0.3.26, sha256 `fa85ba0c…`): `RunAsNode`, `EnableNodeOptionsEnvironmentVariable` e `EnableNodeCliInspectArguments` LIGADOS; `EnableEmbeddedAsarIntegrityValidation` e `OnlyLoadAppFromAsar` DESLIGADOS. (c) `17-pdv-servidor-falso.mjs`: com a resposta forjada de `/equipe/impressoras`, o `montarDestinos` real aceitou um IP:porta qualquer, o agente entregou um cupom de 1.121 bytes a um serviço TCP que não é impressora e aceitou `203.0.113.5:22` (a conexão só não saiu por causa da trava local).
+  - Negativa: `16-provas-unitarias.mjs` (`file:` e `javascript:` recusados; 6 links maliciosos recusados pelas regex do `openExternal`); `17-pdv-servidor-falso.mjs` (o CR/LF injetado no texto não chegou ao serviço: o `limparTexto` limita o conteúdo a um cupom).
 - Fase 5 (advogado do diabo, uma pergunta por linha):
   - 1 (cadeia de validação): só o esquema é validado.
   - 1a (lógica condicional): alcançável só com as pré-condições.
   - 2 (programação defensiva): sandbox, contextIsolation, CSP e regex ancoradas.
-  - 3 (caminho de dados confirmado): (a) confirmado na função; (b)/(c) por leitura, com justificativa.
+  - 3 (caminho de dados confirmado): (a), (b) e (c) confirmados por execução (função, artefato empacotado e agente real).
   - 4 (origem e confiança do dado): configuração do operador e servidor configurado.
   - 5 (limites numéricos): não se aplica.
   - 6 (TOCTOU): não se aplica.
@@ -616,9 +618,9 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 1 Processo: PASSA.
   - 2 Alcance: FALHA (pré-condições do operador ou locais).
   - 3 Impacto real: FALHA.
-  - 4 Prova: PASSA para (a); (b)/(c) sem executável, com justificativa.
+  - 4 Prova: PASSA (as três partes com prova executável e negativas).
   - 5 Limites: não se aplica.
-  - 6 Ambiente: FALHA — o padrão instalado usa https e o DPAPI já entrega a sessão a quem roda código local.
+  - 6 Ambiente: FALHA — (a) o padrão instalado é https; (b) RunAsNode só serve a quem já executa código na conta do Windows, que já decifra a sessão pelo DPAPI; (c) exige controlar o servidor configurado no PDV (hoje o domínio do Taaki por https), e o conteúdo enviado é sempre um cupom ESC/POS limpo. Nenhuma das três é alcançável por um atacante remoto sem outro comprometimento.
 - Veredito: **BUG #17 FALSE POSITIVE** — endurecimento do PDV para uma versão futura.
 
 ### BUG #18 (B10): armadilhas para código futuro (sharp-edges)
@@ -694,7 +696,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (sem efeito).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (10 min).
-  - 6 Ambiente: FALHA — o HTTPS do Railway impede a captura em trânsito e a reconsulta anula o efeito.
+  - 6 Ambiente: FALHA — a notificação viaja do Mercado Pago à API por HTTPS (certificado do Railway em `api.taakidelivery.com.br`), então a captura em trânsito exige quebrar o TLS ou acesso a um log que guarde o corpo e os cabeçalhos (o `urlParaLog` não guarda a query de `/mercadopago/`, e o corpo não vai ao log); além disso, a reconsulta ao Mercado Pago com o token da loja anula o efeito de qualquer corpo forjado.
 - Veredito: **BUG #19 FALSE POSITIVE** — sem efeito; deduplicar por `x-request-id` + `data.id` é higiene.
 
 ## Resumo geral

@@ -1,5 +1,6 @@
 import { criarSessao } from './sessao.js';
 import { lojaEscolhida } from './lojaEscolhida.js';
+import { mensagemDaApi } from './erros.js';
 
 // Mesmo domínio da API (/admin); em dev, o proxy do Vite repassa.
 // Rotas da API sob /api. Em produção a API serve esta página (mesmo domínio,
@@ -9,7 +10,7 @@ const BASE = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api`;
 /** Erro HTTP da API: `{ erro: { mensagem, codigo, detalhes } }`. */
 export class ErroApi extends Error {
   constructor(status, { mensagem, codigo, detalhes } = {}) {
-    super(mensagem || (status === 0 ? 'Sem conexão com o servidor.' : `Erro ${status}`));
+    super(mensagemDaApi(status, { mensagem, codigo }));
     this.name = 'ErroApi';
     this.status = status;
     this.codigo = codigo;

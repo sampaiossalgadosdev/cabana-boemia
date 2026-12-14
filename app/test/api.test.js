@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDaApi, requisitar, buscarCardapio, ErroApi, ehErroDeRede, BASE, SERVIDOR_PADRAO } from '../src/lib/api.js';
+import { baseDaApi, requisitar, buscarCardapio, ErroApi, ehErroDeRede, BASE, SERVIDOR_PADRAO, MENSAGEM_JSON_INVALIDO } from '../src/lib/api.js';
 
 /** fetch falso que guarda a chamada e devolve a resposta. */
 function fetchFalso(status, corpo, chamadas = []) {
@@ -121,4 +121,16 @@ test('links legais do app: páginas da plataforma servidas pela API (não as do 
   assert.equal(URL_PRIVACIDADE, 'https://api.taakidelivery.com.br/privacidade-app');
   assert.equal(URL_TERMOS, 'https://api.taakidelivery.com.br/termos-app');
   assert.equal(URL_EXCLUIR_CONTA, 'https://api.taakidelivery.com.br/excluir-conta');
+});
+
+test('segurança (B1): 400 JSON_INVALIDO vira uma mensagem que diz o que fazer', async () => {
+  const f = fetchFalso(400, { erro: { mensagem: 'JSON inválido', codigo: 'JSON_INVALIDO' } });
+  const erro = await requisitar('PUT', '/cliente/me', { corpo: {}, fetch: f }).catch((e) => e);
+  assert.ok(erro instanceof ErroApi);
+  assert.equal(erro.status, 400);
+  assert.equal(erro.codigo, 'JSON_INVALIDO');
+  assert.equal(erro.message, MENSAGEM_JSON_INVALIDO);
+  assert.match(erro.message, /emoji cortado.*Apague esse trecho/);
+  // Os outros 400 continuam com a mensagem da API.
+  assert.equal(new ErroApi(400, { mensagem: 'Celular inválido', codigo: 'VALIDACAO' }).message, 'Celular inválido');
 });

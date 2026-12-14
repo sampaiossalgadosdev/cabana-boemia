@@ -4,6 +4,7 @@
  * Error com `status`, `codigo` e `detalhes`; sem resposta (rede, tempo esgotado), sem `status`.
  */
 import { criarSessao } from './sessao.js';
+import { mensagemDaApi } from './erros.js';
 
 const servidor = (import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '').replace(/\/api$/, '');
 export const BASE_API = `${servidor}/api`;
@@ -36,7 +37,7 @@ export async function enviar(metodo, rota, { corpo, token } = {}) {
   }
   if (!res.ok) {
     const e = dados?.erro ?? {};
-    throw Object.assign(new Error(e.mensagem ?? `Erro ${res.status}`), { status: res.status, codigo: e.codigo, detalhes: e.detalhes });
+    throw Object.assign(new Error(mensagemDaApi(res.status, e)), { status: res.status, codigo: e.codigo, detalhes: e.detalhes });
   }
   return dados;
 }

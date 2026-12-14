@@ -26,10 +26,17 @@ export function baseDaApi(servidor) {
 // O Expo só troca o valor no build com a escrita literal `process.env.EXPO_PUBLIC_...`.
 export const BASE = baseDaApi(process.env.EXPO_PUBLIC_API_URL);
 
+/**
+ * 400 JSON_INVALIDO: um texto do corpo tem byte nulo ou meio emoji (auditoria de segurança de
+ * 14/12/2026). A API responde só "JSON inválido"; a tela mostra o que fazer.
+ */
+export const MENSAGEM_JSON_INVALIDO =
+  'Algum texto tem um caractere que não dá para enviar (por exemplo, um emoji cortado). Apague esse trecho e tente de novo.';
+
 /** Erro HTTP da API: `status` e `codigo` vêm de `{ erro: { mensagem, codigo, detalhes } }`. */
 export class ErroApi extends Error {
   constructor(status, { mensagem, codigo, detalhes } = {}) {
-    super(mensagem || `Erro ${status}`);
+    super(codigo === 'JSON_INVALIDO' ? MENSAGEM_JSON_INVALIDO : mensagem || `Erro ${status}`);
     this.name = 'ErroApi';
     this.status = status;
     this.codigo = codigo;

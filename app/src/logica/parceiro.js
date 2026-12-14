@@ -87,11 +87,30 @@ export async function carregarSessaoParceiro(cofre = cofrePadrao()) {
   return migrada;
 }
 
+/** 45 → "45 segundos"; 900 → "15 minutos"; 3600 → "1 hora"; 5400 → "1 hora e 30 minutos". */
+export function tempoDeEspera(segundos) {
+  const s = Math.max(1, Math.ceil(Number(segundos) || 0));
+  if (s < 60) return `${s} segundo${s === 1 ? '' : 's'}`;
+  const total = Math.ceil(s / 60);
+  if (total < 60) return `${total} minuto${total === 1 ? '' : 's'}`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const horas = `${h} hora${h === 1 ? '' : 's'}`;
+  return m ? `${horas} e ${m} minuto${m === 1 ? '' : 's'}` : horas;
+}
+
 /** Mensagem do erro do login, para a tela. */
 export function mensagemDoLoginParceiro(erro) {
   if (erro instanceof ErroApi) {
     if (erro.status === 401) return 'E-mail ou senha incorretos.';
     if (erro.codigo === 'USUARIO_INATIVO') return erro.message || 'Seu acesso está desativado. Fale com o Taaki.';
+    // Conta bloqueada por senhas erradas (15 min, depois 30, 60, até 2 h): a API manda quanto falta.
+    if (erro.codigo === 'CONTA_BLOQUEADA') {
+      const segundos = Number(erro.detalhes?.segundos);
+      return segundos > 0
+        ? `Muitas senhas erradas nesta conta. Tente de novo em ${tempoDeEspera(segundos)}.`
+        : 'Muitas senhas erradas nesta conta. Espere alguns minutos e tente de novo.';
+    }
     if (erro.status === 429) return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
     return erro.message;
   }

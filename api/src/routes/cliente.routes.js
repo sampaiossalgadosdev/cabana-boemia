@@ -3,7 +3,8 @@ import { assincrono } from '../lib/assincrono.js';
 import { criarVerificadorGoogle } from '../lib/google.js';
 import { criarVerificadorApple, criarRevogadorApple } from '../lib/apple.js';
 import { autenticarCliente, exigirTelefoneCliente } from '../middlewares/autenticarCliente.js';
-import { criarLimitadorAuthCliente, criarLimitadoresTelefone } from '../middlewares/limitarLogin.js';
+import { criarLimitadorAuthCliente, criarLimitadoresTelefone, criarLimitadorTrocaTelefone } from '../middlewares/limitarLogin.js';
+import { normalizarTelefone } from '@restaurante/shared/telefone';
 import { criarVerificadorTelefone, telefoneE164 } from '../lib/verificadorTelefone.js';
 import { criarClienteController } from '../controllers/cliente.controller.js';
 import { lojaDoSite } from '../middlewares/loja.js';
@@ -58,7 +59,7 @@ export function criarClienteRoutes({
   // Cadastro do cliente é único entre lojas; o pedido vai para a loja do site (padrão, por enquanto).
   r.use(autenticarCliente, lojaDoSite);
   r.get('/me', c.me);
-  r.put('/me', assincrono(c.atualizarMe));
+  r.put('/me', criarLimitadorTrocaTelefone({ normalizar: normalizarTelefone }), assincrono(c.atualizarMe));
   r.delete('/me', assincrono(c.excluirConta));
   r.post('/sair-de-todos', assincrono(c.sairDeTodos));
   r.post('/aceite', assincrono(c.aceitarTermos));

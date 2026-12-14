@@ -99,6 +99,9 @@ describe('Cliente.nomeBusca: preenchido em toda gravação e usado na busca do P
       telefone: '43999990003',
       endereco: { rua: 'Rua B', numero: '2', bairroId: centro.id },
     });
+    // O cliente do site já pediu nesta loja: a busca do PDV só mostra os clientes da loja.
+    const doSite = await prisma.cliente.findFirst({ where: { googleId: 'g-1' } });
+    await prisma.clienteLoja.create({ data: { clienteId: doSite.id, lojaId: 1 } });
     const nomes = async (busca) =>
       (await api('GET', `/equipe/clientes?busca=${encodeURIComponent(busca)}`)).corpo.clientes.map((c) => c.nome);
 

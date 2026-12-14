@@ -3,6 +3,7 @@ import { telefone, enderecoClienteSchema, idSchema, itemPedidoSchema, trocoSoEmD
 import { validar } from '../lib/validar.js';
 import * as clienteService from '../services/cliente.service.js';
 import * as enderecoService from '../services/endereco.service.js';
+import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as pedidoService from '../services/pedido.service.js';
 import { registrarAcesso } from '../services/registroAcesso.service.js';
 import { buscarAtivaPorSlug } from '../services/loja.service.js';
@@ -149,6 +150,19 @@ export function criarClienteController(
   { verificarIdTokenGoogle, verificarIdentityTokenApple, revogarApple, verificadorTelefone, mapas, pagamentos },
   relogio = () => new Date(),
 ) {
+  /**
+   * Número do revisor das lojas de apps (PHONE_REVISOR): só serve à conta de demonstração. Não pode
+   * ser ligado a outra conta (não une nem toma contas) e a conta dele só pede em loja escondida
+   * (auditoria de segurança, 14/12/2026).
+   */
+  const ehRevisor = (tel) => Boolean(verificadorTelefone?.numeroDoRevisor) && tel === verificadorTelefone.numeroDoRevisor;
+  const numeroReservado = () =>
+    new ErroHttp(422, 'Este número é reservado e não pode ser ligado a uma conta.', { codigo: 'NUMERO_RESERVADO' });
+  const conferirDemonstracao = async (cliente, lojaId) => {
+    if (!cliente.telefoneVerificado || !ehRevisor(`+55${cliente.telefone}`)) return;
+    await clienteService.garantirLojaDeDemonstracao(lojaId);
+  };
+
   return {
     async entrarComGoogle(req, res) {
       const { credential, refresh, aceite } = validar(googleSchema, req.body);
@@ -169,7 +183,10 @@ export function criarClienteController(
     /** Login com celular, passo 1: manda o código (verificador de teste: nada é enviado). */
     async enviarCodigoTelefone(req, res) {
       const telefone = celularDoCorpo(req.body);
-      await verificadorTelefone.enviarCodigo(telefone);
+      // Número sem conta verificada usa só a cota dos números novos (2/3): pedidos de código para
+      // números quaisquer não deixam sem SMS quem já tem conta (auditoria de 14/12/2026).
+      const numeroNovo = !(await clienteRepo.buscarVerificadoPorTelefone(telefone.slice(3)));
+      await verificadorTelefone.enviarCodigo(telefone, { numeroNovo });
       res.json({ enviado: true, telefone, reenviarEmSegundos: 60 });
     },
 
@@ -181,6 +198,7 @@ export function criarClienteController(
         throw new ErroHttp(401, 'Código errado. Confira os 6 números e tente de novo.', { codigo: 'CODIGO_INVALIDO' });
       }
       const r = await clienteService.entrarComTelefone(telefone.slice(3), {
+        demonstracao: ehRevisor(telefone),
         comRefresh: refresh === true,
         aceite,
         ip: req.ip,
@@ -260,6 +278,7 @@ export function criarClienteController(
     async criarPedido(req, res) {
       const dados = validar(pedidoSchema, req.body);
       const lojaId = await lojaDoPedido(dados.lojaSlug, req.lojaId);
+      await conferirDemonstracao(req.cliente, lojaId);
       const agora = relogio();
       const { pedido, criado } = await pedidoService.criarPedidoDoSite(lojaId, req.cliente, dados, { agora, mapas });
       await registrarAcesso({ clienteId: req.cliente.id, ip: req.ip, evento: 'PEDIDO' });
@@ -273,6 +292,7 @@ export function criarClienteController(
     async previaPedido(req, res) {
       const dados = validar(previaSchema, req.body);
       const lojaId = await lojaDoPedido(dados.lojaSlug, req.lojaId);
+      await conferirDemonstracao(req.cliente, lojaId);
       res.json({ previa: await pedidoService.previaDoPedido(lojaId, req.cliente, dados, { agora: relogio(), mapas }) });
     },
 
@@ -323,6 +343,7 @@ export function criarClienteController(
     /** Verificar o telefone da conta logada, passo 1: manda o código. */
     async enviarCodigoDaConta(req, res) {
       const telefone = celularDoCorpo(req.body);
+      if (ehRevisor(telefone)) throw numeroReservado();
       await verificadorTelefone.enviarCodigo(telefone);
       res.json({ enviado: true, telefone, reenviarEmSegundos: 60 });
     },
@@ -330,6 +351,7 @@ export function criarClienteController(
     /** Passo 2: confere o código e marca o telefone da conta como verificado (campanha). */
     async verificarTelefoneDaConta(req, res) {
       const telefone = celularDoCorpo(req.body);
+      if (ehRevisor(telefone)) throw numeroReservado();
       const { codigo, refresh } = validar(entrarTelefoneSchema, req.body);
       // 422 (não 401) com a conta logada: o app e o site tratam 401 como sessão expirada e
       // sairiam da conta (o app ainda repetiria o pedido, gastando outra tentativa).

@@ -9,6 +9,7 @@ import {
   mensagemDoLoginParceiro,
   recusaDoPapel,
   salvarSessaoParceiro,
+  tempoDeEspera,
 } from '../src/logica/parceiro.js';
 import { ErroApi } from '../src/lib/api.js';
 
@@ -90,4 +91,28 @@ test('mensagens do login de parceiro', () => {
   assert.match(mensagemDoLoginParceiro(new ErroApi(429, {})), /Muitas tentativas/);
   assert.match(mensagemDoLoginParceiro(new TypeError('Network request failed')), /Sem conexão/);
   assert.equal(mensagemDoLoginParceiro(Object.assign(new Error('Use o app Taaki Garçom.'), { recusaDoPapel: true })), 'Use o app Taaki Garçom.');
+});
+
+test('segurança (M2): conta bloqueada mostra quanto falta para tentar de novo', () => {
+  const bloqueada = (segundos) => new ErroApi(429, { codigo: 'CONTA_BLOQUEADA', mensagem: 'Muitas senhas erradas nesta conta.', detalhes: { segundos } });
+  assert.equal(mensagemDoLoginParceiro(bloqueada(900)), 'Muitas senhas erradas nesta conta. Tente de novo em 15 minutos.');
+  assert.equal(mensagemDoLoginParceiro(bloqueada(1790)), 'Muitas senhas erradas nesta conta. Tente de novo em 30 minutos.');
+  assert.equal(mensagemDoLoginParceiro(bloqueada(7200)), 'Muitas senhas erradas nesta conta. Tente de novo em 2 horas.');
+  assert.equal(mensagemDoLoginParceiro(bloqueada(40)), 'Muitas senhas erradas nesta conta. Tente de novo em 40 segundos.');
+  // Sem o tempo (API antiga): o texto sem número.
+  assert.equal(
+    mensagemDoLoginParceiro(new ErroApi(429, { codigo: 'CONTA_BLOQUEADA' })),
+    'Muitas senhas erradas nesta conta. Espere alguns minutos e tente de novo.',
+  );
+  // O limite por rede (sem a conta bloqueada) continua com o texto de antes.
+  assert.equal(mensagemDoLoginParceiro(new ErroApi(429, { codigo: 'MUITAS_TENTATIVAS' })), 'Muitas tentativas. Espere alguns minutos e tente de novo.');
+});
+
+test('tempoDeEspera: segundos, minutos e horas', () => {
+  assert.equal(tempoDeEspera(1), '1 segundo');
+  assert.equal(tempoDeEspera(61), '2 minutos');
+  assert.equal(tempoDeEspera(60), '1 minuto');
+  assert.equal(tempoDeEspera(3600), '1 hora');
+  assert.equal(tempoDeEspera(5400), '1 hora e 30 minutos');
+  assert.equal(tempoDeEspera(3660), '1 hora e 1 minuto');
 });

@@ -1,0 +1,30 @@
+# Banco LOCAL da auditoria de segurança (fase de ataques). Nunca aponta para produção.
+#
+# A senha NÃO fica neste arquivo: vem do .env.seguranca da raiz (ignorado pelo git, regra .env.*).
+# Subir:    docker compose -f docker-compose.seguranca.yml --env-file .env.seguranca up -d
+# Derrubar: docker compose -f docker-compose.seguranca.yml --env-file .env.seguranca down
+# Apagar os dados também: acrescente -v no down.
+#
+# A porta só escuta em 127.0.0.1 (nada fica exposto na rede local).
+name: taaki-seguranca
+
+services:
+  banco:
+    image: postgres:18-alpine
+    restart: "no"
+    environment:
+      POSTGRES_DB: taaki_seguranca
+      POSTGRES_USER: taaki_seguranca
+      POSTGRES_PASSWORD: ${TAAKI_SEG_DB_SENHA:?defina TAAKI_SEG_DB_SENHA no .env.seguranca}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - taaki-seguranca-dados:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taaki_seguranca -d taaki_seguranca"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  taaki-seguranca-dados:

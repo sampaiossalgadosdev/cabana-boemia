@@ -29,6 +29,7 @@ import { avisarEncerrado as avisarChamadoEncerrado, notificarEntregador } from '
 import { emitirParaEntregadores } from '../lib/eventos.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import * as clienteRepo from '../repositories/cliente.repository.js';
+import * as clienteLojaRepo from '../repositories/clienteLoja.repository.js';
 import * as caixaRepo from '../repositories/caixa.repository.js';
 import * as lojaRepo from '../repositories/loja.repository.js';
 import { calcularTurnoAtivo } from './turno.service.js';
@@ -939,6 +940,28 @@ export async function criarPedido({
   return { pedido: pedidoPublico(resultado.pedido), criado: true };
 }
 
+/**
+ * Um pedido esperando o pagamento online por vez para o cliente e para o telefone (outra conta com
+ * o mesmo número também espera). Travas na ordem (cliente, depois telefone) antes de qualquer outra:
+ * dois pedidos ao mesmo tempo não passam juntos. O reenvio com a mesma chave segue (vira o mesmo pedido).
+ */
+async function conferirPagamentoPendente(tx, cliente, chaveIdempotencia) {
+  const chaves = [cliente?.id && `cliente:${cliente.id}`, cliente?.telefone && `telefone:${cliente.telefone}`].filter(Boolean);
+  for (const k of chaves) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`pagamento-pendente:${k}`}, 0))`;
+  const ou = [cliente?.id && { clienteId: cliente.id }, cliente?.telefone && { telefone: cliente.telefone }].filter(Boolean);
+  if (!ou.length) return;
+  const pendente = await tx.pedido.findFirst({
+    where: { status: 'AGUARDANDO_PAGAMENTO', OR: ou },
+    select: { id: true, chaveIdempotencia: true },
+  });
+  if (!pendente || (chaveIdempotencia && pendente.chaveIdempotencia === chaveIdempotencia)) return;
+  throw new ErroHttp(
+    409,
+    'Você já tem um pedido esperando o pagamento pelo app. Pague esse pedido ou espere ele vencer (até 15 minutos). Pagando na entrega, dá para pedir agora.',
+    { codigo: 'PAGAMENTO_PENDENTE', detalhes: { pedidoId: pendente.id } },
+  );
+}
+
 /** Regras do corpo que não dependem do banco (400 VALIDACAO e afins). */
 function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, pagamentoOnline, totalEsperadoCentavos }) {
   if (!CANAIS.includes(canal)) throw new ErroHttp(400, 'Canal inválido', { codigo: 'VALIDACAO' });
@@ -1141,6 +1164,10 @@ async function calcularCobranca(tx, d) {
 }
 
 async function criarNaTransacao(tx, d) {
+  // 0a. Pagamento pelo app: no máximo um pedido esperando o pagamento por cliente e por telefone.
+  //     O pedido não pago segura o estoque por 15 minutos (auditoria de segurança, 14/12/2026).
+  if (d.pagamentoOnline) await conferirPagamentoPendente(tx, d.cliente, d.chaveIdempotencia);
+
   // 0. "Pago agora": trava o caixa aberto antes de tudo (mesma ordem de travas
   //    da finalização: caixa → resto). O pedido já entra neste caixa.
   let caixaId = null;
@@ -1215,6 +1242,7 @@ async function criarNaTransacao(tx, d) {
       nomeCliente: d.cliente?.nome ?? (d.mesaRotulo ? `Mesa ${d.mesaRotulo}` : 'Cliente'),
       telefone: d.cliente?.telefone ?? null,
       enderecoTexto: d.endereco?.texto ?? null,
+      enderecoId: d.endereco?.id ?? null,
       bairroNome: bairro?.nome ?? null,
       subtotalCentavos: valores.subtotalCentavos,
       taxaEntregaCentavos: valores.taxaEntregaCentavos,
@@ -1256,6 +1284,9 @@ async function criarNaTransacao(tx, d) {
 
   // 8. Itens (snapshot de nome e preço) + histórico de estoque por item.
   await gravarItens(tx, pedidoId, valores.linhas, d.usuarioId);
+
+  // 8a. O cliente passa a ser desta loja (a equipe dela o encontra no PDV). Auditoria de 14/12/2026.
+  if (d.cliente?.id) await clienteLojaRepo.vincular(d.cliente.id, d.lojaId, tx);
 
   // 9. Campanha da primeira compra: reservada agora (usada na aprovação/finalização). Outro
   //    pedido do mesmo telefone reservou no meio: o total mudou (409, nada fica gravado).
@@ -1385,7 +1416,7 @@ async function enderecoDoCliente(cliente, enderecoId, { exigirCompleto = false }
       detalhes: { enderecoId },
     });
   }
-  return { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
+  return { id: endereco.id, texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) };
 }
 
 /**
@@ -1520,12 +1551,14 @@ export async function criarPedidoDoWhatsapp(
   },
   { usuarioId, agora, mapas } = {},
 ) {
-  const cliente = await clienteRepo.buscarPorId(clienteId);
+  // Só cliente vinculado à loja (já pediu, foi cadastrado ou buscado pelo telefone completo) e só
+  // endereço que a loja pode ver (auditoria de segurança, 14/12/2026).
+  const cliente = await clienteLojaRepo.clienteVinculado(clienteId, lojaId);
   if (!cliente) throw new ErroHttp(422, 'Escolha o cliente', { codigo: 'CLIENTE_INVALIDO' });
   // Retirada no balcão (só encomenda) não tem endereço; o resto exige um endereço do cliente.
   let endereco = null;
   if (!retirarNoBalcao) {
-    endereco = enderecoId ? await enderecoRepo.buscarDoCliente(cliente.id, enderecoId) : null;
+    endereco = enderecoId ? await clienteLojaRepo.enderecoVisivelParaLoja(cliente, enderecoId, lojaId) : null;
     if (!endereco) {
       throw new ErroHttp(422, 'Escolha um endereço de entrega do cliente', { codigo: 'ENDERECO_INVALIDO' });
     }
@@ -1535,7 +1568,7 @@ export async function criarPedidoDoWhatsapp(
     canal: 'WHATSAPP',
     itens,
     cliente: { id: cliente.id, nome: cliente.nome, telefone: cliente.telefone },
-    endereco: endereco && { texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) },
+    endereco: endereco && { id: endereco.id, texto: formatarEndereco(endereco), bairroId: endereco.bairro.id, pin: pinDe(endereco) },
     pagamento: { forma: formaPagamento, trocoParaCentavos: trocoParaCentavos ?? null },
     entrega: { encomenda, agendadoPara, retirarNoBalcao },
     ajustes: { descontoCentavos, taxaManualCentavos: taxaEntregaCentavos },

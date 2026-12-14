@@ -663,6 +663,29 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(await prisma.pagamento.count({ where: { pedidoId: banco.id } }), 1);
   });
 
+  test('segurança (M3): um pedido esperando o pagamento por cliente e por telefone; na entrega continua', async () => {
+    const c = await novoCliente();
+    const pao = await estoquePao();
+    assert.equal((await pedir(c, { pagamentoOnline: 'PIX' })).status, 201);
+    const segundo = await pedir(c, { pagamentoOnline: 'PIX' });
+    assert.equal(segundo.status, 409);
+    assert.equal(segundo.corpo.erro.codigo, 'PAGAMENTO_PENDENTE');
+    const cartao = await pedir(c, { pagamentoOnline: 'CARTAO' });
+    assert.equal(cartao.status, 409, 'o cartão também espera');
+    const outraConta = await novoCliente({ telefone: c.cliente.telefone });
+    assert.equal((await pedir(outraConta, { pagamentoOnline: 'PIX' })).corpo.erro?.codigo, 'PAGAMENTO_PENDENTE', 'mesmo telefone em outra conta');
+    assert.equal(await estoquePao(), pao - 1, 'só um pedido segura o estoque');
+    assert.equal((await pedir(c, { formaPagamento: 'DINHEIRO' })).status, 201, 'pagando na entrega, pede na hora');
+    // Dois ao mesmo tempo: um só passa.
+    const d = await novoCliente();
+    const juntos = await Promise.all([pedir(d, { pagamentoOnline: 'PIX' }), pedir(d, { pagamentoOnline: 'PIX' })]);
+    assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 409]);
+    // Desistiu ou venceu: pode pedir de novo.
+    const pendente = juntos.find((r) => r.status === 201).corpo.pedido;
+    await api('POST', `/cliente/pedidos/${pendente.id}/desistir-pagamento`, { token: d.token });
+    assert.equal((await pedir(d, { pagamentoOnline: 'PIX' })).status, 201);
+  });
+
   test('percentual do entregador 100: a comissão do Pix continua sendo a taxa de entrega inteira (vai para o Taaki)', async () => {
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 500, percentualEntregador: 100 });
     const r = await pedir(await novoCliente(), { pagamentoOnline: 'PIX' });

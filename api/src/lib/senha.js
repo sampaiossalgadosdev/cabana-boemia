@@ -1,7 +1,17 @@
 import bcrypt from 'bcryptjs';
 
-// Custo 12 em produção. Os testes baixam via BCRYPT_CUSTO para ficarem rápidos.
-const CUSTO = Math.max(4, Number(process.env.BCRYPT_CUSTO) || 12);
+// A mesma regra de lib/verificadorTelefone.js (ehProducao), sem importar o verificador aqui.
+const ehProducao = (env) => [env.NODE_ENV, env.RAILWAY_ENVIRONMENT_NAME].some((v) => String(v ?? '').trim().toLowerCase() === 'production');
+
+/**
+ * Custo do bcrypt: 12 por padrão. Os testes baixam via BCRYPT_CUSTO para ficarem rápidos; em produção
+ * nunca abaixo de 12, mesmo com a variável errada (auditoria de segurança, 14/12/2026).
+ */
+export const custoDoBcrypt = (env = process.env) => {
+  const pedido = Number(env.BCRYPT_CUSTO) || 12;
+  return Math.max(ehProducao(env) ? 12 : 4, pedido);
+};
+const CUSTO = custoDoBcrypt();
 
 export function gerarHashSenha(senha) {
   return bcrypt.hash(senha, CUSTO);

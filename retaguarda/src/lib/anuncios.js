@@ -93,3 +93,12 @@ export function verticalNaTela(escolha, anuncio) {
 
 /** Na lista: que imagem a tela cheia depois do pedido vai mostrar. */
 export const textoDaTelaCheia = (a) => (a.imagemVerticalUrl ? 'Tela cheia: imagem vertical' : 'Tela cheia: faixa 2:1');
+
+/**
+ * Id da imagem pelo link dela (`/api/publico/anuncios/imagens/12` → 12). A rota pública só serve a
+ * imagem de anúncio no ar: a retaguarda mostra as prévias pela rota do ADMIN (auditoria de 14/12/2026).
+ */
+export function idDaImagemDeAnuncio(url) {
+  const m = /\/api\/publico\/anuncios\/imagens\/(\d+)$/.exec(String(url ?? ''));
+  return m ? Number(m[1]) : null;
+}

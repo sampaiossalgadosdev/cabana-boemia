@@ -1,0 +1,119 @@
+{
+  "tema": "estados",
+  "total": 14,
+  "achados": 0,
+  "casos": [
+    {
+      "tema": "estados",
+      "caso": "aceite do mesmo chamado por 2 entregadores ao mesmo tempo (10 rodadas)",
+      "esperado": "0 duplos",
+      "obtido": "0 rodadas com problema",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "cancelamento x aceite ao mesmo tempo (10 rodadas)",
+      "esperado": "sempre consistente",
+      "obtido": "0 inconsistências",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Entregue\" antes de aceitar",
+      "esperado": "404/409",
+      "obtido": "404 NAO_ENCONTRADO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Entregue\" antes do \"Retirei\"",
+      "esperado": "409 PASSO_INVALIDO",
+      "obtido": "409 PASSO_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Cliente não atendeu\" antes do \"Cheguei\"",
+      "esperado": "409",
+      "obtido": "409 PASSO_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Retirei\" pelo entregador que NÃO aceitou",
+      "esperado": "404",
+      "obtido": "404 NAO_ENCONTRADO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "loja finaliza com a entrega em andamento",
+      "esperado": "409 ENTREGA_EM_ANDAMENTO",
+      "obtido": "409 ENTREGA_EM_ANDAMENTO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "cliente cancela depois do \"Retirei\"",
+      "esperado": "409",
+      "obtido": "409 PEDIDO_PRONTO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "loja volta o status para ABERTO depois do \"Retirei\"",
+      "esperado": "409",
+      "obtido": "409 PEDIDO_COM_ENTREGADOR",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Cliente não atendeu\" logo depois do \"Cheguei\" (antes do tempo)",
+      "esperado": "409 AINDA_NAO_PODE",
+      "obtido": "409 AINDA_NAO_PODE",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "dono libera o dinheiro pendente do entregador",
+      "esperado": "403",
+      "obtido": "403 SEM_PERMISSAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "\"Entregue\" repetido",
+      "esperado": "idempotente",
+      "obtido": "200",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "aceite x prazo de 15 min vencido (6 rodadas)",
+      "esperado": "um só vence, estado coerente",
+      "obtido": "0 inconsistências",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "estados",
+      "caso": "recusa com estorno disparada 3 vezes ao mesmo tempo",
+      "esperado": "1 estorno",
+      "obtido": "409/200/409; refunds 1",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

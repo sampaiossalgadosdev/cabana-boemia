@@ -129,7 +129,7 @@ describe('fechamento dos entregadores (Etapa 4)', { skip: semBancoDeTeste }, () 
 
   /** Pedido do PDV (pago no balcão ou em dinheiro na entrega), pronto e aceito por `e`. */
   async function aceito(e, { pago = true } = {}) {
-    const cliente = await prisma.cliente.create({ data: { nome: `Cliente ${++seq}`, telefone: '43999990001' } });
+    const cliente = await prisma.cliente.create({ data: { nome: `Cliente ${++seq}`, telefone: '43999990001', criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } } }); // cadastro do PDV da loja
     const endereco = await prisma.endereco.create({ data: { clienteId: cliente.id, rua: 'Rua A', numero: '10', bairroId: centro.id, principal: true } });
     await caixaAberto();
     const r = await api('POST', '/equipe/pedidos', {
@@ -250,7 +250,7 @@ describe('fechamento dos entregadores (Etapa 4)', { skip: semBancoDeTeste }, () 
     assert.equal((await prisma.pedido.findUnique({ where: { id: jan } })).percentualEntregador, 95);
     // O retirado sem pedido da plataforma não tem percentual.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
-    const c = await prisma.cliente.create({ data: { nome: 'Sem Taaki', telefone: '43999990002' } });
+    const c = await prisma.cliente.create({ data: { nome: 'Sem Taaki', telefone: '43999990002', criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } } });
     const end = await prisma.endereco.create({ data: { clienteId: c.id, rua: 'Rua B', numero: '1', bairroId: centro.id, principal: true } });
     const proprio = await api('POST', '/equipe/pedidos', { token: tk.ana, corpo: { clienteId: c.id, enderecoId: end.id, itens: [{ produtoId: produto.id, quantidade: 1 }], formaPagamento: 'DINHEIRO' } });
     assert.equal((await prisma.pedido.findUnique({ where: { id: proprio.corpo.pedido.id } })).percentualEntregador, null);
@@ -424,7 +424,7 @@ describe('fechamento dos entregadores (Etapa 4)', { skip: semBancoDeTeste }, () 
     assert.deepEqual(doEnt.map((l) => [l.tipo, l.valorCentavos]), [['PERDA', -2500], ['GANHO', 600]]);
     // Motoboy próprio: nada no livro-razão.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
-    const c = await prisma.cliente.create({ data: { nome: 'Próprio', telefone: '43999990003' } });
+    const c = await prisma.cliente.create({ data: { nome: 'Próprio', telefone: '43999990003', criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } } });
     const end = await prisma.endereco.create({ data: { clienteId: c.id, rua: 'Rua C', numero: '1', bairroId: centro.id, principal: true } });
     const pr = await api('POST', '/equipe/pedidos', { token: tk.ana, corpo: { clienteId: c.id, enderecoId: end.id, itens: [{ produtoId: produto.id, quantidade: 1 }], formaPagamento: 'DINHEIRO' } });
     assert.equal((await api('PATCH', `/equipe/pedidos/${pr.corpo.pedido.id}/finalizar`, { token: tk.ana, corpo: { formaPagamento: 'DINHEIRO' } })).status, 200);

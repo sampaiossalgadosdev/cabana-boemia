@@ -123,7 +123,10 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
   });
 
   test('pedido é de uma loja só: número do dia, caixa e fila por loja; produto da outra loja é recusado', async () => {
-    const cliente = await prisma.cliente.create({ data: { nome: 'Cliente Único', telefone: '43999990001' } });
+    // Cliente cadastrado no PDV da outra loja (a equipe só lança para os clientes da loja).
+    const cliente = await prisma.cliente.create({
+      data: { nome: 'Cliente Único', telefone: '43999990001', criadoPorLojaId: outra.id, lojasVinculadas: { create: { lojaId: outra.id } } },
+    });
     const endereco = await prisma.endereco.create({
       data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: bairro.centro, principal: true },
     });
@@ -164,9 +167,15 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
   });
 
   test('mesmo endereço em outra loja: taxa da loja; loja que não entrega no bairro = 422 BAIRRO_FORA_DA_AREA', async () => {
-    const cliente = await prisma.cliente.create({ data: { nome: 'Cliente do Jardim', telefone: '43999990002' } });
+    // Cliente das duas lojas: cadastrado no PDV da outra; a Cabana já o atendeu nesse endereço.
+    const cliente = await prisma.cliente.create({
+      data: { nome: 'Cliente do Jardim', telefone: '43999990002', criadoPorLojaId: outra.id, lojasVinculadas: { create: [{ lojaId: outra.id }, { lojaId: 1 }] } },
+    });
     const noJardim = await prisma.endereco.create({
       data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua J', numero: '2', bairroId: bairro.jardim, principal: true },
+    });
+    const daCabana = await prisma.pedido.create({
+      data: { lojaId: 1, clienteId: cliente.id, enderecoId: noJardim.id, canal: 'WHATSAPP', status: 'CANCELADO', canceladoEm: new Date(), dataRef: new Date('2026-11-01'), numeroDia: 900, nomeCliente: 'Cliente do Jardim', subtotalCentavos: 100, taxaEntregaCentavos: 0, totalCentavos: 100, formaPagamento: 'PIX' },
     });
     const cat = await prisma.categoria.findFirst({ where: { lojaId: outra.id } });
     const suco = await prisma.produto.create({ data: { lojaId: outra.id, nome: 'Suco', categoriaId: cat.id, precoCentavos: 700 } });
@@ -178,7 +187,7 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
     assert.equal(fora.corpo.erro.codigo, 'BAIRRO_FORA_DA_AREA');
     assert.match(fora.corpo.erro.mensagem, /Lanchonete Teste não entrega no bairro Jardim/);
     // Nada baixado nem numerado.
-    assert.equal(await prisma.pedido.count({ where: { clienteId: cliente.id } }), 0);
+    assert.equal(await prisma.pedido.count({ where: { clienteId: cliente.id, id: { not: daCabana.id } } }), 0);
     // Na lista do PDV da outra loja o endereço aparece como "não entregamos"; na Cabana, com a taxa dela.
     const naOutra = (await api('GET', '/equipe/clientes?busca=Jardim', { token: tk.anaOutra })).corpo.clientes[0];
     assert.deepEqual(naOutra.enderecos[0].bairro, { id: bairro.jardim, nome: 'Jardim', taxaCentavos: null, ativo: false });

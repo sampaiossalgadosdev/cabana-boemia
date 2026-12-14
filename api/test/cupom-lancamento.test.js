@@ -376,9 +376,12 @@ describe('cupom de lançamento na API', { skip: semBancoDeTeste }, () => {
 
     // Compra anterior pelo PDV (WhatsApp) com o mesmo telefone: continua com direito.
     const w = await novoCliente();
+    // A loja acha a conta pelo telefone e digita o endereço (o da conta só aparece depois de um pedido nela).
+    const noPdv = await prisma.endereco.create({ data: { clienteId: w.cliente.id, lojaId: 1, rua: 'Rua do PDV', numero: '1', bairroId: w.endereco.bairroId, principal: true } });
+    await prisma.clienteLoja.create({ data: { clienteId: w.cliente.id, lojaId: 1 } });
     const pdv = await api('POST', '/equipe/pedidos', {
       token: tk.bia,
-      corpo: { clienteId: w.cliente.id, enderecoId: w.endereco.id, itens: itens(), formaPagamento: 'DINHEIRO' },
+      corpo: { clienteId: w.cliente.id, enderecoId: noPdv.id, itens: itens(), formaPagamento: 'DINHEIRO' },
     });
     assert.equal(pdv.status, 201, JSON.stringify(pdv.corpo));
     assert.equal(pdv.corpo.pedido.cupomLancamento, null);

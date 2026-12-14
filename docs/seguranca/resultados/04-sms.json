@@ -1,0 +1,135 @@
+{
+  "tema": "sms",
+  "total": 16,
+  "achados": 1,
+  "casos": [
+    {
+      "tema": "sms",
+      "caso": "enviar código (Comtele falsa)",
+      "esperado": "200",
+      "obtido": 200,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "40 códigos errados em paralelo (IPs forjados), limite por número na memória",
+      "esperado": "≤ 5 avaliados, resto 429",
+      "obtido": "401=5, 429=35",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "código certo depois de 5 errados (limite em memória da rota)",
+      "esperado": "429",
+      "obtido": 429,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "40 errados em paralelo SEM limite de memória: o código morre no banco",
+      "esperado": "código certo recusado depois",
+      "obtido": "respostas 401; código certo depois: HTTP 401; linhas de código no banco: 2",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "reenvio antes de 60 s para o mesmo número",
+      "esperado": "429 AGUARDE_REENVIO",
+      "obtido": "200/429 AGUARDE_REENVIO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "limite de 10 códigos por IP por hora, mesmo IP",
+      "esperado": "10 de 12",
+      "obtido": "10 de 12",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "limite por IP com X-Forwarded-For forjado (trust proxy = 1)",
+      "esperado": "o IP vem do proxy, não do cliente",
+      "obtido": "12 de 12 passaram (cada um com um XFF diferente)",
+      "achado": true,
+      "nota": "localmente não há proxy: o Express usa o último valor do X-Forwarded-For, que o cliente escreve. Em produção depende de como o proxy do Railway (e o Cloudflare) monta o cabeçalho: não confirmado."
+    },
+    {
+      "tema": "sms",
+      "caso": "cota dos números novos esgotada: cliente com conta verificada ainda recebe o código",
+      "esperado": "200",
+      "obtido": 200,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "cota global por hora esgotada por um atacante",
+      "esperado": "documentar",
+      "obtido": "40 SMS com 20 IPs; número novo depois: HTTP 503 SMS_INDISPONIVEL; alertas SMS_LIMITE: 1",
+      "achado": false,
+      "nota": "com 10 por IP/hora: 6 IPs travam a hora; a cota do dia (300) cai com 2 IPs em 15 h (ou 6 IPs em 5 h). Ninguém mais entra nem verifica o telefone até virar o período."
+    },
+    {
+      "tema": "sms",
+      "caso": "revisor: pedir código não manda SMS nem gasta cota",
+      "esperado": "200 sem SMS",
+      "obtido": "200, SMS novos: 0",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "revisor: entra com o código fixo, sem validade",
+      "esperado": "200 (por desenho)",
+      "obtido": 200,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "revisor: qualquer conta Google que saiba o código fica DONA da conta do revisor (fusão)",
+      "esperado": "documentar",
+      "obtido": "422 unificada=false",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "revisor: conta normal de cliente (pode fazer pedido real)",
+      "esperado": "documentar",
+      "obtido": "me=200",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "PUT /cliente/me revela se um celular tem conta (409 x 200)",
+      "esperado": "resposta igual / limitada (B2: 5 números por hora)",
+      "obtido": "com conta: 409; sem conta: 200; de 100 sondagens, sem 429 em 498 ms: 2",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "POST /equipe/clientes com telefone de cliente que não é da loja devolve o cadastro",
+      "esperado": "409 só com o nome, sem e-mail nem endereços, mensagem sem dados",
+      "obtido": "409 Já existe cliente com este telefone. {\"id\":1,\"nome\":\"Cliente Falso Um\",\"email\":null,\"telefone\":\"43990000001\",\"observacao\":null,\"doSite\":true,\"enderecos\":[]}",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "sms",
+      "caso": "GET /equipe/clientes busca na base INTEIRA da plataforma",
+      "esperado": "só clientes da loja",
+      "obtido": "200, 3 clientes, com endereço: 3",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

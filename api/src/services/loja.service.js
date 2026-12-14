@@ -56,6 +56,9 @@ export async function lojaDoUsuario(usuario, informada = null) {
     }
     return usuario.lojaId;
   }
+  // Sem loja no cadastro só o ADMIN escolhe a loja pelo X-Loja (o entregador, também sem loja, não
+  // passa por aqui hoje; se um dia passar, não vira dono de loja nenhuma). Auditoria de 14/12/2026.
+  if (usuario.papel !== 'ADMIN') throw new ErroHttp(403, 'Sem acesso a esta loja', { codigo: 'LOJA_PROIBIDA' });
   if (!ref) throw lojaObrigatoria();
   const loja = /^\d+$/.test(ref) ? await lojaRepo.buscarPorId(Number(ref)) : await lojaRepo.buscarPorSlug(ref);
   if (!loja) throw lojaNaoEncontrada();

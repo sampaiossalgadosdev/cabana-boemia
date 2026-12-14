@@ -89,7 +89,7 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
     },
     async imagemAnuncio(req, res) {
       const { id } = validar(idSchema, req.params);
-      enviarImagem(res, await anuncioService.imagem(id));
+      enviarImagem(res, await anuncioService.imagemPublica(id, relogio()));
     },
     /** Foto do banco de imagens (produtos de marca): pode ser corrigida no mesmo id, então 1 dia de cache. */
     async imagemCatalogo(req, res) {

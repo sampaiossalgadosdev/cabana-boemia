@@ -77,7 +77,8 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     await prisma.produtoAdicional.create({ data: { produtoId: A.id, adicionalId: bacon.id } });
 
     const centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
-    cliente = await prisma.cliente.create({ data: { nome: 'Maria', telefone: '43999990002' } });
+    // Cadastro feito no PDV da loja (a equipe só lança para os clientes da loja; auditoria de 14/12/2026).
+    cliente = await prisma.cliente.create({ data: { nome: 'Maria', telefone: '43999990002', criadoPorLojaId: 1, lojasVinculadas: { create: { lojaId: 1 } } } });
     endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     await criarDono({ nome: 'Bia', email: 'dono-layout@teste.com', senha: 'senha-do-dono' });
 

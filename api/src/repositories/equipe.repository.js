@@ -1,70 +1,8 @@
 import { prisma } from '../lib/prisma.js';
 import { SELECT_ADICIONAIS_ATIVOS } from './adicional.repository.js';
 import { SELECT_ESCOLHAS_CARDAPIO, SELECT_OPCOES_CARDAPIO } from './opcao.repository.js';
-import { SELECT_BAIRRO_ENDERECO } from '../services/bairro.service.js';
 
-const SELECT_ENDERECO = {
-  id: true,
-  rua: true,
-  numero: true,
-  complemento: true,
-  referencia: true,
-  cep: true,
-  cidade: true,
-  estado: true,
-  principal: true,
-  bairro: SELECT_BAIRRO_ENDERECO, // bairro da cidade + áreas (o service mostra pela loja)
-};
-
-export const SELECT_CLIENTE = {
-  id: true,
-  googleId: true, // só para saber se é cadastro do site (o id do Google não sai da API)
-  nome: true,
-  email: true,
-  telefone: true,
-  observacao: true,
-  enderecos: {
-    select: SELECT_ENDERECO,
-    orderBy: [{ principal: 'desc' }, { criadoEm: 'desc' }, { id: 'desc' }],
-  },
-};
-
-/**
- * Clientes por nome ou por trecho do telefone (só dígitos, a partir de 3).
- * O nome é comparado pela coluna `nomeBusca` (sem acento, minúsculo):
- * `termo` já precisa vir normalizado com `paraBusca`.
- */
-export function buscarClientes({ termo, digitos }, limite, db = prisma) {
-  const ou = [{ nomeBusca: { contains: termo } }];
-  if (digitos) ou.push({ telefone: { contains: digitos } });
-  return db.cliente.findMany({
-    where: { OR: ou },
-    select: SELECT_CLIENTE,
-    orderBy: [{ nome: 'asc' }, { id: 'asc' }],
-    take: limite,
-  });
-}
-
-export function buscarClientePorId(id, db = prisma) {
-  return db.cliente.findUnique({ where: { id }, select: SELECT_CLIENTE });
-}
-
-/** Primeiro cliente com o telefone (menos o `exceto`, na edição). */
-export function buscarClientePorTelefone(telefone, db = prisma, exceto = null) {
-  return db.cliente.findFirst({
-    where: { telefone, ...(exceto ? { id: { not: exceto } } : {}) },
-    select: SELECT_CLIENTE,
-    orderBy: { id: 'asc' },
-  });
-}
-
-export function criarCliente({ nome, telefone, email = null, observacao = null }, db = prisma) {
-  return db.cliente.create({ data: { nome, telefone, email, observacao }, select: { id: true } });
-}
-
-export function atualizarCliente(id, dados, db = prisma) {
-  return db.cliente.update({ where: { id }, data: dados, select: { id: true } });
-}
+// Clientes da equipe: em clienteLoja.repository.js (só os da loja; auditoria de 14/12/2026).
 
 /**
  * Produtos do turno para o PDV: ativos, de categoria ativa, vendidos por

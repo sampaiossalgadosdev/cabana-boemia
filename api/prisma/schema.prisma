@@ -192,6 +192,9 @@ model Loja {
   imagensAgora       ImagemAgora[]
   tamanhosPizza      TamanhoPizza[]
   bordasPizza        BordaPizza[]
+  clientesVinculados       ClienteLoja[]
+  clientesCriados          Cliente[]        @relation("ClienteCriadoPelaLoja")
+  enderecosDigitados       Endereco[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja) ou pelo seed (foto de produto), servida em
@@ -319,6 +322,10 @@ model Cliente {
   atualizadoEm          DateTime  @updatedAt
 
   enderecos        Endereco[]
+  lojasVinculadas  ClienteLoja[]
+  /// Cadastro feito no PDV por esta loja (sem conta no app): só ela muda nome, telefone e e-mail.
+  criadoPorLojaId  Int?
+  criadoPorLoja    Loja?          @relation("ClienteCriadoPelaLoja", fields: [criadoPorLojaId], references: [id], onDelete: SetNull)
   pedidos          Pedido[]
   refreshTokens    RefreshTokenCliente[]
   dispositivosPush DispositivoPushCliente[]
@@ -340,16 +347,38 @@ model Endereco {
   cep         String?  @db.VarChar(8) // só dígitos (PDV; o site não usa)
   cidade      String?  @db.VarChar(60)
   estado      String?  @db.VarChar(30)
-  principal   Boolean  @default(false) // no máximo um por cliente (garantido no service)
+  principal   Boolean  @default(false) // no máximo um por cliente e escopo (garantido no service)
+  /// Endereço digitado pela loja no PDV: vale para os pedidos dela e não aparece na conta do app.
+  /// Null = endereço da conta do cliente (app e site). Auditoria de 14/12/2026.
+  lojaId      Int?
   /// Pino confirmado no mapa (posição exata). Os dois ou nenhum (CHECK); o texto continua obrigatório.
   latitude    Float?
   longitude   Float?
   criadoEm    DateTime @default(now())
 
-  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  bairro  Bairro  @relation(fields: [bairroId], references: [id])
+  cliente Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  bairro  Bairro   @relation(fields: [bairroId], references: [id])
+  loja    Loja?    @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+  pedidos Pedido[]
 
   @@index([clienteId])
+  @@index([clienteId, lojaId])
+}
+
+/// Vínculo cliente × loja (auditoria de segurança, 14/12/2026): a equipe da loja só encontra e
+/// edita clientes vinculados a ela. Nasce no pedido feito na loja, no cadastro pelo PDV e na busca
+/// pelo telefone completo. `observacao` = a anotação da equipe DESTA loja.
+model ClienteLoja {
+  clienteId  Int
+  lojaId     Int
+  observacao String?  @db.VarChar(300)
+  criadoEm   DateTime @default(now())
+
+  cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  loja    Loja    @relation(fields: [lojaId], references: [id], onDelete: Restrict)
+
+  @@id([clienteId, lojaId])
+  @@index([lojaId])
 }
 
 /// Bairro da cidade (lista única, cadastrada pelo ADMIN). O endereço do cliente
@@ -709,6 +738,8 @@ model Pedido {
   clienteId                      Int?
   nomeCliente                    String
   telefone                       String?
+  /// Endereço usado (o texto acima é o retrato). Diz quais endereços a loja já atendeu.
+  enderecoId                     Int?
   enderecoTexto                  String?
   bairroNome                     String?
   taxaEntregaCentavos            Int                    @default(0)
@@ -796,6 +827,7 @@ model Pedido {
   devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
   ocorrenciasEntrega    OcorrenciaEntrega[]
   cliente               Cliente?                @relation(fields: [clienteId], references: [id])
+  endereco              Endereco?               @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
   caixa                 Caixa?                  @relation(fields: [caixaId], references: [id], onDelete: Restrict)
   criadoPor             Usuario?                @relation(fields: [criadoPorId], references: [id])
   itens                 ItemPedido[]
@@ -813,6 +845,7 @@ model Pedido {
   @@unique([lojaId, dataRef, numeroDia])
   @@index([status])
   @@index([clienteId, criadoEm])
+  @@index([enderecoId])
   @@index([criadoEm])
   @@index([caixaId])
 }
@@ -1375,10 +1408,31 @@ model CodigoTelefone {
   @@index([expiraEm])
 }
 
+/// Contadores dos limites de taxa (login e SMS) no banco: janela fixa por chave, sobrevivem ao
+/// deploy e valem para todas as instâncias (src/lib/limiteNoBanco.js). Auditoria de 14/12/2026.
+model LimiteTaxa {
+  chave      String   @id @db.VarChar(200)
+  contagem   Int
+  reiniciaEm DateTime
+
+  @@index([reiniciaEm])
+}
+
+/// Bloqueio do login da equipe por conta (e-mail digitado, exista ou não): a cada 10 senhas erradas,
+/// 15 min, 30, 60, no máximo 2 h; sem falha por 24 h, zera (bloqueioLogin.service.js).
+model TentativaLogin {
+  email         String    @id @db.VarChar(254)
+  falhas        Int       @default(0)
+  nivel         Int       @default(0)
+  bloqueadoAte  DateTime?
+  ultimaFalhaEm DateTime
+}
+
 /// Contador global de SMS enviados (proteção de custo): `periodo` = "AAAA-MM-DDTHH" (hora) ou
-/// "AAAA-MM-DD" (dia), no horário de Brasília. Reserva atômica (INSERT … ON CONFLICT … WHERE).
+/// "AAAA-MM-DD" (dia), no horário de Brasília; com o sufixo "|n", a cota dos números ainda sem conta
+/// verificada (2/3 do limite). Reserva atômica (INSERT … ON CONFLICT … WHERE).
 model UsoSms {
-  periodo String @id @db.VarChar(13)
+  periodo String @id @db.VarChar(20)
   envios  Int    @default(0)
 }
 

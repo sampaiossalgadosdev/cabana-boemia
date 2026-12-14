@@ -20,7 +20,7 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 const TEXTO_EXCLUSAO =
   'Isso apaga sua conta de vez: nome, e-mail, telefone, endereços salvos e o acesso pelo Google ou pela Apple, ' +
   'em todos os aparelhos.\n\nOs pedidos já feitos ficam com o restaurante como registro fiscal (valores e itens), ' +
-  'mas sem seu nome, telefone e endereço. Se um pedido seu ainda está em andamento, a exclusão fica liberada ' +
+  'mas sem seu nome, telefone, endereço e as observações que você escreveu. Se um pedido seu ainda está em andamento, a exclusão fica liberada ' +
   'quando ele for entregue ou 3 horas depois do pedido.\n\nNão dá para desfazer.';
 
 function Endereco({ endereco, ocupado, onEditar, onPrincipal, onRemover }) {

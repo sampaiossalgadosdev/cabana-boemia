@@ -46,7 +46,9 @@ export function telefoneE164(valor) {
 
 /** Produção = NODE_ENV=production (Railway) ou o ambiente "production" que o Railway injeta. */
 export function ehProducao(env = process.env) {
-  return env.NODE_ENV === 'production' || env.RAILWAY_ENVIRONMENT_NAME === 'production';
+  // Sem diferenciar maiúsculas nem espaços: "Production" não pode desligar as travas de produção.
+  const eh = (v) => String(v ?? '').trim().toLowerCase() === 'production';
+  return eh(env.NODE_ENV) || eh(env.RAILWAY_ENVIRONMENT_NAME);
 }
 
 /**
@@ -183,9 +185,11 @@ export function comRevisor(verificador, revisor) {
   if (!revisor) return verificador;
   return {
     nome: verificador.nome,
-    async enviarCodigo(telefone) {
+    // O app usa para prender o número à conta de demonstração (cliente.controller).
+    numeroDoRevisor: revisor.telefone,
+    async enviarCodigo(telefone, opcoes) {
       if (telefone === revisor.telefone) return;
-      return verificador.enviarCodigo(telefone);
+      return verificador.enviarCodigo(telefone, opcoes);
     },
     async conferirCodigo(telefone, codigo) {
       if (telefone === revisor.telefone) return mesmoCodigo(revisor.codigo, codigo);

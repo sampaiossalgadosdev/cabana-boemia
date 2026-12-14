@@ -482,7 +482,8 @@ describe('cartão pelo Checkout Pro na API', { skip: semBancoDeTeste }, () => {
     const id = (await pedirComCartao(c)).corpo.pedido.id;
     await notificar(mp.pagar(id, { collector: '999999' }));
     assert.equal((await pedidoNoBanco(id)).status, 'AGUARDANDO_PAGAMENTO');
-    const id2 = (await pedirComCartao(c)).corpo.pedido.id;
+    // Outro cliente: o primeiro pedido continua esperando o pagamento (um por cliente).
+    const id2 = (await pedirComCartao(await novoCliente())).corpo.pedido.id;
     await notificar(mp.pagar(id2, { valorCentavos: 1 }));
     assert.equal((await pedidoNoBanco(id2)).status, 'AGUARDANDO_PAGAMENTO');
     const alertas = await prisma.alertaPlataforma.findMany({ where: { tipo: 'PAGAMENTO_DIVERGENTE', pedidoId: { in: [id, id2] } } });

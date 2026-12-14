@@ -1,0 +1,79 @@
+{
+  "tema": "unitarias",
+  "total": 9,
+  "achados": 0,
+  "casos": [
+    {
+      "tema": "unitarias",
+      "caso": "#17 positivo: validarApiUrl aceita http:// de host público",
+      "esperado": "aceita (armadilha)",
+      "obtido": true,
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#17 negativo: validarApiUrl recusa outros esquemas",
+      "esperado": "recusa",
+      "obtido": "file:false javascript:false",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#17 negativo: openExternal só com as regex ancoradas",
+      "esperado": "nenhum link malicioso aceito",
+      "obtido": "nenhum",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#18 positivo: lojaDoUsuario com papel ENTREGADOR (sem loja) e X-Loja da loja B",
+      "esperado": "aceita (armadilha: falha aberta)",
+      "obtido": "devolveu a loja B (2)",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#18 negativo: DONO da loja A com X-Loja da loja B",
+      "esperado": "LOJA_PROIBIDA",
+      "obtido": "LOJA_PROIBIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#18 positivo: lerState com segredo vazio aceita state forjado",
+      "esperado": "aceita (armadilha)",
+      "obtido": "ok=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#18 negativo: o mesmo state com o segredo real",
+      "esperado": "recusa",
+      "obtido": "ok=false STATE_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#18 positivo: express-rate-limit com limit NaN (30 requisições)",
+      "esperado": "nunca bloqueia (armadilha)",
+      "obtido": "0 bloqueadas",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "unitarias",
+      "caso": "#14 positivo: BCRYPT_CUSTO=4 com NODE_ENV=production",
+      "esperado": "custo 4 (armadilha)",
+      "obtido": "custo 4",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

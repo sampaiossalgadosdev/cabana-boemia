@@ -7,6 +7,8 @@ process.env.DATABASE_URL_DEV ??= process.env.DATABASE_URL ?? '';
 if (process.env.DATABASE_URL_TEST) {
   process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
 }
+// Limites de taxa (login, SMS): na memória de cada app nos testes (ver src/lib/limiteNoBanco.js).
+globalThis.__limitesEmMemoriaNosTestes = true;
 process.env.JWT_SECRET = 'teste-jwt-secret-com-pelo-menos-32-caracteres!!';
 process.env.JWT_REFRESH_SECRET = 'teste-refresh-secret-com-pelo-menos-32-caracteres';
 process.env.JWT_CLIENTE_SECRET = 'teste-cliente-secret-com-pelo-menos-32-caracteres';

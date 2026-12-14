@@ -186,6 +186,9 @@ async function main() {
       if (err?.codigo !== 'CLIENTE_JA_EXISTE') throw err;
       id = err.detalhes.cliente.id;
     }
+    // Os clientes de demonstração pedem pelo PDV e "pelo site": o endereço fica na conta (sem loja),
+    // que o site usa; a loja continua vendo, porque o cadastro é dela.
+    await prisma.endereco.updateMany({ where: { clienteId: id, lojaId }, data: { lojaId: null } });
     const cliente = await prisma.cliente.findUnique({ where: { id }, include: { enderecos: { orderBy: [{ principal: 'desc' }, { id: 'desc' }] } } });
     if (!cliente.enderecos.length) throw new Error(`Cliente ${cliente.nome} sem endereço`);
     clientes[c.chave] = cliente;

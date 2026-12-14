@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { mascararTelefone, normalizarTelefone, MENSAGEM_TELEFONE_INVALIDO } from '@restaurante/shared/telefone';
 import { useCliente } from '../estado/Cliente.js';
-import { errosPorCampo } from '../logica/checkout.js';
+import { errosDoPerfil } from '../logica/checkout.js';
 import { Botao } from './basicos.js';
 import { Campo, TextoErro, Titulo } from './formulario.js';
 
@@ -34,7 +34,7 @@ export function PassoTelefone({
       await atualizarPerfil({ nome: nome.trim(), telefone: normalizarTelefone(telefone) });
       onSalvo?.();
     } catch (erro) {
-      setErros(errosPorCampo(erro));
+      setErros(errosDoPerfil(erro));
     } finally {
       setSalvando(false);
     }

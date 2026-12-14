@@ -1,0 +1,167 @@
+{
+  "tema": "xss-escpos",
+  "total": 20,
+  "achados": 0,
+  "casos": [
+    {
+      "tema": "xss-escpos",
+      "caso": "nome da loja com XSS (ADMIN)",
+      "esperado": "gravado como texto",
+      "obtido": "200",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "produto com XSS e bytes de controle no nome",
+      "esperado": "gravado ou recusado (sem 500)",
+      "obtido": "201",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "nome do cliente com XSS e ESC/POS",
+      "esperado": "gravado (texto)",
+      "obtido": "200",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "pedido com os payloads",
+      "esperado": "201",
+      "obtido": "201",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "link de anúncio javascript:",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "link de anúncio \"https://evil.example/\"><script>alert(1)<\"",
+      "esperado": "só https válido",
+      "obtido": "201",
+      "achado": false,
+      "nota": "aceito (só https): o app abre com Linking.openURL, sem HTML; a retaguarda mostra como texto"
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "link de anúncio \"https://x.example/\u0000\"",
+      "esperado": "só https válido",
+      "obtido": "400 JSON_INVALIDO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "link de anúncio \"data:text/html,<script>alert(1)</script>\"",
+      "esperado": "só https válido",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "link de anúncio \"https://wa.me/5543999990000?text=<script\"",
+      "esperado": "só https válido",
+      "obtido": "201",
+      "achado": false,
+      "nota": "aceito (só https): o app abre com Linking.openURL, sem HTML; a retaguarda mostra como texto"
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "foto do produto javascript:",
+      "esperado": "400",
+      "obtido": "400 VALIDACAO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "/excluir-conta reflete o formulário",
+      "esperado": "escapado",
+      "obtido": "303; <script> cru: false",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "/excluir-conta com erro de validação (reflexo dos campos)",
+      "esperado": "escapado",
+      "obtido": "400; cru: false",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "GET /privacidade-app",
+      "esperado": "sem reflexo cru",
+      "obtido": "200 csp=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "GET /termos-app",
+      "esperado": "sem reflexo cru",
+      "obtido": "200 csp=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "GET /x<script>alert(1)</script>",
+      "esperado": "sem reflexo cru",
+      "obtido": "404 csp=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "GET /app?x=\"><script>alert(1)</script>",
+      "esperado": "sem reflexo cru",
+      "obtido": "200 csp=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "CSP de /admin/",
+      "esperado": "script-src sem 'unsafe-inline'",
+      "obtido": "200 script-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "CSP de /garcom/",
+      "esperado": "script-src sem 'unsafe-inline'",
+      "obtido": "200 script-src 'self'",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "API devolve os payloads como JSON (texto)",
+      "esperado": "application/json",
+      "obtido": "application/json; charset=utf-8",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "xss-escpos",
+      "caso": "ESC/POS: 4 documentos impressos na impressora TCP falsa",
+      "esperado": "nenhum comando injetado",
+      "obtido": "trabalho 7 PEDIDO: gaveta=0 cortes=1 inits=1 controle-no-texto=false | trabalho 8 PEDIDO: gaveta=0 cortes=1 inits=1 controle-no-texto=false | trabalho 9 PEDIDO: gaveta=0 cortes=1 inits=1 controle-no-texto=false | trabalho 11 PEDIDO: gaveta=0 cortes=1 inits=1 controle-no-texto=false",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

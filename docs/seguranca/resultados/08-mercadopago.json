@@ -1,0 +1,103 @@
+{
+  "tema": "mercadopago",
+  "total": 12,
+  "achados": 1,
+  "casos": [
+    {
+      "tema": "mercadopago",
+      "caso": "webhook sem assinatura",
+      "esperado": "401",
+      "obtido": "401 ASSINATURA_INVALIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "webhook com assinatura errada",
+      "esperado": "401",
+      "obtido": "401 ASSINATURA_INVALIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "webhook com ts de 11 min atrás",
+      "esperado": "401",
+      "obtido": "401 ASSINATURA_INVALIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "assinatura válida de OUTRO data.id aplicada a este",
+      "esperado": "401",
+      "obtido": "401 ASSINATURA_INVALIDA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "webhook válido aprova o Pix",
+      "esperado": "CONFIRMADO",
+      "obtido": "200 CONFIRMADO",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "reenvio idêntico (dedupe)",
+      "esperado": "duplicado",
+      "obtido": "200 duplicado=true",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "20 reenvios trocando body.id (corpo não assinado)",
+      "esperado": "nenhum efeito duplicado",
+      "obtido": "chamadas ao MP: 20; status CONFIRMADO; impressões 1→1; número do dia 34→34",
+      "achado": false,
+      "nota": "cada reenvio gera consultas ao Mercado Pago com o token da loja (amplificação, sem efeito no pedido)"
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "reenvio como \"mp-connect deauthorized\" (tipo e ação não assinados)",
+      "esperado": "loja continua conectada",
+      "obtido": "200 conexão CONECTADA",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "reenvio com user_id de conta desconhecida",
+      "esperado": "ignorado",
+      "obtido": "200 alertas 6→6",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "conectar com origem de outro site",
+      "esperado": "origem trocada pela padrão",
+      "obtido": "200 state=sim",
+      "achado": false,
+      "nota": ""
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "retorno do OAuth com o mesmo state 2 vezes",
+      "esperado": "segundo uso recusado",
+      "obtido": "destinos: https://taakidelivery.com.br/parceiro / https://taakidelivery.com.br/parceiro; trocas de code com o MP: 2",
+      "achado": true,
+      "nota": "state assinado mas não é de uso único; dentro de 10 min serve de novo"
+    },
+    {
+      "tema": "mercadopago",
+      "caso": "retorno com state adulterado",
+      "esperado": "erro, sem troca de code",
+      "obtido": "302 https://taakidelivery.com.br/parceiro?mp=erro&motivo=STATE_INVALIDO",
+      "achado": false,
+      "nota": ""
+    }
+  ]
+}

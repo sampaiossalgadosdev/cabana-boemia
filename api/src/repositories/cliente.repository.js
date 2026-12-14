@@ -54,6 +54,8 @@ export function contarPedidosRecentes(clienteId, desde, db = prisma) {
 
 /** Nome que fica nos pedidos de quem excluiu a conta. */
 export const NOME_EXCLUIDO = 'Cliente excluído';
+/** Observação de pedido e de item depois da exclusão da conta (decisão do dono, 14/12/2026). */
+export const OBSERVACAO_REMOVIDA = '[removido]';
 
 /**
  * Exclusão de conta: os pedidos ficam (valores e itens são registro fiscal),
@@ -78,6 +80,13 @@ export async function excluirComAnonimizacao(clienteId, db = prisma) {
         distanciaMetros: null,
         distanciaOrigem: null,
       },
+    });
+    // As observações (do pedido e dos itens) são texto livre do cliente e podem ter dados pessoais
+    // ("portão do 302, falar com a Maria"): viram "[removido]"; o registro do pedido fica.
+    await tx.pedido.updateMany({ where: { clienteId, observacao: { not: null } }, data: { observacao: OBSERVACAO_REMOVIDA } });
+    await tx.itemPedido.updateMany({
+      where: { pedido: { clienteId }, observacao: { not: null } },
+      data: { observacao: OBSERVACAO_REMOVIDA },
     });
     await tx.cliente.delete({ where: { id: clienteId } });
     return { pedidosAnonimizados: r.count };

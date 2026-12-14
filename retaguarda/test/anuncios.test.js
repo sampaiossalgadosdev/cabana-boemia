@@ -50,3 +50,12 @@ test('imagem vertical: mandar só o que mudou; o que aparece no formulário e na
   assert.equal(textoDaTelaCheia(anuncio), 'Tela cheia: imagem vertical');
   assert.equal(textoDaTelaCheia({ imagemVerticalUrl: null }), 'Tela cheia: faixa 2:1');
 });
+
+test('idDaImagemDeAnuncio: o id pelo link da imagem; outro link = null (auditoria de 14/12/2026)', async () => {
+  const { idDaImagemDeAnuncio } = await import('../src/lib/anuncios.js');
+  assert.equal(idDaImagemDeAnuncio('/api/publico/anuncios/imagens/12'), 12);
+  assert.equal(idDaImagemDeAnuncio('https://api.taakidelivery.com.br/api/publico/anuncios/imagens/7'), 7);
+  assert.equal(idDaImagemDeAnuncio('/api/publico/imagens/3'), null);
+  assert.equal(idDaImagemDeAnuncio(null), null);
+  assert.equal(idDaImagemDeAnuncio('/api/publico/anuncios/imagens/12/../1'), null);
+});

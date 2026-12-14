@@ -1,4 +1,5 @@
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import { storeDeLimite } from '../lib/limiteNoBanco.js';
 
 /**
  * Rate limit do login por IP + email. Só tentativas que falham contam
@@ -7,6 +8,7 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
  */
 export function criarLimitadorLogin({ limite = 10, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('login:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,
@@ -30,6 +32,7 @@ export function criarLimitadorLogin({ limite = 10, janelaMs = 15 * 60 * 1000 } =
 /** Troca da própria senha: 5 senhas atuais erradas por usuário em 15 min (só falhas contam). */
 export function criarLimitadorTrocaSenha({ limite = 5, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('troca-senha:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,
@@ -49,6 +52,7 @@ export function criarLimitadorTrocaSenha({ limite = 5, janelaMs = 15 * 60 * 1000
  */
 export function criarLimitadorAuthCliente({ limite = 20, janelaMs = 15 * 60 * 1000 } = {}) {
   return rateLimit({
+    store: storeDeLimite('auth-cliente:'),
     windowMs: janelaMs,
     limit: limite,
     skipSuccessfulRequests: true,
@@ -58,6 +62,31 @@ export function criarLimitadorAuthCliente({ limite = 20, janelaMs = 15 * 60 * 10
     handler: (req, res) => {
       res.status(429).json({
         erro: { mensagem: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.', codigo: 'MUITAS_TENTATIVAS' },
+      });
+    },
+  });
+}
+
+/**
+ * Troca do telefone no perfil (PUT /cliente/me): até 5 números diferentes por conta por hora. O 409
+ * TELEFONE_EM_USO diz se um número já tem conta; sem limite, uma conta testava números em lote
+ * (auditoria de segurança, 14/12/2026). Mudar só o nome (o mesmo telefone) não conta. Na memória.
+ * `normalizar`: o telefone do corpo → 11 dígitos (o mesmo do schema), ou null.
+ */
+export function criarLimitadorTrocaTelefone({ limite = 5, janelaMs = 60 * 60 * 1000, normalizar } = {}) {
+  return rateLimit({
+    windowMs: janelaMs,
+    limit: limite,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: (req) => {
+      const novo = normalizar(req.body?.telefone);
+      return !novo || novo === req.cliente?.telefone;
+    },
+    keyGenerator: (req) => `cliente:${req.cliente?.id}`,
+    handler: (req, res) => {
+      res.status(429).json({
+        erro: { mensagem: 'Muitas trocas de telefone. Aguarde e tente de novo mais tarde.', codigo: 'MUITAS_TENTATIVAS' },
       });
     },
   });
@@ -78,7 +107,8 @@ const recusa = (status, mensagem, codigo) => (req, res) =>
  * - `errosCodigo`: até 5 códigos errados por número em 15 min (contra adivinhar o código).
  * Por número = a chave é o celular normalizado; número inválido não entra aqui
  * (a rota recusa). Envio que falhou (ex.: número fora da lista de teste) não
- * gasta o limite do número. Os contadores ficam na memória de cada instância.
+ * gasta o limite do número. Os contadores ficam no banco (valem para todas as instâncias e
+ * depois de um deploy; auditoria de 14/12/2026).
  * `normalizar`: celular → chave (o mesmo do controller).
  */
 export function criarLimitadoresTelefone(
@@ -94,8 +124,9 @@ export function criarLimitadoresTelefone(
   } = {},
 ) {
   const numero = (req) => normalizar(req.body?.telefone);
-  const porNumero = (opcoes) =>
+  const porNumero = (prefixo, opcoes) =>
     rateLimit({
+      store: storeDeLimite(prefixo),
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       skip: (req) => !numero(req),
@@ -105,6 +136,7 @@ export function criarLimitadoresTelefone(
 
   return {
     porIp: rateLimit({
+      store: storeDeLimite('tel-ip:'),
       windowMs: janelaIpMs,
       limit: enviosPorIp,
       standardHeaders: 'draft-8',
@@ -112,19 +144,19 @@ export function criarLimitadoresTelefone(
       keyGenerator: (req) => ipKeyGenerator(req.ip),
       handler: recusa(429, 'Muitos pedidos de código a partir desta rede. Aguarde e tente de novo.', 'MUITAS_TENTATIVAS'),
     }),
-    reenvio: porNumero({
+    reenvio: porNumero('tel-reenvio:', {
       windowMs: reenvioMs,
       limit: 1,
       skipFailedRequests: true,
       handler: recusa(429, 'Aguarde para pedir outro código.', 'AGUARDE_REENVIO'),
     }),
-    porHora: porNumero({
+    porHora: porNumero('tel-hora:', {
       windowMs: janelaEnviosMs,
       limit: enviosPorHora,
       skipFailedRequests: true,
       handler: recusa(429, 'Você já pediu 3 códigos para este número na última hora. Tente mais tarde.', 'MUITOS_ENVIOS'),
     }),
-    errosCodigo: porNumero({
+    errosCodigo: porNumero('tel-erros:', {
       windowMs: janelaErrosMs,
       limit: errosPorNumero,
       skipSuccessfulRequests: true,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { mensagemDoLogin } from '../lib/login.js';
 
 /** Login com o usuário que a loja criou (retaguarda › Equipe). Garçom, atendente ou dono. */
 export function TelaLogin({ aoEntrar, emailInicial = '' }) {
@@ -15,7 +16,7 @@ export function TelaLogin({ aoEntrar, emailInicial = '' }) {
     try {
       await aoEntrar(email.trim(), senha);
     } catch (err) {
-      setErro(err.status === 401 ? 'Email ou senha inválidos.' : err.message);
+      setErro(mensagemDoLogin(err));
       setEntrando(false);
     }
   }

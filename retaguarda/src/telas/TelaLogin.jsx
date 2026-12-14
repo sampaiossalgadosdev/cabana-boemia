@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { sessao } from '../lib/api.js';
 import { Campo, LogoLoja } from '../componentes/comuns.jsx';
 import { temaDaLoja } from '../lib/tema.js';
+import { mensagemDoLogin } from '../lib/login.js';
 
 export function TelaLogin({ aoEntrar }) {
   const [email, setEmail] = useState('');
@@ -20,7 +21,7 @@ export function TelaLogin({ aoEntrar }) {
     try {
       aoEntrar(await sessao.entrar(email.trim(), senha));
     } catch (err) {
-      setErro(err.message);
+      setErro(mensagemDoLogin(err));
       setEntrando(false);
     }
   }

@@ -74,7 +74,8 @@ export async function subirApi(opcoesApp = {}) {
   // Serviço de mapas REAL sem chave do Google (nada é chamado; distância estimada).
   const { criarServicoMapas } = await import('../../../api/src/services/mapa.service.js');
   const mapas = criarServicoMapas({ config: { chaveServidor: '', chaveWeb: '', centro: { lat: -23.3049, lng: -50.3133 } }, log: { info() {}, warn() {} } });
-  const app = criarApp({ log: true, mapas, pagamentos, conexaoMp, ...opcoesApp });
+  // SEG_LOG_HTTP=1 (o executor rodar-todos.mjs): log de acesso sempre ligado, para a varredura dos logs.
+  const app = criarApp({ log: true, mapas, pagamentos, conexaoMp, ...opcoesApp, ...(process.env.SEG_LOG_HTTP === '1' && { log: true }) });
   const servidor = http.createServer(app);
   const io = criarTempoReal(servidor, { corsOrigins: ['http://localhost:5174'] });
   await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));

@@ -24,3 +24,7 @@ api/auditoria/resultados/
 
 # Logs e capturas dos testes no aparelho (logcat pode ter chaves e dados): só locais.
 testes-aparelho/
+
+# Saída dos ataques da auditoria (logs locais com dados falsos)
+scripts/seguranca/.logs/
+docs/seguranca/resultados/estatica/semgrep.sarif

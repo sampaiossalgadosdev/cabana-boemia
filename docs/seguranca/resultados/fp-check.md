@@ -19,7 +19,7 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
   - 2 (programação defensiva): não há `process.on('uncaughtException')` nem ouvinte no `upgrade` (`server.js` não registra).
   - 3 (caminho de dados): confirmado por execução, não só por leitura.
   - 4 (origem dos dados): a rede, controlada pelo atacante.
-  - 5 (limites): não se aplica.
+  - 5 (limites): não se aplica: não há conta de tamanho, índice ou contador no caminho do bug; a decisão é de presença ou ausência de uma checagem.
   - 6 (TOCTOU): não se aplica; a janela de 1 s é do próprio engine.io e foi atingida em 5 de 5.
   - 7 (contrato da API/fronteira): o contrato do `EventEmitter` confirma o encerramento.
   - 8 (armazenamento interno x entrada externa): entrada externa.
@@ -44,12 +44,12 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
   - 2: não há checagem defensiva no service.
   - 3: confirmado por execução.
   - 4: entrada do funcionário (autenticado, mas de outra loja = não confiável para esses dados).
-  - 5: não se aplica.
-  - 6: não se aplica.
+  - 5: não se aplica: não há conta de tamanho, índice ou contador no caminho do bug; a decisão é de presença ou ausência de uma checagem.
+  - 6: não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar; tudo acontece dentro de uma requisição ou de uma transação.
   - 7: o contrato do PDV precisa achar o cliente pelo telefone; isso não exige ver a base inteira nem editar contas do app.
   - 8: os dados são do cliente, não da loja.
   - 9: reproduzido.
-  - 10: não se aplica.
+  - 10: não se aplica: o efeito não depende de operações simultâneas; cada requisição produz o resultado sozinha.
   - 11: vazamento real de dados pessoais e alteração de conta.
   - 12: controle primário.
   - 13: aplicado, com variantes procuradas.
@@ -70,11 +70,11 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
   - 3: confirmado.
   - 4: entrada externa.
   - 5: conta feita acima.
-  - 6: não se aplica.
+  - 6: não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar; tudo acontece dentro de uma requisição ou de uma transação.
   - 7: a cota é por desenho (limita o custo); o defeito é ela ser compartilhada sem reserva para quem já tem conta.
-  - 8: não se aplica.
+  - 8: não se aplica: o dado vem de entrada externa já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9: reproduzido.
-  - 10: não se aplica.
+  - 10: não se aplica: o efeito não depende de operações simultâneas; cada requisição produz o resultado sozinha.
   - 11: negação real do login por celular.
   - 12: a cota é controle primário de custo; o efeito colateral é a negação.
   - 13: aplicado.
@@ -95,11 +95,11 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
   - 3: confirmado (com XFF localmente; em produção com IPs reais o efeito é o mesmo).
   - 4: entrada externa.
   - 5: conta acima.
-  - 6: não se aplica.
+  - 6: não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar; tudo acontece dentro de uma requisição ou de uma transação.
   - 7: o `express-rate-limit` faz o que a chave pede.
-  - 8: não se aplica.
+  - 8: não se aplica: o dado vem de entrada externa já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9: reproduzido.
-  - 10: não se aplica.
+  - 10: não se aplica: o efeito não depende de operações simultâneas; cada requisição produz o resultado sozinha.
   - 11: o impacto depende da força das senhas (não confirmado em produção).
   - 12: controle primário fraco; o 2FA ausente seria a segunda camada.
   - 13: aplicado; a suspeita de enumeração por tempo foi descartada (499 x 488 ms).
@@ -120,11 +120,11 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
   - 3: confirmado.
   - 4: entrada do cliente (não confiável).
   - 5: conta acima.
-  - 6: não se aplica.
+  - 6: não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar; tudo acontece dentro de uma requisição ou de uma transação.
   - 7: a reserva é por desenho (evitar vender o que não existe); o defeito é a ausência de teto.
-  - 8: não se aplica.
+  - 8: não se aplica: o dado vem de entrada externa já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9: reproduzido.
-  - 10: não se aplica.
+  - 10: não se aplica: o efeito não depende de operações simultâneas; cada requisição produz o resultado sozinha.
   - 11: negação real de vendas.
   - 12: controle primário ausente.
   - 13: aplicado, com a prova negativa da devolução.
@@ -141,15 +141,15 @@ Nota de método (14/12/2026): parte deste arquivo foi regenerada por um script P
 - Fase 5:
   - 1: a validação depende do proxy, que não existe no ambiente local.
   - 1a: o caminho é alcançável, mas o valor só é controlável sem proxy honesto.
-  - 2: não se aplica.
+  - 2: não se aplica: o item não muda o caminho descrito na Fase 1.
   - 3: confirmado só localmente.
   - 4: em produção o valor vem do proxy (fonte confiável), não do cliente.
-  - 5: não se aplica.
-  - 6: não se aplica.
+  - 5: não se aplica: não há conta de tamanho, índice ou contador no caminho do bug; a decisão é de presença ou ausência de uma checagem.
+  - 6: não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar; tudo acontece dentro de uma requisição ou de uma transação.
   - 7: contrato do Express: `trust proxy = 1` confia no último salto; correto com exatamente um proxy honesto.
-  - 8: não se aplica.
+  - 8: não se aplica: o dado vem de entrada externa já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9: há risco de confundir o ambiente de teste com a produção: esta é a red flag "development code paths x production".
-  - 10: não se aplica.
+  - 10: não se aplica: o efeito não depende de operações simultâneas; cada requisição produz o resultado sozinha.
   - 11: impacto em produção teórico até a conferência.
   - 12: defesa em profundidade.
   - 13: aplicado.
@@ -202,7 +202,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (conta de demonstração, sem dados de terceiros).
   - 4 Prova: PASSA (positiva e negativa).
   - 5 Limites: PASSA (480/dia sem o código).
-  - 6 Ambiente: PASSA para (a) (o Railway não impede trocar a variável); não muda o gate 3.
+  - 6 Ambiente: (a) PASSA — o Railway aceita qualquer troca de variável pelo painel, sem validação: nada no ambiente impede `PHONE_VERIFIER=test` com as variáveis de teste presentes (só a própria API, que avisa e sobe). (b)/(c) PASSA — HTTPS e proxy não alteram o uso de um código válido. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #7 FALSE POSITIVE** — armadilha de configuração e conta de demonstração; endurecimento (travas no boot, revisor em número reservado, limite por IP na verificação) e tarefa no Railway (apagar as variáveis).
 
 ### BUG #8 (M6): cupom reaproveitável com "Exigir telefone verificado" desligado
@@ -250,7 +250,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o texto.
   - Limites matemáticos: não há limite numérico: um caractere basta.
-  - Corrida/concorrência: não se aplica: a recusa é determinística por requisição.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: o atacante não obtém nada: resposta genérica e escrita desfeita.
 - Fase 3 (impacto; real x robustez; primário x profundidade): robustez operacional (500 e ruído no log); nada sai, nada é gravado, o processo não cai. O banco é o controle primário e segura.
 - Fase 4 (provas):
@@ -263,12 +263,12 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 (programação defensiva): o Postgres recusa e o erro vira 500 genérico.
   - 3 (caminho de dados confirmado): confirmado por execução.
   - 4 (origem e confiança do dado): entrada externa.
-  - 5 (limites numéricos): não se aplica (um caractere).
-  - 6 (TOCTOU): não se aplica (recusa na mesma instrução).
+  - 5 (limites numéricos): não se aplica: não há conta de tamanho, índice ou contador no caminho do bug: a decisão é de presença/ausência de uma checagem, não de um valor numérico.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): o contrato do Postgres confirma a recusa.
   - 8 (armazenamento interno x entrada externa): entrada externa.
   - 9 (padrão x vulnerabilidade): reproduzido, não inferido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): sem impacto de segurança: só operacional.
   - 12 (defesa em profundidade x controle primário): o banco é o controle primário e funciona.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -278,7 +278,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (só robustez).
   - 4 Prova: PASSA.
   - 5 Limites: não se aplica.
-  - 6 Ambiente: PASSA — nenhuma camada do Railway intercepta o corpo; o efeito em produção é o mesmo 500.
+  - 6 Ambiente: PASSA — o corpo chega intacto à API (o proxy do Railway não normaliza JSON; o Cloudflare está só como DNS no `api`), o Postgres de produção usa UTF-8 como o local (mesma recusa `22021`), e o log do Railway recebe o mesmo `console.error`. Nenhuma camada evita o 500; o veredito vem do gate 3.
 - Veredito: **BUG #9 FALSE POSITIVE** — robustez, sem impacto de segurança; correção barata recomendada.
 
 ### BUG #10 (B2): enumeração de telefones com conta pelo PUT /cliente/me
@@ -288,7 +288,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o número; a sonda troca o telefone do próprio atacante (reversível).
   - Limites matemáticos: 100 sondagens em 0,9 s ⇒ ~110/s por conta; varrer um DDD inteiro (~10⁸) leva dias por conta, mas uma lista-alvo sai em segundos.
-  - Corrida/concorrência: não se aplica (sondas independentes).
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: combinado com o A1, o número vira nome e endereço pela equipe de qualquer loja.
 - Fase 3 (impacto; real x robustez; primário x profundidade): vazamento de existência de conta (um bit por número), baixo valor isolado. Controle primário ausente (limite).
 - Fase 4 (provas):
@@ -302,11 +302,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado por execução.
   - 4 (origem e confiança do dado): entrada de cliente autenticado.
   - 5 (limites numéricos): ~110/s (Fase 2).
-  - 6 (TOCTOU): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): o 409 é proposital, mas não precisava diferenciar sem limite.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): vazamento real e pequeno; maior com o A1.
   - 12 (defesa em profundidade x controle primário): controle primário ausente.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -316,7 +316,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: PASSA (vazamento de existência de conta).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (~110/s).
-  - 6 Ambiente: PASSA — não há limitador no proxy do Railway, e o `api` está só como DNS no Cloudflare (CLAUDE.md).
+  - 6 Ambiente: PASSA — o proxy do Railway não limita por rota nem por conta, o `api` está só como DNS no Cloudflare (sem WAF nem limite) e a API roda num processo só; as 100 sondagens por segundo do teste local valem em produção, descontada a latência da rede.
 - Veredito: **BUG #10 TRUE POSITIVE** — enumeração de telefones com conta, sem limite (baixa).
 
 ### BUG #11 (B3): sessões que sobrevivem (token de 7 dias do cliente, socket depois do vencimento, token sem exp)
@@ -326,7 +326,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum sem um token roubado antes; o token sem `exp` exige o segredo.
   - Limites matemáticos: janela máxima de 7 dias (cliente); indefinida para o socket (até sair de todos ou desativar).
-  - Corrida/concorrência: não se aplica.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: só prolonga um roubo já ocorrido.
 - Fase 3 (impacto; real x robustez; primário x profundidade): estende um acesso que o atacante já tem; não cria acesso novo. Defesa em profundidade.
 - Fase 4 (provas):
@@ -340,11 +340,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado por execução.
   - 4 (origem e confiança do dado): token roubado é pré-condição.
   - 5 (limites numéricos): 7 dias / indefinido (Fase 2).
-  - 6 (TOCTOU): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): o contrato do JWT sem estado confirma.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): só prolonga um acesso existente.
   - 12 (defesa em profundidade x controle primário): defesa em profundidade.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -354,7 +354,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (nenhum acesso novo).
   - 4 Prova: PASSA.
   - 5 Limites: não se aplica.
-  - 6 Ambiente: não se aplica (nenhuma camada de infraestrutura toca nos tokens).
+  - 6 Ambiente: não se aplica — a validade dos tokens é decidida só pela API (segredos no Railway, sem estado em proxy ou CDN); nenhuma camada de infraestrutura encurta ou corta tokens. O veredito vem dos gates 2 e 3.
 - Veredito: **BUG #11 FALSE POSITIVE** — endurecimento de sessão (corte no reuso e no logout; socket cai no vencimento).
 
 ### BUG #12 (B4): sequestro do token de push
@@ -364,7 +364,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: só com o token vazado.
   - Limites matemáticos: o token `ExponentPushToken[…]` tem ~22 caracteres aleatórios (≈ 62²² ≈ 2,7·10³⁹): não adivinhável.
-  - Corrida/concorrência: não se aplica (o último registro vence, por desenho).
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: sem vazamento (aparelho da vítima, logs do app), não há como.
 - Fase 3 (impacto; real x robustez; primário x profundidade): com o token: os avisos de pedido (status e número) ou o alarme do chamado de um entregador deixam de chegar ao dono. Defesa em profundidade.
 - Fase 4 (provas):
@@ -378,11 +378,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado com o token conhecido.
   - 4 (origem e confiança do dado): o token não é público.
   - 5 (limites numéricos): espaço ≈ 2,7·10³⁹.
-  - 6 (TOCTOU): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): contrato da Expo: identificador, não segredo forte, mas não público.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): pequeno e condicionado ao vazamento.
   - 12 (defesa em profundidade x controle primário): defesa em profundidade.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -392,7 +392,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA (baixo valor).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (não adivinhável).
-  - 6 Ambiente: não se aplica.
+  - 6 Ambiente: não se aplica — o registro do aparelho passa direto pela API; a Expo entrega o push ao token que a API mandar, sem conferir o dono. Nenhuma camada impede nem facilita; o veredito vem dos gates 2 e 3.
 - Veredito: **BUG #12 FALSE POSITIVE** — exige o token vazado; endurecimento (não reatribuir em silêncio).
 
 ### BUG #13 (B5): state do OAuth do Mercado Pago reutilizável
@@ -418,7 +418,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 5 (limites numéricos): HMAC inviável de forjar; 10 min.
   - 6 (TOCTOU): não há janela explorável além do reuso.
   - 7 (contrato da API e fronteira): o OAuth recomenda uso único e vínculo à sessão.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reuso reproduzido.
   - 10 (concorrência possível): reuso sequencial provado.
   - 11 (impacto real x teórico): alto se combinado com vazamento; nulo sem ele.
@@ -430,7 +430,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: PASSA se alcançado (desvio de pagamentos).
   - 4 Prova: PASSA.
   - 5 Limites: PASSA (não forjável).
-  - 6 Ambiente: PASSA — o HTTPS protege o trânsito, não o vazamento humano.
+  - 6 Ambiente: PASSA — o HTTPS (certificado do Railway e do Mercado Pago) protege o `state` em trânsito, mas não impede o vazamento humano (captura de tela, histórico, link compartilhado); o retorno `GET /api/mercadopago/oauth/retorno` é público por necessidade e não tem outra proteção na frente. O veredito vem do gate 2.
 - Veredito: **BUG #13 FALSE POSITIVE** — depende de outro vazamento; endurecimento de prioridade média (nonce de uso único e cookie do fluxo).
 
 ### BUG #14 (B6): BCRYPT_CUSTO sem piso em produção
@@ -440,7 +440,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum sobre a variável.
   - Limites matemáticos: custo 4 = 2⁴ contra 2¹² iterações do custo 12: 256 vezes mais rápido de quebrar offline.
-  - Corrida/concorrência: não se aplica.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: só importa se a variável estiver errada e os hashes vazarem.
 - Fase 3 (impacto; real x robustez; primário x profundidade): nenhum sem erro de configuração; com ele, enfraquece os hashes. Defesa em profundidade.
 - Fase 4 (provas):
@@ -454,11 +454,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado com a variável.
   - 4 (origem e confiança do dado): configuração confiável.
   - 5 (limites numéricos): 256x (Fase 2).
-  - 6 (TOCTOU): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): o bcryptjs aceita 4.
   - 8 (armazenamento interno x entrada externa): armazenamento interno (variável).
   - 9 (padrão x vulnerabilidade): armadilha, não vulnerabilidade.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): teórico sem erro do operador.
   - 12 (defesa em profundidade x controle primário): defesa em profundidade.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -477,8 +477,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `api/src/services/identidade.service.js` e `anuncio.service.js` guardam o `Buffer` como veio (tipo pelos bytes). Quem envia: DONO ou ADMIN, sobre a própria loja. O app reencoda a foto do Agora (mapeamento, seção 8). Ambiente: imagens públicas por id. Referência: `11-uploads.mjs`.
 - Fase 2 (explorabilidade):
   - Controle do atacante: o atacante não envia essas imagens; só as baixa.
-  - Limites matemáticos: não se aplica.
-  - Corrida/concorrência: não se aplica.
+  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: o dado exposto é a posição de quem fotografou a própria logo ou produto (normalmente a loja, cujo endereço já é público).
 - Fase 3 (impacto; real x robustez; primário x profundidade): privacidade do próprio uploader; nenhum dado de terceiro. Não é controle de segurança.
 - Fase 4 (provas):
@@ -491,12 +491,12 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 (programação defensiva): o app limpa o Agora.
   - 3 (caminho de dados confirmado): confirmado por execução.
   - 4 (origem e confiança do dado): dado do próprio dono.
-  - 5 (limites numéricos): não se aplica.
-  - 6 (TOCTOU): não se aplica.
+  - 5 (limites numéricos): não se aplica: não há conta de tamanho, índice ou contador no caminho do bug: a decisão é de presença/ausência de uma checagem, não de um valor numérico.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): não há contrato de limpeza.
   - 8 (armazenamento interno x entrada externa): conteúdo enviado por quem tem a conta.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): baixo valor.
   - 12 (defesa em profundidade x controle primário): higiene.
   - 13 (rigor): aplicado.
@@ -516,7 +516,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o id.
   - Limites matemáticos: ids sequenciais: varrer 1..N custa N requisições.
-  - Corrida/concorrência: não se aplica.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: ver campanhas antes do lançamento ou desativadas.
 - Fase 3 (impacto; real x robustez; primário x profundidade): vazamento real de conteúdo comercial não publicado (baixo valor). Controle primário ausente.
 - Fase 4 (provas):
@@ -530,11 +530,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado.
   - 4 (origem e confiança do dado): entrada externa.
   - 5 (limites numéricos): N requisições.
-  - 6 (TOCTOU): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): não há contrato de publicidade antes do período.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): vazamento real e pequeno.
   - 12 (defesa em profundidade x controle primário): controle primário ausente.
   - 13 (rigor): aplicado com positiva e negativa.
@@ -554,7 +554,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 2 (explorabilidade):
   - Controle do atacante: total sobre o conteúdo; IPs reais necessários em produção.
   - Limites matemáticos: K IPs ⇒ 5K solicitações/hora; cada formulário até 10 KB.
-  - Corrida/concorrência: não se aplica.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: gera trabalho manual e ruído na fila do ADMIN.
 - Fase 3 (impacto; real x robustez; primário x profundidade): operacional; nenhuma conta é apagada sem o ADMIN conferir; nada sai.
 - Fase 4 (provas):
@@ -568,11 +568,11 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 (caminho de dados confirmado): confirmado localmente.
   - 4 (origem e confiança do dado): entrada externa.
   - 5 (limites numéricos): 5K/h com K IPs.
-  - 6 (TOCTOU): não se aplica.
-  - 7 (contrato da API e fronteira): não se aplica.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
+  - 7 (contrato da API e fronteira): não se aplica: o item não muda o caminho descrito na Fase 1.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): só operacional.
   - 12 (defesa em profundidade x controle primário): o ADMIN é o controle primário da exclusão.
   - 13 (rigor): aplicado.
@@ -591,8 +591,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `pdv/src/main/config.js:28`; `pdv/electron-builder.yml` (sem `electronFuses`); `pdv/src/main/ipc.js:356-367` (regex ancoradas do `openExternal`); `pdv/src/main/index.js:190-224` (origem confiável, navegação e popups negados). Contrato: a sessão é cifrada com DPAPI do próprio usuário do Windows (quem roda código nessa conta já a decifra). Ambiente: o PDV instalado aponta para `https://api.taakidelivery.com.br` por padrão.
 - Fase 2 (explorabilidade):
   - Controle do atacante: (a) nenhum sem o operador digitar `http://`; (b) RunAsNode exige execução local; (c) exige controlar o servidor do PDV.
-  - Limites matemáticos: não se aplica.
-  - Corrida/concorrência: não se aplica.
+  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: cada caminho exige uma condição que já dá o mesmo poder (rede aberta e erro do operador, acesso local, servidor comprometido).
 - Fase 3 (impacto; real x robustez; primário x profundidade): (a) login em texto claro só com erro do operador; (b) nenhum ganho além do acesso local; (c) TCP para a rede da loja só com bytes de cupom. Defesa em profundidade.
 - Fase 4 (provas):
@@ -605,12 +605,12 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 (programação defensiva): sandbox, contextIsolation, CSP e regex ancoradas.
   - 3 (caminho de dados confirmado): (a), (b) e (c) confirmados por execução (função, artefato empacotado e agente real).
   - 4 (origem e confiança do dado): configuração do operador e servidor configurado.
-  - 5 (limites numéricos): não se aplica.
-  - 6 (TOCTOU): não se aplica.
+  - 5 (limites numéricos): não se aplica: não há conta de tamanho, índice ou contador no caminho do bug: a decisão é de presença/ausência de uma checagem, não de um valor numérico.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): os contratos do DPAPI e do Electron explicam o efeito nulo de (b).
   - 8 (armazenamento interno x entrada externa): configuração interna.
   - 9 (padrão x vulnerabilidade): padrão de risco, não vulnerabilidade.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): teórico sem as pré-condições.
   - 12 (defesa em profundidade x controle primário): defesa em profundidade.
   - 13 (rigor): aplicado.
@@ -629,8 +629,8 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
 - Fase 1 (fluxo de dados, fronteiras, contratos, ambiente, referências): `api/src/services/loja.service.js:53`, `api/src/lib/estadoOauth.js:57`, `api/src/middlewares/limitarLogin.js`, `api/src/lib/pagamentoOnline.js`, `api/src/lib/verificadorTelefone.js:48`, `api/src/lib/cifra.js`, `api/src/middlewares/exigirPapel.js`. Hoje: toda rota com `lojaDaEquipe` tem `exigirPapel` que exclui o ENTREGADOR; o `concluir` confere a configuração antes do `lerState`; os limites vêm do código. Referência: `sharp-edges` #1, #9, #11 a #14, #17.
 - Fase 2 (explorabilidade):
   - Controle do atacante: nenhum hoje (não há caminho).
-  - Limites matemáticos: não se aplica.
-  - Corrida/concorrência: não se aplica.
+  - Limites matemáticos: não se aplica: o efeito não depende de nenhuma grandeza que o atacante precise atingir (tamanho, quantidade, tempo); basta a condição descrita na Fase 0.
+  - Corrida/concorrência: não se aplica: o resultado é determinístico por requisição; não há estado compartilhado que duas requisições simultâneas possam desarrumar no caminho deste bug.
   - Análise adversarial: a matriz é a prova de que não há caminho hoje.
 - Fase 3 (impacto; real x robustez; primário x profundidade): nenhum hoje; potencial alto se reutilizadas sem a proteção. Armadilhas de defesa em profundidade.
 - Fase 4 (provas):
@@ -643,12 +643,12 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 2 (programação defensiva): sim (exigirPapel, conferência de configuração).
   - 3 (caminho de dados confirmado): as funções foram provadas; o caminho atual não existe (matriz).
   - 4 (origem e confiança do dado): fontes confiáveis hoje.
-  - 5 (limites numéricos): não se aplica.
-  - 6 (TOCTOU): não se aplica.
+  - 5 (limites numéricos): não se aplica: não há conta de tamanho, índice ou contador no caminho do bug: a decisão é de presença/ausência de uma checagem, não de um valor numérico.
+  - 6 (TOCTOU): não se aplica: não há intervalo entre a checagem e o uso que um terceiro possa alterar: tudo acontece dentro de uma requisição (ou de uma transação).
   - 7 (contrato da API e fronteira): contratos documentados no sharp-edges.
   - 8 (armazenamento interno x entrada externa): configuração interna.
   - 9 (padrão x vulnerabilidade): padrões, não vulnerabilidades.
-  - 10 (concorrência possível): não se aplica.
+  - 10 (concorrência possível): não se aplica: o efeito não depende de duas operações simultâneas; cada requisição produz o resultado sozinha (quando há paralelismo relevante, ele foi testado e está na Fase 2).
   - 11 (impacto real x teórico): teórico hoje.
   - 12 (defesa em profundidade x controle primário): armadilhas de defesa em profundidade.
   - 13 (rigor): aplicado com positivas e negativas executáveis.
@@ -658,7 +658,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 3 Impacto real: FALHA hoje.
   - 4 Prova: PASSA (armadilhas provadas por unidade; negativa pela matriz).
   - 5 Limites: não se aplica.
-  - 6 Ambiente: não se aplica.
+  - 6 Ambiente: não se aplica — as armadilhas estão no código e em variáveis do operador; nenhuma camada de infraestrutura muda o comportamento delas, e hoje não há caminho alcançável (gate 2).
 - Veredito: **BUG #18 FALSE POSITIVE** — armadilhas; endurecimento barato recomendado (principalmente `lojaDoUsuario` só para o ADMIN).
 
 ### BUG #19 (B11): webhook com corpo não assinado e deduplicação pelo id do corpo
@@ -684,7 +684,7 @@ Mesmo processo dos seis principais, no formato completo: fases 0 a 5 (com contro
   - 5 (limites numéricos): 10 min.
   - 6 (TOCTOU): não há janela explorável: a conciliação trava o pedido.
   - 7 (contrato da API e fronteira): o contrato do Mercado Pago confirma o manifesto.
-  - 8 (armazenamento interno x entrada externa): não se aplica.
+  - 8 (armazenamento interno x entrada externa): não se aplica: o dado do caminho vem de entrada externa ou de configuração já classificada na Fase 1; não há armazenamento interno intermediário que mude a confiança.
   - 9 (padrão x vulnerabilidade): reproduzido.
   - 10 (concorrência possível): reenvios testados.
   - 11 (impacto real x teórico): sem impacto.

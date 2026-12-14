@@ -183,9 +183,9 @@ export function comRevisor(verificador, revisor) {
   if (!revisor) return verificador;
   return {
     nome: verificador.nome,
-    async enviarCodigo(telefone) {
+    async enviarCodigo(telefone, opcoes) {
       if (telefone === revisor.telefone) return;
-      return verificador.enviarCodigo(telefone);
+      return verificador.enviarCodigo(telefone, opcoes);
     },
     async conferirCodigo(telefone, codigo) {
       if (telefone === revisor.telefone) return mesmoCodigo(revisor.codigo, codigo);

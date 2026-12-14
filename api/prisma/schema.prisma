@@ -1396,9 +1396,10 @@ model TentativaLogin {
 }
 
 /// Contador global de SMS enviados (proteção de custo): `periodo` = "AAAA-MM-DDTHH" (hora) ou
-/// "AAAA-MM-DD" (dia), no horário de Brasília. Reserva atômica (INSERT … ON CONFLICT … WHERE).
+/// "AAAA-MM-DD" (dia), no horário de Brasília; com o sufixo "|n", a cota dos números ainda sem conta
+/// verificada (2/3 do limite). Reserva atômica (INSERT … ON CONFLICT … WHERE).
 model UsoSms {
-  periodo String @id @db.VarChar(13)
+  periodo String @id @db.VarChar(20)
   envios  Int    @default(0)
 }
 

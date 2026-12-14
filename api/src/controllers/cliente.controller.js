@@ -3,6 +3,7 @@ import { telefone, enderecoClienteSchema, idSchema, itemPedidoSchema, trocoSoEmD
 import { validar } from '../lib/validar.js';
 import * as clienteService from '../services/cliente.service.js';
 import * as enderecoService from '../services/endereco.service.js';
+import * as clienteRepo from '../repositories/cliente.repository.js';
 import * as pedidoService from '../services/pedido.service.js';
 import { registrarAcesso } from '../services/registroAcesso.service.js';
 import { buscarAtivaPorSlug } from '../services/loja.service.js';
@@ -169,7 +170,10 @@ export function criarClienteController(
     /** Login com celular, passo 1: manda o código (verificador de teste: nada é enviado). */
     async enviarCodigoTelefone(req, res) {
       const telefone = celularDoCorpo(req.body);
-      await verificadorTelefone.enviarCodigo(telefone);
+      // Número sem conta verificada usa só a cota dos números novos (2/3): pedidos de código para
+      // números quaisquer não deixam sem SMS quem já tem conta (auditoria de 14/12/2026).
+      const numeroNovo = !(await clienteRepo.buscarVerificadoPorTelefone(telefone.slice(3)));
+      await verificadorTelefone.enviarCodigo(telefone, { numeroNovo });
       res.json({ enviado: true, telefone, reenviarEmSegundos: 60 });
     },
 

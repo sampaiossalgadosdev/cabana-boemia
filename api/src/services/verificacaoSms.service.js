@@ -44,8 +44,12 @@ const mesmoHash = (a, b) => {
 export const limiteAtingido = () =>
   smsIndisponivel('Muitos pedidos de código agora. Tente em alguns minutos ou entre com Google/Apple.');
 
+/** Cota dos números ainda sem conta verificada: 2/3 do limite (o resto fica para quem já tem conta). */
+export const cotaDeNovos = (limite) => Math.max(1, Math.floor((limite * 2) / 3));
+export const SUFIXO_NOVOS = '|n';
+
 /** Alerta SMS_LIMITE para o ADMIN, no máximo um por hora (trava para duas instâncias ao mesmo tempo). */
-export async function alertarLimite(qual, limite, agora, db = prisma) {
+export async function alertarLimite(qual, limite, agora, db = prisma, { novos = false } = {}) {
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('alerta-sms-limite', 0))`;
     const recente = await tx.alertaPlataforma.count({
@@ -56,7 +60,8 @@ export async function alertarLimite(qual, limite, agora, db = prisma) {
       {
         tipo: 'SMS_LIMITE',
         mensagem:
-          `Limite de SMS de verificação ${qual === 'hora' ? 'por hora' : 'por dia'} atingido (${limite}). ` +
+          `Limite de SMS de verificação ${qual === 'hora' ? 'por hora' : 'por dia'}${novos ? ' para números sem conta' : ''} atingido (${limite}). ` +
+          (novos ? 'Quem já tem conta continua recebendo o código. ' : '') +
           'Novos pedidos de código recebem "tente em alguns minutos" até o limite liberar. ' +
           `Para aumentar: ${qual === 'hora' ? 'SMS_LIMITE_HORA' : 'SMS_LIMITE_DIA'} no Railway.`,
       },
@@ -82,31 +87,43 @@ export function criarVerificadorSms({
   gerar = gerarCodigo,
   nome = 'comtele',
 }) {
-  /** Reserva o envio na hora e no dia (os dois ou nenhum). */
-  async function reservar(agora) {
+  /**
+   * Reserva o envio na hora e no dia (todos ou nenhum). Número novo (sem conta verificada) reserva
+   * também na cota dos números novos (2/3 da hora e do dia), para que pedidos de código para números
+   * quaisquer não esgotem a cota de quem já tem conta (auditoria de 14/12/2026). O total não muda.
+   */
+  async function reservar(agora, numeroNovo) {
     const { hora, dia } = periodosDeBrasilia(agora);
+    const passos = [
+      ['hora', hora, limiteHora],
+      ['dia', dia, limiteDia],
+      ...(numeroNovo
+        ? [
+            ['hora', `${hora}${SUFIXO_NOVOS}`, cotaDeNovos(limiteHora), true],
+            ['dia', `${dia}${SUFIXO_NOVOS}`, cotaDeNovos(limiteDia), true],
+          ]
+        : []),
+    ];
     let estourou = null;
     try {
       const totais = await db.$transaction(async (tx) => {
-        const h = await repo.reservarNoPeriodo(hora, limiteHora, tx);
-        if (h === null) {
-          estourou = 'hora';
-          throw limiteAtingido();
+        const r = [];
+        for (const [qual, periodo, limite, novos] of passos) {
+          const total = await repo.reservarNoPeriodo(periodo, limite, tx);
+          if (total === null) {
+            estourou = { qual, limite, novos };
+            throw limiteAtingido();
+          }
+          r.push(total);
         }
-        const d = await repo.reservarNoPeriodo(dia, limiteDia, tx);
-        if (d === null) {
-          estourou = 'dia';
-          throw limiteAtingido();
-        }
-        return { h, d };
+        return { h: r[0], d: r[1] };
       });
-      return { periodos: [hora, dia], ...totais };
+      return { periodos: passos.map((p) => p[1]), ...totais };
     } catch (erro) {
       if (estourou) {
-        console.warn(`[sms] limite ${estourou === 'hora' ? `por hora (${limiteHora})` : `por dia (${limiteDia})`} atingido`);
-        await alertar(estourou, estourou === 'hora' ? limiteHora : limiteDia, agora, db).catch((e) =>
-          console.warn(`[sms] alerta do limite falhou: ${e.message}`),
-        );
+        const { qual, limite, novos } = estourou;
+        console.warn(`[sms] limite ${qual === 'hora' ? 'por hora' : 'por dia'}${novos ? ' dos números novos' : ''} (${limite}) atingido`);
+        await alertar(qual, limite, agora, db, { novos }).catch((e) => console.warn(`[sms] alerta do limite falhou: ${e.message}`));
       }
       throw erro;
     }
@@ -114,10 +131,11 @@ export function criarVerificadorSms({
 
   return {
     nome,
-    async enviarCodigo(telefone) {
+    /** `numeroNovo`: o número ainda não tem conta verificada (login com celular de número novo). */
+    async enviarCodigo(telefone, { numeroNovo = false } = {}) {
       const agora = relogio();
       const digitos = String(telefone).replace(/^\+55/, '');
-      const reserva = await reservar(agora);
+      const reserva = await reservar(agora, numeroNovo);
       const codigo = gerar();
       const telefoneHash = hmac(segredo, 'tel', digitos);
       const codigoHash = hmac(segredo, `cod:${digitos}`, codigo);

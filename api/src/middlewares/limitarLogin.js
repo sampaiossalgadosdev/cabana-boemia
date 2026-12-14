@@ -82,7 +82,8 @@ const recusa = (status, mensagem, codigo) => (req, res) =>
  * - `errosCodigo`: até 5 códigos errados por número em 15 min (contra adivinhar o código).
  * Por número = a chave é o celular normalizado; número inválido não entra aqui
  * (a rota recusa). Envio que falhou (ex.: número fora da lista de teste) não
- * gasta o limite do número. Os contadores ficam na memória de cada instância.
+ * gasta o limite do número. Os contadores ficam no banco (valem para todas as instâncias e
+ * depois de um deploy; auditoria de 14/12/2026).
  * `normalizar`: celular → chave (o mesmo do controller).
  */
 export function criarLimitadoresTelefone(
@@ -98,8 +99,9 @@ export function criarLimitadoresTelefone(
   } = {},
 ) {
   const numero = (req) => normalizar(req.body?.telefone);
-  const porNumero = (opcoes) =>
+  const porNumero = (prefixo, opcoes) =>
     rateLimit({
+      store: storeDeLimite(prefixo),
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       skip: (req) => !numero(req),
@@ -109,6 +111,7 @@ export function criarLimitadoresTelefone(
 
   return {
     porIp: rateLimit({
+      store: storeDeLimite('tel-ip:'),
       windowMs: janelaIpMs,
       limit: enviosPorIp,
       standardHeaders: 'draft-8',
@@ -116,19 +119,19 @@ export function criarLimitadoresTelefone(
       keyGenerator: (req) => ipKeyGenerator(req.ip),
       handler: recusa(429, 'Muitos pedidos de código a partir desta rede. Aguarde e tente de novo.', 'MUITAS_TENTATIVAS'),
     }),
-    reenvio: porNumero({
+    reenvio: porNumero('tel-reenvio:', {
       windowMs: reenvioMs,
       limit: 1,
       skipFailedRequests: true,
       handler: recusa(429, 'Aguarde para pedir outro código.', 'AGUARDE_REENVIO'),
     }),
-    porHora: porNumero({
+    porHora: porNumero('tel-hora:', {
       windowMs: janelaEnviosMs,
       limit: enviosPorHora,
       skipFailedRequests: true,
       handler: recusa(429, 'Você já pediu 3 códigos para este número na última hora. Tente mais tarde.', 'MUITOS_ENVIOS'),
     }),
-    errosCodigo: porNumero({
+    errosCodigo: porNumero('tel-erros:', {
       windowMs: janelaErrosMs,
       limit: errosPorNumero,
       skipSuccessfulRequests: true,

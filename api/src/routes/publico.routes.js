@@ -3,6 +3,7 @@ import { assincrono } from '../lib/assincrono.js';
 import { criarLimitadorMetricas, criarPublicoController } from '../controllers/publico.controller.js';
 import { lojaDoSite, lojaDoSlug } from '../middlewares/loja.js';
 import { criarAgoraPublicoController, criarLimitadorDenuncias, criarLimitadorVisualizacoes } from '../controllers/agora.controller.js';
+import * as versaoApp from '../controllers/versaoApp.controller.js';
 
 /** Cache curto: o site reflete estoque/turno com no máximo ~15s de atraso. */
 function cacheCurto(req, res, next) {
@@ -54,6 +55,8 @@ export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
   r.post('/anuncios/eventos', criarLimitadorMetricas(), assincrono(c.eventosAnuncios));
   // Dados da plataforma (tela "Sobre" do app) e a versão dos termos/política (aceite).
   r.get('/app', c.app);
+  // Controle de atualizações do app (o modo e os builds da plataforma; o app decide sozinho).
+  r.get('/app/atualizacao', assincrono(versaoApp.paraApp));
   r.get('/cardapio', cardapioSemCache, lojaDoSite, assincrono(c.cardapio));
   r.get('/bairros', lojaDoSite, assincrono(c.bairros));
   r.get('/config', lojaDoSite, assincrono(c.config));

@@ -8,6 +8,7 @@ import { criarPagamentosController } from '../controllers/pagamentosAdmin.contro
 import { pagamentosPadrao } from '../services/pagamento.service.js';
 import { criarFinanceiroController } from '../controllers/financeiro.controller.js';
 import * as ent from '../controllers/entregador.controller.js';
+import * as versaoApp from '../controllers/versaoApp.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
 import { criarCupomAdminController } from '../controllers/cupomLancamento.controller.js';
@@ -105,6 +106,9 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/cupom-lancamento', assincrono(cupom.obter));
   r.put('/cupom-lancamento', assincrono(cupom.salvar));
   r.get('/cupom-lancamento/relatorio', assincrono(cupom.relatorio));
+  // Controle de atualizações do app (modo, build mínimo e mais recente por plataforma).
+  r.get('/versoes-app', assincrono(versaoApp.listar));
+  r.put('/versoes-app/:plataforma', assincrono(versaoApp.salvar));
   r.get('/configuracoes', assincrono(ent.obterConfiguracao));
   r.put('/configuracoes', assincrono(ent.salvarConfiguracao));
   r.get('/anuncios', assincrono(anuncios.listar));

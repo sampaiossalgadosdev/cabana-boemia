@@ -6,9 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ATIVIDADE_PLAY_STORE,
   CHAVE_CONFIG_ATUALIZACAO,
   ESPERA_MAIS_TARDE_MS,
   INTERVALO_CHECAGEM_MS,
+  PACOTE_PLAY_STORE,
+  abrirLoja,
   checarAtualizacao,
   configDaResposta,
   entregaEmAndamentoDaLista,
@@ -182,4 +185,55 @@ test('cabeçalhos X-App-Build e X-App-Plataforma em toda requisição (JSON e a 
     TypeError,
   );
   assert.ok(Date.now() - inicio < 2000);
+});
+
+test('abrir a loja no Android: a Play Store pelo componente explícito (sem o seletor do Samsung)', async () => {
+  const chamadas = [];
+  const abrirIntent = async (acao, params) => void chamadas.push(['intent', acao, params]);
+  const abrirUrl = async (url) => void chamadas.push(['url', url]);
+  assert.equal(await abrirLoja({ plataforma: 'android', linkLoja: PLAY, abrirIntent, abrirUrl }), true);
+  assert.deepEqual(chamadas, [
+    [
+      'intent',
+      'android.intent.action.VIEW',
+      { data: 'market://details?id=br.com.taaki.app', packageName: 'com.android.vending', className: 'com.google.android.finsky.activities.MarketDeepLinkHandlerActivity' },
+    ],
+  ]);
+  assert.equal(PACOTE_PLAY_STORE, 'com.android.vending');
+  assert.equal(ATIVIDADE_PLAY_STORE, 'com.google.android.finsky.activities.MarketDeepLinkHandlerActivity');
+});
+
+test('abrir a loja no Android sem a Play Store: o https do Play; sem nada, false', async () => {
+  const urls = [];
+  const semPlay = async () => {
+    throw new Error('ActivityNotFoundException');
+  };
+  // Mesmo sem o link vindo da API, cai no https do Play.
+  assert.equal(await abrirLoja({ plataforma: 'android', linkLoja: null, abrirIntent: semPlay, abrirUrl: async (u) => void urls.push(u) }), true);
+  assert.deepEqual(urls, ['https://play.google.com/store/apps/details?id=br.com.taaki.app']);
+  const falha = async () => {
+    throw new Error('sem navegador');
+  };
+  assert.equal(await abrirLoja({ plataforma: 'android', linkLoja: PLAY, abrirIntent: semPlay, abrirUrl: falha }), false);
+});
+
+test('abrir a loja no iOS: o https da App Store direto, nunca o intent', async () => {
+  const chamadas = [];
+  const abrirIntent = async () => void chamadas.push('intent');
+  const abrirUrl = async (u) => void chamadas.push(u);
+  const ios = 'https://apps.apple.com/app/id6739012345';
+  assert.equal(await abrirLoja({ plataforma: 'ios', linkLoja: ios, abrirIntent, abrirUrl }), true);
+  assert.deepEqual(chamadas, [ios]);
+  assert.equal(await abrirLoja({ plataforma: 'ios', linkLoja: null, abrirIntent, abrirUrl }), false);
+  assert.equal(
+    await abrirLoja({
+      plataforma: 'ios',
+      linkLoja: ios,
+      abrirIntent,
+      abrirUrl: async () => {
+        throw new Error('x');
+      },
+    }),
+    false,
+  );
 });

@@ -14,7 +14,7 @@
  * - o entregador com entrega em andamento (inclusive dinheiro pendente) vê só uma faixa; terminou,
  *   fica offline e bloqueia. Também não vê o aviso opcional no meio da entrega.
  */
-import { decidirAtualizacao, lerBuild, lerPlataforma, MODOS_ATUALIZACAO } from '@restaurante/shared/atualizacao';
+import { LINK_MARKET_ANDROID, decidirAtualizacao, lerBuild, lerPlataforma, linkDaLoja, MODOS_ATUALIZACAO } from '@restaurante/shared/atualizacao';
 import { ErroApi } from '../lib/api.js';
 import { gravarTexto, lerTexto } from './armazenamento.js';
 
@@ -110,4 +110,40 @@ export function telaDaAtualizacao({ config, somenteBloqueio = false, build, mais
 export function entregaEmAndamentoDaLista(lista) {
   if (!lista) return null;
   return (lista.aceitos ?? []).length > 0;
+}
+
+/**
+ * "Atualizar agora": abre a página do app na loja. Android: a Play Store pelo componente explícito
+ * (pacote + atividade que atende o market://). Só o `market://` abria, no Samsung, o seletor
+ * "Galaxy Store / Google Play Store" (a Galaxy Store também atende esse link); o
+ * expo-intent-launcher só aplica o pacote junto com a atividade. Sem a Play Store (ou se a
+ * atividade mudar de nome), o https do Play pelo navegador. iOS: o https da App Store direto.
+ * `abrirIntent(acao, params)` = IntentLauncher.startActivityAsync; `abrirUrl` = Linking.openURL.
+ * @returns {Promise<boolean>} se abriu
+ */
+export const PACOTE_PLAY_STORE = 'com.android.vending';
+export const ATIVIDADE_PLAY_STORE = 'com.google.android.finsky.activities.MarketDeepLinkHandlerActivity';
+
+export async function abrirLoja({ plataforma, linkLoja, abrirIntent, abrirUrl }) {
+  if (plataforma === 'android') {
+    try {
+      await abrirIntent('android.intent.action.VIEW', { data: LINK_MARKET_ANDROID, packageName: PACOTE_PLAY_STORE, className: ATIVIDADE_PLAY_STORE });
+      return true;
+    } catch {
+      // sem a Play Store: o https (navegador)
+    }
+    try {
+      await abrirUrl(linkDaLoja('android'));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (!linkLoja) return false;
+  try {
+    await abrirUrl(linkLoja);
+    return true;
+  } catch {
+    return false;
+  }
 }

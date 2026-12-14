@@ -9,7 +9,9 @@
 import { Linking, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { LINK_MARKET_ANDROID, lerBuild, lerPlataforma } from '@restaurante/shared/atualizacao';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { lerBuild, lerPlataforma } from '@restaurante/shared/atualizacao';
+import { abrirLoja } from '../logica/atualizacao.js';
 
 /** @returns {{ build: number | null, plataforma: 'android' | 'ios' | null }} */
 export function identidadeDoAparelho() {
@@ -27,24 +29,16 @@ export function identidadeDoAparelho() {
 }
 
 /**
- * Abre a página do app na loja. Android: o app do Google Play (market://) e, sem ele, o https.
- * iOS: o https da App Store direto (o canOpenURL devolve false sem LSApplicationQueriesSchemes).
+ * Abre a página do app na loja (regra em logica/atualizacao.js › abrirLoja). Android: a Play Store
+ * pelo componente explícito (sem o seletor "Galaxy Store / Play Store" do Samsung) e, sem ela, o
+ * https. iOS: o https da App Store direto (o canOpenURL devolve false sem LSApplicationQueriesSchemes).
  * @returns {Promise<boolean>} se abriu
  */
-export async function abrirPaginaNaLoja(plataforma, linkLoja) {
-  if (plataforma === 'android') {
-    try {
-      await Linking.openURL(LINK_MARKET_ANDROID);
-      return true;
-    } catch {
-      // sem o Google Play: o navegador
-    }
-  }
-  if (!linkLoja) return false;
-  try {
-    await Linking.openURL(linkLoja);
-    return true;
-  } catch {
-    return false;
-  }
+export function abrirPaginaNaLoja(plataforma, linkLoja) {
+  return abrirLoja({
+    plataforma,
+    linkLoja,
+    abrirIntent: (acao, params) => IntentLauncher.startActivityAsync(acao, params),
+    abrirUrl: (url) => Linking.openURL(url),
+  });
 }

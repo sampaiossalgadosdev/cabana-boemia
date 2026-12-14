@@ -19,6 +19,8 @@ import { ExtratoEntregador } from './ExtratoEntregador.js';
 import { abrirConfiguracoesDeNotificacao, aoTocarNotificacao } from '../lib/notificacoes.js';
 import { TEXTO_NAO_PERTURBE, pedidoAindaMeu } from '../logica/chamados.js';
 import { TextoErro } from './formulario.js';
+import { useAtualizacao } from '../estado/Atualizacao.js';
+import { TEXTO_FAIXA_ENTREGADOR } from '../logica/atualizacao.js';
 
 export function AreaEntregador() {
   const s = useEstilos(criarEstilos);
@@ -30,6 +32,8 @@ export function AreaEntregador() {
   const [puxando, setPuxando] = useState(false);
   const [erro, setErro] = useState('');
   const tela = situacaoDaTela(entregador);
+  // Atualização obrigatória no meio de uma entrega: só a faixa (bloqueia quando terminar).
+  const { tela: telaAtualizacao } = useAtualizacao();
 
   // Toque na notificação do chamado: recarrega e, se outro já levou, avisa (plano B do iPhone).
   const recarregar = useRef(atualizarChamados);
@@ -86,6 +90,12 @@ export function AreaEntregador() {
           <Ionicons name="log-out-outline" size={24} color={tema.cores.textoInverso} />
         </Pressable>
       </View>
+      {telaAtualizacao === 'FAIXA_ENTREGADOR' ? (
+        <View style={s.faixaAtualizacao} accessibilityRole="alert">
+          <Ionicons name="arrow-up-circle" size={20} color={tema.cores.aviso} />
+          <Text style={s.motivoTexto}>{TEXTO_FAIXA_ENTREGADOR}</Text>
+        </View>
+      ) : null}
       <ScrollView
         contentContainerStyle={s.corpo}
         refreshControl={
@@ -169,6 +179,14 @@ const criarEstilos = (t) =>
       alignItems: 'flex-start',
       padding: t.espaco.md,
       borderRadius: t.raio.pequeno,
+      backgroundColor: t.cores.avisoFundo,
+    },
+    faixaAtualizacao: {
+      flexDirection: 'row',
+      gap: t.espaco.sm,
+      alignItems: 'center',
+      paddingHorizontal: t.espaco.lg,
+      paddingVertical: t.espaco.sm,
       backgroundColor: t.cores.avisoFundo,
     },
     motivoTexto: { flex: 1, fontSize: t.fontes.tamanho.normal, color: t.cores.texto, lineHeight: 21 },

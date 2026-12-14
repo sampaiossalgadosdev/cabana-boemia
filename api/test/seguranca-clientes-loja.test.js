@@ -135,6 +135,7 @@ describe('segurança: clientes por loja no PDV', { skip: semBancoDeTeste }, () =
   test('409 do cadastro com telefone de outro cliente: só o nome e o que a loja pode ver', async () => {
     const r = await api('POST', '/equipe/clientes', { token: tk.b, corpo: { nome: 'Outra', telefone: '43988110002', endereco: endereco() } });
     assert.equal(r.status, 409);
+    assert.equal(r.corpo.erro.mensagem, 'Já existe cliente com este telefone.', 'o aviso não traz o nome da pessoa');
     const c = r.corpo.erro.detalhes.cliente;
     assert.equal(c.nome, 'Joana Lima');
     assert.deepEqual(c.enderecos, []);

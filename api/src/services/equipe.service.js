@@ -254,10 +254,14 @@ function clienteDaEquipe(c, lojaId, modoEntrega) {
   };
 }
 
-/** 409 com o cliente que já tem o telefone: a loja digitou o número completo, então passa a vê-lo. */
+/**
+ * 409 com o cliente que já tem o telefone: a loja digitou o número completo, então passa a vê-lo
+ * (como na busca pelo telefone completo: só o nome e o que ela pode ver). A mensagem não traz dados
+ * da pessoa; o PDV oferece "Usar <nome>" pelos detalhes.
+ */
 async function clienteJaExiste(existente, lojaId) {
   await clienteLojaRepo.vincular(existente.id, lojaId);
-  return new ErroHttp(409, `Já existe cliente com este telefone: ${existente.nome}`, {
+  return new ErroHttp(409, 'Já existe cliente com este telefone.', {
     codigo: 'CLIENTE_JA_EXISTE',
     detalhes: { cliente: clienteDaEquipe(existente, lojaId, await modoEntregaDaLoja(lojaId)) },
   });

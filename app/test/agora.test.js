@@ -84,3 +84,25 @@ test('toques do visualizador: voltar na primeira recomeça; segurar é pausa, n�
   assert.deepEqual(aoVoltar(0), { indice: 0, recomecar: true });
   assert.ok(SEGURAR_PARA_PAUSAR_MS > 0 && SEGURAR_PARA_PAUSAR_MS < TEMPO_POR_FOTO_MS);
 });
+
+test('ocultar o Agora de uma loja: fica no aparelho, sem repetir; mostrar de novo; dado estragado vira lista vazia', async () => {
+  const { CHAVE_OCULTAS, agoraVisivel, definirOculta, lerOcultas, ocultasValidas } = await import('../src/logica/agora.js');
+  const dados = new Map();
+  const storage = { getItem: async (k) => dados.get(k) ?? null, setItem: async (k, v) => dados.set(k, v), removeItem: async (k) => dados.delete(k) };
+  assert.deepEqual(await lerOcultas(storage), []);
+  assert.deepEqual(await definirOculta('top-pizza', true, { storage }), ['top-pizza']);
+  assert.deepEqual(await definirOculta('top-pizza', true, { storage }), ['top-pizza'], 'sem repetir');
+  assert.deepEqual(await definirOculta('parada', true, { storage }), ['top-pizza', 'parada']);
+  assert.deepEqual(JSON.parse(dados.get(CHAVE_OCULTAS)), ['top-pizza', 'parada']);
+  assert.deepEqual(await definirOculta('top-pizza', false, { storage }), ['parada']);
+  // Anel: só com foto no ar e sem estar oculto.
+  assert.equal(agoraVisivel(true, 'top-pizza', ['parada']), true);
+  assert.equal(agoraVisivel(true, 'parada', ['parada']), false);
+  assert.equal(agoraVisivel(false, 'top-pizza', []), false);
+  assert.equal(agoraVisivel(true, 'top-pizza', undefined), true);
+  // Dado estragado no aparelho.
+  dados.set(CHAVE_OCULTAS, '{nao e json');
+  assert.deepEqual(await lerOcultas(storage), []);
+  assert.deepEqual(ocultasValidas(['a', 'a', '', 3, null, 'b']), ['a', 'b']);
+  assert.deepEqual(ocultasValidas('a'), []);
+});

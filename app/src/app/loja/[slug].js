@@ -87,7 +87,14 @@ function Cardapio({ slug }) {
   const sacolaDaqui = sacola.loja?.slug === slug;
   return (
     <View style={s.tela}>
-      <Cabecalho cardapio={dados} onVoltar={voltar} temAgora={Boolean(config?.temAgora)} aoAbrirAgora={() => verAgora.abrir({ slug, nome: config?.nome ?? '' })} />
+      <Cabecalho
+        cardapio={dados}
+        onVoltar={voltar}
+        temAgora={verAgora.visivel({ slug, temAgora: config?.temAgora })}
+        aoAbrirAgora={() => verAgora.abrir({ slug, nome: config?.nome ?? '' })}
+        // Agora ocultado neste aparelho: tocar na logo pergunta se quer mostrar de novo.
+        aoMostrarAgora={verAgora.oculto(slug) ? () => verAgora.perguntarMostrar({ slug, nome: config?.nome ?? '' }) : undefined}
+      />
       {categorias.length > 0 && <AbasCategorias categorias={categorias} ativa={ativa} onSelecionar={irPara} />}
       <ListaCardapio
         ref={lista}

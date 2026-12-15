@@ -35,11 +35,12 @@ const naoEncontrado = () => new ErroHttp(404, 'Entregador não encontrado', { co
  * quem entregou em dinheiro e ainda não levou o valor à loja não aceita pedido novo). O ÚNICO lugar
  * dessa regra: a contagem de disponíveis (config pública e 422 SEM_ENTREGADORES), o alarme do
  * chamado novo e o "todos recusaram" (reabertura) usam esta. Quem está no meio de uma entrega
- * continua elegível (vai ficar livre logo). Devolve os ids.
+ * continua elegível (vai ficar livre logo). O entregador de demonstração (revisores das lojas de
+ * apps) nunca é elegível: não conta como disponível nem recebe o alarme de pedido real. Devolve os ids.
  */
 export async function elegiveis(db = prisma) {
   const [online, pendentes] = await Promise.all([
-    db.entregador.findMany({ where: { online: true, usuario: { ativo: true } }, select: { usuarioId: true } }),
+    db.entregador.findMany({ where: { online: true, demonstracao: false, usuario: { ativo: true } }, select: { usuarioId: true } }),
     comDinheiroPendente(db),
   ]);
   return online.map((e) => e.usuarioId).filter((id) => !pendentes.has(id));
@@ -62,6 +63,7 @@ export function paraAdmin(e, agora = new Date()) {
     colete: e.colete,
   };
   return {
+    demonstracao: e.demonstracao,
     id: e.usuarioId,
     nome: e.usuario.nome,
     email: e.usuario.email,
@@ -104,6 +106,7 @@ const camposDoPerfil = (d) => {
   if (d.cnhPrimeiraHabilitacao !== undefined) out.cnhPrimeiraHabilitacao = paraCampoData(d.cnhPrimeiraHabilitacao);
   if (d.cursoMotofrete !== undefined) out.cursoMotofrete = d.cursoMotofrete;
   if (d.colete !== undefined) out.colete = d.colete;
+  if (d.demonstracao !== undefined) out.demonstracao = d.demonstracao;
   return out;
 };
 

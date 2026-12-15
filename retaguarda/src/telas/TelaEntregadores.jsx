@@ -92,6 +92,7 @@ export function TelaEntregadores() {
                     <td>{formatarCelular(e.telefone)}</td>
                     <td>
                       <span className={`etiqueta${e.ativo && e.online ? ' etiqueta--ok' : ''}`}>{textoDaSituacao(e)}</span>
+                      {e.demonstracao && <span className="etiqueta"> demonstração</span>}
                     </td>
                     <td>
                       {e.avisos.length ? (
@@ -269,6 +270,10 @@ function FormEntregador({ entregador, aoFechar, aoSalvar }) {
         <label className="declaracao">
           <input type="checkbox" checked={f.colete} onChange={(e) => mudar('colete', e.target.checked)} />
           Tem o colete de segurança
+        </label>
+        <label className="declaracao">
+          <input type="checkbox" checked={Boolean(f.demonstracao)} onChange={(e) => mudar('demonstracao', e.target.checked)} />
+          Conta de demonstração (revisores da Apple e do Google): só vê os pedidos da loja escondida e não conta como entregador disponível
         </label>
       </div>
     </Dialogo>

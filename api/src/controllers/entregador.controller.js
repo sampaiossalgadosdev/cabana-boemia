@@ -36,6 +36,8 @@ const perfil = {
   cnhPrimeiraHabilitacao: data('Informe a data da primeira habilitação'),
   cursoMotofrete: z.boolean({ error: 'Curso de motofrete: sim ou não' }),
   colete: z.boolean({ error: 'Colete: sim ou não' }),
+  // Conta de demonstração (revisores das lojas de apps); ausente = não mexe (padrão: não).
+  demonstracao: z.boolean({ error: 'Demonstração: sim ou não' }).optional(),
 };
 
 const criarSchema = z.object({ ...perfil, senha });

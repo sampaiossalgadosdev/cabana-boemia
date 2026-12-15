@@ -38,7 +38,7 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
 
   let seq = 0;
   /** Entregador criado pelo ADMIN, logado e (por padrão) online. */
-  async function novoEntregador({ online = true } = {}) {
+  async function novoEntregador({ online = true, demonstracao } = {}) {
     const dados = {
       nome: `Entregador ${++seq}`,
       email: `entregador${seq}@teste.test`,
@@ -50,6 +50,7 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
       cnhPrimeiraHabilitacao: '2015-06-01',
       cursoMotofrete: true,
       colete: true,
+      ...(demonstracao !== undefined && { demonstracao }),
     };
     const r = await api('POST', '/plataforma/entregadores', { token: tk.admin, corpo: dados });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
@@ -662,5 +663,54 @@ describe('entregadores do Taaki (Etapa 2: chamado)', { skip: semBancoDeTeste }, 
       enviados.filter((m) => m.data?.tipo === 'chamado-removido').map((m) => m.to),
       ['ExponentPushToken[off2]', 'ExponentPushToken[off2]'],
     );
+  });
+  test('entregador de demonstração (revisores das lojas de apps): só loja escondida, fora dos disponíveis, sem o alarme de pedido real', async () => {
+    const demo = await novoEntregador({ demonstracao: true });
+    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: demo.id } })).demonstracao, true);
+    const lista = (await api('GET', '/plataforma/entregadores', { token: tk.admin })).corpo.entregadores;
+    assert.equal(lista.find((e) => e.id === demo.id).demonstracao, true);
+    await api('PUT', '/entregador/aparelho', { token: demo.token, corpo: { token: 'ExponentPushToken[demo]', plataforma: 'android' } });
+
+    // Só o de demonstração online: a loja PLATAFORMA continua "sem entregadores" e o pedido do app não sai.
+    assert.equal((await api('GET', '/publico/config')).corpo.entregadoresDisponiveis, false);
+    const semEntregador = await pedir(await novoCliente());
+    assert.equal(semEntregador.status, 422);
+    assert.equal(semEntregador.corpo.erro.codigo, 'SEM_ENTREGADORES');
+
+    // Com um entregador de verdade: o pedido real não chega ao de demonstração (lista, aceite, recusa, push).
+    const real = await novoEntregador();
+    await api('PUT', '/entregador/aparelho', { token: real.token, corpo: { token: 'ExponentPushToken[real]', plataforma: 'android' } });
+    const { id } = await chamadoPronto();
+    await new Promise((r) => setTimeout(r, 100));
+    const alarmes = enviados.filter((m) => m.data?.tipo === 'chamado').map((m) => m.to);
+    assert.deepEqual(alarmes, ['ExponentPushToken[real]']);
+    assert.equal((await api('GET', '/entregador/chamados', { token: demo.token })).corpo.chamados.length, 0);
+    assert.equal((await api('GET', '/entregador/chamados', { token: real.token })).corpo.chamados.length, 1);
+    const aceite = await api('POST', `/entregador/chamados/${id}/aceitar`, { token: demo.token });
+    assert.equal(aceite.status, 409);
+    assert.equal((await prisma.chamadoEntrega.findUnique({ where: { pedidoId: id } })).status, 'DISPONIVEL');
+    assert.equal((await api('POST', `/entregador/chamados/${id}/recusar`, { token: demo.token })).status, 404);
+    assert.equal(await prisma.recusaChamado.count({ where: { entregadorId: demo.id } }), 0);
+
+    // O pedido real esperando não derruba o de demonstração por falta de aceite (ele não o vê).
+    minutos(16);
+    await chamadoService.rodarRotina(agora);
+    assert.equal((await prisma.entregador.findUnique({ where: { usuarioId: demo.id } })).online, true);
+
+    // Loja escondida (a de demonstração): ele vê e aceita.
+    // (o real caiu por falta de aceite; o de demonstração não conta como disponível para o pedido sair;
+    // o pedido real anterior é da mesma loja de teste e sai antes de ela virar escondida)
+    await prisma.chamadoEntrega.update({ where: { pedidoId: id }, data: { status: 'ENCERRADO', encerradoEm: new Date() } });
+    await prisma.loja.update({ where: { id: 1 }, data: { oculta: true } });
+    assert.equal((await api('PUT', '/entregador/online', { token: real.token, corpo: { online: true } })).status, 200);
+    try {
+      const oculto = await chamadoPronto();
+      const meus = (await api('GET', '/entregador/chamados', { token: demo.token })).corpo.chamados;
+      assert.deepEqual(meus.map((c) => c.pedidoId), [oculto.id]);
+      assert.equal(meus[0].loja.oculta, undefined, 'a marca da loja não sai na resposta');
+      assert.equal((await api('POST', `/entregador/chamados/${oculto.id}/aceitar`, { token: demo.token })).status, 200);
+    } finally {
+      await prisma.loja.update({ where: { id: 1 }, data: { oculta: false } });
+    }
   });
 });

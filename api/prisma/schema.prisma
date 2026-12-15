@@ -1884,7 +1884,10 @@ model Entregador {
   cnhPrimeiraHabilitacao DateTime                 @db.Date
   cursoMotofrete         Boolean                  @default(false)
   colete                 Boolean                  @default(false)
-  online                 Boolean                  @default(false)
+  /// Conta de demonstração (revisores da Apple e do Google): só vê e aceita chamados de loja
+  /// escondida, não conta como disponível e não recebe o alarme de pedido real.
+  demonstracao           Boolean                  @default(false)
+  online                Boolean                  @default(false)
   /// Quando o estado (online/offline) mudou por último.
   estadoEm               DateTime                 @default(now())
   motivoOffline          MotivoOfflineEntregador?

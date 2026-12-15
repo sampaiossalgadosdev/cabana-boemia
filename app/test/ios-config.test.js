@@ -46,6 +46,9 @@ test('eas.json: perfil de produção e o envio para a App Store (o ascAppId entr
   const eas = JSON.parse(await readFile(new URL('../eas.json', import.meta.url), 'utf8'));
   assert.equal(eas.build.production.extends, 'base');
   assert.equal(eas.build.base.env.EXPO_PUBLIC_API_URL, 'https://api.taakidelivery.com.br');
+  assert.equal(eas.submit.production.ios.appleTeamId, 'J36HQZXQ84');
+  // Só identificadores públicos: nenhuma credencial (e-mail, senha, chave) no arquivo.
+  assert.deepEqual(Object.keys(eas.submit.production.ios).sort(), ['appleTeamId', 'ascAppId']);
   const id = eas.submit.production.ios.ascAppId;
   assert.ok(id === 'PREENCHER_COM_O_APPLE_ID_DO_APP' || /^\d{6,12}$/.test(id), id);
 });

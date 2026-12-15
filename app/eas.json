@@ -30,7 +30,7 @@
   "submit": {
     "production": {
       "android": { "track": "internal", "releaseStatus": "draft" },
-      "ios": { "ascAppId": "PREENCHER_COM_O_APPLE_ID_DO_APP" }
+      "ios": { "ascAppId": "6847411725", "appleTeamId": "J36HQZXQ84" }
     }
   }
 }

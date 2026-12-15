@@ -29,7 +29,8 @@
   },
   "submit": {
     "production": {
-      "android": { "track": "internal", "releaseStatus": "draft" }
+      "android": { "track": "internal", "releaseStatus": "draft" },
+      "ios": { "ascAppId": "PREENCHER_COM_O_APPLE_ID_DO_APP" }
     }
   }
 }

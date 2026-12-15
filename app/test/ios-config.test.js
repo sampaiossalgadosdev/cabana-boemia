@@ -40,3 +40,12 @@ test('permissões do iOS em português e específicas; sem microfone, sem locali
   assert.match(fotos.photosPermission, /fotos/);
   assert.equal(fotos.microphonePermission, false);
 });
+
+test('eas.json: perfil de produção e o envio para a App Store (o ascAppId entra quando o app existir no App Store Connect)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const eas = JSON.parse(await readFile(new URL('../eas.json', import.meta.url), 'utf8'));
+  assert.equal(eas.build.production.extends, 'base');
+  assert.equal(eas.build.base.env.EXPO_PUBLIC_API_URL, 'https://api.taakidelivery.com.br');
+  const id = eas.submit.production.ios.ascAppId;
+  assert.ok(id === 'PREENCHER_COM_O_APPLE_ID_DO_APP' || /^\d{6,12}$/.test(id), id);
+});

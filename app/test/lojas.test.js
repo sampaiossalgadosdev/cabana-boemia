@@ -145,3 +145,21 @@ test('pedido vai com a loja; BAIRRO_FORA_DA_AREA pede para trocar o endereço co
   });
   assert.deepEqual(interpretarErroDoEnvio(erro, { itens: [] }), { acao: 'endereco', mensagem: erro.message });
 });
+
+test('vitrine recarrega quando a pessoa entra, sai ou troca de conta; a primeira leitura da sessão não conta', async () => {
+  const { chaveDaSessaoNaVitrine, vitrineDeveRecarregar } = await import('../src/logica/lojas.js');
+  assert.equal(chaveDaSessaoNaVitrine('carregando', null), undefined);
+  assert.equal(chaveDaSessaoNaVitrine('erro', { id: 3 }), undefined);
+  assert.equal(chaveDaSessaoNaVitrine('anonimo', null), null);
+  assert.equal(chaveDaSessaoNaVitrine('logado', { id: 7 }), 7);
+  // Abrindo o app: a vitrine já buscou com o token salvo.
+  assert.equal(vitrineDeveRecarregar(undefined, null), false);
+  assert.equal(vitrineDeveRecarregar(undefined, 7), false);
+  // Entrou, saiu, trocou de conta (fusão pelo celular).
+  assert.equal(vitrineDeveRecarregar(null, 7), true);
+  assert.equal(vitrineDeveRecarregar(7, null), true);
+  assert.equal(vitrineDeveRecarregar(7, 9), true);
+  // Mesmo cliente (o nome mudou, renovou a sessão) ou sem rede: nada.
+  assert.equal(vitrineDeveRecarregar(7, 7), false);
+  assert.equal(vitrineDeveRecarregar(7, undefined), false);
+});

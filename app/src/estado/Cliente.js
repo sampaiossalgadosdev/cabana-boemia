@@ -7,6 +7,8 @@ import * as provedores from '../login/provedores.js';
 import { router } from 'expo-router';
 import { esquecerPushDoCliente, registrarPushDoCliente, tirarPushDoCliente } from '../lib/pushCliente.js';
 import { aoTocarNotificacao } from '../lib/notificacoes.js';
+import { useLojas } from './Lojas.js';
+import { chaveDaSessaoNaVitrine, vitrineDeveRecarregar } from '../logica/lojas.js';
 
 const ClienteContext = createContext(null);
 
@@ -28,6 +30,17 @@ export function ClienteProvider({ children }) {
   // "Confirme seu celular": só logo depois de entrar com Google/Apple nesta abertura do app.
   const [acabouDeEntrar, setAcabouDeEntrar] = useState(false);
   const [pulouConfirmar, setPulouConfirmar] = useState(false);
+
+  // Entrou, saiu ou trocou de conta: a vitrine busca de novo (a da conta de demonstração tem a loja
+  // escondida). O cofre já foi gravado (ou apagado) antes de o status mudar.
+  const { recarregar: recarregarVitrine } = useLojas();
+  const sessaoNaVitrine = useRef(undefined);
+  useEffect(() => {
+    const agora = chaveDaSessaoNaVitrine(status, cliente);
+    if (agora === undefined) return;
+    if (vitrineDeveRecarregar(sessaoNaVitrine.current, agora)) recarregarVitrine();
+    sessaoNaVitrine.current = agora;
+  }, [status, cliente, recarregarVitrine]);
 
   const guardar = useCallback(async (nova) => {
     sessao.current = nova;

@@ -2,7 +2,7 @@
 
 Passo a passo de build, envio, versão e dos formulários de privacidade das lojas. O login (Google Cloud, Apple, chaves) está em [`CONFIGURACAO_LOGIN.md`](CONFIGURACAO_LOGIN.md) e o mapa (chaves do Google Maps) em [`CONFIGURACAO_MAPAS.md`](CONFIGURACAO_MAPAS.md); faça os dois antes do envio.
 
-> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 0.3.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios** e, desde 2026-12-04, as **fotos do Agora** postadas pelo dono da loja, as **denúncias** dessas fotos e as **contas de parceiro**). A política e os termos com o Agora estão publicados desde **4 de dezembro de 2026** (`DOCUMENTOS_APP.versao` `2026-12-04`: todo cliente aceita de novo no app); a revisão jurídica do texto inteiro continua pendente. Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
+> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 1.0.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios** e, desde 2026-12-04, as **fotos do Agora** postadas pelo dono da loja, as **denúncias** dessas fotos e as **contas de parceiro**). A política e os termos com o Agora estão publicados desde **4 de dezembro de 2026** (`DOCUMENTOS_APP.versao` `2026-12-04`: todo cliente aceita de novo no app); a revisão jurídica do texto inteiro continua pendente. Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
 
 ## 1. Versão (regra)
 
@@ -10,25 +10,25 @@ Passo a passo de build, envio, versão e dos formulários de privacidade das loj
 
 | Campo | O que é | Quando muda |
 |---|---|---|
-| `version` (hoje `0.3.0`) | versão que o cliente vê | a cada versão publicada (0.3.1 correção, 0.4.0 novidade) |
+| `version` (hoje `1.0.0`) | versão que o cliente vê | a cada versão publicada (0.3.1 correção, 0.4.0 novidade) |
 | `android.versionCode` (hoje `5`) | número interno do Play | **+1 a cada AAB enviado ao Play**, mesmo que o anterior tenha sido recusado ou só testado. O Play recusa número repetido ou menor. Nunca volta. |
 | `ios.buildNumber` (hoje `"5"`) | número interno da App Store | **+1 a cada build enviado à App Store Connect** (mesma regra) |
 
 Mude os três no mesmo commit (`chore(app): versão X (versionCode N, buildNumber N)`), junto com `"version"` do `app/package.json`.
 
-Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS) e o **controle de atualizações** (primeiro build com ele), ainda 0.3.0 (a versão de exibição só muda com o OK do dono).
+Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS) e o **controle de atualizações** (primeiro build com ele), publicado como 1.0.0, a versão do lançamento (OK do dono em 2026-12-15; no App Store Connect a versão também é 1.0.0).
 
 ### Regras do iOS
 
 - **`ios.buildNumber` nunca reinicia**: sempre sobe, mesmo quando a `version` muda (a Apple permitiria recomeçar a cada versão, mas o controle de atualizações compara pelo número de build; um número que volta faria o app novo parecer velho).
-- **Depois que uma versão é aprovada na App Store, o próximo envio de iOS precisa de `version` maior** (ex.: 0.3.0 → 0.3.1): a App Store Connect não aceita build novo numa versão já aprovada.
+- **Depois que uma versão é aprovada na App Store, o próximo envio de iOS precisa de `version` maior** (ex.: 1.0.0 → 1.0.1): a App Store Connect não aceita build novo numa versão já aprovada.
 - **Deixe o iOS em Silenciosa** no painel (retaguarda › plataforma › Atualizações do app) **enquanto houver build em revisão na Apple**: o revisor não pode cair num aviso nem num bloqueio.
 
 ## 1.1 Controle de atualizações (painel do ADMIN)
 
 Retaguarda › plataforma › **Atualizações do app**: por plataforma (Android e iOS), o modo **Silenciosa** (o app não mostra nada), **Opcional** (abaixo do build mais recente, aviso com "Atualizar agora" e "Mais tarde"; o "Mais tarde" esconde por 24 horas ou até o build mais recente mudar) ou **Obrigatória** (abaixo do build mínimo, tela de bloqueio só com "Atualizar agora"; entre o mínimo e o mais recente, o aviso opcional). A mensagem do painel aparece embaixo do texto padrão (o título nunca muda). O iOS só sai de Silenciosa com o **ID da App Store** preenchido (os números do link `apps.apple.com/app/id…`).
 
-- Os números são de **build** (`android.versionCode`, `ios.buildNumber`), não a `version` "0.3.0".
+- Os números são de **build** (`android.versionCode`, `ios.buildNumber`), não a `version` "1.0.0".
 - Só vale para builds que têm o controle: **a partir do versionCode 5 no Android e do primeiro build de iOS**. O versionCode 4 (e os APKs de teste "5" gerados antes do controle) ignoram tudo.
 - O entregador no meio de uma entrega (inclusive com dinheiro pendente) só vê uma faixa; quando termina, o app o deixa offline e bloqueia.
 - Sem resposta da API (sem internet, mais de 4 s), vale a última configuração recebida, só para o bloqueio. A API responder com erro (ex.: 404 antes do deploy) = o app segue normal.

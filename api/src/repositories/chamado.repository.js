@@ -22,7 +22,8 @@ const SELECT_PEDIDO_CHAMADO = {
   // Bebida alcoólica: o entregador confere o documento na entrega.
   temBebidaAlcoolica: true,
   clienteId: true,
-  loja: { select: { id: true, nome: true, whatsapp: true, endereco: true, logoUrl: true } },
+  // `oculta`: só para filtrar (o entregador de demonstração vê só loja escondida); nunca sai na resposta.
+  loja: { select: { id: true, nome: true, whatsapp: true, endereco: true, logoUrl: true, oculta: true } },
 };
 
 export const SELECT_CHAMADO = {

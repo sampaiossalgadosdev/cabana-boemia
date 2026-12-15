@@ -141,3 +141,36 @@ export async function contarVisualizacao(id, { enviar, storage, agora = Date.now
     contando.delete(chave);
   }
 }
+
+// ───── Ocultar o Agora de uma loja (pedido do dono, 2026-12-15; diretriz 1.2 da App Store) ─────
+
+/**
+ * Lojas cujo Agora o cliente ocultou neste aparelho (os slugs). Fica só no aparelho: a API não sabe
+ * nem guarda. Oculta = sem o anel e sem abrir as fotos; a loja e o cardápio continuam normais.
+ */
+export const CHAVE_OCULTAS = 'delivery-abatia:agora:ocultas:v1';
+
+/** Lista válida de slugs (sem repetir); qualquer outra coisa vira lista vazia. */
+export function ocultasValidas(valor) {
+  if (!Array.isArray(valor)) return [];
+  return [...new Set(valor.filter((s) => typeof s === 'string' && s.length > 0 && s.length <= 80))];
+}
+
+export async function lerOcultas(storage) {
+  try {
+    return ocultasValidas(JSON.parse((await lerTexto(CHAVE_OCULTAS, storage)) ?? '[]'));
+  } catch {
+    return [];
+  }
+}
+
+/** Oculta (`ocultar` true) ou volta a mostrar o Agora da loja; devolve a lista nova, já gravada. */
+export async function definirOculta(slug, ocultar, { storage } = {}) {
+  const atuais = await lerOcultas(storage);
+  const novas = ocultar ? ocultasValidas([...atuais, slug]) : atuais.filter((s) => s !== slug);
+  await gravarTexto(CHAVE_OCULTAS, JSON.stringify(novas), storage);
+  return novas;
+}
+
+/** O anel aparece? A loja tem foto no ar e o cliente não ocultou o Agora dela. */
+export const agoraVisivel = (temAgora, slug, ocultas) => Boolean(temAgora) && !(ocultas ?? []).includes(slug);

@@ -44,6 +44,8 @@ test('formulário novo: valida e manda tudo, com a senha e o celular só com nú
   assert.equal(corpo.senha, 'senha-123');
 });
 
+const preenchidoNovo = () => ({ nome: 'Ana', email: 'a@t.test', senha: 'senha-123', telefone: '43999991234', chavePix: 'pix', dataNascimento: '1995-03-10', cnhCategoria: 'A', cnhPrimeiraHabilitacao: '2015-01-01', cursoMotofrete: false, colete: false });
+
 test('edição: sem senha; só o que mudou; nada mudou = null', () => {
   const e = { nome: 'Marcos', email: 'm@t.test', telefone: '43999991234', chavePix: 'pix', dataNascimento: '1995-03-10', cnhCategoria: 'A', cnhPrimeiraHabilitacao: '2015-01-01', cursoMotofrete: true, colete: false };
   const original = formularioDoEntregador(e);
@@ -51,6 +53,10 @@ test('edição: sem senha; só o que mudou; nada mudou = null', () => {
   assert.deepEqual(validarFormulario(original, { novo: false }), {});
   assert.equal(corpoParaApi(original, { novo: false, original }), null);
   assert.deepEqual(corpoParaApi({ ...original, colete: true, chavePix: 'novo' }, { novo: false, original }), { chavePix: 'novo', colete: true });
+  // Conta de demonstração (revisores das lojas de apps): nasce desligada e vai só quando muda.
+  assert.equal(original.demonstracao, false);
+  assert.deepEqual(corpoParaApi({ ...original, demonstracao: true }, { novo: false, original }), { demonstracao: true });
+  assert.equal(corpoParaApi(preenchidoNovo(), { novo: true }).demonstracao, false);
 });
 
 test('avisos da lei no formulário só com as datas preenchidas; situação na lista', () => {

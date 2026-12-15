@@ -4,14 +4,23 @@
 
 import configPlugins from 'expo/config-plugins';
 import { marcarRecursosOpcionais } from './plugins/recursosOpcionais.js';
+import { tirarModosSemUso } from './plugins/semBuscaEmSegundoPlano.js';
 import { COR_FUNDO_ABERTURA, LARGURA_LOGO_ABERTURA } from './src/logica/abertura.js';
 
-const { withAndroidManifest } = configPlugins;
+const { withAndroidManifest, withInfoPlist } = configPlugins;
 
 // Tela retrato e Wi-Fi como recursos NÃO obrigatórios no Google Play (ver plugins/recursosOpcionais.js).
 const comRecursosOpcionais = (config) =>
   withAndroidManifest(config, (c) => {
     c.modResults = marcarRecursosOpcionais(c.modResults);
+    return c;
+  });
+
+// iOS: sem o "fetch" (busca em segundo plano) que o expo-task-manager declara e o app não usa no
+// iPhone (ver plugins/semBuscaEmSegundoPlano.js).
+const semBuscaEmSegundoPlano = (config) =>
+  withInfoPlist(config, (c) => {
+    c.modResults = tirarModosSemUso(c.modResults);
     return c;
   });
 
@@ -32,7 +41,7 @@ const CHAVE_MAPA_IOS = process.env.GOOGLE_MAPS_IOS_KEY || '';
 
 // Texto do pedido de permissão (iOS; o Android usa o texto do sistema).
 const TEXTO_LOCALIZACAO =
-  'O Taaki Delivery usa a sua localização só quando você toca em "Usar minha localização", para marcar no mapa o endereço de entrega.';
+  'O Taaki Delivery usa a sua localização só quando você toca em "Usar minha localização", para marcar no mapa o endereço de entrega (por exemplo, a sua casa). A localização não é usada em segundo plano.';
 
 // Agora (stories da loja): textos das permissões no iOS (a App Store exige o motivo em português).
 const TEXTO_CAMERA = 'O Taaki Delivery usa a câmera para você, dono da loja, tirar uma foto e postar no Agora da sua loja.';
@@ -52,7 +61,7 @@ export default {
   name: 'Taaki',
   slug: 'delivery-abatia',
   scheme: 'deliveryabatia',
-  version: '0.3.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icone.png',
   userInterfaceStyle: 'light',
@@ -66,6 +75,19 @@ export default {
     infoPlist: {
       // Sem criptografia própria (só HTTPS do sistema): dispensa a pergunta da App Store.
       ITSAppUsesNonExemptEncryption: false,
+    },
+    // Manifesto de privacidade do app (PrivacyInfo.xcprivacy): sem rastreamento e os motivos das
+    // APIs "required reason" usadas pelo React Native e pelas bibliotecas que não trazem o próprio
+    // manifesto (AsyncStorage, NetInfo, Google Sign-In, secure-store, image-picker…). Sem isto o
+    // envio pode voltar com o aviso ITMS-91053. Motivos: os padrões que a Expo documenta.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyAccessedAPITypes: [
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['0A2A.1', '3B52.1', 'C617.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'] },
+      ],
     },
   },
   android: {
@@ -182,6 +204,7 @@ export default {
       },
     ],
     comRecursosOpcionais,
+    semBuscaEmSegundoPlano,
   ],
   extra: {
     eas: { projectId: EAS_PROJECT_ID },

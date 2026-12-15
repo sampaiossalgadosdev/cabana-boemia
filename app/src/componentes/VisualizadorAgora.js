@@ -33,7 +33,7 @@ const FUNDO = '#000000';
 
 /**
  * @param {{ aberto: boolean, fotos: Array<{ id: number, imagemUrl: string, criadoEm: string, visualizacoes?: number }>,
- *   loja: { nome: string }, aoFechar: () => void, inicial?: number, dono?: boolean }} props
+ *   loja: { nome: string }, aoFechar: () => void, inicial?: number, dono?: boolean, aoOcultar?: () => void }} props
  */
 export function VisualizadorAgora(props) {
   useCobrirTela(props.aberto); // o carrossel de anúncios por baixo não gira nem conta exibição
@@ -41,7 +41,7 @@ export function VisualizadorAgora(props) {
   return props.aberto && props.fotos?.length ? <Tela {...props} /> : null;
 }
 
-function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
+function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false, aoOcultar }) {
   const [indice, setIndice] = useState(() => Math.min(Math.max(0, inicial), fotos.length - 1));
   const [pausado, setPausado] = useState(false);
   const [denunciando, setDenunciando] = useState(false);
@@ -169,10 +169,23 @@ function Tela({ aberto, fotos, loja, aoFechar, inicial = 0, dono = false }) {
               <Text style={estilos.acaoTexto}>{foto.visualizacoes ?? 0}</Text>
             </View>
           ) : (
-            <Pressable onPress={() => setDenunciando(true)} accessibilityRole="button" style={estilos.acao}>
-              <Ionicons name="flag-outline" size={20} color={BRANCO} />
-              <Text style={estilos.acaoTexto}>Denunciar</Text>
-            </Pressable>
+            <View style={estilos.acoes}>
+              <Pressable onPress={() => setDenunciando(true)} accessibilityRole="button" style={estilos.acao}>
+                <Ionicons name="flag-outline" size={20} color={BRANCO} />
+                <Text style={estilos.acaoTexto}>Denunciar</Text>
+              </Pressable>
+              {aoOcultar ? (
+                <Pressable
+                  onPress={aoOcultar}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ocultar o Agora de ${loja?.nome ?? 'esta loja'}`}
+                  style={estilos.acao}
+                >
+                  <Ionicons name="eye-off-outline" size={20} color={BRANCO} />
+                  <Text style={estilos.acaoTexto}>Ocultar</Text>
+                </Pressable>
+              ) : null}
+            </View>
           )}
         </SafeAreaView>
         {denunciando ? <Denuncia foto={foto} aoFechar={() => setDenunciando(false)} /> : null}
@@ -278,6 +291,7 @@ const estilos = StyleSheet.create({
   quando: { color: BRANCO, opacity: 0.85, fontSize: 13, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4 },
   botaoIcone: { padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   rodape: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center', paddingBottom: 12 },
+  acoes: { flexDirection: 'row', gap: 12 },
   acao: {
     flexDirection: 'row',
     alignItems: 'center',

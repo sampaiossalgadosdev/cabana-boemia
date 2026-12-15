@@ -9,7 +9,7 @@ export { CATEGORIAS_CNH };
 
 export const MIN_SENHA = 8;
 
-const CAMPOS_PERFIL = ['nome', 'email', 'telefone', 'chavePix', 'dataNascimento', 'cnhCategoria', 'cnhPrimeiraHabilitacao', 'cursoMotofrete', 'colete'];
+const CAMPOS_PERFIL = ['nome', 'email', 'telefone', 'chavePix', 'dataNascimento', 'cnhCategoria', 'cnhPrimeiraHabilitacao', 'cursoMotofrete', 'colete', 'demonstracao'];
 
 /** "43999991234" → "(43) 99999-1234". Outro formato volta como veio. */
 export function formatarCelular(numero) {
@@ -30,6 +30,7 @@ export function formularioVazio() {
     cnhPrimeiraHabilitacao: '',
     cursoMotofrete: false,
     colete: false,
+    demonstracao: false,
   };
 }
 
@@ -46,6 +47,7 @@ export function formularioDoEntregador(e) {
     cnhPrimeiraHabilitacao: e.cnhPrimeiraHabilitacao ?? '',
     cursoMotofrete: e.cursoMotofrete,
     colete: e.colete,
+    demonstracao: Boolean(e.demonstracao),
   };
 }
 
@@ -80,6 +82,7 @@ export function corpoParaApi(f, { novo, original }) {
     cnhPrimeiraHabilitacao: f.cnhPrimeiraHabilitacao,
     cursoMotofrete: Boolean(f.cursoMotofrete),
     colete: Boolean(f.colete),
+    demonstracao: Boolean(f.demonstracao),
   };
   if (novo) return { ...limpo, senha: f.senha };
   const antes = corpoParaApi(original, { novo: true });

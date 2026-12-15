@@ -205,3 +205,20 @@ export function enderecoInicialNaLoja(enderecos, bairrosDaLoja) {
   const atendidos = (enderecos ?? []).filter((e) => taxaNaLoja(e, bairrosDaLoja) != null);
   return atendidos.find((e) => e.principal) ?? atendidos[0] ?? null;
 }
+
+/**
+ * Quem está logado, do ponto de vista da vitrine: o id do cliente; null sem login; undefined enquanto
+ * a sessão ainda não foi lida ou não deu para conferir (sem rede). A vitrine depende de quem está
+ * logado (a conta de demonstração vê a loja escondida).
+ */
+export function chaveDaSessaoNaVitrine(status, cliente) {
+  if (status === 'logado') return cliente?.id ?? undefined;
+  if (status === 'anonimo') return null;
+  return undefined;
+}
+
+/**
+ * A vitrine busca de novo quando a pessoa entra, sai ou troca de conta (inclusive a fusão de contas
+ * pelo celular). A primeira leitura da sessão não conta: a vitrine já buscou ao abrir com o token salvo.
+ */
+export const vitrineDeveRecarregar = (antes, depois) => antes !== undefined && depois !== undefined && antes !== depois;

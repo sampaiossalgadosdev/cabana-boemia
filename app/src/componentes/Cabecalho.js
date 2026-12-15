@@ -8,7 +8,7 @@ import { useEstilos, useTema } from '../tema/tema.js';
  * Topo na cor da loja: voltar (para a lista de lojas), logo e nome da loja,
  * turno ativo e o tempo de entrega (ou "Fechado").
  */
-export function Cabecalho({ cardapio, onVoltar, temAgora = false, aoAbrirAgora }) {
+export function Cabecalho({ cardapio, onVoltar, temAgora = false, aoAbrirAgora, aoMostrarAgora }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const { top } = useSafeAreaInsets();
@@ -21,11 +21,12 @@ export function Cabecalho({ cardapio, onVoltar, temAgora = false, aoAbrirAgora }
         </Pressable>
       )}
       {/* Agora (stories): com foto no ar, o anel laranja em volta da logo; tocar abre as fotos. */}
+      {/* Agora ocultado pelo cliente neste aparelho: sem o anel; tocar oferece mostrar de novo. */}
       <Pressable
-        onPress={temAgora ? aoAbrirAgora : undefined}
-        disabled={!temAgora}
-        accessibilityRole={temAgora ? 'button' : undefined}
-        accessibilityLabel={temAgora ? `Ver o Agora de ${tema.nome}` : undefined}
+        onPress={temAgora ? aoAbrirAgora : aoMostrarAgora}
+        disabled={!temAgora && !aoMostrarAgora}
+        accessibilityRole={temAgora || aoMostrarAgora ? 'button' : undefined}
+        accessibilityLabel={temAgora ? `Ver o Agora de ${tema.nome}` : aoMostrarAgora ? `Mostrar de novo o Agora de ${tema.nome}` : undefined}
         style={[s.anel, temAgora && s.anelLigado]}
       >
         <View style={s.logoFundo}>

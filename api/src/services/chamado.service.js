@@ -176,15 +176,25 @@ export function pedidoAceito(c, esperaMin = null) {
   };
 }
 
+/**
+ * O entregador vê o chamado? O de demonstração (revisores das lojas de apps) só vê os de loja
+ * escondida (a loja de demonstração): nunca um pedido real. Os outros veem todos, como sempre.
+ */
+export const chamadoVisivelPara = (demonstracao, c) => !demonstracao || Boolean(c?.pedido?.loja?.oculta);
+
+const ehDemonstracao = async (usuarioId, db) =>
+  Boolean((await db.entregador.findUnique({ where: { usuarioId }, select: { demonstracao: true } }))?.demonstracao);
+
 /** Os disponíveis que ele vê (sem os recusados), avaliados com as regras. */
 async function avaliadosPara(usuarioId, agora, db = prisma) {
-  const [disponiveis, recusados, andamento, pendentes] = await Promise.all([
+  const [disponiveis, recusados, andamento, pendentes, demonstracao] = await Promise.all([
     repo.listarDisponiveis(db),
     repo.recusadosPor(usuarioId, db),
     repo.emAndamentoDo(usuarioId, db),
     repo.dinheiroPendenteDo(usuarioId, db),
+    ehDemonstracao(usuarioId, db),
   ]);
-  const visiveis = disponiveis.filter((c) => !recusados.has(c.pedidoId));
+  const visiveis = disponiveis.filter((c) => !recusados.has(c.pedidoId) && chamadoVisivelPara(demonstracao, c));
   const bairrosEmAndamento = [...new Set(andamento.map((c) => c.bairroNome))];
   let avaliados = avaliarChamados(visiveis, { agora, bairrosEmAndamento });
   // Etapa 3: com dinheiro pendente, nenhum pedido novo até levar o dinheiro à loja.
@@ -294,6 +304,8 @@ export async function recusar(usuarioId, pedidoId, agora = new Date()) {
   const atual = await repo.buscar(pedidoId);
   if (!atual) throw naoEncontrado();
   if (atual.status !== 'DISPONIVEL') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
+  // O de demonstração não recusa (nem gasta recusas em) um chamado que não vê.
+  if (!chamadoVisivelPara(await ehDemonstracao(usuarioId, prisma), atual)) throw naoEncontrado();
   const { entregador } = await entregadorService.registrarRecusa(usuarioId, pedidoId, agora);
   emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'recusado' }, usuarioId);
   await recalcularDisponiveis(agora);

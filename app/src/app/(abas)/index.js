@@ -20,7 +20,7 @@ import { useEstilos, useTema } from '../../tema/tema.js';
 const hora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const textoListaSalva = (salvoEm) => `Mostrando a lista das ${hora.format(new Date(salvoEm))}.`;
 
-function CartaoLoja({ loja, verAgora }) {
+function CartaoLoja({ loja, verAgora, temAgora }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
   const situacao = situacaoDaLoja(loja);
@@ -36,7 +36,7 @@ function CartaoLoja({ loja, verAgora }) {
         logoUrl={loja.logoUrl}
         cor={loja.corPrimaria ?? undefined}
         tamanho={60}
-        temAgora={Boolean(loja.temAgora)}
+        temAgora={temAgora}
         aoAbrir={() => verAgora(loja)}
       />
       <View style={s.textos}>
@@ -198,7 +198,9 @@ export default function Vitrine() {
         ListEmptyComponent={
           <Text style={s.vazio}>{busca ? `Nenhuma loja encontrada para "${busca}".` : 'Nenhuma loja disponível no momento.'}</Text>
         }
-        renderItem={({ item }) => <CartaoLoja loja={item} verAgora={agora.abrir} />}
+        // O anel some nas lojas cujo Agora o cliente ocultou neste aparelho.
+        extraData={agora.visivel}
+        renderItem={({ item }) => <CartaoLoja loja={item} verAgora={agora.abrir} temAgora={agora.visivel(item)} />}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
       />
       <BarraSacolaDaLoja />

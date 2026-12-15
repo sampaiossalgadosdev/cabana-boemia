@@ -1,4 +1,0 @@
-03-socketio.mjs: 0 achado(s) em 23 casos. (86 s, código 0)
-
-Varredura dos logs (o que a API escreveu):
-  nada encontrado

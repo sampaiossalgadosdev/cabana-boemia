@@ -434,7 +434,7 @@ Restaurante Cabana Boemia (Abatiá-PR). Monorepo npm workspaces `restaurante`: `
   - Login da equipe: bloqueio por conta (10 erros = 15 min, depois 30, 60, até 2 h; nunca permanente; `services/bloqueioLogin.service.js`). Limites de login, troca de senha, `/cliente/auth/*` e do login com celular ficam no banco (`LimiteTaxa`, `lib/limiteNoBanco.js`); nos testes, na memória (`globalThis.__limitesEmMemoriaNosTestes` em `test/setup.js`).
   - Cota de SMS: números sem conta verificada só usam 2/3 da hora e do dia (sufixo `|n` em `UsoSms`); o total não muda.
   - No máximo um pedido esperando pagamento pelo app por cliente e por telefone (409 `PAGAMENTO_PENDENTE`).
-  - `PHONE_REVISOR` só serve à conta de demonstração: não entra em conta que já pediu em loja da vitrine, não se liga a outra conta e só pede em loja escondida.
+  - `PHONE_REVISOR` só serve à conta de demonstração: não entra em conta que já pediu em loja da vitrine, não se liga a outra conta e só pede em loja escondida. A vitrine (`GET /publico/lojas`) mostra as lojas escondidas só com o token dela (o app manda o token do cliente logado); sem login, com outra conta ou token inválido, a lista de sempre.
   - Imagem pública de anúncio só de anúncio no ar; a retaguarda usa a rota do ADMIN.
   - Runtime da API sem aviso no `npm audit --omit=dev --workspace=api`; `engine.io` >= 6.6.13 e `ws` >= 8.23.2, instalados **e no `package-lock.json`** (teste `seguranca-socket-dos`: falha se o lockfile voltar a uma versão vulnerável ou ganhar uma cópia aninhada).
   - O aviso de "cliente já existe" do PDV (409 `CLIENTE_JA_EXISTE`) não traz dados da pessoa na mensagem; `PUT /cliente/me` aceita no máximo 5 números diferentes por conta por hora (429).

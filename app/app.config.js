@@ -61,7 +61,7 @@ export default {
   name: 'Taaki',
   slug: 'delivery-abatia',
   scheme: 'deliveryabatia',
-  version: '0.3.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icone.png',
   userInterfaceStyle: 'light',

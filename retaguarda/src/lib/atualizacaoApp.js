@@ -105,4 +105,4 @@ export function resumoDaVersao(plataforma, v) {
 
 /** Ajuda do campo de build (o número que a loja usa, não a versão de exibição). */
 export const ajudaDoBuild = (plataforma) =>
-  `O ${NUMERO_DO_BUILD[plataforma]} (no app.config.js e no ${PAINEL_DA_LOJA[plataforma]}), não a versão "0.3.0".`;
+  `O ${NUMERO_DO_BUILD[plataforma]} (no app.config.js e no ${PAINEL_DA_LOJA[plataforma]}), não a versão "1.0.0".`;

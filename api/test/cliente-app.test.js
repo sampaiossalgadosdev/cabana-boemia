@@ -194,7 +194,7 @@ test('páginas legais do app: controlador, todos os tópicos e a vigência', () 
     'Resolução CD/ANPD nº 2/2022',
     'não há encarregado (DPO) nomeado',
     'nome e e-mail',
-    'Telefone',
+    '<strong>Celular</strong>', // rótulo do telefone desde 15/12/2026 (era 'Telefone')
     'Endereços de entrega',
     'Localização do endereço no mapa',
     'só quando você toca no botão',

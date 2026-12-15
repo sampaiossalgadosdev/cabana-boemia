@@ -8,7 +8,8 @@
  */
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import { interpretarErroGoogle, linhaDoLogGoogle } from '../logica/erroGoogle.js';
+import Constants from 'expo-constants';
+import { googleDisponivel, interpretarErroGoogle, linhaDoLogGoogle } from '../logica/erroGoogle.js';
 
 /** Erro que a tela mostra como texto (não é falha do app). */
 export class ErroLogin extends Error {
@@ -82,6 +83,11 @@ export async function sairDoGoogle({ revogar = false } = {}) {
   } catch {
     // sem sessão do Google no aparelho
   }
+}
+
+/** "Continuar com Google" aparece? No iPhone, só com o cliente OAuth iOS no build (ver googleDisponivel). */
+export function googleNoAparelho() {
+  return googleDisponivel({ plataforma: Platform.OS, extra: Constants.expoConfig?.extra });
 }
 
 /** "Entrar com Apple" só aparece no iOS com o recurso disponível. */

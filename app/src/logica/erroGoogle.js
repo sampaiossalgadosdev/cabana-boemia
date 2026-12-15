@@ -39,3 +39,13 @@ export function interpretarErroGoogle(erro, { statusCodes = {}, isErrorWithCode 
   }
   return { mensagem: `Não foi possível entrar com o Google. Tente de novo (código ${codigo}).`, cancelado: false };
 }
+
+/**
+ * O botão "Continuar com Google" aparece neste aparelho? No Android, sempre. No iPhone, só quando o
+ * build tem o cliente OAuth iOS e o esquema de URL dele (`extra.loginGoogleIos` do app.config): sem
+ * eles o SDK do Google recusa o login ou fecha o app (esquema de URL ausente).
+ */
+export function googleDisponivel({ plataforma, extra } = {}) {
+  if (plataforma === 'ios') return extra?.loginGoogleIos === true;
+  return true;
+}

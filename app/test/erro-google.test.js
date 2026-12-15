@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codigoDoErroGoogle, interpretarErroGoogle, linhaDoLogGoogle } from '../src/logica/erroGoogle.js';
+import { codigoDoErroGoogle, googleDisponivel, interpretarErroGoogle, linhaDoLogGoogle } from '../src/logica/erroGoogle.js';
 
 /** Erro do login com Google: texto da tela com o código e linha do log. */
 
@@ -54,4 +54,36 @@ test('linha do log: prefixo [login-google], código e mensagem', () => {
   assert.equal(linhaDoLogGoogle(erro('10', 'DEVELOPER_ERROR: Follow troubleshooting')), '[login-google] código 10: DEVELOPER_ERROR: Follow troubleshooting');
   assert.equal(codigoDoErroGoogle(null), 'sem código');
   assert.equal(linhaDoLogGoogle('texto'), '[login-google] código sem código: texto');
+});
+
+test('botão do Google: Android sempre; iPhone só com o cliente OAuth iOS e o esquema de URL no build', () => {
+  assert.equal(googleDisponivel({ plataforma: 'android', extra: {} }), true);
+  assert.equal(googleDisponivel({ plataforma: 'ios', extra: { loginGoogleIos: true } }), true);
+  assert.equal(googleDisponivel({ plataforma: 'ios', extra: { loginGoogleIos: false } }), false);
+  assert.equal(googleDisponivel({ plataforma: 'ios', extra: {} }), false, 'build sem o campo: escondido');
+  assert.equal(googleDisponivel({ plataforma: 'ios' }), false);
+});
+
+test('app.config: loginGoogleIos só com EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID e GOOGLE_IOS_URL_SCHEME juntos', async () => {
+  const antes = { id: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, esquema: process.env.GOOGLE_IOS_URL_SCHEME };
+  const carregar = async (id, esquema, n) => {
+    if (id === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+    else process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = id;
+    if (esquema === undefined) delete process.env.GOOGLE_IOS_URL_SCHEME;
+    else process.env.GOOGLE_IOS_URL_SCHEME = esquema;
+    return (await import(new URL(`../app.config.js?google=${n}`, import.meta.url))).default;
+  };
+  try {
+    assert.equal((await carregar(undefined, undefined, 1)).extra.loginGoogleIos, false);
+    assert.equal((await carregar('123-abc.apps.googleusercontent.com', undefined, 2)).extra.loginGoogleIos, false);
+    assert.equal((await carregar(undefined, 'com.googleusercontent.apps.123-abc', 3)).extra.loginGoogleIos, false);
+    const com = await carregar('123-abc.apps.googleusercontent.com', 'com.googleusercontent.apps.123-abc', 4);
+    assert.equal(com.extra.loginGoogleIos, true);
+    assert.ok(com.plugins.some((p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin'));
+  } finally {
+    for (const [k, v] of [['EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID', antes.id], ['GOOGLE_IOS_URL_SCHEME', antes.esquema]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

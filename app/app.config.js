@@ -187,6 +187,9 @@ export default {
     eas: { projectId: EAS_PROJECT_ID },
     // Há mapa neste build? (sem a chave, o Google Maps não abre: o app mostra o endereço sem mapa)
     mapa: { android: Boolean(CHAVE_MAPA_ANDROID), ios: Boolean(CHAVE_MAPA_IOS) },
+    // Login com Google no iPhone? Precisa do cliente OAuth iOS (EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID) e do
+    // esquema de URL dele (GOOGLE_IOS_URL_SCHEME, que liga o plugin). Sem os dois, o botão não aparece no iOS.
+    loginGoogleIos: Boolean(ESQUEMA_GOOGLE_IOS && process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID),
   },
   owner: 'sampaio040826',
   experiments: {

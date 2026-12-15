@@ -427,6 +427,13 @@ export async function excluirConta(clienteId, { appleAuthorizationCode, revogarA
   return { pedidosAnonimizados, apple };
 }
 
+/**
+ * É a conta de demonstração? O telefone confirmado é o do PHONE_REVISOR (`numeroDoRevisor` em
+ * +55…; vazio = não há revisor). Ela pede só em loja escondida e, na vitrine, vê as escondidas.
+ */
+export const ehContaDeDemonstracao = (cliente, numeroDoRevisor) =>
+  Boolean(numeroDoRevisor && cliente?.telefoneVerificado && cliente.telefone && `+55${cliente.telefone}` === numeroDoRevisor);
+
 /** Conta de demonstração (revisor das lojas de apps): pedidos só na loja escondida dos revisores. */
 export async function garantirLojaDeDemonstracao(lojaId) {
   const loja = await prisma.loja.findUnique({ where: { id: lojaId }, select: { oculta: true } });

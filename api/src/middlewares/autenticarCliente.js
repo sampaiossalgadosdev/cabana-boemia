@@ -44,6 +44,22 @@ export async function autenticarCliente(req, res, next) {
   }
 }
 
+/**
+ * Cliente do `Authorization` numa rota pública (sem exigir login): o cadastro do banco, ou null com
+ * qualquer problema (sem token, inválido, vencido, sessão encerrada, conta apagada). Nunca lança.
+ */
+export async function clienteOpcional(authorization) {
+  try {
+    const [esquema, token] = String(authorization ?? '').split(' ');
+    if (esquema !== 'Bearer' || !token) return null;
+    const payload = verificarTokenCliente(token);
+    const cliente = await buscarPorId(Number(payload.sub));
+    return cliente && tokenAindaValido(payload, cliente) ? cliente : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Usar depois de `autenticarCliente` na rota que cria pedido do site. */
 export function exigirTelefoneCliente(req, res, next) {
   try {

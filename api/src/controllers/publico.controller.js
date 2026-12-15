@@ -9,6 +9,8 @@ import { rateLimit } from 'express-rate-limit';
 import { validar } from '../lib/validar.js';
 import { dadosDaPlataforma, emailDoTitular } from '../lib/controlador.js';
 import { idSchema } from './esquemas.js';
+import { clienteOpcional } from '../middlewares/autenticarCliente.js';
+import { ehContaDeDemonstracao } from '../services/cliente.service.js';
 
 const contagem = z.number({ error: 'Contagem inválida' }).int().min(0).max(metricaService.MAX_CONTAGEM);
 /** Lote de métricas do app (só contagens; nada da pessoa). */
@@ -44,7 +46,7 @@ export function criarLimitadorMetricas({ limite = 30, janelaMs = 10 * 60 * 1000 
 }
 
 /** @param {() => Date} relogio injetável para testes */
-export function criarPublicoController(relogio = () => new Date(), { emailTitular = emailDoTitular() } = {}) {
+export function criarPublicoController(relogio = () => new Date(), { emailTitular = emailDoTitular(), numeroDoRevisor = null } = {}) {
   /** Imagem guardada no banco: cada envio é outro id, então o cache é de 1 ano. */
   const enviarImagem = (res, img) => {
     res.set({
@@ -58,9 +60,20 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
     res.send(img.dados);
   };
   return {
-    /** Vitrine: lojas ativas com identidade, aberta agora e próxima abertura. */
+    /**
+     * Vitrine: lojas ativas com identidade, aberta agora e próxima abertura. Sem login, as lojas
+     * escondidas ficam fora. Com o token da conta de demonstração (PHONE_REVISOR), entram também as
+     * escondidas: é a única loja em que ela pode pedir (revisão das lojas de apps). Com qualquer
+     * token a resposta não fica em cache compartilhado. Token inválido = como sem login.
+     */
     async lojas(req, res) {
-      res.json({ lojas: await lojaService.listarPublicas(relogio()) });
+      const authorization = req.get('authorization');
+      let comEscondidas = false;
+      if (authorization) {
+        res.set('Cache-Control', 'private, no-store');
+        comEscondidas = ehContaDeDemonstracao(await clienteOpcional(authorization), numeroDoRevisor);
+      }
+      res.json({ lojas: await lojaService.listarPublicas(relogio(), { comEscondidas }) });
     },
     async cardapio(req, res) {
       res.json(await publicoService.cardapio(req.lojaId, relogio()));

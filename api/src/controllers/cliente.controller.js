@@ -159,7 +159,7 @@ export function criarClienteController(
   const numeroReservado = () =>
     new ErroHttp(422, 'Este número é reservado e não pode ser ligado a uma conta.', { codigo: 'NUMERO_RESERVADO' });
   const conferirDemonstracao = async (cliente, lojaId) => {
-    if (!cliente.telefoneVerificado || !ehRevisor(`+55${cliente.telefone}`)) return;
+    if (!clienteService.ehContaDeDemonstracao(cliente, verificadorTelefone?.numeroDoRevisor)) return;
     await clienteService.garantirLojaDeDemonstracao(lojaId);
   };
 

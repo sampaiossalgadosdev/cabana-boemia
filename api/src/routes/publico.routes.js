@@ -25,10 +25,10 @@ function cardapioSemCache(req, res, next) {
  * Rotas públicas, sem autenticação.
  * - /lojas e /lojas/:slug/(cardapio|bairros|config): app e lojas novas.
  * - /cardapio, /bairros, /config (antigas): sempre a loja padrão (Cabana), para o site atual.
- * @param {{ relogio?: () => Date, emailTitular?: string }} [opcoes]
+ * @param {{ relogio?: () => Date, emailTitular?: string, verificadorTelefone?: { numeroDoRevisor?: string } }} [opcoes]
  */
-export function criarPublicoRoutes({ relogio, emailTitular } = {}) {
-  const c = criarPublicoController(relogio, { emailTitular });
+export function criarPublicoRoutes({ relogio, emailTitular, verificadorTelefone } = {}) {
+  const c = criarPublicoController(relogio, { emailTitular, numeroDoRevisor: verificadorTelefone?.numeroDoRevisor ?? null });
   const agora = criarAgoraPublicoController(relogio);
   const r = Router();
   r.use(cacheCurto);

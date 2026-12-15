@@ -88,8 +88,8 @@ export const lojaResumo = (l) => ({ nome: l.nome, slug: l.slug, logoUrl: l.logoU
  * Lojas ativas para a escolha no app: identidade, se está aberta agora e a
  * próxima abertura (mesmo formato do cardápio: `{ turno, em, diaSemana, inicio }`).
  */
-export async function listarPublicas(agora = new Date()) {
-  const lojas = await lojaRepo.listarAtivas();
+export async function listarPublicas(agora = new Date(), { comEscondidas = false } = {}) {
+  const lojas = await lojaRepo.listarAtivas({ comEscondidas });
   // Anel na logo: a loja tem foto no Agora (story) no ar.
   const comAgora = await lojasComAgora(lojas.map((l) => l.id), agora);
   return Promise.all(

@@ -10,6 +10,7 @@ import { criarRetaguardaRoutes } from './retaguarda.routes.js';
 import { criarPlataformaRoutes } from './plataforma.routes.js';
 import { criarMercadoPagoRoutes } from './mercadoPago.routes.js';
 import { criarEntregadorRoutes } from './entregador.routes.js';
+import { criarVerificadorTelefone } from '../lib/verificadorTelefone.js';
 
 /**
  * Rotas montadas por app: cada criarApp() tem seu próprio rate limiter
@@ -17,7 +18,10 @@ import { criarEntregadorRoutes } from './entregador.routes.js';
  * @param {{ limiteLogin?: number, relogio?: () => Date, verificarIdTokenGoogle?: Function,
  *           verificarIdentityTokenApple?: Function, revogarApple?: Function, limiteAuthCliente?: number }} [opcoes]
  */
-export function criarRotas(opcoes = {}) {
+export function criarRotas(entrada = {}) {
+  // Um verificador de telefone só: o login com celular (/cliente) e a vitrine (/publico, que mostra a
+  // loja escondida à conta de demonstração do PHONE_REVISOR) usam o mesmo número do revisor.
+  const opcoes = { ...entrada, verificadorTelefone: entrada.verificadorTelefone ?? criarVerificadorTelefone() };
   const routes = Router();
   routes.use('/health', healthRoutes);
   routes.use('/auth', criarAuthRoutes(opcoes));

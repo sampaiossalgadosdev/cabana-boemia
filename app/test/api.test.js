@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDaApi, requisitar, buscarCardapio, ErroApi, ehErroDeRede, BASE, SERVIDOR_PADRAO, MENSAGEM_JSON_INVALIDO } from '../src/lib/api.js';
+import { baseDaApi, requisitar, buscarCardapio, buscarLojas, ErroApi, ehErroDeRede, BASE, SERVIDOR_PADRAO, MENSAGEM_JSON_INVALIDO } from '../src/lib/api.js';
 
 /** fetch falso que guarda a chamada e devolve a resposta. */
 function fetchFalso(status, corpo, chamadas = []) {
@@ -133,4 +133,14 @@ test('segurança (B1): 400 JSON_INVALIDO vira uma mensagem que diz o que fazer',
   assert.match(erro.message, /emoji cortado.*Apague esse trecho/);
   // Os outros 400 continuam com a mensagem da API.
   assert.equal(new ErroApi(400, { mensagem: 'Celular inválido', codigo: 'VALIDACAO' }).message, 'Celular inválido');
+});
+
+test('vitrine: com cliente logado manda o token (a conta de demonstração vê a loja escondida); sem login, não', async () => {
+  const chamadas = [];
+  const f = fetchFalso(200, { lojas: [] }, chamadas);
+  await buscarLojas(undefined, { fetch: f, token: 'tok-do-cliente' });
+  await buscarLojas(undefined, { fetch: f });
+  assert.equal(chamadas[0].url, `${BASE}/publico/lojas`);
+  assert.equal(chamadas[0].opcoes.headers.authorization, 'Bearer tok-do-cliente');
+  assert.equal(chamadas[1].opcoes.headers.authorization, undefined);
 });

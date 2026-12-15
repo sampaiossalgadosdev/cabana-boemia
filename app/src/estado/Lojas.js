@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { buscarLojas, ehErroDeRede } from '../lib/api.js';
 import { lerLojasSalvas, salvarLojas } from '../logica/lojas.js';
+import { carregarSessao } from '../logica/sessao.js';
 
 const LojasContext = createContext(null);
 
@@ -26,7 +27,9 @@ export function LojasProvider({ children }) {
     controle.current = atual;
     setBuscando(true);
     try {
-      const { lojas } = await buscarLojas(atual.signal, { forcar });
+      // Token do cliente logado, lido do cofre (vencido ou inválido: a API trata como sem login).
+      const sessao = await carregarSessao().catch(() => null);
+      const { lojas } = await buscarLojas(atual.signal, { forcar, token: sessao?.token });
       const agora = Date.now();
       setEstado({ lojas, origem: 'rede', salvoEm: agora });
       setSemConexao(false);

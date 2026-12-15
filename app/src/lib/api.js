@@ -143,7 +143,10 @@ export const buscarCardapio = (signal, { forcar = false, fetch } = {}) =>
 // ───── Multi-loja: vitrine e rotas por loja (slug) ─────
 
 /** GET /publico/lojas → { lojas: [{ slug, nome, descricao, logoUrl, corPrimaria, corTexto, corFundo, aberta, proximaAbertura }] } */
-export const buscarLojas = (signal, { forcar = false, fetch } = {}) => requisitar('GET', '/publico/lojas', { signal, semCache: forcar, fetch });
+// Vitrine. Com o token do cliente (se houver): a conta de demonstração do revisor das lojas de apps
+// vê também a loja escondida em que ela pode pedir; para os outros a lista é a mesma.
+export const buscarLojas = (signal, { forcar = false, fetch, token } = {}) =>
+  requisitar('GET', '/publico/lojas', { signal, semCache: forcar, fetch, token });
 
 const daLoja = (slug, rota) => `/publico/lojas/${encodeURIComponent(slug)}/${rota}`;
 

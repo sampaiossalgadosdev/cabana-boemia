@@ -40,7 +40,7 @@ describe('AUDITORIA G: SMS e contas', { skip: semBancoDeTeste }, () => {
   before(async () => {
     const { criarVerificadorSms } = await import('../src/services/verificacaoSms.service.js');
     const { criarEnviadorComtele } = await import('../src/lib/comtele.js');
-    const { comRevisor, lerRevisor } = await import('../src/lib/verificadorTelefone.js');
+    const { comRevisor, lerRevisores } = await import('../src/lib/verificadorTelefone.js');
     const enviarSms = criarEnviadorComtele({ apiKey: CHAVE_COMTELE, rota: 17, fetch: comtele.fetch });
     let ultimo = null;
     verificadorSms = criarVerificadorSms({
@@ -54,7 +54,7 @@ describe('AUDITORIA G: SMS e contas', { skip: semBancoDeTeste }, () => {
       },
     });
     verificadorSms.ultimo = () => ultimo;
-    const comRev = comRevisor(verificadorSms, lerRevisor('+5543999998888:246810').revisor);
+    const comRev = comRevisor(verificadorSms, lerRevisores('+5543999998888:246810').revisores);
     A = await montarAmbiente({ entregadores: 2, agoraInicial: ref.agora, appOpcoes: { verificadorTelefone: comRev } });
     plat = A.lojas[0];
     Object.defineProperty(ref, 'agora', { get: () => A.relogio.agora, set: (v) => (A.relogio.agora = v) });

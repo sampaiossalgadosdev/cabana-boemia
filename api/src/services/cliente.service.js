@@ -428,11 +428,14 @@ export async function excluirConta(clienteId, { appleAuthorizationCode, revogarA
 }
 
 /**
- * É a conta de demonstração? O telefone confirmado é o do PHONE_REVISOR (`numeroDoRevisor` em
- * +55…; vazio = não há revisor). Ela pede só em loja escondida e, na vitrine, vê as escondidas.
+ * É a conta de demonstração? O telefone confirmado é um dos números do PHONE_REVISOR
+ * (`numerosDoRevisor` em +55…; lista vazia = não há revisor). Ela pede só em loja escondida e, na
+ * vitrine, vê as escondidas.
  */
-export const ehContaDeDemonstracao = (cliente, numeroDoRevisor) =>
-  Boolean(numeroDoRevisor && cliente?.telefoneVerificado && cliente.telefone && `+55${cliente.telefone}` === numeroDoRevisor);
+export const ehContaDeDemonstracao = (cliente, numerosDoRevisor = []) =>
+  Boolean(
+    numerosDoRevisor?.length && cliente?.telefoneVerificado && cliente.telefone && numerosDoRevisor.includes(`+55${cliente.telefone}`),
+  );
 
 /** Conta de demonstração (revisor das lojas de apps): pedidos só na loja escondida dos revisores. */
 export async function garantirLojaDeDemonstracao(lojaId) {

@@ -20,7 +20,7 @@ import { criarVerificadorTelefone } from '../lib/verificadorTelefone.js';
  */
 export function criarRotas(entrada = {}) {
   // Um verificador de telefone só: o login com celular (/cliente) e a vitrine (/publico, que mostra a
-  // loja escondida à conta de demonstração do PHONE_REVISOR) usam o mesmo número do revisor.
+  // loja escondida à conta de demonstração do PHONE_REVISOR) usam os mesmos números do revisor.
   const opcoes = { ...entrada, verificadorTelefone: entrada.verificadorTelefone ?? criarVerificadorTelefone() };
   const routes = Router();
   routes.use('/health', healthRoutes);

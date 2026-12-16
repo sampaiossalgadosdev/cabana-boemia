@@ -503,6 +503,22 @@ describe('pagamento online na API (canal APP, split, Pix, webhook, expiração)'
     assert.equal(online.status, 400);
   });
 
+  test('app em loja PLATAFORMA: maquininha ou Pix na entrega recusados (422) antes de baixar estoque; dinheiro passa', async () => {
+    const c = await novoCliente();
+    const antes = await estoquePao();
+    for (const forma of ['DEBITO', 'CREDITO', 'PIX']) {
+      const r = await pedir(c, { formaPagamento: forma });
+      assert.equal(r.status, 422, `${forma}: ${JSON.stringify(r.corpo)}`);
+      assert.equal(r.corpo.erro.codigo, 'FORMA_INDISPONIVEL');
+      assert.deepEqual(r.corpo.erro.detalhes.aceitas, ['DINHEIRO']);
+    }
+    assert.equal(await estoquePao(), antes, 'nenhuma baixa de estoque nos pedidos recusados');
+    assert.equal(await prisma.pedido.count({ where: { clienteId: c.cliente.id } }), 0);
+    const r = await pedir(c, { formaPagamento: 'DINHEIRO' });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.pedido.canal, 'APP');
+  });
+
   test('app em loja PLATAFORMA: taxa da tabela do Taaki (95/5), distância gravada; sem pino passa; prévia igual ao pedido', async () => {
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 676, percentualEntregador: 95 });
     const c = await novoCliente();

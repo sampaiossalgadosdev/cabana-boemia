@@ -140,9 +140,15 @@ model Loja {
   /// Pino da loja (origem da distância até o cliente). Os dois ou nenhum (CHECK).
   latitude                  Float?
   longitude                 Float?
-  /// Quem entrega: PROPRIO (motoboy da loja, taxa da área é da loja) ou PLATAFORMA
-  /// (entregador do Taaki, taxa por km é da plataforma). Só o ADMIN altera.
+  /// Quem entrega: PROPRIO (motoboy da loja, taxa da área é da loja), PLATAFORMA (entregador do
+  /// Taaki, taxa da tabela do Taaki) ou HIBRIDO (como PROPRIO na criação do pedido; a loja chama o
+  /// entregador do Taaki pedido a pedido e deve a taxa da tabela no acerto semanal). Só o ADMIN altera.
   modoEntrega               ModoEntrega      @default(PROPRIO)
+  /// Termo do modo HÍBRIDO aceito pelo dono na retaguarda (quem, quando e a versão do texto; CHECK:
+  /// os três juntos). Sem o aceite da versão atual, a loja não chama o entregador do Taaki.
+  termoHibridoVersao        String?          @db.VarChar(20)
+  termoHibridoAceitoEm      DateTime?
+  termoHibridoAceitoPorId   Int?
   /// A loja aceita pagamento online no app (vale só com a flag global e a conexão CONECTADA).
   pagamentoOnlineAtivo      Boolean          @default(false)
   /// Aceite dos pedidos do app e do site: automático (padrão) ou manual pelo PDV. Só o ADMIN muda;
@@ -163,6 +169,8 @@ model Loja {
   agenteVistoEm             DateTime?
   criadoEm                  DateTime         @default(now())
   atualizadoEm              DateTime         @updatedAt
+
+  termoHibridoAceitoPor Usuario? @relation("TermoHibridoAceitoPor", fields: [termoHibridoAceitoPorId], references: [id], onDelete: Restrict)
 
   conexaoMercadoPago ConexaoMercadoPago?
   alertas            AlertaPlataforma[]
@@ -255,6 +263,8 @@ model Usuario {
   dinheirosRecebidos         ChamadoEntrega[]       @relation("ChamadoDinheiroRecebidoPor")
   dinheirosLiberados         ChamadoEntrega[]       @relation("ChamadoDinheiroLiberadoPor")
   pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
+  pedidosTaakiChamado        Pedido[]               @relation("PedidoTaakiChamadoPor")
+  termosHibridoAceitos       Loja[]                 @relation("TermoHibridoAceitoPor")
   ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
   fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
   desvinculosTelefone        DesvinculoTelefone[]
@@ -811,6 +821,12 @@ model Pedido {
   /// Entrega pelo Taaki que a loja entregou com o motoboy dela (botão do PDV, ADMIN ou finalizado
   /// sem entregador do Taaki): a taxa fica com a loja.
   entregaPelaLojaEm              DateTime?
+  /// Loja HÍBRIDA chamou o entregador do Taaki neste pedido ("Chamar entregador Taaki" do PDV): a
+  /// taxa do entregador é a da tabela do Taaki (gravada nos campos acima na chamada) e a loja deve
+  /// essa taxa no acerto semanal, também no pago online. CHECK: os dois juntos e só com
+  /// `origemTaxaEntrega`. Cancelar a chamada antes do aceite limpa tudo (volta a motoboy da loja).
+  taakiChamadoEm                 DateTime?
+  taakiChamadoPorId              Int?
   /// Cupom de lançamento (Etapa 5): a parte do cupom dentro de `descontoCentavos` e a regra que
   /// valia na criação (percentual e teto por pedido). CHECK: os três juntos, cupom > 0 e <= desconto.
   cupomLancamentoCentavos        Int?
@@ -825,6 +841,7 @@ model Pedido {
 
   loja                  Loja                    @relation(fields: [lojaId], references: [id])
   devolvidoPor          Usuario?                @relation("PedidoDevolvidoPor", fields: [devolvidoPorId], references: [id], onDelete: Restrict)
+  taakiChamadoPor       Usuario?                @relation("PedidoTaakiChamadoPor", fields: [taakiChamadoPorId], references: [id], onDelete: Restrict)
   ocorrenciasEntrega    OcorrenciaEntrega[]
   cliente               Cliente?                @relation(fields: [clienteId], references: [id])
   endereco              Endereco?               @relation(fields: [enderecoId], references: [id], onDelete: SetNull)
@@ -1482,6 +1499,7 @@ model CacheRota {
 enum ModoEntrega {
   PLATAFORMA // entregador do Taaki
   PROPRIO // motoboy da loja
+  HIBRIDO // motoboy da loja, e a loja chama o entregador do Taaki quando quiser (pedido a pedido)
 }
 
 enum OrigemFreteGratis {

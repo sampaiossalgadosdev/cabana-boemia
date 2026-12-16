@@ -29,7 +29,8 @@
     "./pizza": "./src/pizza.js",
     "./opcoes": "./src/opcoes.js",
     "./escolhas": "./src/escolhas.js",
-    "./atualizacao": "./src/atualizacao.js"
+    "./atualizacao": "./src/atualizacao.js",
+    "./hibrido": "./src/hibrido.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

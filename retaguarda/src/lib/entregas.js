@@ -29,9 +29,22 @@ export const podeFinalizarPeloEntregador = (e) => e.situacao !== 'VOLTANDO';
 /** Pode liberar o entregador (só com dinheiro pendente). */
 export const podeLiberar = (e) => Boolean(e.dinheiroPendente);
 
+/**
+ * O que está pendente com o entregador: o dinheiro ou, na loja híbrida, a maquininha da loja (cartão
+ * ou Pix na entrega). `pendencia` vem da API (sem ela, API antiga = dinheiro).
+ */
+export function textoDaPendencia(e) {
+  if (!e?.dinheiroPendente) return null;
+  const valor = `R$ ${(Number(e.dinheiroCentavos ?? 0) / 100).toFixed(2).replace('.', ',')}`;
+  return e.pendencia === 'MAQUININHA' ? `Maquininha da loja pendente (cobrou ${valor})` : `Dinheiro pendente: ${valor}`;
+}
+
 /** Texto da confirmação do "Finalizar pelo entregador". */
 export function textoFinalizar(e) {
   const n = e.numeroDia ? ` nº ${e.numeroDia}` : '';
+  if (e.dinheiroPendente && e.pendencia === 'MAQUININHA') {
+    return `Dar a baixa do pedido${n} (${e.loja.nome}) no seu nome e finalizar? Confirme com a loja que a maquininha voltou. O caixa da loja precisa estar aberto.`;
+  }
   if (e.dinheiroPendente) {
     return `Dar a baixa do dinheiro do pedido${n} (${e.loja.nome}) no seu nome e finalizar? Confirme com a loja que o dinheiro chegou. O caixa da loja precisa estar aberto.`;
   }

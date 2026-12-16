@@ -9,6 +9,7 @@ import {
   NOME_SITUACAO,
   podeFinalizarPeloEntregador,
   podeLiberar,
+  textoDaPendencia,
   textoEsperando,
   textoFinalizar,
   textoFinalizarPelaLoja,
@@ -162,7 +163,7 @@ export function TelaEntregas() {
                       </td>
                       <td>
                         {e.dinheiroPendente ? (
-                          <strong style={{ color: 'var(--cor-vermelho)' }}>Dinheiro pendente: {formatarReais(e.dinheiroCentavos)}</strong>
+                          <strong style={{ color: 'var(--cor-vermelho)' }}>{textoDaPendencia(e)}</strong>
                         ) : (
                           NOME_SITUACAO[e.situacao] ?? e.situacao
                         )}

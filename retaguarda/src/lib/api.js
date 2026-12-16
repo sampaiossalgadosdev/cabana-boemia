@@ -281,6 +281,11 @@ export const api = {
     criarInsumo: (dados) => post('/retaguarda/insumos', dados),
     alterarInsumo: (id, dados) => put(`/retaguarda/insumos/${id}`, dados),
   },
+  /** Modo HÍBRIDO: o termo que o dono aceita (o ADMIN só lê). */
+  hibrido: {
+    termo: () => get('/retaguarda/hibrido/termo'),
+    aceitar: (versao) => post('/retaguarda/hibrido/termo', { versao }),
+  },
   /** "Aceita retirada no balcão" (app e site) da loja. */
   retirada: {
     obter: () => get('/retaguarda/retirada'),

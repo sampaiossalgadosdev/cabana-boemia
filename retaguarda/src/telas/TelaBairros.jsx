@@ -45,10 +45,11 @@ export function TelaBairros() {
         )}
       </div>
       <EstadoCarga carga={carga}>
-        {({ bairros, tabelaDoTaaki: doTaaki }) =>
+        {({ bairros, tabelaDoTaaki: doTaaki, tabelaTaakiChamada }) =>
           doTaaki ? (
             <TabelaDoTaakiDaLoja bairros={bairros} />
           ) : (
+          <>
           <section className="cartao tabela-rolagem">
             <table className="tabela">
               <thead>
@@ -83,6 +84,17 @@ export function TelaBairros() {
             </table>
             {!bairros.length && <div className="tabela-vazia">Nenhum bairro na área de entrega.</div>}
           </section>
+          {tabelaTaakiChamada && (
+            <section className="cartao" style={{ marginTop: 16 }}>
+              <h2 className="cartao__titulo">Tabela do Taaki (quando a loja chama o entregador do Taaki)</h2>
+              <p className="suave">
+                Sua loja está no modo híbrido. Quando o PDV chama um entregador do Taaki, a loja deve ao Taaki a taxa desta tabela para o
+                bairro do pedido, cobrada no acerto semanal (o cliente continua pagando a taxa da sua área, acima). Só o Taaki muda estes valores.
+              </p>
+              <TabelaDoTaakiDaLoja bairros={tabelaTaakiChamada} />
+            </section>
+          )}
+          </>
           )
         }
       </EstadoCarga>

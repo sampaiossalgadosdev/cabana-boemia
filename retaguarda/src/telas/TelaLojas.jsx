@@ -8,12 +8,9 @@ import { MapaPino } from '../componentes/MapaPino.jsx';
 import { pinMudou, pinParaApi } from '../lib/mapa.js';
 import { ACEITE_PEDIDOS, ajudaDoAceite, etiquetaDoAceite } from '../lib/aceitePedidos.js';
 import { formatarReais } from '../lib/dinheiro.js';
+import { MODOS_ENTREGA, ajudaDoModoEntrega, avisosDoHibrido } from '../lib/hibrido.js';
 
-/** Modo de entrega (só o ADMIN muda; toda loja nasce com motoboy próprio). */
-export const MODOS_ENTREGA = {
-  PROPRIO: 'Motoboy próprio',
-  PLATAFORMA: 'Entregadores do Taaki',
-};
+export { MODOS_ENTREGA };
 
 const SITUACAO_MP = { CONECTADA: ['Conectada', 'etiqueta--ok'], EXPIRADA: ['Expirada', 'etiqueta--alerta'] };
 
@@ -116,6 +113,11 @@ export function TelaLojas({ abrirLoja, aoMudarLoja }) {
                     <td>
                       {MODOS_ENTREGA[l.modoEntrega] ?? l.modoEntrega}
                       {etiquetaDoAceite(l) && <div className="suave">{etiquetaDoAceite(l)}</div>}
+                      {avisosDoHibrido(l).map((a) => (
+                        <div key={a} className="campo__erro">
+                          {a}
+                        </div>
+                      ))}
                     </td>
                     <td>
                       {l.mercadoPago ? (
@@ -412,11 +414,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             rotulo="Entrega"
             className="inteiro"
             erro={erros.modoEntrega}
-            ajuda={
-              f.modoEntrega === 'PLATAFORMA'
-                ? 'Entregadores do Taaki: a taxa de entrega é a da tabela de bairros do Taaki, e na entrega o cliente paga só em dinheiro.'
-                : 'Motoboy próprio: a taxa da área de entrega é da loja, que aceita as formas de sempre na entrega.'
-            }
+            ajuda={ajudaDoModoEntrega(f.modoEntrega)}
           >
             {(id, d) => (
               <select id={id} className="entrada" value={f.modoEntrega} aria-describedby={d} onChange={mudar('modoEntrega')}>

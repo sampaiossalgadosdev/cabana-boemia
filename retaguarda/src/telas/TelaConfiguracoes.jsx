@@ -3,9 +3,10 @@ import { api } from '../lib/api.js';
 import { errosPorCampo, formatarWhatsapp } from '../lib/formatar.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { Campo, CampoDinheiro, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { textoDoAceiteDoTermo } from '../lib/hibrido.js';
 
 /** Nome do restaurante, WhatsApp (link de cancelamento do site), tempo estimado padrão, virada do dia e frete grátis. */
-export function TelaConfiguracoes() {
+export function TelaConfiguracoes({ usuario }) {
   const carga = useCarregar(() => api.config.obter());
   return (
     <>
@@ -16,9 +17,54 @@ export function TelaConfiguracoes() {
         </div>
       </div>
       <EstadoCarga carga={carga}>{({ config }) => <FormConfig config={config} aoSalvar={carga.recarregar} />}</EstadoCarga>
+      <TermoHibrido usuario={usuario} />
       <RetiradaNoBalcao />
       <SalaoPeloCelular />
     </>
+  );
+}
+
+/**
+ * Modo HÍBRIDO: o termo que o dono aceita antes de a loja chamar o entregador do Taaki pelo PDV
+ * (grava quem, quando e a versão). Só aparece na loja híbrida; o ADMIN lê, mas quem aceita é o dono.
+ */
+function TermoHibrido({ usuario }) {
+  const carga = useCarregar(() => api.hibrido.termo());
+  const avisar = useAvisar();
+  const [salvando, setSalvando] = useState(false);
+  if (!carga.dados?.modoHibrido) return null;
+  const { texto, versao, aceito } = carga.dados;
+  async function aceitar() {
+    setSalvando(true);
+    try {
+      await api.hibrido.aceitar(versao);
+      avisar('Termo do modo híbrido aceito. O PDV já pode chamar o entregador do Taaki.');
+      await carga.recarregar();
+    } catch (err) {
+      avisar(err.message, 'erro');
+      await carga.recarregar();
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <section className="cartao">
+      <h2 className="cartao__titulo">Termo do modo híbrido (entregador do Taaki chamado pela loja)</h2>
+      {texto.map((p) => (
+        <p key={p} className="pagina__sub">
+          {p}
+        </p>
+      ))}
+      {aceito && <p className={aceito.atual ? 'suave' : 'campo__erro'}>{textoDoAceiteDoTermo(aceito)}</p>}
+      {!aceito?.atual &&
+        (usuario?.papel === 'DONO' ? (
+          <button type="button" className="botao botao--primario" disabled={salvando} onClick={aceitar}>
+            {salvando ? 'Salvando…' : 'Li e aceito o termo'}
+          </button>
+        ) : (
+          <p className="suave">Só o dono da loja aceita o termo. Até lá, o PDV não chama o entregador do Taaki.</p>
+        ))}
+    </section>
   );
 }
 

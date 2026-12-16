@@ -137,6 +137,8 @@ model Loja {
   freteGratisAtivo          Boolean          @default(false)
   freteGratisMinimoCentavos Int? // frete grátis a partir deste subtotal (centavos); CHECK: ligado exige > 0
   freteGratisWhatsapp       Boolean          @default(true) // frete grátis vale também no delivery lançado pelo PDV
+  /// O frete grátis da loja vale também nas entradas de outra cidade (ADMIN; padrão: não vale).
+  freteGratisOutraCidade    Boolean          @default(false)
   /// Pino da loja (origem da distância até o cliente). Os dois ou nenhum (CHECK).
   latitude                  Float?
   longitude                 Float?
@@ -398,6 +400,10 @@ model Bairro {
   id    Int     @id @default(autoincrement())
   nome  String  @unique
   ativo Boolean @default(true)
+  /// Entrada provisória de OUTRA CIDADE (ex.: "Ribeirão do Pinhal"), até o lote de cidades: o cliente
+  /// vê o nome com "(informe o bairro no complemento)", a loja híbrida aceita só pagamento pelo app,
+  /// o frete grátis da loja não vale (opção da loja) e vale o desconto no frete. ADMIN marca.
+  outraCidade Boolean @default(false)
 
   enderecos Endereco[]
   areas     AreaEntrega[]
@@ -832,6 +838,12 @@ model Pedido {
   cupomLancamentoCentavos        Int?
   cupomPercentual                Int?
   cupomTetoCentavos              Int?
+  /// Desconto no frete de outra cidade (pago pelo Taaki): o valor tirado da taxa (a cobrada já está
+  /// sem ele; `taxaEntregaCheiaCentavos` é a de antes), qual compra do telefone foi (1ª, 2ª…) e de
+  /// quantas. CHECK: os três juntos.
+  descontoFreteCentavos          Int?
+  descontoFreteCompra            Int?
+  descontoFreteCompras           Int?
   /// Algum item de categoria de bebida alcoólica (todos os canais): o PDV, o cupom e o entregador
   /// avisam para conferir o documento na entrega.
   temBebidaAlcoolica             Boolean                @default(false)
@@ -855,6 +867,7 @@ model Pedido {
   lancamentos           LancamentoLoja[]
   usoCampanha           UsoCampanhaFreteGratis?
   usoCupom              UsoCupomLancamento?
+  usoDescontoFrete      UsoDescontoFrete?
   alertas               AlertaPlataforma[]
   chamado               ChamadoEntrega?
   lancamentosEntregador LancamentoEntregador[]
@@ -1558,6 +1571,7 @@ enum TipoLancamentoLoja {
   CREDITO_CAMPANHA // crédito da loja: taxa da área na campanha em loja PROPRIO
   CREDITO_PERDA_ENTREGA // crédito da loja: produtos perdidos/derrubados pelo entregador do Taaki (negativo)
   CREDITO_TAXA_ENTREGA_LOJA // crédito da loja: taxa paga online de pedido que a loja entregou (negativo)
+  CREDITO_DESCONTO_FRETE // crédito da loja: desconto no frete de outra cidade pago pelo Taaki (negativo)
   AJUSTE_MANUAL
   ESTORNO // desfaz um lançamento (lançamento nunca se apaga nem se altera)
 }
@@ -1738,6 +1752,20 @@ model UsoCampanhaFreteGratis {
 /// Cupom de lançamento (Etapa 5 dos entregadores): uma linha por pedido que usou o cupom. Uma vez
 /// por telefone (só o HMAC, como a campanha: sobrevive à exclusão da conta) e uma vez por conta.
 /// Criada na criação do pedido; apagada no cancelamento e na expiração (o cupom volta).
+/// Desconto no frete de outra cidade: um uso por pedido, contado pelo HMAC do telefone (até N
+/// compras; o mesmo telefone pode ter vários). Cancelado, recusado, expirado ou "cliente não
+/// atendeu" apaga a linha (a compra volta a contar).
+model UsoDescontoFrete {
+  id           Int      @id @default(autoincrement())
+  telefoneHash String   @db.VarChar(64)
+  pedidoId     Int      @unique
+  criadoEm     DateTime @default(now())
+
+  pedido Pedido @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+
+  @@index([telefoneHash])
+}
+
 model UsoCupomLancamento {
   id           Int      @id @default(autoincrement())
   telefoneHash String   @unique @db.VarChar(64)
@@ -1974,6 +2002,11 @@ model ConfiguracaoPlataforma {
   exigirTelefoneVerificado    Boolean   @default(false)
   /// Anúncio em tela cheia depois do pedido: segundos até o X ficar clicável (1 a 15, CHECK).
   anuncioTelaCheiaSegundos    Int       @default(3)
+  /// Desconto no frete para outra cidade (pago pelo Taaki): ligado, valor (1 a 10000 centavos) e
+  /// quantas compras por telefone (1 a 20). Só app, só entrada de outra cidade. CHECKs na migration.
+  descontoFreteAtivo          Boolean   @default(false)
+  descontoFreteCentavos       Int       @default(500)
+  descontoFreteCompras        Int       @default(2)
   atualizadoEm                DateTime  @updatedAt
 }
 

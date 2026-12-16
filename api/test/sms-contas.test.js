@@ -12,7 +12,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { semBancoDeTeste, resetarBancoDeTeste, criarBairro, raizApi } from './helpers/banco.js';
-import { comRevisor, criarVerificadorTelefone, lerRevisor, problemasNoVerificador } from '../src/lib/verificadorTelefone.js';
+import { comRevisor, criarVerificadorTelefone, lerRevisores, problemasNoVerificador } from '../src/lib/verificadorTelefone.js';
 import { URL_ENVIO_COMTELE, criarEnviadorComtele, lerRotaComtele } from '../src/lib/comtele.js';
 import { comteleSemRota } from '../src/lib/verificadorTelefone.js';
 
@@ -86,9 +86,9 @@ test('configuração: comtele exige a chave e o segredo; limites e revisor confe
   }
   assert.equal(comteleSemRota({ PHONE_VERIFIER: 'test' }), false);
 
-  assert.deepEqual(lerRevisor('+5543999990009:123456').revisor, { telefone: '+5543999990009', codigo: '123456' });
-  assert.match(lerRevisor('+5543999990009:123456,+5543999990008:111111').problema, /um número só/);
-  assert.match(problemasNoVerificador({ PHONE_REVISOR: '43999990009:123456' })[0], /PHONE_REVISOR/);
+  // PHONE_REVISOR: lista e formatos em test/revisor-lista.test.js. Mal formatado nunca derruba a API.
+  assert.deepEqual([...lerRevisores('+5543999990009:123456').revisores], [['+5543999990009', '123456']]);
+  assert.deepEqual(problemasNoVerificador({ PHONE_REVISOR: '43999990009:123456' }), []);
   assert.deepEqual(problemasNoVerificador({ PHONE_REVISOR: '+5543999990009:123456' }), []);
 });
 

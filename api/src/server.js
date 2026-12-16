@@ -6,7 +6,7 @@ import { problemasNosSegredos } from './lib/tokens.js';
 import { credenciaisApple } from './lib/apple.js';
 import { emailDoTitular } from './lib/controlador.js';
 import { lerHostsTaaki, origensPermitidas } from './lib/dominios.js';
-import { comteleSemRota, ehProducao, lerRevisor, limitesSms, problemasNoVerificador } from './lib/verificadorTelefone.js';
+import { comteleSemRota, ehProducao, lerRevisores, limitesSms, problemasNoVerificador } from './lib/verificadorTelefone.js';
 import { lerRotaComtele } from './lib/comtele.js';
 import { campanhaAtivada, campanhaLigada, problemaNoSegredo, problemasNaCampanha, problemasNoPagamentoOnline } from './lib/pagamentoOnline.js';
 import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
@@ -67,8 +67,12 @@ if ((process.env.PHONE_VERIFIER ?? '').trim() === 'test') {
   const { hora, dia } = limitesSms();
   console.log(`Login com celular: SMS pela Comtele, rota ${lerRotaComtele(process.env.COMTELE_ROTA)} (limite global de ${hora} por hora e ${dia} por dia).`);
 }
-if (lerRevisor(process.env.PHONE_REVISOR).revisor) {
-  console.log('Login com celular: número do revisor das lojas (PHONE_REVISOR) ativo, sem SMS.');
+{
+  // Só a quantidade e o que ficou de fora: nunca o número nem o código.
+  const { revisores, avisos } = lerRevisores(process.env.PHONE_REVISOR);
+  for (const aviso of avisos) console.warn(`Aviso: ${aviso}.`);
+  if (revisores.size === 1) console.log('Login com celular: 1 número do revisor das lojas (PHONE_REVISOR) ativo, sem SMS.');
+  if (revisores.size > 1) console.log(`Login com celular: ${revisores.size} números do revisor das lojas (PHONE_REVISOR) ativos, sem SMS.`);
 }
 
 if (!process.env.GOOGLE_CLIENT_ID) {

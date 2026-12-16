@@ -151,15 +151,16 @@ export function criarClienteController(
   relogio = () => new Date(),
 ) {
   /**
-   * Número do revisor das lojas de apps (PHONE_REVISOR): só serve à conta de demonstração. Não pode
-   * ser ligado a outra conta (não une nem toma contas) e a conta dele só pede em loja escondida
-   * (auditoria de segurança, 14/12/2026).
+   * Números do revisor das lojas de apps (PHONE_REVISOR, um ou vários): cada um só serve à conta de
+   * demonstração dele. Não pode ser ligado a outra conta (não une nem toma contas) e a conta dele só
+   * pede em loja escondida (auditoria de segurança, 14/12/2026).
    */
-  const ehRevisor = (tel) => Boolean(verificadorTelefone?.numeroDoRevisor) && tel === verificadorTelefone.numeroDoRevisor;
+  const numerosDoRevisor = verificadorTelefone?.numerosDoRevisor ?? [];
+  const ehRevisor = (tel) => numerosDoRevisor.includes(tel);
   const numeroReservado = () =>
     new ErroHttp(422, 'Este número é reservado e não pode ser ligado a uma conta.', { codigo: 'NUMERO_RESERVADO' });
   const conferirDemonstracao = async (cliente, lojaId) => {
-    if (!clienteService.ehContaDeDemonstracao(cliente, verificadorTelefone?.numeroDoRevisor)) return;
+    if (!clienteService.ehContaDeDemonstracao(cliente, numerosDoRevisor)) return;
     await clienteService.garantirLojaDeDemonstracao(lojaId);
   };
 

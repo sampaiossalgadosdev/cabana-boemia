@@ -2,7 +2,7 @@
 
 Passo a passo de build, envio, versão e dos formulários de privacidade das lojas. O login (Google Cloud, Apple, chaves) está em [`CONFIGURACAO_LOGIN.md`](CONFIGURACAO_LOGIN.md) e o mapa (chaves do Google Maps) em [`CONFIGURACAO_MAPAS.md`](CONFIGURACAO_MAPAS.md); faça os dois antes do envio.
 
-> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 1.0.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios** e, desde 2026-12-04, as **fotos do Agora** postadas pelo dono da loja, as **denúncias** dessas fotos e as **contas de parceiro**). A política e os termos com o Agora estão publicados desde **4 de dezembro de 2026** (`DOCUMENTOS_APP.versao` `2026-12-04`: todo cliente aceita de novo no app); a revisão jurídica do texto inteiro continua pendente. Se o app passar a coletar outra coisa (notificações, analytics, SDK de anúncio, localização em segundo plano), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
+> As respostas de privacidade abaixo são um **rascunho baseado no que o código coleta hoje** (versão 1.0.0, versionCode 5: inclui a **localização precisa** do pino do endereço e, desde 2026-12-03, as **contagens dos anúncios** e, desde 2026-12-04, as **fotos do Agora** postadas pelo dono da loja, as **denúncias** dessas fotos e as **contas de parceiro**). A política e os termos com o Agora estão publicados desde **4 de dezembro de 2026** (`DOCUMENTOS_APP.versao` `2026-12-04`: todo cliente aceita de novo no app); a revisão jurídica do texto inteiro continua pendente. As respostas do Google Play (seção 4) foram conferidas de novo contra o código em **16 de dezembro de 2026**, para a versão 1.0.0. Se o app passar a coletar outra coisa (analytics, SDK de anúncio, localização em segundo plano, envio de marketing), refaça os dois formulários **e** a política de privacidade (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
 
 ## 1. Versão (regra)
 
@@ -79,63 +79,116 @@ npx eas-cli@latest submit -p ios --latest
 
 O EAS pede o login da Apple (ou uma chave da App Store Connect API) e cria o app na App Store Connect se ainda não existir (`br.com.taaki.app`). O build cai no TestFlight; a revisão é pedida na App Store Connect.
 
-## 4. Google Play › Segurança dos dados (rascunho)
+## 4. Google Play Console (versão 1.0.0, versionCode 5)
+
+Respostas conferidas contra o código em **2026-12-16**, para preencher **de novo** (não é preciso manter o que foi declarado no versionCode 4). Decisões do dono nesta revisão:
+
+- **E-mail opcional** (quem entra pelo celular e paga na entrega não informa e-mail).
+- **Mercado Pago declarado como compartilhamento**, por cautela (finalidade: funcionalidade do app, o pagamento), embora seja o processador do pagamento.
+- **Nenhum dado com a finalidade "Publicidade ou marketing"** por enquanto: o interruptor de Perfil › Comunicações existe, mas nada é enviado. Quando os lembretes forem implementados, refazer o formulário (o mesmo critério usado na Apple).
+- **Interações no app só com "Análise".**
+- **Localização declarada mesmo com o build sem a chave do Maps** (sem a chave o app não mostra o mapa e não pede a localização; fica declarada para não refazer o formulário quando a chave entrar).
+
+Mudou o que o app coleta (analytics, SDK de anúncio, localização em segundo plano, envio de marketing): refazer este formulário, o da Apple (seção 5) e a política (`/privacidade-app`, versão nova em `api/src/lib/controlador.js › DOCUMENTOS_APP`).
+
+### 4.1 Segurança dos dados
 
 **Visão geral**
 
-| Pergunta | Resposta |
-|---|---|
-| O app coleta ou compartilha dados do usuário? | Sim |
-| Todos os dados são criptografados em trânsito? | Sim (só HTTPS) |
-| Oferece um jeito de pedir a exclusão dos dados? | Sim: no app (Perfil › Excluir minha conta) e em `https://api.taakidelivery.com.br/excluir-conta` |
-| O app contém anúncios? (pergunta separada, em "Anúncios") | **Sim**: carrossel "Patrocinado" no Início e tela cheia depois do pedido. Sem SDK de anúncio, sem ID de publicidade, igual para todos |
+- O app coleta ou compartilha algum dos tipos de dados do usuário? **Sim.**
+- Todos os dados coletados são criptografados em trânsito? **Sim** (o app só fala com `https://api.taakidelivery.com.br`; não há tráfego sem criptografia).
+- Você oferece uma forma de os usuários pedirem a exclusão dos dados? **Sim.**
+- Contas: o app permite criar conta? **Sim.** Formas de login: **OAuth** (Google) e **número de telefone** (código por SMS); as contas de parceiro (dono de loja e entregador) entram com **e-mail e senha** e são criadas pela equipe do Taaki, não pelo app.
+- Link para pedir a exclusão da conta: `https://api.taakidelivery.com.br/excluir-conta` (dentro do app: Perfil › Excluir minha conta; no login de parceiro: "Pedir exclusão da conta").
+- Exclusão de parte dos dados sem excluir a conta: **Sim** (endereços, telefone e as comunicações pelo Perfil; o resto pelo formulário de `/excluir-conta`).
 
-**Tipos de dados**
+**Tipos de dados** (em todos: processado de forma temporária = **Não**)
 
-| Tipo (categoria do Play) | Coletado | Compartilhado | Obrigatório? | Finalidades |
-|---|---|---|---|---|
-| Informações pessoais › Nome | Sim | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app; Gerenciamento da conta; Publicidade ou marketing* |
-| Informações pessoais › Endereço de e-mail | Sim | Não | Obrigatório | Gerenciamento da conta; Publicidade ou marketing* |
-| Informações pessoais › IDs do usuário | Sim (id da conta, id do Google/Apple) | Não | Obrigatório | Gerenciamento da conta; Prevenção de fraude e segurança |
-| Informações pessoais › Endereço | Sim | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app |
-| Local › Local aproximado | Sim (mesmo pino, quando a pessoa escolhe "aproximada" no Android 12+) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
-| Local › Local exato | Sim (pino do endereço: busca, toque/arrasto no mapa ou "Usar minha localização", só ao tocar e com o app aberto) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
-| Informações pessoais › Número de telefone | Sim | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app; Publicidade ou marketing* |
-| Informações financeiras › Histórico de compras | Sim (pedidos: itens, valores, forma de pagamento) | Sim (a loja do pedido) | Obrigatório | Funcionalidade do app |
-| Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário | Sim (observações do item e do pedido; a denúncia de uma foto do Agora: motivo e texto opcional, **sem** quem denunciou) | Sim (a loja do pedido) | Opcional | Funcionalidade do app |
-| Fotos e vídeos › Fotos | Sim (desde o lote do login de parceiro: **só do dono da loja**, as fotos que ele posta no Agora pela área da loja; 24 h no ar, guardadas 30 dias se denunciadas ou removidas) | Não (aparecem para os clientes dentro do app, não vão a terceiros) | Opcional | Funcionalidade do app |
-| Atividade no app › Interações no app | Sim (desde 2026-12-03: quantas vezes cada anúncio apareceu por 1 s ou mais e foi tocado, **só contagens somadas** por anúncio, dia e local, sem conta, aparelho, IP nem localização) | Não (o anunciante recebe só os números somados, que não são dado de ninguém) | Obrigatório (contado sozinho; não há como desligar) | Publicidade ou marketing (medir o desempenho dos anúncios); Análise |
+- **Informações pessoais › Nome**: coletado; **compartilhado** (a loja e o entregador do pedido); **obrigatório**; finalidades: Funcionalidade do app, Gerenciamento da conta.
+- **Informações pessoais › Endereço de e-mail**: coletado; **compartilhado** (Mercado Pago, no pagamento pelo app); **opcional**; finalidades da coleta: Funcionalidade do app, Gerenciamento da conta; finalidade do compartilhamento: Funcionalidade do app.
+- **Informações pessoais › IDs do usuário**: coletado (id da conta e o id do Google ou da Apple); não compartilhado; **obrigatório**; finalidades: Gerenciamento da conta, Prevenção de fraudes, segurança e conformidade.
+- **Informações pessoais › Endereço**: coletado; **compartilhado** (a loja e o entregador do pedido); **obrigatório**; finalidade: Funcionalidade do app.
+- **Informações pessoais › Número de telefone**: coletado; **compartilhado** (a loja e o entregador do pedido); **obrigatório**; finalidades: Funcionalidade do app, Gerenciamento da conta, Prevenção de fraudes, segurança e conformidade (a verificação por SMS).
+- **Informações pessoais › Outras informações**: coletado (a declaração "tenho 18 anos ou mais", com data e hora, nos pedidos com bebida alcoólica); não compartilhado; **opcional**; finalidades: Funcionalidade do app, Prevenção de fraudes, segurança e conformidade.
+- **Informações financeiras › Histórico de compras**: coletado (itens, valores, forma de pagamento); **compartilhado** (a loja do pedido; o Mercado Pago recebe o valor, o número do pedido e o nome da loja quando o pagamento é pelo app); **obrigatório**; finalidade: Funcionalidade do app.
+- **Local › Local exato**: coletado (o pino do endereço: busca, toque ou arrasto no mapa, ou "Usar minha localização", só ao tocar e com o app aberto); **compartilhado** (a loja do pedido); **opcional**; finalidade: Funcionalidade do app.
+- **Local › Local aproximado**: as mesmas respostas do local exato (no Android 12+ a pessoa pode escolher "aproximada" no pedido de permissão e essa posição vira o pino).
+- **Fotos e vídeos › Fotos**: coletado (**só do dono da loja**: as fotos que ele posta no Agora); não compartilhado (aparecem aos clientes dentro do app); **opcional**; finalidade: Funcionalidade do app.
+- **Mensagens › Outro conteúdo gerado pelo usuário**: coletado (observações do item e do pedido; a denúncia de uma foto do Agora, com motivo e texto opcional, sem quem denunciou); **compartilhado** (as observações vão à loja do pedido); **opcional**; finalidade: Funcionalidade do app.
+- **Atividade no app › Interações no app**: coletado (quantas vezes cada anúncio apareceu por 1 s ou mais e foi tocado, e quantas vezes cada foto do Agora foi vista; **só contagens somadas**, sem conta, aparelho, IP nem localização); não compartilhado (o anunciante e o dono da loja veem só os números somados); **obrigatório** (contado sozinho); finalidade: **Análise**.
+- **IDs do dispositivo ou outros IDs**: coletado (o identificador de notificação do aparelho, do cliente que permitiu notificações e do entregador); não compartilhado (Expo e Firebase só entregam a notificação: prestadores de serviço); **opcional**; finalidade: Funcionalidade do app.
 
-\* Só para quem ligou **Perfil › Comunicações** (opcional, desligado por padrão). Hoje o app não envia mensagens de marketing; deixe marcado para não precisar refazer o formulário quando enviar.
+**Não coletados** (não marcar): informações de pagamento (o cartão é digitado no Mercado Pago, fora do app), localização em segundo plano, contatos, agenda, mensagens (não há chat), áudio, vídeos, arquivos, saúde e condicionamento físico, histórico de navegação, buscas, diagnósticos e falhas (não há Crashlytics nem analytics), ID de publicidade, outras ações no app. Os dados de cadastro do entregador (CNH, chave Pix, data de nascimento) **não entram**: são cadastrados pela equipe na retaguarda web, não pelo app.
 
-Observações para decidir com calma:
+**Com quem os dados vão** (para responder às perguntas do Google, se houver):
 
-- **"Compartilhado" com a loja**: o Play não conta como compartilhamento o que vai a um terceiro por ação do usuário quando ele espera isso (fazer o pedido numa loja). Mesmo assim, o rascunho marca "compartilhado" para nome, telefone, endereço, compras e observações: é a opção conservadora (declarar a mais não gera problema; declarar a menos, sim).
-- **Endereço IP e data/hora** (registros de acesso do Marco Civil, guardados 6 meses): o Play não tem um tipo "endereço IP". Como o app **não** deduz localização pelo IP, não marque "Localização aproximada". Se o Google questionar, a finalidade é "Prevenção de fraude, segurança e conformidade".
-- **Localização** (versionCode 5): marque **Local exato**, coletado, **opcional** (o endereço funciona sem pino), finalidade **Funcionalidade do app**. Marque também **Local aproximado** com as mesmas respostas: no Android 12+ a pessoa pode escolher "aproximada" no pedido de permissão e essa posição vira o pino (opção conservadora, como a do "compartilhado"). Na pergunta sobre localização em segundo plano: **não** (o app bloqueia `ACCESS_BACKGROUND_LOCATION`). O Google Maps Platform recebe o texto do endereço e as posições como **prestador de serviço** (processa em nome do app), o que o Play não conta como compartilhamento.
-- **Não coletados**: localização em segundo plano, contatos, fotos do cliente (só o dono da loja envia fotos, no Agora), arquivos, áudio, saúde, dados de cartão, identificadores do aparelho/ID de publicidade, histórico de navegação, diagnósticos/falhas (não há Crashlytics nem analytics), outras atividades no app (telas visitadas, buscas).
-- **Métricas dos anúncios** (2026-12-03): o app manda à API só "anúncio X, dia Y, carrossel ou tela cheia: N exibições, M cliques", em lote. O servidor não guarda nada de quem mandou (nem a conta, nem o IP; o IP só passa pelo limite de envios na memória). Mesmo assim, o rascunho declara **Interações no app** como coletado: é a opção conservadora (os números saem do aparelho), como a do "compartilhado" com a loja. Se o Google aceitar que dados agregados e anônimos não precisam ser declarados, dá para tirar; declarar a mais não gera problema.
-- **Login com Google/Apple**: os provedores recebem só o pedido de login; não é compartilhamento pelo app.
-- **Fotos do Agora** (2026-12-04): marque **Fotos e vídeos › Fotos** como coletado, **opcional** (só quem é dono de loja posta, e só se quiser), finalidade **Funcionalidade do app**, **não** compartilhado (as fotos aparecem para os clientes dentro do próprio app; não vão a terceiros). A foto é reduzida e recomprimida no aparelho, então a localização e os dados da câmera (EXIF) não chegam ao servidor: **não** marque localização por causa das fotos. Guarda: 24 h no ar; denunciada ou removida, até 30 dias depois de sair do ar; sem denúncia, apagada ao sair do ar.
-- **Denúncias** (2026-12-04): o motivo e o texto opcional (até 300 caracteres) entram em **Mensagens/Conteúdo › Outro conteúdo gerado pelo usuário** (já na tabela). Não guardamos quem denunciou (nem conta, nem aparelho, nem IP), então não é dado vinculado a ninguém; o texto livre pode conter algo que a pessoa escreveu, por isso fica declarado.
-- **Contas de parceiro** (dono de loja e entregador, 2026-12-04): nome e e-mail já estão em **Informações pessoais › Nome** e **Endereço de e-mail**; a senha não é um tipo de dado do Play (credencial de login, guardada só cifrada). O entregador também tem o telefone e o token de notificação do aparelho (para o chamado): o telefone já está declarado; o token de push é identificador do app para entregar a notificação, não do aparelho para publicidade, e não precisa de linha própria (se o Google pedir, **IDs do aparelho ou outros IDs**, Funcionalidade do app, não compartilhado).
-- **Câmera e galeria** (Agora): o Play não pergunta sobre a permissão de câmera no formulário de dados, mas a ficha deve citar que o dono da loja pode postar fotos (texto da seção 6). A galeria usa o seletor do sistema (sem permissão de fotos no Android 13+).
+- **Lojas e entregadores**: recebem nome, telefone, endereço (com o pino), itens e observações do pedido que o próprio usuário fez. A Play não conta como compartilhamento o envio iniciado pelo usuário quando ele espera isso; fica declarado como compartilhado por cautela.
+- **Mercado Pago**: e-mail, valor, número do pedido e nome da loja no pagamento pelo app. É o processador do pagamento; declarado como compartilhado por decisão do dono.
+- **Prestadores de serviço** (a Play não conta como compartilhamento): Comtele (o celular e o texto do SMS do código), Expo e Firebase/Google (o identificador de notificação e o texto do aviso), Google Maps Platform (o texto do endereço e as posições para a distância), Railway (hospedagem nos Estados Unidos).
+- **Google e Apple**: só o login que a pessoa escolhe.
+- **Anunciantes**: só números somados, que não são dado de ninguém.
+- **Endereço IP e data/hora** (registros de acesso do Marco Civil, 6 meses): a Play não tem um tipo "endereço IP"; o app não deduz localização pelo IP. Se o Google perguntar, a finalidade é "Prevenção de fraudes, segurança e conformidade".
+- A senha das contas de parceiro é credencial de login (guardada só cifrada), não um tipo de dado do formulário.
 
-**Outros formulários do Play Console**
+### 4.2 Classificação de conteúdo (questionário IARC)
 
-- **Público-alvo**: 18 anos ou mais (a política diz que o app é para maiores de 18). Não marque faixas infantis: o app não é para crianças e os anúncios não podem ser dirigidos a elas (declaração obrigatória no cadastro do anúncio).
-- **Anúncios**: "Sim, meu app contém anúncios".
-- **Classificação de conteúdo** (questionário IARC): categoria "Todos os outros tipos de app"; sem violência, sexo, linguagem, drogas; **sem** compras no app (o pagamento é na entrega); usuários **não** interagem entre si; compartilha dados com terceiros (a loja) = sim; anúncios = sim.
-- **Acesso ao app**: as telas de pedido exigem login. Crie uma conta Google de teste para o revisor, ou explique: "O cardápio de todas as lojas abre sem login. Para pedir, toque em Continuar com Google".
-- **Contas de demonstração (login de parceiro, decisão do dono 2026-12-03)**: informar nas instruções de acesso do Play e nas "Informações para a revisão" da Apple:
-  - **Cliente**: o número do `PHONE_REVISOR` com o código fixo (Perfil › Entrar com celular).
-  - **Dono de loja**: e-mail e senha do dono da **loja escondida dos revisores** (Lojas › "Escondida da vitrine": não aparece na vitrine; criar a loja, o dono e um cardápio pequeno pela retaguarda). Caminho: Perfil › "Sou parceiro (loja ou entregador)". Mostra o Início com o relatório do dia, os Pedidos (só leitura) e o "+" do Agora.
-  - **Entregador**: um entregador de demonstração (retaguarda › Entregadores), pelo mesmo "Sou parceiro".
-  - Nunca a conta do ADMIN.
-- **Bebida alcoólica (desde 2026-12-13)**: as lojas podem vender bebida alcoólica pelo app (categoria marcada "+18" na retaguarda). No questionário IARC, responder **sim** em "o app permite comprar/encomendar álcool" (ou "refere-se a álcool"): a classificação sobe (no Brasil, em geral 18 anos). Medidas a citar: o app pergunta "Você tem 18 anos ou mais?" antes do primeiro pedido com bebida alcoólica, o pedido grava a declaração e o entregador/a loja conferem documento com foto na entrega. Conferir também a política do Google Play para "Bebidas alcoólicas" (vendas de álcool são permitidas onde a lei permite, com restrição de idade).
-- **Conteúdo gerado pelo usuário (Agora)**: no questionário de classificação, "os usuários compartilham conteúdo" = **sim** (as lojas postam fotos que os clientes veem). Medidas a citar: o cliente denuncia cada foto (motivo e texto), a denúncia vira alerta para a equipe do Taaki, que remove com motivo; a loja que abusa tem o dono desativado (retaguarda › Lojas) e a loja inativada. Contas de loja não se criam pelo app: só a equipe do Taaki cria.
-- **Política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`. (A ficha atual da Play Console ainda pode estar com os links de `cabana.managerpix.com.br`: trocar política e exclusão de conta pelos do domínio do Taaki.)
-- **App de serviços financeiros / saúde / governo / notícias**: não.
+- E-mail de contato: o mesmo do `CONTATO_TITULAR_EMAIL`.
+- Categoria: **Todos os outros tipos de app** (não é jogo, rede social nem app de notícias ou educação).
+- Violência, medo, sexualidade, nudez, linguagem imprópria, humor grosseiro: **Não**.
+- Apostas ou jogos de azar (simulados ou com dinheiro): **Não**.
+- Substâncias controladas: **Sim para álcool** (o app mostra e permite encomendar bebida alcoólica das lojas, só para maiores de 18; tabaco e drogas: **Não**).
+- Os usuários podem interagir ou trocar conteúdo? **Sim**: as lojas publicam fotos no Agora que os clientes veem. Não há chat nem mensagens entre usuários. Moderação a citar, se pedirem: denúncia em cada foto, alerta para a equipe do Taaki, remoção com motivo, contas de loja criadas só pela equipe e desativáveis.
+- O app compartilha a localização física atual do usuário com outros usuários? **Não** (a loja recebe o endereço de entrega escolhido, não a posição ao vivo).
+- O app permite comprar bens digitais? **Não** (só produtos físicos das lojas; o Pix e o cartão pelo Mercado Pago não são compras dentro do app).
+- Acesso irrestrito à internet (navegador dentro do app)? **Não** (links de anúncios e o pagamento abrem no navegador do sistema).
+- Resultado esperado: classificação mais alta por causa do álcool (no Brasil, em geral **18**).
+- Bebida alcoólica: a política do Google Play permite vender álcool onde a lei permite, com restrição de idade. Medidas: o app pergunta "Você tem 18 anos ou mais?" antes da primeira bebida alcoólica na sacola, o pedido grava a declaração e a loja ou o entregador conferem documento com foto na entrega.
+
+### 4.3 Público-alvo e conteúdo
+
+- Faixas etárias do público-alvo: **só "18 anos ou mais"**. A política de privacidade diz que o app é destinado a maiores de 18 (`/privacidade-app`); os termos dizem isso só para a bebida alcoólica.
+- O app pode atrair crianças sem querer? **Não.**
+- Os anúncios não podem ser dirigidos a crianças (declaração obrigatória no cadastro de cada anúncio, na retaguarda).
+
+### 4.4 Anúncios
+
+- O app contém anúncios? **Sim.** Carrossel "Patrocinado" no Início e uma tela cheia depois do envio do pedido, de lojas e anunciantes locais, servidos pela própria API do Taaki. Sem SDK de anúncio de terceiros, sem ID de publicidade e iguais para todos (não personalizados).
+
+### 4.5 ID de publicidade
+
+- O app usa o ID de publicidade? **Não.** A permissão `com.google.android.gms.permission.AD_ID` está bloqueada no `app.config.js` (`blockedPermissions`) e nenhuma biblioteca a usa.
+
+### 4.6 Acesso ao app (instruções para o revisor)
+
+Marcar **"Todas ou algumas funcionalidades estão restritas"** e preencher os valores entre colchetes. Antes de enviar, conferir em produção: a loja dos revisores ativa, **escondida da vitrine**, com horário o dia todo, área de entrega e **motoboy próprio** (com os entregadores do Taaki o pedido do revisor é recusado por falta de entregador); o `PHONE_REVISOR` preenchido no Railway; o entregador marcado como "Conta de demonstração". Nunca informar a conta do ADMIN.
+
+Português:
+
+> O cardápio das lojas abre sem login. Para fazer um pedido: Perfil › Entrar com celular › número [NÚMERO DO REVISOR] › código [CÓDIGO] (não é enviado SMS para este número). Com essa conta aparece no início a loja de demonstração "[NOME DA LOJA]", escondida para os outros usuários. Monte a sacola, escolha o pagamento em dinheiro na entrega e envie: nada é cobrado.
+> Dono de loja: Perfil › "Sou parceiro (loja ou entregador)" › e-mail [E-MAIL DO DONO] e senha [SENHA DO DONO]. Mostra o relatório do dia, os pedidos e o "+" para postar uma foto no Agora.
+> Entregador: o mesmo caminho › e-mail [E-MAIL DO ENTREGADOR] e senha [SENHA DO ENTREGADOR]. Dá para ficar online ou offline e ver o extrato; a conta de demonstração não recebe chamados reais.
+
+Inglês:
+
+> Store menus open without login. To place an order: Profile (Perfil) › "Entrar com celular" (sign in with phone) › number [REVIEWER NUMBER] › code [CODE] (no SMS is sent to this number). With this account a demo store "[STORE NAME]", hidden from other users, appears on the home screen. Add items to the bag, choose cash on delivery ("Dinheiro") and send: nothing is charged.
+> Store owner: Profile › "Sou parceiro (loja ou entregador)" (I'm a partner) › e-mail [OWNER E-MAIL] and password [OWNER PASSWORD]. It shows the daily report, the orders and the "+" to post a photo (Agora).
+> Courier: same path › e-mail [COURIER E-MAIL] and password [COURIER PASSWORD]. The courier can go online or offline and see the earnings; the demo account does not receive real delivery requests.
+
+### 4.7 Outras declarações do Console
+
+- **Recursos financeiros**: o app não oferece recursos financeiros (o pagamento dos pedidos é pelo Mercado Pago, da loja).
+- Apps de saúde, de governo e de notícias: **Não.**
+- **Permissões sensíveis**: o app **não** declara localização em segundo plano, SMS ou chamadas, acesso a todos os arquivos, fotos e vídeos (`READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO`: a galeria usa o seletor do sistema), alarme exato (`SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`) nem intent em tela cheia (`USE_FULL_SCREEN_INTENT`). Nenhuma dessas declarações deve aparecer.
+- **Serviço em primeiro plano**: só a `FOREGROUND_SERVICE` genérica (do WorkManager), sem tipo; o Console não deve pedir a declaração. Se pedir (por causa dos dois serviços de localização do expo-location, que o app não usa), não responder sem decidir: a correção é tirá-los do manifesto num build novo.
+- Permissões que o usuário vê: localização (só com o app em uso, "Usar minha localização"), câmera (só o dono da loja, no Agora) e notificações.
+
+### 4.8 Links do Console
+
+- Política de privacidade: `https://api.taakidelivery.com.br/privacidade-app`.
+- Exclusão de conta (Segurança dos dados): `https://api.taakidelivery.com.br/excluir-conta`.
+- Site da ficha: `https://taakidelivery.com.br`.
+- E-mail da ficha: o mesmo do `CONTATO_TITULAR_EMAIL`.
+- **Nenhum link pode usar `cabana.managerpix.com.br`**: o domínio está desativado de propósito e responde como link quebrado.
 
 ## 5. App Store › Privacidade do app (rótulos)
 
@@ -175,42 +228,50 @@ App Store Connect › App › Privacidade do app:
 
 ### Google Play
 
+Texto revisado em 2026-12-16: vale com o Pix e o cartão pelo app ligados ou não, sem citar outra plataforma (nada de iPhone nem Apple na ficha do Android) e sem nomear cidades além de Abatiá.
+
 **Nome do app** (até 30): `Taaki Delivery`
 
 Embaixo do ícone do celular aparece só **"Taaki"** (`name` do `app.config.js`).
 
 **Descrição curta** (até 80):
 
-> Comida, bebida e outros comércios de Abatiá e região. Pague na entrega.
+> Comida, bebida e outras lojas de Abatiá e região, entregues na sua casa.
 
 **Descrição completa** (até 4000):
 
-> O Taaki Delivery reúne os comércios de Abatiá e das cidades vizinhas num app só: restaurantes, lanchonetes, pizzarias, bebidas e outras lojas da região. Veja o cardápio de cada loja, monte sua sacola e receba em casa. O pagamento é feito na entrega, direto com a loja.
+> O Taaki Delivery reúne as lojas de Abatiá e região num app só: restaurantes, lanchonetes, pizzarias, bebidas e outros comércios. Veja o cardápio de cada loja, monte sua sacola e receba em casa ou retire no balcão, quando a loja oferecer.
 >
 > COMO FUNCIONA
 > • Escolha a loja: o início mostra quem está aberto agora e quando cada uma abre.
 > • Monte a sacola, com observação em cada item ("sem cebola", "bem gelada").
-> • Entre com sua conta Google (ou Apple, no iPhone) e informe seu celular.
-> • Escolha o endereço: o app mostra a taxa de entrega de cada loja para o seu bairro.
-> • Envie e acompanhe o número do pedido e a previsão de entrega.
+> • Entre com sua conta Google ou com o número do seu celular (você recebe um código por SMS).
+> • Escolha o endereço: o app mostra a taxa de entrega da loja para o seu bairro.
+> • Envie e acompanhe a situação do pedido na aba Pedidos.
+>
+> PAGAMENTO
+> Pague com Pix ou cartão pelo app, quando a loja aceitar, ou na entrega. O pagamento pelo app é feito pelo Mercado Pago: o app não guarda os dados do seu cartão.
+>
+> AGORA
+> As lojas publicam fotos do dia no Agora: novidades, pratos prontos e promoções. Toque no círculo em volta da logo da loja para ver.
 >
 > PRÁTICO
-> • Repita o último pedido com um toque.
+> • Repita um pedido anterior com um toque.
 > • Seus endereços ficam salvos para os próximos pedidos.
 > • Frete grátis quando a loja oferece, com o quanto falta aparecendo na sacola.
 > • Sem internet, o app mostra o último cardápio visto.
 >
-> PAGAMENTO NA ENTREGA
-> O app não pede dados de pagamento. Você paga a loja quando o pedido chega, numa das formas que ela aceita. Para cancelar, fale com a loja pelo WhatsApp: o link aparece na tela do pedido.
+> BEBIDAS ALCOÓLICAS
+> Vendidas só para maiores de 18 anos. A loja ou o entregador podem pedir um documento com foto na entrega.
 >
 > SEUS DADOS
-> A loja recebe só o necessário para preparar e entregar o seu pedido (nome, telefone, endereço e itens). Receber ofertas é opcional e pode ser desligado no Perfil. Você pode excluir sua conta pelo próprio app.
+> A loja recebe só o necessário para preparar e entregar o seu pedido (nome, telefone, endereço e itens). Você pode excluir sua conta pelo próprio app.
 >
 > Tem um comércio em Abatiá ou na região e quer entrar no app? Fale com a gente pelo contato da tela Sobre.
 
-**Imagens**: ícone 512×512 = `app/assets/loja/icone-play-512.png`; destaque 1024×500 = `app/assets/loja/destaque-play-1024x500.png` (com a logo nova, gerados a partir de `shared/assets/brand/taaki-logo.svg` por `npm run marca -w shared`; subir os dois à mão na Play Console). Capturas de tela do celular: pelo menos 2 (vitrine com o carrossel, cardápio de uma loja, sacola, pedido enviado), 1080×1920 ou parecido, tiradas num celular real ou no emulador.
+**Imagens**: ícone 512×512 = `app/assets/loja/icone-play-512.png`; destaque 1024×500 = `app/assets/loja/destaque-play-1024x500.png` (com a logo nova, gerados a partir de `shared/assets/brand/taaki-logo.svg` por `npm run marca -w shared`; subir os dois à mão na Play Console). Capturas de tela do celular: pelo menos 2 (vitrine com o carrossel, cardápio de uma loja, sacola, pedido enviado), 1080×1920 ou parecido, tiradas num celular real ou no emulador, **sem** a tela de login da Apple.
 
-**Categoria**: Comidas e bebidas. **E-mail de contato**: o mesmo do `CONTATO_TITULAR_EMAIL`.
+**Categoria**: Comidas e bebidas. **E-mail de contato**: o mesmo do `CONTATO_TITULAR_EMAIL`. **Site**: `https://taakidelivery.com.br`. **Política de privacidade**: `https://api.taakidelivery.com.br/privacidade-app`.
 
 ### App Store
 

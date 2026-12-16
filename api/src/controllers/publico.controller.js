@@ -46,7 +46,7 @@ export function criarLimitadorMetricas({ limite = 30, janelaMs = 10 * 60 * 1000 
 }
 
 /** @param {() => Date} relogio injetável para testes */
-export function criarPublicoController(relogio = () => new Date(), { emailTitular = emailDoTitular(), numeroDoRevisor = null } = {}) {
+export function criarPublicoController(relogio = () => new Date(), { emailTitular = emailDoTitular(), numerosDoRevisor = [] } = {}) {
   /** Imagem guardada no banco: cada envio é outro id, então o cache é de 1 ano. */
   const enviarImagem = (res, img) => {
     res.set({
@@ -71,7 +71,7 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
       let comEscondidas = false;
       if (authorization) {
         res.set('Cache-Control', 'private, no-store');
-        comEscondidas = ehContaDeDemonstracao(await clienteOpcional(authorization), numeroDoRevisor);
+        comEscondidas = ehContaDeDemonstracao(await clienteOpcional(authorization), numerosDoRevisor);
       }
       res.json({ lojas: await lojaService.listarPublicas(relogio(), { comEscondidas }) });
     },

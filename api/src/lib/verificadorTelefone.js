@@ -25,9 +25,9 @@ import { LIMITE_DIA_PADRAO, LIMITE_HORA_PADRAO, criarVerificadorSms } from '../s
  *                   painel novo) não tem padrão: sem ela a API sobe com um aviso no log e o SMS
  *                   fica desligado (o PHONE_REVISOR continua valendo).
  *
- * PHONE_REVISOR ("+55DDD9XXXXXXXX:123456", um número só) vale com QUALQUER verificador (inclusive
- * desligado): o revisor do Google Play e da Apple entra com esse número e esse código, sem SMS.
- * Só aquele número; os limites de tentativas das rotas valem para ele também.
+ * PHONE_REVISOR ("+55DDD9XXXXXXXX:123456", ou vários pares separados por ";": um para a Apple, outro
+ * para o Google) vale com QUALQUER verificador (inclusive desligado): cada revisor entra com o número
+ * e o código dele, sem SMS. Só aqueles números; os limites de tentativas das rotas valem para eles também.
  */
 
 export const VERIFICADORES = ['test', 'comtele'];
@@ -72,17 +72,34 @@ export function lerNumerosDeTeste(texto = '') {
 export const testeLiberadoEmProducao = (env = process.env) => (env.PHONE_TEST_EM_PRODUCAO ?? '').trim().toLowerCase() === 'sim';
 
 /**
- * PHONE_REVISOR = "+5543999990009:123456" (um número só).
- * @returns {{ revisor: { telefone: string, codigo: string } | null, problema: string | null }}
+ * PHONE_REVISOR = "+5543999990009:123456" (um número) ou "+5543999990009:123456;+5543999990008:654321"
+ * (vários: ";" entre os pares, espaços em volta ignorados; "," também separa, como no PHONE_TEST_NUMBERS).
+ * Par mal formatado ou número repetido fica de fora e vira um aviso SEM o número nem o código (vai para o
+ * log de início); os pares válidos continuam valendo. Nunca derruba a API e nunca libera número sem código.
+ * @returns {{ revisores: Map<string, string>, avisos: string[] }}
  */
-export function lerRevisor(texto = '') {
-  const t = String(texto ?? '').trim();
-  if (!t) return { revisor: null, problema: null };
-  const { numeros, problemas } = lerNumerosDeTeste(t);
-  if (problemas.length) return { revisor: null, problema: problemas[0].replace('PHONE_TEST_NUMBERS', 'PHONE_REVISOR') };
-  if (numeros.size !== 1 || t.includes(',')) return { revisor: null, problema: 'PHONE_REVISOR aceita um número só (+55DDD9XXXXXXXX:123456)' };
-  const [[telefone, codigo]] = numeros;
-  return { revisor: { telefone, codigo }, problema: null };
+export function lerRevisores(texto = '') {
+  const revisores = new Map();
+  const avisos = [];
+  const pares = String(texto ?? '')
+    .split(/[;,]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  pares.forEach((par, i) => {
+    const qual = pares.length > 1 ? `o ${i + 1}º par` : 'o valor';
+    const [numero, codigo, ...resto] = par.split(':').map((p) => p.trim());
+    const tel = /^\+55\d{11}$/.test(numero ?? '') ? telefoneE164(numero) : null;
+    if (!tel || resto.length) {
+      avisos.push(`PHONE_REVISOR: ${qual} não está no formato +55DDD9XXXXXXXX:XXXXXX e ficou de fora`);
+    } else if (!/^\d{6}$/.test(codigo ?? '')) {
+      avisos.push(`PHONE_REVISOR: ${qual} não tem um código de 6 números e ficou de fora`);
+    } else if (revisores.has(tel)) {
+      avisos.push(`PHONE_REVISOR: ${qual} repete um número já informado e ficou de fora`);
+    } else {
+      revisores.set(tel, codigo);
+    }
+  });
+  return { revisores, avisos };
 }
 
 /** Limite global opcional (inteiro positivo; vazio = padrão). */
@@ -123,9 +140,8 @@ function problemasDaComtele(env) {
  * A trava principal: PHONE_VERIFIER=test em produção sem PHONE_TEST_EM_PRODUCAO=sim.
  */
 export function problemasNoVerificador(env = process.env) {
+  // O PHONE_REVISOR não entra aqui: mal formatado só gera aviso (lerRevisores), não derruba a API.
   const qual = (env.PHONE_VERIFIER ?? '').trim();
-  const { problema: revisor } = lerRevisor(env.PHONE_REVISOR);
-  if (revisor) return [revisor];
   if (!qual) return [];
   if (!VERIFICADORES.includes(qual)) {
     return [`PHONE_VERIFIER="${qual}" não existe (use: ${VERIFICADORES.join(', ')}; vazio = login com celular desligado)`];
@@ -177,22 +193,32 @@ export const verificadorDesligado = {
   },
 };
 
+/** Map de revisores a partir de um Map, de um par { telefone, codigo } ou de uma lista de pares. */
+function mapaDeRevisores(revisores) {
+  if (!revisores) return new Map();
+  if (revisores instanceof Map) return new Map(revisores);
+  const lista = Array.isArray(revisores) ? revisores : [revisores];
+  return new Map(lista.map((r) => [r.telefone, r.codigo]));
+}
+
 /**
- * Número do revisor das lojas (PHONE_REVISOR) por cima de qualquer verificador: aquele número
- * não manda SMS e confere com o código fixo; os outros seguem para o verificador de baixo.
+ * Números do revisor das lojas (PHONE_REVISOR) por cima de qualquer verificador: esses números não
+ * mandam SMS e conferem com o código fixo de cada um; os outros seguem para o verificador de baixo.
+ * @param {Map<string, string> | { telefone: string, codigo: string } | Array<{ telefone: string, codigo: string }> | null} revisores
  */
-export function comRevisor(verificador, revisor) {
-  if (!revisor) return verificador;
+export function comRevisor(verificador, revisores) {
+  const mapa = mapaDeRevisores(revisores);
+  if (!mapa.size) return verificador;
   return {
     nome: verificador.nome,
-    // O app usa para prender o número à conta de demonstração (cliente.controller).
-    numeroDoRevisor: revisor.telefone,
+    // O app usa para prender cada número à conta de demonstração (cliente.controller e a vitrine).
+    numerosDoRevisor: Object.freeze([...mapa.keys()]),
     async enviarCodigo(telefone, opcoes) {
-      if (telefone === revisor.telefone) return;
+      if (mapa.has(telefone)) return;
       return verificador.enviarCodigo(telefone, opcoes);
     },
     async conferirCodigo(telefone, codigo) {
-      if (telefone === revisor.telefone) return mesmoCodigo(revisor.codigo, codigo);
+      if (mapa.has(telefone)) return mesmoCodigo(mapa.get(telefone), codigo);
       return verificador.conferirCodigo(telefone, codigo);
     },
   };
@@ -214,8 +240,8 @@ export function modoDoVerificador(env = process.env) {
  * @param {{ fetch?: typeof fetch }} [opcoes] (testes: a Comtele falsa)
  */
 export function criarVerificadorTelefone(env = process.env, { fetch } = {}) {
-  if (problemasNoVerificador(env).length) return verificadorDesligado;
-  const { revisor } = lerRevisor(env.PHONE_REVISOR);
+  const { revisores } = lerRevisores(env.PHONE_REVISOR);
+  if (problemasNoVerificador(env).length) return comRevisor(verificadorDesligado, revisores);
   const qual = (env.PHONE_VERIFIER ?? '').trim();
   let base = verificadorDesligado;
   if (qual === 'test') base = criarVerificadorTeste(lerNumerosDeTeste(env.PHONE_TEST_NUMBERS).numeros);
@@ -228,5 +254,5 @@ export function criarVerificadorTelefone(env = process.env, { fetch } = {}) {
       limiteDia: limites.dia,
     });
   }
-  return comRevisor(base, revisor);
+  return comRevisor(base, revisores);
 }

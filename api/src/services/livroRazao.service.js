@@ -14,6 +14,10 @@
  *   entregou com o motoboy dela (`entregaPelaLojaEm`): a taxa foi para o Taaki no split e volta para
  *   a loja. Valor = −(o devido). Em dinheiro, entregue pela loja: nada (a taxa já está com ela).
  * - ESTORNO: cancelamento (qualquer caminho) desfaz cada lançamento automático do pedido.
+ * - Loja HÍBRIDA que chamou o entregador do Taaki (`taakiChamadoEm`) e ele entregou: TAXA_ENTREGA_DINHEIRO
+ *   com a taxa da tabela do Taaki, também no pago online (o split desse pedido não levou nada) e com
+ *   o frete grátis da loja; a descrição diz "Entregador Taaki chamado pela loja" e o número do pedido.
+ *   Desistiu da chamada: os campos do Taaki são limpos e nada é lançado (motoboy próprio).
  * O modo de entrega que vale é o do pedido na criação: `origemTaxaEntrega` preenchida = entregador
  * do Taaki (a loja pode mudar de modo depois).
  *
@@ -72,6 +76,10 @@ export function devidoPelaLoja(p) {
 export function lancamentosDaFinalizacao(p) {
   const lista = [];
   const devido = devidoPelaLoja(p);
+  if (p.taakiChamadoEm) {
+    if (devido > 0) lista.push({ tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: devido, observacao: textoDaChamada(p) });
+    return lista;
+  }
   if (p.entregaPelaLojaEm) {
     if (devido > 0 && p.meioOnline) lista.push({ tipo: 'CREDITO_TAXA_ENTREGA_LOJA', valorCentavos: -devido });
     return lista;
@@ -83,6 +91,9 @@ export function lancamentosDaFinalizacao(p) {
   }
   return lista;
 }
+
+/** Descrição do lançamento do híbrido (com o número do pedido). */
+export const textoDaChamada = (p) => `Entregador Taaki chamado pela loja (pedido ${p.numeroDia ? `nº ${p.numeroDia}` : `#${p.id}`})`;
 
 /** Complemento da trava de 50% (só pedido pago online com entrega pelo Taaki). */
 export function complementoDaAprovacao(p, valorNoSplitCentavos) {
@@ -144,6 +155,8 @@ const CAMPOS_PEDIDO = {
   valorPlataformaEntregaCentavos: true,
   taxaEntregaCheiaCentavos: true,
   entregaPelaLojaEm: true,
+  taakiChamadoEm: true,
+  numeroDia: true,
 };
 
 async function inserir(tx, pedido, lista, agora) {
@@ -219,15 +232,20 @@ const SELECT_LANCAMENTO = {
       meioOnline: true,
       origemFreteGratis: true,
       status: true,
+      taakiChamadoEm: true,
     },
   },
 };
+
+/** Descrição do tipo; a taxa do híbrido diz que a loja chamou o Taaki (com o número do pedido). */
+const descricaoDoTipo = (tipo, pedido) =>
+  tipo === 'TAXA_ENTREGA_DINHEIRO' && pedido?.taakiChamadoEm ? textoDaChamada(pedido) : DESCRICAO_LANCAMENTO[tipo];
 
 const lancamentoPublico = (l) => ({
   id: l.id,
   tipo: l.tipo,
   descricao:
-    l.tipo === 'ESTORNO' && l.estorna ? `Pedido cancelado: desfaz "${DESCRICAO_LANCAMENTO[l.estorna.tipo]}"` : DESCRICAO_LANCAMENTO[l.tipo],
+    l.tipo === 'ESTORNO' && l.estorna ? `Pedido cancelado: desfaz "${descricaoDoTipo(l.estorna.tipo, l.pedido)}"` : descricaoDoTipo(l.tipo, l.pedido),
   valorCentavos: l.valorCentavos,
   observacao: l.observacao,
   criadoEm: l.criadoEm,

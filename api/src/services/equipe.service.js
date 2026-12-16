@@ -1,8 +1,10 @@
 /** Operações da equipe logada (PDV): fila do dia, finalizar pedido, tempo estimado. */
 import * as chamadoRepo from '../repositories/chamado.repository.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
-import { avisarEncerrado as avisarChamadoEncerrado } from './chamado.service.js';
+import { avisarEncerrado as avisarChamadoEncerrado, SEM_CHAMADA_DO_TAAKI } from './chamado.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
+import { chamaTaakiSobDemanda, modoDoPedido, TERMO_HIBRIDO_VERSAO } from '@restaurante/shared/hibrido';
+import * as bairroRepo from '../repositories/bairro.repository.js';
 import { ErroHttp } from '../lib/erros.js';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaVirada } from './diaOperacional.service.js';
@@ -136,7 +138,11 @@ export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = nu
   }
   // Já pago ("pago agora" no PDV ou online): vale a forma em que foi pago; a informada é ignorada.
   // O caixa do pagamento é o aberto agora (com pedido aberto o caixa não fecha).
-  const forma = atual.pagoEm || online ? atual.formaPagamento : formaPagamento;
+  // Entregue pelo entregador do Taaki sem estar pago (a baixa do pendente, "Recebi o dinheiro" ou
+  // "Recebi a maquininha de volta"): vale a forma do pedido. A informada é ignorada: o cartão na
+  // maquininha da loja nunca entra no caixa como dinheiro (o PDV 0.3.26 manda DINHEIRO).
+  const baixaDoPendente = Boolean(chamado?.entregueEm && chamado.dinheiroCentavos != null && atual.formaPagamento);
+  const forma = atual.pagoEm || online || baixaDoPendente ? atual.formaPagamento : formaPagamento;
 
   const count = await pedidoRepo.finalizarSeAberto(
     id,
@@ -156,8 +162,10 @@ export async function finalizarNaTransacao(tx, lojaId, id, { formaPagamento = nu
     throw new ErroHttp(409, `Pedido já está ${situacao}`, { codigo: 'PEDIDO_ENCERRADO' });
   }
   // Entrega pelo Taaki sem entregador do Taaki: quem entregou foi a loja (a taxa fica com ela).
+  // Loja HÍBRIDA que chamou o Taaki: a chamada é desfeita (volta a motoboy próprio, a loja não deve
+  // a taxa da tabela); as outras: `entregaPelaLojaEm`.
   if (atual.valorEntregadorCentavos != null && atual.enderecoTexto && !atual.retirarNoBalcao && atual.chamado?.entregadorId == null && !atual.entregaPelaLojaEm) {
-    await tx.pedido.update({ where: { id }, data: { entregaPelaLojaEm: agora } });
+    await tx.pedido.update({ where: { id }, data: atual.taakiChamadoEm ? SEM_CHAMADA_DO_TAAKI : { entregaPelaLojaEm: agora } });
     await tx.ocorrenciaEntrega.create({
       data: {
         tipo: 'ENTREGA_PELA_LOJA',
@@ -407,6 +415,22 @@ export async function atualizarEndereco(lojaId, clienteId, enderecoId, endereco)
  * `freteGratis`: regra vigente (`{ minimoCentavos }` ou null), para a prévia do delivery.
  * @param {{ turnoId?: number }} filtro
  */
+/**
+ * Modo HÍBRIDO no cardápio do PDV: `chamaTaakiSobDemanda`, se o dono aceitou o termo da versão
+ * atual e a tabela do Taaki (o botão "Chamar entregador Taaki" fica bloqueado com o motivo no
+ * bairro fora dela e mostra o que a loja vai dever). Outras lojas: só `chamaTaakiSobDemanda: false`.
+ */
+async function chamadaDoTaaki(config) {
+  if (!chamaTaakiSobDemanda(config.modoEntrega)) return { chamaTaakiSobDemanda: false };
+  const linhas = await bairroRepo.listarTaakiAtiva();
+  return {
+    chamaTaakiSobDemanda: true,
+    termoHibridoAceito: config.termoHibridoVersao === TERMO_HIBRIDO_VERSAO,
+    entregadoresTaakiDisponiveis: (await contarEntregadoresDisponiveis()) > 0,
+    tabelaTaaki: linhas.map((l) => ({ bairroId: l.bairroId, nome: l.bairro.nome, taxaCentavos: l.taxaCentavos })),
+  };
+}
+
 export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Date()) {
   const [turnos, config] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId), lojaService.buscar(lojaId)]);
   const ativo = calcularTurnoAtivo(turnos, agora);
@@ -427,9 +451,12 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
     // Prévia do delivery (a taxa oficial é a da API): null = frete grátis desligado.
     freteGratis: freteGratisDaConfig(config, { canal: 'WHATSAPP' }),
     // Entregadores do Taaki: a taxa é da plataforma e o PDV não deixa digitar outra (a API recusa).
-    modoEntrega: config.modoEntrega ?? 'PROPRIO',
+    // Loja HÍBRIDA sai como PROPRIO (o PDV 0.3.26 e anteriores tratam como motoboy próprio).
+    modoEntrega: modoDoPedido(config.modoEntrega),
     // Entregadores do Taaki: false = o PDV avisa "Sem entregadores disponíveis" (e lança mesmo assim).
-    entregadoresDisponiveis: config.modoEntrega !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
+    entregadoresDisponiveis: modoDoPedido(config.modoEntrega) !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
+    // Modo HÍBRIDO (aditivo, PDV 0.3.27): a loja chama o entregador do Taaki pedido a pedido.
+    ...(await chamadaDoTaaki(config)),
   };
   if (!turno) return { ...base, pizzaria: null, categorias: [], porKg: [] };
 

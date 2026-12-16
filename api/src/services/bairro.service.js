@@ -14,16 +14,30 @@
 import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
 import * as bairroRepo from '../repositories/bairro.repository.js';
+import { chamaTaakiSobDemanda, modoDoPedido } from '@restaurante/shared/hibrido';
 import * as lojaRepo from '../repositories/loja.repository.js';
 
 /** A loja usa a tabela de bairros do Taaki? (entregador do Taaki) */
 export const usaTabelaTaaki = (modoEntrega) => modoEntrega === 'PLATAFORMA';
 
-/** Modo de entrega da loja (sem loja ou inexistente = PROPRIO, a área da própria loja). */
+/**
+ * Modo de entrega da loja para a taxa e os bairros (sem loja ou inexistente = PROPRIO, a área da
+ * própria loja). Loja HÍBRIDA = PROPRIO (tradução única: `modoDoPedido`).
+ */
 export async function modoEntregaDaLoja(lojaId, db) {
   if (lojaId == null) return 'PROPRIO';
-  return (await lojaRepo.buscarPorId(lojaId, db))?.modoEntrega ?? 'PROPRIO';
+  return modoDoPedido((await lojaRepo.buscarPorId(lojaId, db))?.modoEntrega);
 }
+
+/** Tabela do Taaki ativa, no formato da tela "Bairros e taxas" (só leitura). */
+const tabelaTaakiParaDono = async () =>
+  (await bairroRepo.listarTaakiAtiva()).map((a) => ({
+    id: a.bairroId,
+    nome: a.bairro.nome,
+    taxaCentavos: a.taxaCentavos,
+    ativo: true,
+    ativoNaCidade: true,
+  }));
 
 /**
  * Função pura: o bairro de um endereço visto por uma loja, no formato de sempre
@@ -110,15 +124,12 @@ export async function listar(lojaId) {
  * @returns {Promise<{ tabelaDoTaaki: boolean, bairros: object[] }>}
  */
 export async function listarParaDono(lojaId) {
-  if (!usaTabelaTaaki(await modoEntregaDaLoja(lojaId))) return { tabelaDoTaaki: false, bairros: await listar(lojaId) };
-  const bairros = (await bairroRepo.listarTaakiAtiva()).map((a) => ({
-    id: a.bairroId,
-    nome: a.bairro.nome,
-    taxaCentavos: a.taxaCentavos,
-    ativo: true,
-    ativoNaCidade: true,
-  }));
-  return { tabelaDoTaaki: true, bairros };
+  const modo = (await lojaRepo.buscarPorId(lojaId))?.modoEntrega ?? 'PROPRIO';
+  // Loja HÍBRIDA: a área própria (editável) e a tabela do Taaki só para leitura (o que a loja deve
+  // quando chama o entregador do Taaki).
+  if (chamaTaakiSobDemanda(modo)) return { tabelaDoTaaki: false, bairros: await listar(lojaId), tabelaTaakiChamada: await tabelaTaakiParaDono() };
+  if (!usaTabelaTaaki(modo)) return { tabelaDoTaaki: false, bairros: await listar(lojaId) };
+  return { tabelaDoTaaki: true, bairros: await tabelaTaakiParaDono() };
 }
 
 /** Bairros da cidade (ativos) que a loja ainda não tem na área: as opções do "Adicionar bairro". */
@@ -197,9 +208,13 @@ export function atualizarCidade(id, dados) {
 
 // ───────── Plataforma (ADMIN): tabela de bairros do Taaki ─────────
 
-/** Lojas com a tabela do Taaki (para avisar o PDV de cada uma quando a tabela muda). */
+/**
+ * Lojas que usam a tabela do Taaki (para avisar o PDV de cada uma quando a tabela muda): as
+ * PLATAFORMA e as HÍBRIDAS (o PDV mostra a taxa que a loja vai dever ao chamar o Taaki).
+ */
 async function avisarLojasDaTabela() {
-  for (const lojaId of await lojaRepo.idsPorModoEntrega('PLATAFORMA')) avisarCardapioAtualizado(lojaId, 'bairros');
+  const ids = [...(await lojaRepo.idsPorModoEntrega('PLATAFORMA')), ...(await lojaRepo.idsPorModoEntrega('HIBRIDO'))];
+  for (const lojaId of ids) avisarCardapioAtualizado(lojaId, 'bairros');
 }
 
 /**

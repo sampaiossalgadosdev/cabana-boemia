@@ -86,6 +86,14 @@ export function definirSalaoCelular(id, ativo, db = prisma) {
   return db.loja.update({ where: { id }, data: { salaoCelularAtivo: ativo }, select: { salaoCelularAtivo: true } });
 }
 
+/** Modo de entrega e o termo do modo híbrido (com quem aceitou). */
+export function buscarTermoHibrido(id, db = prisma) {
+  return db.loja.findUnique({
+    where: { id },
+    select: { modoEntrega: true, termoHibridoVersao: true, termoHibridoAceitoEm: true, termoHibridoAceitoPor: { select: { nome: true } } },
+  });
+}
+
 /** Ids das lojas de um modo de entrega (ex.: as com entregador do Taaki, para avisar o PDV). */
 export async function idsPorModoEntrega(modoEntrega, db = prisma) {
   return (await db.loja.findMany({ where: { modoEntrega }, select: { id: true } })).map((l) => l.id);

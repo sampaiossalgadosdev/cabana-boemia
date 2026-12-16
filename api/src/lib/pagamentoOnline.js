@@ -18,6 +18,7 @@
  *   ligada, a API não sobe sem ele (sem ele toda notificação seria recusada).
  * - MP_CLIENT_ID, MP_CLIENT_SECRET, MP_REDIRECT_URI: aplicativo no Mercado Pago (lib/mercadoPago.js).
  */
+import { modoDoPedido } from '@restaurante/shared/hibrido';
 import { problemaNaChave } from './cifra.js';
 import { configMercadoPago, mercadoPagoConfigurado } from './mercadoPago.js';
 import { formasDePagamento } from '@restaurante/shared/formasPagamento';
@@ -107,7 +108,7 @@ export function pagamentoOnlineDisponivel(loja, conexao, env = process.env) {
 /** Formas que o app deve oferecer na loja (Decisão 11). */
 export function formasDaLoja(loja, conexao, env = process.env) {
   return formasDePagamento({
-    modoEntrega: loja?.modoEntrega ?? 'PROPRIO',
+    modoEntrega: modoDoPedido(loja?.modoEntrega),
     onlineDisponivel: pagamentoOnlineDisponivel(loja, conexao, env),
   });
 }

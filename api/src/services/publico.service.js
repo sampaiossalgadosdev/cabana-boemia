@@ -2,6 +2,7 @@
 import { lojasComAgora } from './agora.service.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
+import { modoDoPedido } from '@restaurante/shared/hibrido';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
@@ -163,7 +164,8 @@ export async function config(lojaId, agora = new Date()) {
     aceitaRetirada: Boolean(c.aceitaRetirada),
     // Loja com os entregadores do Taaki: há entregador disponível agora? (false = "Sem
     // entregadores disponíveis no momento"; só retirada). Motoboy próprio = sempre true.
-    entregadoresDisponiveis: c.modoEntrega !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
+    // Loja HÍBRIDA: motoboy próprio (tradução única), sempre true.
+    entregadoresDisponiveis: modoDoPedido(c.modoEntrega) !== 'PLATAFORMA' || (await contarEntregadoresDisponiveis()) > 0,
     // Formas que o app oferece (tipo de loja; online só com a flag, a loja ligada e
     // a conexão com o Mercado Pago ativa). Aditivo: o site ignora.
     formasPagamento: formasDaLoja(c, pagamentoOnlineLigado() ? await lojaRepo.buscarConexaoMp(lojaId) : null),

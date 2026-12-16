@@ -124,6 +124,9 @@ export const SELECT_PEDIDO = {
   recusadoEm: true,
   motivoRecusa: true,
   valorEntregadorCentavos: true,
+  // Loja HÍBRIDA que chamou o Taaki: quando e a outra parte da taxa da tabela (o que a loja deve).
+  valorPlataformaEntregaCentavos: true,
+  taakiChamadoEm: true,
   // Chamado do entregador do Taaki (Etapa 2): etapa do cliente e, para a equipe, quem aceitou.
   chamado: {
     select: {

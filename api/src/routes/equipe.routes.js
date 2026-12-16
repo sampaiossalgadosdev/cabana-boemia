@@ -40,6 +40,9 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   r.patch('/pedidos/:id/devolvido', assincrono(entrega.devolvido));
   // Auditoria: "Entregar com motoboy da loja" enquanto ninguém aceitou o chamado.
   r.patch('/pedidos/:id/entrega-loja', assincrono(entrega.entregaPelaLoja));
+  // Modo HÍBRIDO: "Chamar entregador Taaki" (prévia: o que a loja deve, o aviso da maquininha).
+  r.get('/pedidos/:id/chamar-taaki', assincrono(entrega.previaChamarTaaki));
+  r.patch('/pedidos/:id/chamar-taaki', assincrono(entrega.chamarTaaki));
   r.patch('/pedidos/:id/agendamento', assincrono(c.alterarAgendamento));
   r.post('/pedidos/:id/reimprimir', assincrono(c.reimprimirPedido));
   r.get('/pedidos/:id/destinos-impressao', assincrono(c.destinosDeReimpressao));

@@ -40,6 +40,25 @@ export function criarEntregaEquipeController(relogio = () => new Date()) {
       const { id } = validar(idSchema, req.params);
       res.json({ pedido: await chamadoService.entregarPelaLoja(req.lojaId, id, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
+    /** Modo HÍBRIDO: prévia da chamada (pode chamar, o motivo, quanto a loja deve, o aviso). */
+    async previaChamarTaaki(req, res) {
+      const { id } = validar(idSchema, req.params);
+      res.json({ chamada: await chamadoService.previaDaChamada(req.lojaId, id) });
+    },
+    /**
+     * "Chamar entregador Taaki": `cientePagamentoNaEntrega: true` obrigatório no pedido não pago
+     * cobrado com a maquininha da loja (cartão ou Pix na entrega).
+     */
+    async chamarTaaki(req, res) {
+      const { id } = validar(idSchema, req.params);
+      const { cientePagamentoNaEntrega } = validar(
+        z.object({ cientePagamentoNaEntrega: z.boolean({ error: 'Confirmação inválida' }).optional() }),
+        req.body ?? {},
+      );
+      res.json({
+        pedido: await chamadoService.chamarTaaki(req.lojaId, id, { usuarioId: req.usuario.id, ciente: cientePagamentoNaEntrega === true, agora: relogio() }),
+      });
+    },
   };
 }
 

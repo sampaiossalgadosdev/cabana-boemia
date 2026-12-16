@@ -17,6 +17,7 @@
  *
  * Travas: sempre o pedido e depois o chamado (`travarParaEntrega`), a mesma ordem do cancelamento.
  */
+import { tipoDaPendencia } from '@restaurante/shared/hibrido';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
@@ -330,6 +331,8 @@ export async function listarDinheiroPendente() {
     cliente: c.pedido.nomeCliente,
     entregador: { id: c.entregadorId, nome: c.entregador?.usuario?.nome ?? null, telefone: c.entregador?.telefone ?? null },
     dinheiroCentavos: c.dinheiroCentavos,
+    // Híbrido: o que ele leva de volta à loja (o tipo sai da forma do pedido).
+    pendencia: tipoDaPendencia(c.pedido),
     entregueEm: c.entregueEm,
   }));
 }
@@ -357,6 +360,7 @@ export async function listarEmAndamento() {
     situacao: situacaoDaEntrega(c),
     dinheiroPendente: dinheiroPendente(c),
     dinheiroCentavos: c.dinheiroCentavos,
+    pendencia: dinheiroPendente(c) ? tipoDaPendencia(c.pedido) : null,
     aceitoEm: c.aceitoEm,
     entregueEm: c.entregueEm,
   }));
@@ -417,7 +421,8 @@ export async function finalizarPeloAdmin(pedidoId, { usuarioId, agora = new Date
     if (p.valorEntregadorCentavos == null || p.retirarNoBalcao || !p.enderecoTexto) {
       throw passo('Este pedido não é entregue pelos entregadores do Taaki.', 'SEM_ENTREGA_EM_ANDAMENTO');
     }
-    return finalizarNaTransacao(tx, p.lojaId, pedidoId, { formaPagamento: pedidoPago(p) ? null : 'DINHEIRO', agora, usuarioId, entregaPelaLoja: true });
+    // Sem entregador do Taaki: a forma do pedido (o cartão do híbrido não vira dinheiro no caixa).
+    return finalizarNaTransacao(tx, p.lojaId, pedidoId, { formaPagamento: pedidoPago(p) ? null : (p.formaPagamento ?? 'DINHEIRO'), agora, usuarioId, entregaPelaLoja: true });
   }, OPCOES_TRANSACAO);
   // avisarFinalizado também tira o chamado (se havia) dos entregadores.
   if (semEntregador) return avisarFinalizado(semEntregador.lojaId, semEntregador, agora);

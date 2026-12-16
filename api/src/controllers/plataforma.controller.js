@@ -187,8 +187,9 @@ const lojaCriarSchema = z.object({
 const lojaEditarSchema = z
   .object({
     ...Object.fromEntries(Object.entries(camposLoja).map(([k, v]) => [k, v.optional()])),
-    // Só o ADMIN muda (esta rota é só dele); toda loja nasce PROPRIO.
-    modoEntrega: z.enum(['PLATAFORMA', 'PROPRIO'], { error: 'Modo de entrega inválido' }).optional(),
+    // Só o ADMIN muda (esta rota é só dele); toda loja nasce PROPRIO. HIBRIDO: motoboy próprio e o
+    // entregador do Taaki chamado pela loja (sem tradução aqui: o valor cru é gravado).
+    modoEntrega: z.enum(['PLATAFORMA', 'PROPRIO', 'HIBRIDO'], { error: 'Modo de entrega inválido' }).optional(),
     // Frete grátis abaixo do piso ao virar PLATAFORMA: subir o mínimo ou desligar.
     freteGratisPiso: z.enum(['SUBIR', 'DESLIGAR'], { error: 'Escolha subir o mínimo ou desligar o frete grátis' }).optional(),
   })

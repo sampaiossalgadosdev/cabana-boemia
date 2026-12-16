@@ -17,6 +17,7 @@ import { identidade, limparImagensDaLoja } from './identidade.service.js';
 import { pinoDoCorpo } from './endereco.service.js';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { minimoFreteGratisPlataforma } from '../lib/pagamentoOnline.js';
+import { TERMO_HIBRIDO_VERSAO } from '@restaurante/shared/hibrido';
 import { garantirIlhaPadrao } from './ilha.service.js';
 
 /** Loja que o site atual atende (rotas sem slug). */
@@ -156,6 +157,10 @@ function lojaDaPlataforma(l) {
     const mp = l.conexaoMercadoPago;
     saida.mercadoPago = mp && mp.status !== 'DESCONECTADA' ? { status: mp.status, conta: mp.mpUserId } : null;
   }
+  // Modo HÍBRIDO: o termo que o dono aceitou na retaguarda (a versão atual libera a chamada do Taaki).
+  saida.termoHibrido = l.termoHibridoAceitoEm
+    ? { versao: l.termoHibridoVersao, aceitoEm: l.termoHibridoAceitoEm, atual: l.termoHibridoVersao === TERMO_HIBRIDO_VERSAO }
+    : null;
   saida.criadoEm = l.criadoEm;
   return saida;
 }

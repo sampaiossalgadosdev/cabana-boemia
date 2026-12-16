@@ -16,6 +16,7 @@ import { emitirParaEquipe } from '../lib/eventos.js';
 import { freteGratisDaConfig, taxaDeEntrega } from '@restaurante/shared/frete';
 import { linkDoMapa, pinDe } from '@restaurante/shared/mapa';
 import { formaNaEntregaPermitida, formasDePagamento } from '@restaurante/shared/formasPagamento';
+import { modoDoPedido } from '@restaurante/shared/hibrido';
 import * as comandaRepo from '../repositories/comanda.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
@@ -697,6 +698,9 @@ export function pedidoDaEquipe(p) {
     canceladoPeloCliente: Boolean(p.canceladoPeloCliente),
     // Auditoria: a loja entregou com o motoboy dela (a taxa fica com ela).
     entregaPelaLojaEm: p.entregaPelaLojaEm ?? null,
+    // Loja HÍBRIDA: chamou o entregador do Taaki (quando) e a taxa da tabela que a loja vai dever.
+    taakiChamadoEm: p.taakiChamadoEm ?? null,
+    taxaTaakiCentavos: p.taakiChamadoEm ? (p.valorEntregadorCentavos ?? 0) + (p.valorPlataformaEntregaCentavos ?? 0) : null,
     // Chamado do entregador do Taaki: situação e, depois do aceite, o nome e o telefone dele.
     chamado: p.chamado
       ? {
@@ -1024,7 +1028,8 @@ const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'dinheiro', DEBITO: 'cartão de débi
  * Loja com motoboy próprio: nada muda.
  */
 export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagamentoOnline = null, pagoAgora = false, ajustes = {}, entrega = {} }) {
-  if (loja?.modoEntrega !== 'PLATAFORMA' || canal === 'SALAO') return;
+  // Loja HÍBRIDA = motoboy próprio na criação do pedido (tradução única: modoDoPedido).
+  if (modoDoPedido(loja?.modoEntrega) !== 'PLATAFORMA' || canal === 'SALAO') return;
   if (ajustes.taxaManualCentavos != null && !entrega.retirarNoBalcao) {
     throw new ErroHttp(422, 'Nesta loja a entrega é dos entregadores do Taaki e a taxa é a da tabela do Taaki: não dá para digitar outra.', {
       codigo: 'TAXA_MANUAL_PROIBIDA',
@@ -1046,7 +1051,7 @@ export function conferirModoEntrega(loja, { canal, endereco, pagamento, pagament
  * A contagem é a única da plataforma (`entregador.service.contarDisponiveis`).
  */
 async function conferirEntregadores(loja, d, tx) {
-  if (loja?.modoEntrega !== 'PLATAFORMA' || !ehCanalDoCliente(d.canal) || !d.endereco) return;
+  if (modoDoPedido(loja?.modoEntrega) !== 'PLATAFORMA' || !ehCanalDoCliente(d.canal) || !d.endereco) return;
   if ((await contarEntregadoresDisponiveis(tx)) > 0) return;
   throw new ErroHttp(
     422,
@@ -1102,7 +1107,7 @@ async function calcularCobranca(tx, d) {
   const config = await lojaRepo.buscarPorId(d.lojaId, tx);
   let bairro = null;
   if (d.endereco) {
-    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: config?.modoEntrega }, tx);
+    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: modoDoPedido(config?.modoEntrega) }, tx);
   }
   conferirModoEntrega(config, d);
   await conferirEntregadores(config, d, tx);
@@ -1117,7 +1122,8 @@ async function calcularCobranca(tx, d) {
   //    frete grátis da loja. Campanha da primeira compra: só no app (Decisão 3 da Etapa 2).
   const doItens = calcularValores(d.itens, produtosPorId, 0, pizzaria);
   if (d.ajustes.descontoCentavos > doItens.subtotalCentavos) aplicarAjustes(doItens, { descontoCentavos: d.ajustes.descontoCentavos });
-  const modoEntrega = config?.modoEntrega ?? 'PROPRIO';
+  // HÍBRIDO = motoboy próprio (o split não leva nada; a loja chama o Taaki depois, pedido a pedido).
+  const modoEntrega = modoDoPedido(config?.modoEntrega);
   const comEntrega = Boolean(d.endereco);
   const { taxaCheiaCentavos, origemTaxa } = resolverTaxa({
     comEntrega,
@@ -1492,7 +1498,7 @@ const semNaEntrega = (formas, cliente) => (cliente.somenteOnline ? { ...formas, 
 /** Formas que o cliente pode escolher (o online só no app e com a loja apta). */
 function formasDePagamentoDaLoja(loja, conexao, env, canal) {
   return formasDePagamento({
-    modoEntrega: loja?.modoEntrega ?? 'PROPRIO',
+    modoEntrega: modoDoPedido(loja?.modoEntrega),
     onlineDisponivel: canal === 'APP' && pagamentoOnlineDisponivel(loja, conexao, env),
   });
 }

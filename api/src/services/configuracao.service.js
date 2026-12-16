@@ -11,6 +11,7 @@ import * as lojaService from './loja.service.js';
 import { ErroHttp } from '../lib/erros.js';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { minimoFreteGratisPlataforma } from '../lib/pagamentoOnline.js';
+import { chamaTaakiSobDemanda, modoDoPedido, TERMO_HIBRIDO, TERMO_HIBRIDO_VERSAO } from '@restaurante/shared/hibrido';
 
 const publica = (c) => ({
   nomeRestaurante: c.nome,
@@ -23,7 +24,10 @@ const publica = (c) => ({
   freteGratisWhatsapp: c.freteGratisWhatsapp ?? true,
   // Entregador da plataforma: o frete grátis da loja é custo da loja (ela paga a taxa
   // cheia) e o pedido mínimo tem um piso global. null = motoboy próprio (sem piso).
-  modoEntrega: c.modoEntrega ?? 'PROPRIO',
+  // Loja HÍBRIDA sai como PROPRIO (tradução única; o app do dono instalado só conhece os dois)
+  // e com `chamaTaakiSobDemanda` (aditivo).
+  modoEntrega: modoDoPedido(c.modoEntrega),
+  chamaTaakiSobDemanda: chamaTaakiSobDemanda(c.modoEntrega),
   freteGratisMinimoPlataformaCentavos: c.modoEntrega === 'PLATAFORMA' ? minimoFreteGratisPlataforma() : null,
 });
 
@@ -48,6 +52,47 @@ export async function obter(lojaId) {
 /** "Aceita retirada no balcão" (app e site; o PDV tem a retirada da encomenda sempre). */
 export async function aceitaRetirada(lojaId) {
   return Boolean((await lojaService.buscar(lojaId)).aceitaRetirada);
+}
+
+/**
+ * Termo do modo HÍBRIDO (retaguarda › Configurações): o texto da versão atual e o aceite gravado.
+ * `aceito.atual` = o dono aceitou a versão atual (só assim o PDV chama o entregador do Taaki).
+ */
+export async function termoHibrido(lojaId) {
+  const l = await lojaRepo.buscarTermoHibrido(lojaId);
+  if (!l) throw new ErroHttp(404, 'Loja não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  return {
+    modoHibrido: chamaTaakiSobDemanda(l.modoEntrega),
+    versao: TERMO_HIBRIDO_VERSAO,
+    texto: TERMO_HIBRIDO,
+    aceito: l.termoHibridoAceitoEm
+      ? { versao: l.termoHibridoVersao, aceitoEm: l.termoHibridoAceitoEm, por: l.termoHibridoAceitoPor?.nome ?? null, atual: l.termoHibridoVersao === TERMO_HIBRIDO_VERSAO }
+      : null,
+  };
+}
+
+/**
+ * O dono aceita o termo (só o DONO da loja: o ADMIN coloca a loja em HÍBRIDO, mas quem aceita é a
+ * loja). Loja que não é HÍBRIDA = 409 SO_HIBRIDO; versão diferente da atual = 409
+ * VERSAO_DESATUALIZADA (a tela recarrega o texto). Aceitar de novo a mesma versão não grava.
+ */
+export async function aceitarTermoHibrido(lojaId, usuario, versao, agora = new Date()) {
+  if (usuario?.papel !== 'DONO') {
+    throw new ErroHttp(403, 'Só o dono da loja aceita o termo do modo híbrido.', { codigo: 'SEM_PERMISSAO' });
+  }
+  const l = await lojaRepo.buscarTermoHibrido(lojaId);
+  if (!l) throw new ErroHttp(404, 'Loja não encontrada', { codigo: 'NAO_ENCONTRADO' });
+  if (!chamaTaakiSobDemanda(l.modoEntrega)) {
+    throw new ErroHttp(409, 'Esta loja não está no modo híbrido.', { codigo: 'SO_HIBRIDO' });
+  }
+  if (versao !== TERMO_HIBRIDO_VERSAO) {
+    throw new ErroHttp(409, 'O termo mudou. Leia a versão nova antes de aceitar.', { codigo: 'VERSAO_DESATUALIZADA', detalhes: { versao: TERMO_HIBRIDO_VERSAO } });
+  }
+  if (l.termoHibridoVersao !== TERMO_HIBRIDO_VERSAO) {
+    await lojaRepo.atualizar(lojaId, { termoHibridoVersao: TERMO_HIBRIDO_VERSAO, termoHibridoAceitoEm: agora, termoHibridoAceitoPorId: usuario.id });
+    avisarCardapioAtualizado(lojaId, 'config');
+  }
+  return termoHibrido(lojaId);
 }
 
 export async function definirRetirada(lojaId, ativo) {

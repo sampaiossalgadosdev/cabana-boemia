@@ -108,6 +108,9 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/salao-celular', assincrono(c.obterSalaoCelular));
   r.put('/salao-celular', assincrono(c.definirSalaoCelular));
   r.get('/retirada', assincrono(c.obterRetirada));
+  // Modo HÍBRIDO: o termo que o dono aceita (o ADMIN com X-Loja só lê).
+  r.get('/hibrido/termo', assincrono(c.obterTermoHibrido));
+  r.post('/hibrido/termo', assincrono(c.aceitarTermoHibrido));
   r.put('/retirada', assincrono(c.definirRetirada));
   r.get('/config', assincrono(c.obterConfig));
   r.put('/config', assincrono(c.definirConfig));

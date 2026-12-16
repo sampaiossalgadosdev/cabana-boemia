@@ -26,6 +26,18 @@ import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
 import { enviadorPush, tokenExpoValido } from '../lib/push.js';
 import { avaliarChamados, dinheiroPendente, situacaoDaEntrega, partesDoEndereco, tagDoChamado, valorDaPerda } from '@restaurante/shared/chamado';
 import { formatarDinheiro } from '@restaurante/shared/cupom';
+import { dividirTaxaEntrega } from '@restaurante/shared/split';
+import {
+  AVISO_PAGAMENTO_NA_ENTREGA,
+  TERMO_HIBRIDO_VERSAO,
+  cobraComMaquininha,
+  problemaParaChamarTaaki,
+  textoDevolverMaquininha,
+  textoLevarMaquininha,
+  textoObservacaoMaquininha,
+  tipoDaPendencia,
+} from '@restaurante/shared/hibrido';
+import * as lojaRepo from '../repositories/loja.repository.js';
 import * as repo from '../repositories/chamado.repository.js';
 import * as entregadorRepo from '../repositories/entregador.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
@@ -101,6 +113,116 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
   return equipe;
 }
 
+// ───────── PDV: "Chamar entregador Taaki" (loja HÍBRIDA) ─────────
+
+/** Taxa da tabela do Taaki (linha ativa, bairro ativo) para o bairro do pedido; null = fora da tabela. */
+async function taxaTaakiDoBairro(bairroNome, db) {
+  if (!bairroNome) return null;
+  const linha = await db.taxaBairroTaaki.findFirst({ where: { ativo: true, bairro: { nome: bairroNome, ativo: true } }, select: { taxaCentavos: true } });
+  return linha?.taxaCentavos ?? null;
+}
+
+/** Situação da chamada (o que o PDV mostra antes de confirmar e o que a rota confere). */
+async function situacaoDaChamada(lojaId, p, db) {
+  const loja = await lojaRepo.buscarPorId(lojaId, db);
+  const taxaTaakiCentavos = await taxaTaakiDoBairro(p.bairroNome, db);
+  const problema = problemaParaChamarTaaki(p, {
+    modoEntrega: loja?.modoEntrega,
+    termoAceito: loja?.termoHibridoVersao === TERMO_HIBRIDO_VERSAO,
+    taxaTaakiCentavos,
+  });
+  return { loja, taxaTaakiCentavos, problema, maquininha: cobraComMaquininha(p) };
+}
+
+/**
+ * Prévia do PDV antes de chamar: se pode, o motivo, quanto a loja vai dever (a taxa da tabela do
+ * Taaki), se precisa confirmar o aviso da maquininha e se há entregador do Taaki disponível agora.
+ */
+export async function previaDaChamada(lojaId, pedidoId) {
+  const p = await pedidoRepo.buscarPorId(pedidoId);
+  if (!ehDaLoja(p, lojaId) || p.canal === 'SALAO') throw naoEncontrado();
+  const { taxaTaakiCentavos, problema, maquininha } = await situacaoDaChamada(lojaId, p, prisma);
+  return {
+    podeChamar: !problema,
+    codigo: problema?.codigo ?? null,
+    mensagem: problema?.mensagem ?? null,
+    taxaTaakiCentavos,
+    precisaCiencia: maquininha,
+    aviso: maquininha ? AVISO_PAGAMENTO_NA_ENTREGA : null,
+    entregadoresDisponiveis: (await entregadorService.contarDisponiveis()) > 0,
+  };
+}
+
+/**
+ * Loja HÍBRIDA chama o entregador do Taaki num pedido (o pedido nasceu como motoboy próprio). Numa
+ * transação com o pedido e o chamado travados (ordem pedido → chamado): confere a regra
+ * (`problemaParaChamarTaaki`), exige `ciente` no pedido cobrado com a maquininha da loja (422
+ * CIENCIA_OBRIGATORIA), grava no pedido a taxa da tabela do Taaki dividida pelo percentual de agora
+ * (o que o entregador recebe e o que a loja deve no acerto semanal) e cria o chamado; depois da
+ * desistência (chamado encerrado sem aceite) reabre o MESMO chamado, sem bônus. Chamado já
+ * chamando = devolve o pedido como está (dois cliques não chamam duas vezes). A taxa que o cliente
+ * pagou não muda.
+ */
+export async function chamarTaaki(lojaId, pedidoId, { usuarioId, ciente = false, agora = new Date() } = {}) {
+  let chamou = false;
+  const pedido = await prisma.$transaction(async (tx) => {
+    const existente = await repo.travarParaEntrega(pedidoId, tx);
+    const p = await pedidoRepo.buscarPorId(pedidoId, tx);
+    if (!ehDaLoja(p, lojaId) || p.canal === 'SALAO') throw naoEncontrado();
+    const { taxaTaakiCentavos, problema, maquininha } = await situacaoDaChamada(lojaId, p, tx);
+    if (problema?.codigo === 'JA_CHAMADO') return p;
+    if (problema) throw new ErroHttp(409, problema.mensagem, { codigo: problema.codigo });
+    if (maquininha && ciente !== true) {
+      throw new ErroHttp(422, AVISO_PAGAMENTO_NA_ENTREGA, { codigo: 'CIENCIA_OBRIGATORIA', detalhes: { aviso: AVISO_PAGAMENTO_NA_ENTREGA } });
+    }
+    const { percentualEntregador } = await configuracao.obter(tx);
+    const divisao = dividirTaxaEntrega(taxaTaakiCentavos, percentualEntregador);
+    await tx.pedido.update({
+      where: { id: pedidoId },
+      data: {
+        origemTaxaEntrega: 'TABELA_TAAKI',
+        valorEntregadorCentavos: divisao.entregadorCentavos,
+        valorPlataformaEntregaCentavos: divisao.plataformaCentavos,
+        percentualEntregador,
+        taakiChamadoEm: agora,
+        taakiChamadoPorId: usuarioId,
+        entregaPelaLojaEm: null,
+        // Pago online ainda sem o aceite da loja: chamar também é o aceite (como o "Pronto").
+        ...(p.meioOnline && !p.aceitoEm && { aceitoEm: agora }),
+      },
+    });
+    const bairroNome = (p.bairroNome ?? '').slice(0, 80);
+    if (existente) {
+      // Chamar de novo depois de desistir: o mesmo chamado volta a chamar (recusas apagadas, sem
+      // bônus novo; as reaberturas e o bônus de antes ficam como estão).
+      await repo.apagarRecusas(pedidoId, tx);
+      await repo.atualizar(pedidoId, { status: 'DISPONIVEL', encerradoEm: null, disponivelDesde: agora, chamadoPorId: usuarioId, alertadoEm: null, bairroNome }, tx);
+    } else {
+      await repo.criarSeNaoExiste({ pedidoId, lojaId, bairroNome, chamadoPorId: usuarioId, disponivelDesde: agora }, tx);
+    }
+    chamou = true;
+    return pedidoRepo.buscarPorId(pedidoId, tx);
+  }, OPCOES_TRANSACAO);
+  const equipe = pedidoDaEquipe(pedido);
+  if (chamou) {
+    emitirParaEquipe(lojaId, 'pedido:atualizado', equipe);
+    emitirParaEntregadores('chamados:mudou', { pedidoId, motivo: 'novo' });
+    await recalcularDisponiveis(agora);
+    await notificarNovo(pedidoId);
+  }
+  return equipe;
+}
+
+/** Campos da chamada do Taaki no pedido: limpos quando a loja desiste (volta a motoboy da loja). */
+export const SEM_CHAMADA_DO_TAAKI = Object.freeze({
+  origemTaxaEntrega: null,
+  valorEntregadorCentavos: null,
+  valorPlataformaEntregaCentavos: null,
+  percentualEntregador: null,
+  taakiChamadoEm: null,
+  taakiChamadoPorId: null,
+});
+
 // ───────── App do entregador ─────────
 
 /**
@@ -161,7 +283,8 @@ export function pedidoAceito(c, esperaMin = null) {
     pagoAgora: Boolean(p.pagoEm),
     totalCentavos: p.totalCentavos,
     trocoParaCentavos: p.trocoParaCentavos ?? null,
-    observacao: p.observacao ?? null,
+    // Maquininha da loja (híbrido): o aviso na frente da observação (o app mostra "Obs.: …").
+    observacao: cobraComMaquininha(p) ? [textoObservacaoMaquininha(p), p.observacao].filter(Boolean).join(' · ') : (p.observacao ?? null),
     // Bebida alcoólica (+18): "conferir documento na entrega".
     temBebidaAlcoolica: Boolean(p.temBebidaAlcoolica),
     cliente: {
@@ -197,8 +320,12 @@ async function avaliadosPara(usuarioId, agora, db = prisma) {
   const visiveis = disponiveis.filter((c) => !recusados.has(c.pedidoId) && chamadoVisivelPara(demonstracao, c));
   const bairrosEmAndamento = [...new Set(andamento.map((c) => c.bairroNome))];
   let avaliados = avaliarChamados(visiveis, { agora, bairrosEmAndamento });
-  // Etapa 3: com dinheiro pendente, nenhum pedido novo até levar o dinheiro à loja.
-  if (pendentes.length) avaliados = avaliados.map((a) => ({ ...a, podeAceitar: false, motivo: MOTIVO_DINHEIRO, bloqueio: 'DINHEIRO' }));
+  // Etapa 3: com dinheiro pendente, nenhum pedido novo até levar o dinheiro à loja. Híbrido: com a
+  // maquininha da loja (cartão ou Pix na entrega), até a loja confirmar que recebeu de volta.
+  if (pendentes.length) {
+    const bloqueio = motivoDaPendencia(pendentes[0]);
+    avaliados = avaliados.map((a) => ({ ...a, podeAceitar: false, motivo: bloqueio.motivo, bloqueio: bloqueio.tipo }));
+  }
   return { avaliados, visiveis, bairrosEmAndamento, pendentes };
 }
 
@@ -206,6 +333,15 @@ async function avaliadosPara(usuarioId, agora, db = prisma) {
 const paraAppRecusas = (e) => ({ recusasHoje: e.recusasHoje, recusasMax: e.recusasMax, recusasRestantes: e.recusasRestantes });
 
 const MOTIVO_DINHEIRO = 'Leve o dinheiro do pedido entregue à loja antes de aceitar outro pedido.';
+
+/** O que ele precisa levar à loja antes de outro pedido: o dinheiro ou a maquininha (o tipo sai da forma do pedido). */
+function motivoDaPendencia(c) {
+  if (tipoDaPendencia(c.pedido) === 'MAQUININHA') {
+    return { tipo: 'MAQUININHA', motivo: textoDevolverMaquininha(c.pedido.loja?.nome, c.pedido.numeroDia), codigo: 'MAQUININHA_PENDENTE' };
+  }
+  const n = c.pedido.numeroDia;
+  return { tipo: 'DINHEIRO', motivo: MOTIVO_DINHEIRO, codigo: 'DINHEIRO_PENDENTE', erro: `Leve o dinheiro do pedido${n ? ` nº ${n}` : ''} à loja antes de aceitar outro pedido.` };
+}
 
 /**
  * Tela do entregador: chamados disponíveis (do mais antigo ao mais novo, com quem pode ser
@@ -215,7 +351,11 @@ export async function listarParaEntregador(usuarioId, agora = new Date()) {
   const eu = await entregadorRepo.buscar(usuarioId);
   if (!eu) throw new ErroHttp(404, 'Entregador não encontrado', { codigo: 'NAO_ENCONTRADO' });
   const { esperaClienteNaoAtendeuMin } = await configuracao.obter();
-  const aceitos = (await repo.aceitosDo(usuarioId)).map((c) => pedidoAceito(c, esperaClienteNaoAtendeuMin));
+  // Maquininha com ele (entregue, sem a baixa da loja): fora da lista, para o app não mostrar a faixa
+  // "Leve R$ X à loja" (o bloqueio continua: os cards e o aceite dizem para devolver a maquininha).
+  const aceitos = (await repo.aceitosDo(usuarioId))
+    .filter((c) => !(dinheiroPendente(c) && tipoDaPendencia(c.pedido) === 'MAQUININHA'))
+    .map((c) => pedidoAceito(c, esperaClienteNaoAtendeuMin));
   const pendente = aceitos.some((a) => a.dinheiroPendente);
   const estado = paraAppRecusas(await entregadorService.meuEstado(usuarioId, agora));
   const base = { aceitos, dinheiroPendente: pendente, esperaClienteNaoAtendeuMin, ...estado };
@@ -227,7 +367,9 @@ export async function listarParaEntregador(usuarioId, agora = new Date()) {
     esperaMs: a.esperaMs,
     mesmoBairro: a.mesmoBairro,
     podeAceitar: a.podeAceitar,
-    motivo: a.motivo,
+    // Pedido cobrado com a maquininha da loja (híbrido): o aviso vai no campo do motivo, que o app
+    // 1.0.0 mostra em vermelho também quando dá para aceitar (antes do aceite, para poder recusar).
+    motivo: a.motivo ?? (cobraComMaquininha(porId.get(a.pedidoId).pedido) ? textoLevarMaquininha(porId.get(a.pedidoId).pedido) : undefined),
     prioritario: a.prioritario,
     maisAntigo: a.maisAntigo,
   }));
@@ -256,10 +398,11 @@ export async function aceitar(usuarioId, pedidoId, agora = new Date()) {
     if (atual.status === 'ENCERRADO') throw new ErroHttp(409, 'Este pedido não está mais disponível.', { codigo: 'CHAMADO_ENCERRADO' });
     if (ganchosDeTeste.depoisDeLerChamado) await ganchosDeTeste.depoisDeLerChamado(pedidoId);
     const { avaliados, pendentes } = await avaliadosPara(usuarioId, agora, tx);
-    // Etapa 3: dinheiro pendente bloqueia o aceite (os já aceitos continuam normais).
+    // Etapa 3: dinheiro pendente bloqueia o aceite (os já aceitos continuam normais). Híbrido: a
+    // maquininha da loja também (409 MAQUININHA_PENDENTE; o app mostra o texto da API).
     if (pendentes.length) {
-      const n = pendentes[0].pedido.numeroDia;
-      throw new ErroHttp(409, `Leve o dinheiro do pedido${n ? ` nº ${n}` : ''} à loja antes de aceitar outro pedido.`, { codigo: 'DINHEIRO_PENDENTE' });
+      const p = motivoDaPendencia(pendentes[0]);
+      throw new ErroHttp(409, p.erro ?? p.motivo, { codigo: p.codigo });
     }
     const meu = avaliados.find((a) => a.pedidoId === pedidoId);
     if (!meu) {
@@ -425,9 +568,19 @@ export async function entregarPelaLoja(lojaId, pedidoId, { usuarioId = null, ago
       throw new ErroHttp(409, 'Este pedido não está chamando entregador do Taaki.', { codigo: 'SEM_CHAMADO' });
     }
     await repo.encerrar(pedidoId, agora, tx);
-    await tx.pedido.update({ where: { id: pedidoId }, data: { entregaPelaLojaEm: agora } });
+    // Loja HÍBRIDA que chamou o Taaki e desistiu: o pedido volta a ser de motoboy próprio (sem a
+    // taxa do Taaki; a loja pode chamar de novo). Loja PLATAFORMA: a entrega pela loja de sempre.
+    const hibrido = Boolean(p.taakiChamadoEm);
+    await tx.pedido.update({ where: { id: pedidoId }, data: hibrido ? SEM_CHAMADA_DO_TAAKI : { entregaPelaLojaEm: agora } });
     await tx.ocorrenciaEntrega.create({
-      data: { tipo: 'ENTREGA_PELA_LOJA', pedidoId, lojaId, detalhe: 'A loja entregou com o motoboy dela: a taxa fica com a loja', registradoPorId: usuarioId, criadoEm: agora },
+      data: {
+        tipo: 'ENTREGA_PELA_LOJA',
+        pedidoId,
+        lojaId,
+        detalhe: hibrido ? 'A loja desistiu do entregador do Taaki antes do aceite: entrega com o motoboy dela' : 'A loja entregou com o motoboy dela: a taxa fica com a loja',
+        registradoPorId: usuarioId,
+        criadoEm: agora,
+      },
     });
     return pedidoRepo.buscarPorId(pedidoId, tx);
   }, OPCOES_TRANSACAO);

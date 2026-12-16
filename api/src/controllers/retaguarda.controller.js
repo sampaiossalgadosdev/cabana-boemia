@@ -453,6 +453,15 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       res.json({ ativo: await garcomService.salaoCelularAtivo(req.lojaId) });
     },
 
+    /** Termo do modo HÍBRIDO: o texto e o aceite; só o DONO aceita (`{ versao }` da tela). */
+    async obterTermoHibrido(req, res) {
+      res.json(await configuracaoService.termoHibrido(req.lojaId));
+    },
+    async aceitarTermoHibrido(req, res) {
+      const { versao } = validar(z.object({ versao: z.string({ error: 'Informe a versão do termo' }).trim().min(1).max(20) }), req.body ?? {});
+      res.json(await configuracaoService.aceitarTermoHibrido(req.lojaId, req.usuario, versao, relogio()));
+    },
+
     /** "Aceita retirada no balcão" (app e site). Salvo na hora, à parte das Configurações. */
     async obterRetirada(req, res) {
       res.json({ ativo: await configuracaoService.aceitaRetirada(req.lojaId) });

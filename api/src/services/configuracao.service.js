@@ -25,10 +25,10 @@ const publica = (c) => ({
   // Entregador da plataforma: o frete grátis da loja é custo da loja (ela paga a taxa
   // cheia) e o pedido mínimo tem um piso global. null = motoboy próprio (sem piso).
   // Loja HÍBRIDA sai como PROPRIO (tradução única; o app do dono instalado só conhece os dois)
-  // e com `chamaTaakiSobDemanda` (aditivo).
+  // e com `chamaTaakiSobDemanda: true` (aditivo, só nela: a resposta das outras lojas não muda).
   modoEntrega: modoDoPedido(c.modoEntrega),
-  chamaTaakiSobDemanda: chamaTaakiSobDemanda(c.modoEntrega),
   freteGratisMinimoPlataformaCentavos: c.modoEntrega === 'PLATAFORMA' ? minimoFreteGratisPlataforma() : null,
+  ...(chamaTaakiSobDemanda(c.modoEntrega) && { chamaTaakiSobDemanda: true }),
 });
 
 /**

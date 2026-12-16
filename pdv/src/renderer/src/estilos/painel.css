@@ -405,6 +405,16 @@ input.detalhe-pedido__nfce {
   color: var(--cor-branco);
   font-weight: 800;
 }
+/* Modo HÍBRIDO: aviso antes de chamar o Taaki num pedido não pago que não é em dinheiro. */
+.faixa-maquininha {
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--cor-erro);
+  color: var(--cor-branco);
+  font-weight: 800;
+  line-height: 1.35;
+}
 .aviso-aceite {
   color: var(--cor-laranja);
   font-weight: 700;

@@ -11,6 +11,9 @@ import {
   STATUS,
   aguardandoAceite,
   avisoDoPedido,
+  botaoChamarTaaki,
+  maquininhaPendente,
+  textoEntregaHibrido,
   contatosDoPedido,
   descontosDoPedido,
   entregaEmAndamento,
@@ -40,6 +43,7 @@ import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
 import { diaOperacional } from '../../lib/caixa.js';
 import { textoDistancia } from '@restaurante/shared/cupom';
 import { nomeDaOrigem } from '@restaurante/shared/origem';
+import { textoDoDevido } from '@restaurante/shared/hibrido';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
 
 /**
@@ -54,6 +58,9 @@ import { ListaAdicionais } from '../ListaAdicionais.jsx';
  * Etapa 3: situação da entrega (saiu, chegou, cliente não atendeu, refação, dinheiro pendente),
  * "Refação pronta", "Recebi o dinheiro do entregador", "Pedido devolvido: cliente não atendeu" e
  * os avisos "Não entregue" e "Cancelado pelo cliente". Sem Finalizar enquanto o entregador leva.
+ * Modo HÍBRIDO (PDV 0.3.27): "Chamar entregador Taaki" com a confirmação (o que a loja deve no acerto
+ * semanal, o aviso da maquininha no pedido não pago que não é em dinheiro, sem entregador online),
+ * travado com o motivo (bairro fora da tabela, termo) e "Recebi a maquininha de volta".
  */
 export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const dialogo = useRef(null);
@@ -89,6 +96,26 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   const comEntregador = entregaEmAndamento(pedido);
   // Aceite manual: só "Aceitar pedido" e "Recusar pedido" (o resto aparece depois do aceite).
   const esperando = aguardandoAceite(pedido);
+  // Modo HÍBRIDO: a prévia da chamada do Taaki (API antiga ou loja não híbrida = sem o botão).
+  const maquininha = maquininhaPendente(pedido);
+  const [previaTaaki, setPreviaTaaki] = useState(null);
+  const comEntrega = pedido.canal !== 'SALAO' && !pedido.retirarNoBalcao && Boolean(pedido.enderecoTexto);
+  const chaveTaaki = `${pedido.status}|${chaveDoChamado(pedido)}|${pedido.taakiChamadoEm ?? ''}`;
+  useEffect(() => {
+    if (!comEntrega || !aberto) {
+      setPreviaTaaki(null);
+      return undefined;
+    }
+    let vivo = true;
+    chamar(pdv.pedidos.previaChamarTaaki(pedido.id))
+      .then((r) => vivo && setPreviaTaaki(r?.chamada ?? null))
+      .catch(() => vivo && setPreviaTaaki(null));
+    return () => {
+      vivo = false;
+    };
+  }, [pedido.id, chaveTaaki, comEntrega, aberto]);
+  const botaoTaaki = aberto ? botaoChamarTaaki(previaTaaki) : null;
+  const entregaHibrido = textoEntregaHibrido(pedido, previaTaaki);
 
   async function executar(promessa, { fechar = false, mensagem = '' } = {}) {
     setEnviando(true);
@@ -140,6 +167,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
   function finalizar() {
     if (online) {
       executar(pdv.pedidos.finalizarOnline(pedido.id), { fechar: true });
+      return;
+    }
+    if (maquininha) {
+      // A baixa da maquininha: a forma do pedido (a API também confere; nunca vira dinheiro no caixa).
+      executar(pdv.pedidos.finalizar(pedido.id, pedido.formaPagamento), { fechar: true });
       return;
     }
     if (dinheiro) {
@@ -227,9 +259,24 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           )}
         </div>
 
-        {(pedido.entregaPlataforma && !pedido.retirarNoBalcao) || contatos.length ? (
+        {(pedido.entregaPlataforma && !pedido.retirarNoBalcao) || contatos.length || botaoTaaki || entregaHibrido ? (
           <div className="detalhe-pedido__entregador">
+            {entregaHibrido && <p className="texto-suave">{entregaHibrido}</p>}
             {chamado && <p className={`chamado-entregador chamado-entregador--${chamado.classe}`}>{chamado.texto}</p>}
+            {botaoTaaki && !acao && (
+              <>
+                <button
+                  type="button"
+                  className="botao"
+                  disabled={enviando || botaoTaaki.bloqueado}
+                  title={botaoTaaki.motivo || undefined}
+                  onClick={() => { setErro(''); setAcao('chamarTaaki'); }}
+                >
+                  Chamar entregador Taaki
+                </button>
+                {botaoTaaki.bloqueado && <p className="texto-suave">{botaoTaaki.motivo}</p>}
+              </>
+            )}
             {aberto && podeChamarEntregador(pedido) && (
               <button
                 type="button"
@@ -367,6 +414,11 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           <div className="detalhe-pedido__acao">
             {online ? (
               <p className="texto-suave">Pago online pelo app. Finalizar marca como entregue (não cobrar nada na entrega).</p>
+            ) : maquininha ? (
+              <p className="texto-suave">
+                Confirme que recebeu a maquininha da loja de volta e que o entregador cobrou {formatarPreco(pedido.totalCentavos)} em{' '}
+                {NOME_PAGAMENTO[pedido.formaPagamento] ?? pedido.formaPagamento}.
+              </p>
             ) : dinheiro ? (
               <p className="texto-suave">Confirme que recebeu {formatarPreco(pedido.totalCentavos)} em dinheiro do entregador.</p>
             ) : pedido.pagoEm ? (
@@ -430,6 +482,31 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
               )}
               <button type="button" className="botao" onClick={() => salvarNfce()} disabled={enviando}>
                 {enviando ? 'Salvando…' : 'Salvar chave'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {acao === 'chamarTaaki' && previaTaaki && (
+          <div className="detalhe-pedido__acao cancelar">
+            {previaTaaki.precisaCiencia && (
+              <p className="faixa-maquininha" role="alert">
+                {previaTaaki.aviso}
+              </p>
+            )}
+            <p className="cancelar__pergunta">
+              {`Chamar um entregador do Taaki para o pedido #${pedido.numeroDia}? ${textoDoDevido(previaTaaki.taxaTaakiCentavos)}`}
+            </p>
+            {!previaTaaki.entregadoresDisponiveis && (
+              <p className="texto-suave">
+                Nenhum entregador do Taaki disponível agora: o pedido fica chamando até alguém aceitar. Para desistir, use "Entregar com motoboy da loja".
+              </p>
+            )}
+            <div className="finalizar__acoes">
+              <button type="button" className="botao botao--contorno" onClick={() => setAcao(null)} disabled={enviando} autoFocus>Não</button>
+              <button type="button" className="botao" disabled={enviando}
+                onClick={() => executar(pdv.pedidos.chamarTaaki(pedido.id, previaTaaki.precisaCiencia), { mensagem: 'Chamando os entregadores do Taaki.' })}>
+                {enviando ? 'Chamando…' : previaTaaki.precisaCiencia ? 'Confirmo: chamar o entregador Taaki' : 'Sim, chamar o entregador Taaki'}
               </button>
             </div>
           </div>

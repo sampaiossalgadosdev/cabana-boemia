@@ -7,6 +7,7 @@ import { nomeDoPagamentoOnline } from '@restaurante/shared/formasPagamento';
 import { NOME_ORIGEM_CURTO, origemDoPedido } from '@restaurante/shared/origem';
 import { dinheiroPendente, linkLigar, linkWhatsapp } from '@restaurante/shared/chamado';
 import { formatarTelefone } from '@restaurante/shared/telefone';
+import { tipoDaPendencia } from '@restaurante/shared/hibrido';
 import { horaDoPrazo, minutosParaOPrazo, PRAZO_ACEITE_MS, rotuloDoMotivo, TEXTO_SEM_RESPOSTA } from '@restaurante/shared/aceite';
 
 /**
@@ -310,7 +311,43 @@ export const recebeDinheiro = (p) =>
   p.formaPagamento === 'DINHEIRO' &&
   !p.pagoEm;
 export const rotuloFinalizar = (p) =>
-  dinheiroPendente(p?.chamado) ? 'Recebi o dinheiro do entregador' : recebeDinheiro(p) ? 'Recebi o dinheiro' : 'Finalizar';
+  maquininhaPendente(p)
+    ? 'Recebi a maquininha de volta'
+    : dinheiroPendente(p?.chamado)
+      ? 'Recebi o dinheiro do entregador'
+      : recebeDinheiro(p)
+        ? 'Recebi o dinheiro'
+        : 'Finalizar';
+
+/**
+ * Modo HÍBRIDO: o entregador do Taaki entregou um pedido cobrado com a maquininha da loja (cartão
+ * ou Pix na entrega) e a loja ainda não confirmou que recebeu a maquininha de volta. O tipo sai da
+ * forma do pedido; a baixa mantém essa forma (nunca vira dinheiro no caixa).
+ */
+export const maquininhaPendente = (p) => dinheiroPendente(p?.chamado) && tipoDaPendencia(p) === 'MAQUININHA';
+
+// ───────── Modo HÍBRIDO: "Chamar entregador Taaki" ─────────
+
+/** Códigos em que o botão nem aparece (a loja não é híbrida, sem entrega, já chamou, encerrado). */
+const SEM_BOTAO_TAAKI = ['SO_HIBRIDO', 'SEM_ENTREGA', 'JA_CHAMADO', 'ENTREGA_EM_ANDAMENTO', 'PEDIDO_ENCERRADO'];
+
+/**
+ * O botão "Chamar entregador Taaki" a partir da prévia da API (`GET /equipe/pedidos/:id/chamar-taaki`):
+ * null = não aparece (API antiga, loja não híbrida…); `{ bloqueado, motivo }` = aparece, travado com
+ * o motivo (bairro fora da tabela, termo não aceito, saiu com o motoboy, esperando o aceite).
+ */
+export function botaoChamarTaaki(previa) {
+  if (!previa) return null;
+  if (previa.podeChamar) return { bloqueado: false, motivo: '' };
+  if (SEM_BOTAO_TAAKI.includes(previa.codigo)) return null;
+  return { bloqueado: true, motivo: previa.mensagem ?? '' };
+}
+
+/** Linha "Entrega:" do detalhe na loja híbrida (prévia já carregada). */
+export function textoEntregaHibrido(p, previa) {
+  if (!previa || previa.codigo === 'SO_HIBRIDO' || p?.retirarNoBalcao || !p?.enderecoTexto) return null;
+  return p.taakiChamadoEm ? 'Entrega: entregador do Taaki (chamado pela loja)' : 'Entrega: motoboy da loja';
+}
 
 /** A loja pode cancelar no PDV? Pago online e já aceito: não (só o Taaki, Decisão 1). */
 export const lojaPodeCancelar = (p) =>
@@ -408,6 +445,9 @@ export function textoDoChamado(p, agora = new Date()) {
   const e = c.entregador;
   const nome = e?.nome ?? '—';
   // Etapa 3: a situação da entrega.
+  if (c.entregueEm && dinheiroPendente(c) && tipoDaPendencia(p) === 'MAQUININHA') {
+    return { classe: 'alerta', texto: `Maquininha da loja com ${nome}: cobrou ${formatarCentavos(c.dinheiroCentavos)} (dar baixa ao receber a maquininha)` };
+  }
   if (c.entregueEm && dinheiroPendente(c)) {
     return { classe: 'alerta', texto: `Dinheiro pendente com ${nome}: ${formatarCentavos(c.dinheiroCentavos)} (dar baixa ao receber)` };
   }

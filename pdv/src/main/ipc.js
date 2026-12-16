@@ -542,6 +542,10 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     'pedidos:devolvido': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/devolvido`),
     // Auditoria: "Entregar com motoboy da loja" (só com o chamado disponível).
     'pedidos:entregaLoja': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/entrega-loja`),
+    // Modo HÍBRIDO: prévia (pode chamar, o motivo, o que a loja deve, o aviso) e a chamada do Taaki.
+    'pedidos:previaChamarTaaki': async (id) => api.requisitar('GET', `/equipe/pedidos/${idValido(id, 'pedido')}/chamar-taaki`),
+    'pedidos:chamarTaaki': async (id, ciente) =>
+      api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/chamar-taaki`, { cientePagamentoNaEntrega: ciente === true }),
 
     'pedidos:cancelar': async (id) => api.requisitar('PATCH', `/equipe/pedidos/${idValido(id, 'pedido')}/cancelar`),
 

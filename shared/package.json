@@ -30,7 +30,8 @@
     "./opcoes": "./src/opcoes.js",
     "./escolhas": "./src/escolhas.js",
     "./atualizacao": "./src/atualizacao.js",
-    "./hibrido": "./src/hibrido.js"
+    "./hibrido": "./src/hibrido.js",
+    "./outraCidade": "./src/outraCidade.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

@@ -11,6 +11,10 @@
  *   resto para a plataforma, mesmo com frete grátis. O percentual só decide essa divisão interna.
  *   Frete grátis da loja: a loja paga a taxa cheia. Campanha: a plataforma paga (zero da loja).
  * - Os dois frete grátis no mesmo pedido: vale o da loja e a campanha não é consumida.
+ * - Desconto no frete de outra cidade (`descontoFreteTaakiCentavos`, pago pelo Taaki): só sem frete
+ *   grátis e nunca mais que a taxa. O cliente paga a taxa menos o desconto; o entregador continua com
+ *   a divisão da taxa CHEIA; a loja PLATAFORMA deve a taxa menos o desconto; a loja PROPRIO recebe o
+ *   desconto de crédito. A campanha é o mesmo caso com a taxa inteira paga pelo Taaki.
  * - Trava: o que a loja deve à plataforma passa de 50% do valor cobrado do cliente? O split
  *   leva só 50% (arredondado para baixo) e o resto vira débito da loja no livro-razão
  *   (TAXA_ENTREGA_COMPLEMENTO), com alerta para o ADMIN.
@@ -56,6 +60,7 @@ export function dividirTaxaEntrega(taxaCentavos, percentualEntregador = PERCENTU
  *   percentualEntregador?: number,      // parte do entregador na taxa (%); padrão 100
  *   freteGratisLoja?: { minimoCentavos: number } | null,  // freteGratisDaConfig(loja, { canal })
  *   campanhaElegivel?: boolean,         // primeira compra: telefone verificado, app, sem uso nem reserva
+ *   descontoFreteTaakiCentavos?: number, // desconto no frete de outra cidade (o Taaki paga); padrão 0
  * }} entrada
  * @returns {{
  *   taxaCheiaCentavos: number,
@@ -87,6 +92,7 @@ export function calcularSplit({
   percentualEntregador = PERCENTUAL_ENTREGADOR_PADRAO,
   freteGratisLoja = null,
   campanhaElegivel = false,
+  descontoFreteTaakiCentavos = 0,
 }) {
   if (!inteiroNaoNegativo(subtotalCentavos)) throw new RangeError('subtotal inválido');
   if (!inteiroNaoNegativo(descontoCentavos)) throw new RangeError('desconto inválido');
@@ -95,6 +101,7 @@ export function calcularSplit({
   if (!inteiroNaoNegativo(taxaCheia)) throw new RangeError('taxa inválida');
   const plataforma = modoEntrega === 'PLATAFORMA' && comEntrega;
   if (plataforma && !ORIGENS_TAXA.includes(origemTaxa)) throw new RangeError('origem da taxa inválida');
+  if (!inteiroNaoNegativo(descontoFreteTaakiCentavos)) throw new RangeError('desconto no frete inválido');
 
   // Frete grátis só existe com taxa a perdoar. O da loja vence a campanha (que fica para depois).
   let origemFreteGratis = 'NENHUM';
@@ -102,13 +109,17 @@ export function calcularSplit({
     if (ganhouFreteGratis(subtotalCentavos, freteGratisLoja)) origemFreteGratis = 'LOJA';
     else if (campanhaElegivel) origemFreteGratis = 'CAMPANHA';
   }
-  const taxaCobrada = origemFreteGratis === 'NENHUM' ? taxaCheia : 0;
+  // Desconto no frete de outra cidade: só sem frete grátis (o grátis vence e o desconto não é usado).
+  const descontoFrete = comEntrega && origemFreteGratis === 'NENHUM' ? Math.min(descontoFreteTaakiCentavos, taxaCheia) : 0;
+  const taxaCobrada = origemFreteGratis === 'NENHUM' ? taxaCheia - descontoFrete : 0;
   const valorCobrado = subtotalCentavos + taxaCobrada - descontoCentavos;
   if (valorCobrado < 0) throw new RangeError('desconto maior que o valor do pedido');
 
   const divisao = plataforma ? dividirTaxaEntrega(taxaCheia, percentualEntregador) : null;
-  // Entregador da plataforma: a loja deve a taxa cheia, menos quando a campanha paga.
-  const devido = plataforma && origemFreteGratis !== 'CAMPANHA' ? taxaCheia : 0;
+  // Quanto da taxa o Taaki paga: a taxa inteira na campanha, o desconto no frete, ou nada.
+  const freteTaaki = origemFreteGratis === 'CAMPANHA' ? taxaCheia : descontoFrete;
+  // Entregador da plataforma: a loja deve a taxa cheia menos o que o Taaki paga.
+  const devido = plataforma ? taxaCheia - freteTaaki : 0;
   // Trava: o split nunca leva mais que 50% do valor cobrado (o resto, a loja deve no livro-razão).
   const teto = Math.floor((valorCobrado * LIMITE_SPLIT_PERCENTUAL) / 100);
   const noSplit = Math.min(devido, teto);
@@ -127,6 +138,7 @@ export function calcularSplit({
     valorPlataformaSplitCentavos: noSplit,
     complementoLojaCentavos: complemento,
     alertaAdmin: complemento > 0,
-    creditoLojaCentavos: !plataforma && origemFreteGratis === 'CAMPANHA' ? taxaCheia : 0,
+    // O desconto no frete aplicado é `taxaCheiaCentavos - taxaCobradaCentavos` (sem frete grátis).
+    creditoLojaCentavos: !plataforma ? freteTaaki : 0,
   };
 }

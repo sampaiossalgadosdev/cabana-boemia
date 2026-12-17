@@ -85,9 +85,12 @@ export function motivoDoLancamento(l) {
  * loja ainda vai acertar no fechamento semanal). Resultado = recebidas − repassado. O bônus das
  * reaberturas (pago pelo Taaki) está dentro do repassado e das bancadas, e sai à parte em `bonusCentavos`.
  * Entrega pela loja não tem GANHO: não entra (a taxa ficou com a loja).
+ * Desconto no frete de outra cidade (Lote B, pago pelo Taaki): sai das recebidas (o entregador
+ * recebe a taxa cheia) e aparece à parte em `descontoFreteCentavos` (só quando houve no dia).
  */
 export function visaoDoTaaki(entregas, perdasCentavos = 0) {
   let recebidas = 0;
+  let descontoFrete = 0;
   let campanha = 0;
   let repassado = 0;
   let bancadas = 0;
@@ -98,7 +101,10 @@ export function visaoDoTaaki(entregas, perdasCentavos = 0) {
     bonus += e.bonusCentavos ?? 0;
     if (e.status === 'CANCELADO') continue;
     if (e.origemFreteGratis === 'CAMPANHA') campanha += e.taxaCheiaCentavos;
-    else recebidas += e.taxaCheiaCentavos;
+    else {
+      recebidas += e.taxaCheiaCentavos - (e.descontoFreteCentavos ?? 0);
+      descontoFrete += e.descontoFreteCentavos ?? 0;
+    }
   }
   return {
     entregas: entregas.length,
@@ -107,6 +113,7 @@ export function visaoDoTaaki(entregas, perdasCentavos = 0) {
     taxasBancadasCentavos: bancadas,
     bonusCentavos: bonus,
     campanhaCentavos: campanha,
+    ...(descontoFrete > 0 && { descontoFreteCentavos: descontoFrete }),
     perdasCentavos: perdasCentavos,
     resultadoCentavos: recebidas - repassado,
   };
@@ -239,6 +246,7 @@ const SELECT_LANCAMENTO = {
       valorEntregadorCentavos: true,
       valorPlataformaEntregaCentavos: true,
       origemFreteGratis: true,
+      descontoFreteCentavos: true,
       naoEntregueEm: true,
       loja: { select: { id: true, nome: true } },
       chamado: { select: { entregueEm: true, naoAtendidoEm: true, retiradoEm: true, taxaPagaPeloTaakiCentavos: true, bonusCentavos: true } },
@@ -318,6 +326,7 @@ export async function visaoDoDia(dia) {
       bonusCentavos: g.pedido.chamado?.bonusCentavos ?? 0,
       status: g.pedido.status,
       origemFreteGratis: g.pedido.origemFreteGratis,
+      descontoFreteCentavos: g.pedido.descontoFreteCentavos ?? 0,
     })),
     -(perdas._sum.valorCentavos ?? 0),
   );

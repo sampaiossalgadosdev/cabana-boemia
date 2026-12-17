@@ -18,6 +18,11 @@
  *   com a taxa da tabela do Taaki, também no pago online (o split desse pedido não levou nada) e com
  *   o frete grátis da loja; a descrição diz "Entregador Taaki chamado pela loja" e o número do pedido.
  *   Desistiu da chamada: os campos do Taaki são limpos e nada é lançado (motoboy próprio).
+ * - CREDITO_DESCONTO_FRETE (Lote B): desconto no frete de outra cidade pago pelo Taaki, creditado à
+ *   loja que recebeu a taxa menos o desconto e entregou com o motoboy dela (PROPRIO, híbrida sem
+ *   chamar, PLATAFORMA entregue pela loja) e à híbrida que chamou o Taaki (ela deve a taxa CHEIA da
+ *   tabela, então são dois lançamentos: o débito e o crédito). Na loja PLATAFORMA entregue pelo
+ *   Taaki não há crédito: ela já deve a taxa menos o desconto (o entregador recebe a cheia).
  * O modo de entrega que vale é o do pedido na criação: `origemTaxaEntrega` preenchida = entregador
  * do Taaki (a loja pode mudar de modo depois).
  *
@@ -33,7 +38,7 @@ import { diaOperacional, intervaloDoDia, localParaUtc, paraCampoData, diaLocal }
 import { horaViradaDe } from './diaOperacional.service.js';
 import { criarAlerta } from './alerta.service.js';
 
-export const TIPOS_AUTOMATICOS = ['TAXA_ENTREGA_DINHEIRO', 'TAXA_ENTREGA_COMPLEMENTO', 'CREDITO_CAMPANHA', 'CREDITO_TAXA_ENTREGA_LOJA'];
+export const TIPOS_AUTOMATICOS = ['TAXA_ENTREGA_DINHEIRO', 'TAXA_ENTREGA_COMPLEMENTO', 'CREDITO_CAMPANHA', 'CREDITO_TAXA_ENTREGA_LOJA', 'CREDITO_DESCONTO_FRETE'];
 /** A semana só é fechada 10 min depois de acabar: uma transação começada antes ainda pode gravar. */
 export const FOLGA_FECHAMENTO_MS = 10 * 60 * 1000;
 export const INTERVALO_ROTINA_FECHAMENTO_MS = 60 * 60 * 1000;
@@ -47,6 +52,7 @@ export const DESCRICAO_LANCAMENTO = {
   CREDITO_CAMPANHA: 'Frete grátis da primeira compra (pago pelo Taaki)',
   CREDITO_PERDA_ENTREGA: 'Pedido perdido pelo entregador do Taaki (produtos)',
   CREDITO_TAXA_ENTREGA_LOJA: 'Taxa de entrega paga online: a loja entregou com o motoboy dela',
+  CREDITO_DESCONTO_FRETE: 'Desconto no frete pago pelo Taaki',
   AJUSTE_MANUAL: 'Ajuste do Taaki',
   ESTORNO: 'Pedido cancelado: desfaz um lançamento',
 };
@@ -62,10 +68,15 @@ export function taxaCheiaDoPedido(p) {
   return p.taxaEntregaCheiaCentavos ?? null;
 }
 
-/** O que a loja deve ao Taaki pela entrega (antes da trava do split). */
+/**
+ * O que a loja deve ao Taaki pela entrega (antes da trava do split). Loja PLATAFORMA com o desconto
+ * no frete: a taxa menos o desconto (foi o que o cliente pagou). Híbrida que chamou: a taxa cheia da
+ * tabela (o desconto volta num crédito à parte).
+ */
 export function devidoPelaLoja(p) {
   if (!entregaPeloTaaki(p) || p.origemFreteGratis === 'CAMPANHA') return 0;
-  return taxaCheiaDoPedido(p);
+  if (p.taakiChamadoEm) return taxaCheiaDoPedido(p);
+  return taxaCheiaDoPedido(p) - (p.descontoFreteCentavos ?? 0);
 }
 
 /**
@@ -76,12 +87,18 @@ export function devidoPelaLoja(p) {
 export function lancamentosDaFinalizacao(p) {
   const lista = [];
   const devido = devidoPelaLoja(p);
+  // Desconto no frete pago pelo Taaki, creditado a quem recebeu a taxa menos o desconto.
+  const creditoDoDesconto = () => {
+    if (p.descontoFreteCentavos > 0) lista.push({ tipo: 'CREDITO_DESCONTO_FRETE', valorCentavos: -p.descontoFreteCentavos });
+  };
   if (p.taakiChamadoEm) {
     if (devido > 0) lista.push({ tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: devido, observacao: textoDaChamada(p) });
+    creditoDoDesconto();
     return lista;
   }
   if (p.entregaPelaLojaEm) {
     if (devido > 0 && p.meioOnline) lista.push({ tipo: 'CREDITO_TAXA_ENTREGA_LOJA', valorCentavos: -devido });
+    creditoDoDesconto();
     return lista;
   }
   if (devido > 0 && !p.meioOnline) lista.push({ tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: devido });
@@ -89,6 +106,7 @@ export function lancamentosDaFinalizacao(p) {
   if (!entregaPeloTaaki(p) && p.origemFreteGratis === 'CAMPANHA' && cheia > 0) {
     lista.push({ tipo: 'CREDITO_CAMPANHA', valorCentavos: -cheia });
   }
+  if (!entregaPeloTaaki(p)) creditoDoDesconto();
   return lista;
 }
 
@@ -157,6 +175,7 @@ const CAMPOS_PEDIDO = {
   entregaPelaLojaEm: true,
   taakiChamadoEm: true,
   numeroDia: true,
+  descontoFreteCentavos: true,
 };
 
 async function inserir(tx, pedido, lista, agora) {

@@ -3,6 +3,7 @@ import { lojasComAgora } from './agora.service.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { modoDoPedido } from '@restaurante/shared/hibrido';
+import { nomeParaCliente } from '@restaurante/shared/outraCidade';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
@@ -135,12 +136,13 @@ export async function cardapio(lojaId, agora = new Date()) {
 
 /** Onde a loja entrega agora (área ativa, bairro ativo na cidade): `{ id, nome, taxaCentavos }`. */
 export function bairros(lojaId) {
-  return bairroService.listarOndeEntrega(lojaId);
+  return bairroService.listarOndeEntrega(lojaId, { paraCliente: true });
 }
 
 /** Bairros ativos da cidade (`{ id, nome }`): endereço do cliente vale para qualquer loja. */
 export async function bairrosDaCidade() {
-  return (await bairroService.listarCidade()).filter((b) => b.ativo).map((b) => ({ id: b.id, nome: b.nome }));
+  // Entrada de outra cidade: o nome com a instrução do complemento (o cliente escreve o bairro real).
+  return (await bairroService.listarCidade()).filter((b) => b.ativo).map((b) => ({ id: b.id, nome: nomeParaCliente(b) }));
 }
 
 export async function config(lojaId, agora = new Date()) {

@@ -15,6 +15,7 @@ import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
 import * as bairroRepo from '../repositories/bairro.repository.js';
 import { chamaTaakiSobDemanda, modoDoPedido } from '@restaurante/shared/hibrido';
+import { nomeParaCliente } from '@restaurante/shared/outraCidade';
 import * as lojaRepo from '../repositories/loja.repository.js';
 
 /** A loja usa a tabela de bairros do Taaki? (entregador do Taaki) */
@@ -61,6 +62,7 @@ export const SELECT_BAIRRO_ENDERECO = {
     id: true,
     nome: true,
     ativo: true,
+    outraCidade: true,
     areas: { select: { lojaId: true, taxaCentavos: true, ativo: true } },
     taxaTaaki: { select: { taxaCentavos: true, ativo: true } },
   },
@@ -82,14 +84,16 @@ export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PR
   if (usaTabelaTaaki(modoEntrega)) {
     const linha = await bairroRepo.buscarTaaki(bairroId, db);
     if (linha?.ativo && linha.bairro.ativo) {
-      return { id: bairroId, nome: linha.bairro.nome, taxaCentavos: linha.taxaCentavos, origem: 'TABELA_TAAKI' };
+      return { id: bairroId, nome: linha.bairro.nome, taxaCentavos: linha.taxaCentavos, origem: 'TABELA_TAAKI', outraCidade: Boolean(linha.bairro.outraCidade) };
     }
     const bairro = linha?.bairro ?? (await bairroRepo.buscarCidade(bairroId, db));
     if (!bairro) throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
     throw naoEntrega(lojaNome, bairro.nome);
   }
   const area = await bairroRepo.buscarArea(lojaId, bairroId, db);
-  if (area?.ativo && area.bairro.ativo) return { id: bairroId, nome: area.bairro.nome, taxaCentavos: area.taxaCentavos, origem: 'AREA' };
+  if (area?.ativo && area.bairro.ativo) {
+    return { id: bairroId, nome: area.bairro.nome, taxaCentavos: area.taxaCentavos, origem: 'AREA', outraCidade: Boolean(area.bairro.outraCidade) };
+  }
   const bairro = area?.bairro ?? (await bairroRepo.buscarCidade(bairroId, db));
   if (!bairro) throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
   throw naoEntrega(lojaNome, bairro.nome);
@@ -97,11 +101,20 @@ export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PR
 
 // ───────── Público (site/app/PDV): onde a loja entrega ─────────
 
-export async function listarOndeEntrega(lojaId) {
+/**
+ * Onde a loja entrega agora. `paraCliente` (app e site): o nome da entrada de outra cidade com a
+ * instrução do complemento. A entrada de outra cidade sai com `outraCidade: true` (só nela).
+ */
+export async function listarOndeEntrega(lojaId, { paraCliente = false } = {}) {
   const linhas = usaTabelaTaaki(await modoEntregaDaLoja(lojaId))
     ? await bairroRepo.listarTaakiAtiva()
     : await bairroRepo.listarAreaAtiva(lojaId);
-  return linhas.map((a) => ({ id: a.bairroId, nome: a.bairro.nome, taxaCentavos: a.taxaCentavos }));
+  return linhas.map((a) => ({
+    id: a.bairroId,
+    nome: paraCliente ? nomeParaCliente(a.bairro) : a.bairro.nome,
+    taxaCentavos: a.taxaCentavos,
+    ...(a.bairro.outraCidade && { outraCidade: true }),
+  }));
 }
 
 // ───────── Retaguarda (DONO): área de entrega da loja ─────────
@@ -177,7 +190,7 @@ export function atualizar(lojaId, bairroId, dados) {
 
 // ───────── Plataforma (ADMIN): bairros da cidade ─────────
 
-const cidadePublica = ({ _count, ...b }) => ({ ...b, lojas: _count.areas, enderecos: _count.enderecos });
+const cidadePublica = ({ _count, outraCidade, ...b }) => ({ ...b, ...(outraCidade && { outraCidade: true }), lojas: _count.areas, enderecos: _count.enderecos });
 
 export async function listarCidade() {
   return (await bairroRepo.listarCidade()).map(cidadePublica);
@@ -196,12 +209,12 @@ async function gravarCidade(fn) {
   }
 }
 
-/** @param {{ nome: string, ativo?: boolean }} dados */
+/** @param {{ nome: string, ativo?: boolean, outraCidade?: boolean }} dados */
 export function criarCidade(dados) {
   return gravarCidade(() => bairroRepo.criarCidade(dados));
 }
 
-/** @param {{ nome?: string, ativo?: boolean }} dados */
+/** @param {{ nome?: string, ativo?: boolean, outraCidade?: boolean }} dados */
 export function atualizarCidade(id, dados) {
   return gravarCidade(() => bairroRepo.atualizarCidade(id, dados));
 }

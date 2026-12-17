@@ -2,7 +2,7 @@ import { prisma } from '../lib/prisma.js';
 
 // ───────── Bairros da cidade (ADMIN) ─────────
 
-const SELECT_CIDADE = { id: true, nome: true, ativo: true, _count: { select: { areas: true, enderecos: true } } };
+const SELECT_CIDADE = { id: true, nome: true, ativo: true, outraCidade: true, _count: { select: { areas: true, enderecos: true } } };
 
 /** Todos os bairros da cidade (inclusive inativos), por nome. */
 export function listarCidade(db = prisma) {
@@ -10,7 +10,7 @@ export function listarCidade(db = prisma) {
 }
 
 export function buscarCidade(id, db = prisma) {
-  return db.bairro.findUnique({ where: { id }, select: { id: true, nome: true, ativo: true } });
+  return db.bairro.findUnique({ where: { id }, select: { id: true, nome: true, ativo: true, outraCidade: true } });
 }
 
 export function criarCidade(dados, db = prisma) {
@@ -32,7 +32,7 @@ const SELECT_AREA = {
   bairroId: true,
   taxaCentavos: true,
   ativo: true,
-  bairro: { select: { nome: true, ativo: true } },
+  bairro: { select: { nome: true, ativo: true, outraCidade: true } },
 };
 
 /** Área de entrega da loja (inclusive inativa), por nome do bairro. */
@@ -65,7 +65,7 @@ export function atualizarArea(lojaId, bairroId, dados, db = prisma) {
 
 // ───────── Tabela de bairros do Taaki (ADMIN) ─────────
 
-const SELECT_TAAKI = { bairroId: true, taxaCentavos: true, ativo: true, bairro: { select: { nome: true, ativo: true } } };
+const SELECT_TAAKI = { bairroId: true, taxaCentavos: true, ativo: true, bairro: { select: { nome: true, ativo: true, outraCidade: true } } };
 
 export function buscarTaaki(bairroId, db = prisma) {
   return db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: SELECT_TAAKI });

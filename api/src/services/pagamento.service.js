@@ -42,6 +42,7 @@ import { formatarDinheiro } from '@restaurante/shared/cupom';
 import { horaViradaDe } from './diaOperacional.service.js';
 import { usarCampanha, liberarCampanha } from './campanha.service.js';
 import { liberarCupom } from './cupomLancamento.service.js';
+import { liberarDesconto } from './descontoFrete.service.js';
 import { lancarComplemento } from './livroRazao.service.js';
 import { alertarUmaVez, criarAlerta } from './alerta.service.js';
 import {
@@ -228,6 +229,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       await estornarVendas(tx, await pedidoRepo.vendasDoPedido(pedidoId, tx));
       await liberarCampanha(tx, pedidoId);
       await liberarCupom(tx, pedidoId);
+      await liberarDesconto(tx, pedidoId);
       await tx.pagamento.updateMany({
         where: { pedidoId, status: 'PENDENTE' },
         data: { status: statusPagamento, ...(dadosMp && { dadosMp }), consultadoEm: agora, ...extra },

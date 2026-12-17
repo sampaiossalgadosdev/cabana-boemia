@@ -17,6 +17,8 @@ import { freteGratisDaConfig, taxaDeEntrega } from '@restaurante/shared/frete';
 import { linkDoMapa, pinDe } from '@restaurante/shared/mapa';
 import { formaNaEntregaPermitida, formasDePagamento } from '@restaurante/shared/formasPagamento';
 import { modoDoPedido } from '@restaurante/shared/hibrido';
+import { formasPorEndereco, freteGratisValeNoBairro, problemaNoPagamentoPorEndereco } from '@restaurante/shared/outraCidade';
+import { descontoDoPedido as descontoFreteDoPedido, liberarDesconto, nomeDoDesconto, reservarDesconto } from './descontoFrete.service.js';
 import * as comandaRepo from '../repositories/comanda.repository.js';
 import * as pedidoRepo from '../repositories/pedido.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
@@ -191,14 +193,16 @@ export function motivoIndisponivel(produto, { canal, turnoId }) {
 export function conferirTotalEsperado(
   totalEsperadoCentavos,
   valores,
-  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM', cupom = null } = {},
+  { taxaBairroCentavos = null, freteGratis = null, origemFreteGratis = 'NENHUM', cupom = null, exibicao = null } = {},
 ) {
   if (totalEsperadoCentavos === valores.totalCentavos) return;
+  // Com o desconto no frete (app 1.0.0): a taxa e a linha do desconto como a prévia mostra.
+  const mostrar = exibicao ?? { taxaEntregaCentavos: valores.taxaEntregaCentavos, cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null };
   throw new ErroHttp(409, 'Os preços mudaram. Confira o novo total e confirme de novo.', {
     codigo: 'PRECO_ALTERADO',
     detalhes: {
       subtotalCentavos: valores.subtotalCentavos,
-      taxaEntregaCentavos: valores.taxaEntregaCentavos,
+      taxaEntregaCentavos: mostrar.taxaEntregaCentavos,
       totalCentavos: valores.totalCentavos,
       // Para o site/app refazer a prévia: taxa cheia (do bairro ou por km, antes do frete
       // grátis), a regra da loja e de onde veio o frete grátis (LOJA, CAMPANHA ou NENHUM).
@@ -207,7 +211,7 @@ export function conferirTotalEsperado(
       origemFreteGratis,
       // Cupom de lançamento de agora (null = acabou o período, já usado ou sem direito).
       descontoCentavos: valores.descontoCentavos ?? 0,
-      cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null,
+      cupom: mostrar.cupom,
       // Pizza: o preço de agora de cada tamanho e da borda nele (o app refaz a linha da pizza).
       tamanhosPizza: [...new Map(valores.linhas.filter((l) => l.pizza).map((l) => [l.pizza.tamanho.id, l.pizza.tamanho])).values()].map(
         (t) => ({ id: t.id, precoCentavos: t.precoCentavos, bordaPrecoCentavos: t.bordaPrecoCentavos }),
@@ -1110,6 +1114,16 @@ async function calcularCobranca(tx, d) {
     bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: modoDoPedido(config?.modoEntrega) }, tx);
   }
   conferirModoEntrega(config, d);
+  // Loja HÍBRIDA (Lote B): outra cidade = só pagamento pelo app; bairro da cidade = só na entrega.
+  // (a prévia não escolhe o pagamento: lá só as formas mudam.)
+  const porEndereco = (d.pagamento?.forma || d.pagamentoOnline) && problemaNoPagamentoPorEndereco({
+    modoEntrega: config?.modoEntrega,
+    bairro: d.endereco ? bairro : null,
+    canal: d.canal,
+    pagamentoOnline: d.pagamentoOnline,
+    pagoAgora: d.pagoAgora,
+  });
+  if (porEndereco) throw new ErroHttp(422, porEndereco.mensagem, { codigo: porEndereco.codigo });
   await conferirEntregadores(config, d, tx);
   if (d.entrega.retirarNoBalcao && ehCanalDoCliente(d.canal) && !config?.aceitaRetirada) {
     throw new ErroHttp(422, `${config?.nome ?? 'A loja'} não aceita retirada no balcão. Escolha um endereço de entrega.`, {
@@ -1133,7 +1147,15 @@ async function calcularCobranca(tx, d) {
   });
   // Parte do entregador do Taaki na taxa (configuração da plataforma; só divide a taxa por dentro).
   const { percentualEntregador } = await configuracaoPlataforma.obter(tx);
-  const freteGratis = freteGratisDaConfig(config, { canal: ehCanalDoCliente(d.canal) ? 'SITE' : d.canal });
+  // Frete grátis da loja: não vale nas entradas de outra cidade (em nenhum modo), a não ser com a
+  // opção da loja (ADMIN).
+  const freteGratis = freteGratisValeNoBairro(config, bairro) ? freteGratisDaConfig(config, { canal: ehCanalDoCliente(d.canal) ? 'SITE' : d.canal }) : null;
+  // Desconto no frete de outra cidade (pago pelo Taaki): só app, entrega, telefone verificado, até N
+  // compras do telefone. Na criação a contagem fica travada por telefone até o commit.
+  const descontoFrete =
+    d.cliente && d.ajustes.taxaManualCentavos == null
+      ? await descontoFreteDoPedido(tx, d.cliente, { canal: d.canal, bairro: d.endereco ? bairro : null, env: d.env, travar: Boolean(d.travarCupom) })
+      : null;
   // Cupom de lançamento (Etapa 5): só no app, sobre os produtos (nunca a taxa). Na criação a
   // leitura do direito e do teto total fica travada até o commit (`travarCupom`). Ligadas as
   // duas, vale o cupom e a campanha de frete grátis não é aplicada.
@@ -1159,14 +1181,34 @@ async function calcularCobranca(tx, d) {
     percentualEntregador,
     freteGratisLoja: d.ajustes.taxaManualCentavos != null ? null : freteGratis,
     campanhaElegivel: elegivel,
+    descontoFreteTaakiCentavos: descontoFrete?.valorCentavos ?? 0,
   });
+  // O desconto que valeu (o frete grátis vence; nunca mais que a taxa).
+  const freteTaaki =
+    descontoFrete && split.origemFreteGratis === 'NENHUM' && split.taxaCheiaCentavos > split.taxaCobradaCentavos
+      ? { ...descontoFrete, descontoCentavos: split.taxaCheiaCentavos - split.taxaCobradaCentavos, nome: nomeDoDesconto(descontoFrete) }
+      : null;
   const valores = {
     ...doItens,
     taxaEntregaCentavos: split.taxaCobradaCentavos,
     descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom };
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, freteTaaki };
+}
+
+/**
+ * O que o app mostra (prévia e 409): com o desconto no frete, a taxa cheia e a linha verde do
+ * desconto (junto com a do cupom de lançamento, se houver: o app 1.0.0 desenha uma linha só).
+ */
+function linhasDoDesconto(valores, cupom, freteTaaki) {
+  if (!freteTaaki) {
+    return { taxaEntregaCentavos: valores.taxaEntregaCentavos, cupom: cupom ? { nome: cupom.nome, descontoCentavos: cupom.descontoCentavos } : null };
+  }
+  const linha = cupom
+    ? { nome: `${cupom.nome} + ${freteTaaki.nome}`, descontoCentavos: cupom.descontoCentavos + freteTaaki.descontoCentavos }
+    : { nome: freteTaaki.nome, descontoCentavos: freteTaaki.descontoCentavos };
+  return { taxaEntregaCentavos: valores.taxaEntregaCentavos + freteTaaki.descontoCentavos, cupom: linha };
 }
 
 async function criarNaTransacao(tx, d) {
@@ -1185,7 +1227,7 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom } = await calcularCobranca(tx, {
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, freteTaaki } = await calcularCobranca(tx, {
     ...d,
     travarCupom: true,
   });
@@ -1196,6 +1238,7 @@ async function criarNaTransacao(tx, d) {
       freteGratis,
       origemFreteGratis: split.origemFreteGratis,
       cupom,
+      exibicao: linhasDoDesconto(valores, cupom, freteTaaki),
     });
   }
   // 4a. Bebida alcoólica (+18, pela categoria): no app e no site o cliente precisa declarar ter
@@ -1278,6 +1321,10 @@ async function criarNaTransacao(tx, d) {
       taxaEntregaCheiaCentavos: d.endereco ? split.taxaCheiaCentavos : null,
       // Cupom de lançamento: a parte do cupom no desconto e a regra que valia (o relatório não muda depois).
       cupomLancamentoCentavos: cupom?.descontoCentavos ?? null,
+      // Desconto no frete de outra cidade (pago pelo Taaki; a taxa cobrada já está sem ele).
+      descontoFreteCentavos: freteTaaki?.descontoCentavos ?? null,
+      descontoFreteCompra: freteTaaki?.compra ?? null,
+      descontoFreteCompras: freteTaaki?.compras ?? null,
       cupomPercentual: cupom?.percentual ?? null,
       cupomTetoCentavos: cupom?.tetoCentavos ?? null,
       // Bebida alcoólica: o aviso de conferir o documento (PDV, cupom, entregador) e a declaração do cliente.
@@ -1321,6 +1368,9 @@ async function criarNaTransacao(tx, d) {
       });
     }
   }
+
+  // 9c. Desconto no frete de outra cidade: o uso do telefone (a contagem já estava travada).
+  if (freteTaaki) await reservarDesconto(tx, { telefoneHash: freteTaaki.telefoneHash, pedidoId, agora: d.agora });
 
   // 10. Pagamento online: o registro do pagamento (o Pix é criado depois do commit). Senão,
   //     a fila de impressão.
@@ -1469,15 +1519,25 @@ export async function previaDoPedido(
     r.split.origemFreteGratis === 'NENHUM' &&
     r.split.taxaCobradaCentavos > 0 &&
     (await prisma.pedido.count({ where: { clienteId: cliente.id, status: 'FINALIZADO' } })) === 0;
+  // Desconto no frete de outra cidade: a taxa cheia e a linha verde "Desconto no frete (1ª de 2
+  // compras) − R$ 5,00" (junto com o cupom, se houver), que o app 1.0.0 já desenha.
+  const exibicao = linhasDoDesconto(r.valores, r.cupom, r.freteTaaki);
   return {
     subtotalCentavos: r.valores.subtotalCentavos,
-    taxaEntregaCentavos: r.valores.taxaEntregaCentavos,
+    taxaEntregaCentavos: exibicao.taxaEntregaCentavos,
     taxaCheiaCentavos: r.taxaCheiaCentavos,
-    descontoCentavos: r.valores.descontoCentavos,
+    descontoCentavos: r.valores.descontoCentavos + (r.freteTaaki?.descontoCentavos ?? 0),
     totalCentavos: r.valores.totalCentavos,
     // Cupom de lançamento já aplicado (null = sem cupom) e a faixa "Verifique seu telefone…".
-    cupom: r.cupom
-      ? { nome: r.cupom.nome, descontoCentavos: r.cupom.descontoCentavos, percentual: r.cupom.percentual, tetoCentavos: r.cupom.tetoCentavos }
+    cupom: exibicao.cupom
+      ? {
+          ...exibicao.cupom,
+          ...(r.cupom && { percentual: r.cupom.percentual, tetoCentavos: r.cupom.tetoCentavos }),
+        }
+      : null,
+    // Desconto no frete à parte (aditivo; null = sem desconto).
+    descontoFrete: r.freteTaaki
+      ? { nome: r.freteTaaki.nome, descontoCentavos: r.freteTaaki.descontoCentavos, compra: r.freteTaaki.compra, compras: r.freteTaaki.compras }
       : null,
     verificarTelefoneCupom,
     origemTaxa: r.split.origemTaxaEntrega ?? (r.split.taxaCheiaCentavos > 0 ? 'AREA' : null),
@@ -1487,7 +1547,11 @@ export async function previaDoPedido(
     freteGratis: r.freteGratis,
     // Sem telefone verificado o app oferece "Verifique seu telefone para ganhar frete grátis".
     campanha: { aplicada: r.split.origemFreteGratis === 'CAMPANHA', disponivelSeVerificar: campanhaPossivel },
-    formasPagamento: semNaEntrega(formasDePagamentoDaLoja(r.config, conexao, env, canal), cliente),
+    // Loja HÍBRIDA: as formas pelo endereço (outra cidade só pelo app; bairro da cidade só na entrega).
+    formasPagamento: semNaEntrega(
+      formasPorEndereco(formasDePagamentoDaLoja(r.config, conexao, env, canal), { modoEntrega: r.config?.modoEntrega, bairro: d.endereco ? r.bairro : null }),
+      cliente,
+    ),
     somenteOnline: Boolean(cliente.somenteOnline),
   };
 }
@@ -1829,9 +1893,11 @@ export async function cancelarNaTransacao(
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
   // Chamado do entregador do Taaki (se havia): sai de todas as listas.
   await chamadoRepo.encerrar(id, agora, tx);
-  // Frete grátis da primeira compra e cupom de lançamento voltam para o telefone.
+  // Frete grátis da primeira compra, cupom de lançamento e o desconto no frete voltam para o telefone
+  // (cancelamento, recusa, prazo do aceite e o "cliente não atendeu" em dinheiro passam por aqui).
   await liberarCampanha(tx, id);
   await liberarCupom(tx, id);
+  await liberarDesconto(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
   await estornarDoPedido(tx, id, { usuarioId, agora });
 

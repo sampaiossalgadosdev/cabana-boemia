@@ -46,7 +46,7 @@ export function criarMapaController(mapas = mapasPadrao()) {
       const d = validar(geocodificarClienteSchema, req.body ?? {});
       const bairro = await enderecoRepo.buscarBairro(d.bairroId);
       if (!bairro || !bairro.ativo) throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
-      res.json(resposta(await mapas.geocodificar(textoParaGeocodificar({ ...d, bairroNome: bairro.nome }))));
+      res.json(resposta(await mapas.geocodificar(textoParaGeocodificar({ ...d, bairroNome: bairro.nome, outraCidade: Boolean(bairro.outraCidade) }))));
     },
 
     /** Retaguarda/plataforma: endereço da loja em texto livre → pino. */

@@ -450,6 +450,8 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
     turnos: turnos.map((t) => ({ id: t.id, nome: t.nome })),
     // Prévia do delivery (a taxa oficial é a da API): null = frete grátis desligado.
     freteGratis: freteGratisDaConfig(config, { canal: 'WHATSAPP' }),
+    // Lote B: o frete grátis vale também nas entradas de outra cidade? (padrão: não; a API decide)
+    freteGratisOutraCidade: Boolean(config.freteGratisOutraCidade),
     // Entregadores do Taaki: a taxa é da plataforma e o PDV não deixa digitar outra (a API recusa).
     // Loja HÍBRIDA sai como PROPRIO (o PDV 0.3.26 e anteriores tratam como motoboy próprio).
     modoEntrega: modoDoPedido(config.modoEntrega),

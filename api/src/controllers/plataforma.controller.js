@@ -17,9 +17,11 @@ import { MENSAGEM_WHATSAPP_INVALIDO, numeroWhatsappDoAnuncio } from '@restaurant
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
 const nomeBairro = z.string({ error: 'Informe o nome' }).trim().min(1, 'Informe o nome').max(80);
 const ativo = z.boolean({ error: 'Ativo deve ser verdadeiro ou falso' });
-const bairroCriarSchema = z.object({ nome: nomeBairro, ativo: ativo.default(true) });
+// `outraCidade`: entrada provisória de outra cidade (ex.: "Ribeirão do Pinhal"), até o lote de cidades.
+const outraCidade = z.boolean({ error: 'Valor inválido' });
+const bairroCriarSchema = z.object({ nome: nomeBairro, ativo: ativo.default(true), outraCidade: outraCidade.default(false) });
 const bairroAlterarSchema = z
-  .object({ nome: nomeBairro.optional(), ativo: ativo.optional() })
+  .object({ nome: nomeBairro.optional(), ativo: ativo.optional(), outraCidade: outraCidade.optional() })
   .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
 
 /** Bairros da cidade: a lista única que todas as lojas usam. */
@@ -165,6 +167,8 @@ const camposLoja = {
   oculta: z.boolean({ error: 'Escondida: sim ou não' }),
   // "Aceita retirada no balcão" (app e site).
   aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
+  // Lote B: o frete grátis da loja vale também nas entradas de outra cidade (padrão: não).
+  freteGratisOutraCidade: z.boolean({ error: 'Frete grátis em outra cidade: sim ou não' }),
   // Aceite dos pedidos do app e do site (só o ADMIN muda; vale para os pedidos novos).
   aceitePedidos: z.enum(['AUTOMATICO', 'MANUAL'], { error: 'Aceite de pedidos: automático ou manual' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),
@@ -179,6 +183,7 @@ const lojaCriarSchema = z.object({
   oculta: camposLoja.oculta.default(false),
   ordem: camposLoja.ordem.default(0),
   aceitaRetirada: camposLoja.aceitaRetirada.default(false),
+  freteGratisOutraCidade: camposLoja.freteGratisOutraCidade.default(false),
   aceitePedidos: camposLoja.aceitePedidos.default('AUTOMATICO'),
   // Turnos iniciais (só os nomes; os horários o dono define em "Turnos e horários").
   turnos: z.array(z.string().trim().min(1).max(40)).max(10).default([]),

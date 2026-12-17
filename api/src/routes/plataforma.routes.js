@@ -12,6 +12,7 @@ import * as versaoApp from '../controllers/versaoApp.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
 import { criarCupomAdminController } from '../controllers/cupomLancamento.controller.js';
+import { criarDescontoFreteAdminController } from '../controllers/descontoFrete.controller.js';
 import { criarClientesAdminController } from '../controllers/clienteAdmin.controller.js';
 
 /**
@@ -46,6 +47,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const entregas = criarEntregaAdminController(relogio);
   const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
   const cupom = criarCupomAdminController();
+  const descontoFrete = criarDescontoFreteAdminController();
   const clientes = criarClientesAdminController(relogio);
   const agora = criarAgoraAdminController(relogio);
   const r = Router();
@@ -106,6 +108,9 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/cupom-lancamento', assincrono(cupom.obter));
   r.put('/cupom-lancamento', assincrono(cupom.salvar));
   r.get('/cupom-lancamento/relatorio', assincrono(cupom.relatorio));
+  // Desconto no frete de outra cidade (Lote B): ligado, valor e número de compras.
+  r.get('/desconto-frete', assincrono(descontoFrete.obter));
+  r.put('/desconto-frete', assincrono(descontoFrete.salvar));
   // Controle de atualizações do app (modo, build mínimo e mais recente por plataforma).
   r.get('/versoes-app', assincrono(versaoApp.listar));
   r.put('/versoes-app/:plataforma', assincrono(versaoApp.salvar));

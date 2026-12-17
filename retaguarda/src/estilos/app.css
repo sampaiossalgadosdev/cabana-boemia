@@ -1802,3 +1802,11 @@ textarea.entrada {
 .agora-dados p {
   margin: 0;
 }
+
+/* Excluir turno: produtos que ficam sem turno. */
+.lista-produtos-turno {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  max-height: 240px;
+  overflow-y: auto;
+}

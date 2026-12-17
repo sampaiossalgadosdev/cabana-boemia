@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarReais } from '../lib/dinheiro.js';
 import { errosPorCampo } from '../lib/formatar.js';
+import { ordenarTurnos } from '../lib/turnos.js';
+import { formularioDoTurno, mudouOTurno, resumoPorTurno, taxasParaApi, textoPadrao, todosCom } from '../lib/taxaTurno.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
 /**
@@ -11,7 +13,11 @@ import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, use
  * (TelaBairrosCidade).
  */
 export function TelaBairros() {
-  const carga = useCarregar(() => api.bairros.listar());
+  // Os turnos vêm junto: a taxa de cada bairro pode mudar por turno (ex.: grátis no almoço).
+  const carga = useCarregar(async () => {
+    const [bairros, { turnos }] = await Promise.all([api.bairros.listar(), api.turnos.listar()]);
+    return { ...bairros, turnos: ordenarTurnos(turnos) };
+  });
   const [editando, setEditando] = useState(null); // área | 'novo'
   const avisar = useAvisar();
 
@@ -45,7 +51,7 @@ export function TelaBairros() {
         )}
       </div>
       <EstadoCarga carga={carga}>
-        {({ bairros, tabelaDoTaaki: doTaaki, tabelaTaakiChamada }) =>
+        {({ bairros, tabelaDoTaaki: doTaaki, tabelaTaakiChamada, turnos }) =>
           doTaaki ? (
             <TabelaDoTaakiDaLoja bairros={bairros} />
           ) : (
@@ -56,6 +62,7 @@ export function TelaBairros() {
                 <tr>
                   <th>Bairro</th>
                   <th className="num">Taxa de entrega</th>
+                  {turnos.length > 0 && <th>Por turno</th>}
                   <th>Ativo</th>
                   <th className="fim">
                     <span className="visualmente-oculto">Ações</span>
@@ -70,6 +77,16 @@ export function TelaBairros() {
                       {!b.ativoNaCidade && <span className="etiqueta">Desativado na cidade</span>}
                     </td>
                     <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
+                    {turnos.length > 0 && (
+                      <td>
+                        {resumoPorTurno(b, turnos).map((t) => (
+                          <span key={t} className="etiqueta">
+                            {t}
+                          </span>
+                        ))}
+                        {!resumoPorTurno(b, turnos).length && <span className="suave">Igual em todos</span>}
+                      </td>
+                    )}
                     <td>
                       <Interruptor ligado={b.ativo} rotulo={`${b.nome} ativo`} ocultarRotulo aoMudar={(v) => alternar(b, v)} />
                     </td>
@@ -84,6 +101,16 @@ export function TelaBairros() {
             </table>
             {!bairros.length && <div className="tabela-vazia">Nenhum bairro na área de entrega.</div>}
           </section>
+          {bairros.length > 0 && turnos.length > 0 && (
+            <TaxaPorTurno
+              bairros={bairros}
+              turnos={turnos}
+              aoSalvar={async (mensagem) => {
+                avisar(mensagem);
+                await carga.recarregar();
+              }}
+            />
+          )}
           {tabelaTaakiChamada && (
             <section className="cartao" style={{ marginTop: 16 }}>
               <h2 className="cartao__titulo">Tabela do Taaki (quando a loja chama o entregador do Taaki)</h2>
@@ -108,6 +135,111 @@ export function TelaBairros() {
         }}
       />
     </>
+  );
+}
+
+/**
+ * Taxa por turno: o dono escolhe o turno e a taxa de cada bairro nele. Em branco = a taxa padrão
+ * do bairro. Ex.: no Almoço, grátis nos bairros da cidade e a Vila Rural e os sítios em branco
+ * (cobram a taxa normal). Vale o turno aberto na hora do pedido (encomenda: o do horário marcado).
+ */
+function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
+  const avisar = useAvisar();
+  const [turnoId, setTurnoId] = useState(turnos[0].id);
+  const turno = turnos.find((t) => t.id === turnoId) ?? turnos[0];
+  const [formulario, setFormulario] = useState(() => formularioDoTurno(bairros, turno.id));
+  const [base, setBase] = useState({ bairros, turnoId: turno.id });
+  const [salvando, setSalvando] = useState(false);
+  // Recarregou ou trocou de turno: o formulário volta ao que está gravado.
+  if (base.bairros !== bairros || base.turnoId !== turno.id) {
+    setBase({ bairros, turnoId: turno.id });
+    setFormulario(formularioDoTurno(bairros, turno.id));
+  }
+  const mudou = mudouOTurno(bairros, turno.id, formulario);
+
+  function trocarTurno(id) {
+    if (mudou && !window.confirm('Descartar as taxas não salvas deste turno?')) return;
+    setTurnoId(id);
+  }
+
+  async function salvar() {
+    setSalvando(true);
+    try {
+      await api.bairros.taxasDoTurno(turno.id, taxasParaApi(formulario));
+      await aoSalvar(`Taxas do turno ${turno.nome} salvas.`);
+    } catch (err) {
+      avisar(err.message, 'erro');
+    }
+    setSalvando(false);
+  }
+
+  return (
+    <section className="cartao" style={{ marginTop: 16 }}>
+      <div className="cartao__topo">
+        <h2 className="cartao__titulo">Taxa por turno</h2>
+      </div>
+      <div className="cartao__corpo" style={{ paddingBottom: 0 }}>
+        <p className="suave" style={{ marginTop: 0 }}>
+          Use quando a taxa muda conforme o turno (ex.: no almoço, entrega grátis na cidade). Em branco = a taxa padrão do bairro. Vale
+          o turno aberto na hora do pedido; na encomenda, o turno do horário marcado.
+        </p>
+        <div className="abas" role="tablist" aria-label="Turno">
+          {turnos.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={t.id === turno.id}
+              className="aba"
+              onClick={() => t.id !== turno.id && trocarTurno(t.id)}
+            >
+              {t.nome}
+              {!t.ativo && ' (inativo)'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="tabela-rolagem">
+        <table className="tabela">
+          <thead>
+            <tr>
+              <th>Bairro</th>
+              <th className="num">Taxa padrão</th>
+              <th className="num">No turno {turno.nome}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bairros.map((b) => (
+              <tr key={b.id} className={b.ativo && b.ativoNaCidade ? undefined : 'linha--inativa'}>
+                <td className="produto-nome">
+                  <label htmlFor={`taxa-turno-${b.id}`}>{b.nome}</label>
+                </td>
+                <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
+                <td className="num">
+                  <CampoDinheiro
+                    id={`taxa-turno-${b.id}`}
+                    valor={formulario[b.id] ?? null}
+                    placeholder={textoPadrao(b.taxaCentavos)}
+                    aoMudar={(c) => setFormulario((f) => ({ ...f, [b.id]: c }))}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="cartao__corpo acoes">
+        <button type="button" className="botao" onClick={() => setFormulario(todosCom(bairros, 0))}>
+          Grátis em todos
+        </button>
+        <button type="button" className="botao" onClick={() => setFormulario(todosCom(bairros, null))}>
+          Limpar (usar a taxa padrão)
+        </button>
+        <button type="button" className="botao botao--primario" disabled={!mudou || salvando} onClick={salvar}>
+          {salvando ? 'Salvando…' : 'Salvar taxas do turno'}
+        </button>
+      </div>
+    </section>
   );
 }
 

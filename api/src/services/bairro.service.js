@@ -43,7 +43,8 @@ export async function modoEntregaDaLoja(lojaId, db) {
  */
 export async function taxasDoTurnoAgora(lojaId, agora = new Date(), modoEntrega, db) {
   if (lojaId == null || usaTabelaTaaki(modoEntrega)) return new Map();
-  const turno = calcularTurnoAtivo(await turnoRepo.listarAtivosComHorarios(lojaId, db), agora);
+  const [turnos, ajuste] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId, db), turnoRepo.ajusteDaLoja(lojaId, db)]);
+  const turno = calcularTurnoAtivo(turnos, agora, ajuste);
   if (!turno) return new Map();
   return new Map((await bairroRepo.taxasDoTurno(turno.id, db)).map((t) => [t.bairroId, t.taxaCentavos]));
 }
@@ -376,7 +377,8 @@ export function iniciarAvisoDeTrocaDeTurno({ intervaloMs = 60_000, relogio = () 
     const lojas = await prisma.taxaTurno.findMany({ select: { lojaId: true }, distinct: ['lojaId'] });
     const agora = relogio();
     for (const { lojaId } of lojas) {
-      const turno = calcularTurnoAtivo(await turnoRepo.listarAtivosComHorarios(lojaId), agora);
+      const [turnos, ajuste] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId), turnoRepo.ajusteDaLoja(lojaId)]);
+      const turno = calcularTurnoAtivo(turnos, agora, ajuste);
       const id = turno?.id ?? null;
       if (ultimo.has(lojaId) && ultimo.get(lojaId) !== id) avisarCardapioAtualizado(lojaId, 'bairros');
       ultimo.set(lojaId, id);

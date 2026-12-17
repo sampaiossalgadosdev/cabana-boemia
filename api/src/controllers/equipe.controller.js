@@ -13,6 +13,7 @@ import * as ilhaService from '../services/ilha.service.js';
 import * as chamadoService from '../services/chamado.service.js';
 import { adicionaisSchema, enderecoSchema, informesSchema, itemPedidoSchema, escolhasSchema, opcaoIdSchema, opcional, pizzaSchema, telefone, trocoSoEmDinheiro } from './esquemas.js';
 import * as insumoDiarioService from '../services/insumoDiario.service.js';
+import * as horarioLojaService from '../services/horarioLoja.service.js';
 
 const buscaSchema = z.object({
   busca: z
@@ -455,6 +456,23 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
     async definirTempo(req, res) {
       const { minutos } = validar(tempoSchema, req.body ?? {});
       res.json(await equipeService.definirTempoEstimado(req.lojaId, minutos, relogio()));
+    },
+
+    // "Fechar loja agora" / "Abrir loja agora" (menu ☰ do PDV): ajuste do turno que vence sozinho.
+    async horarioLoja(req, res) {
+      res.json({ horario: await horarioLojaService.situacao(req.lojaId, relogio()) });
+    },
+
+    async fecharLojaAgora(req, res) {
+      res.json({ horario: await horarioLojaService.fecharAgora(req.lojaId, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async abrirLojaAgora(req, res) {
+      res.json({ horario: await horarioLojaService.abrirAgora(req.lojaId, { usuarioId: req.usuario.id, agora: relogio() }) });
+    },
+
+    async horarioNormalLoja(req, res) {
+      res.json({ horario: await horarioLojaService.voltarAoNormal(req.lojaId, { usuarioId: req.usuario.id, agora: relogio() }) });
     },
 
     async caixaAtual(req, res) {

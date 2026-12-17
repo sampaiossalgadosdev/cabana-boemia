@@ -113,7 +113,7 @@ export function produtosBloqueados(produtos, pendentes) {
 
 async function turnoEData(lojaId, agora, db) {
   const [turnos, loja] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId, db), lojaRepo.buscarPorId(lojaId, db)]);
-  const ativo = calcularTurnoAtivoComInicio(turnos, agora);
+  const ativo = calcularTurnoAtivoComInicio(turnos, agora, loja);
   return { ativo, dataRef: dataDeReferencia(ativo, agora, horaViradaDe(loja)) };
 }
 

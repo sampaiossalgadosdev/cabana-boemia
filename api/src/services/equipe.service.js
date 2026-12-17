@@ -433,7 +433,7 @@ async function chamadaDoTaaki(config) {
 
 export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Date()) {
   const [turnos, config] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId), lojaService.buscar(lojaId)]);
-  const ativo = calcularTurnoAtivo(turnos, agora);
+  const ativo = calcularTurnoAtivo(turnos, agora, config);
   let turno = null;
   if (turnoId) {
     const t = turnos.find((x) => x.id === turnoId);
@@ -441,7 +441,7 @@ export async function cardapioDaEquipe(lojaId, { turnoId } = {}, agora = new Dat
     turno = { id: t.id, nome: t.nome };
   } else {
     const primeiro = turnos[0] ? { id: turnos[0].id, nome: turnos[0].nome } : null;
-    turno = ativo ?? calcularProximaAbertura(turnos, agora)?.turno ?? primeiro;
+    turno = ativo ?? calcularProximaAbertura(turnos, agora, config)?.turno ?? primeiro;
   }
 
   const base = {

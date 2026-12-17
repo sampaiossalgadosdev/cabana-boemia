@@ -169,10 +169,20 @@ model Loja {
   /// Última reserva de um agente de impressão da loja (PDV logado e imprimindo). O app do garçom
   /// avisa "PDV da loja desconectado" sem reserva há mais de 75 s.
   agenteVistoEm             DateTime?
+  /// "Fechar loja agora" / "Abrir loja agora" pelo PDV: ajuste do turno que vence sozinho (o horário
+  /// semanal não muda). Fechada até o fim do turno de hoje, ou aberta antes da hora (o próximo turno)
+  /// até o horário normal dele começar. CHECK: nunca as duas; o turno aberto só com `abertaAte`.
+  fechadaAte                DateTime?
+  abertaAte                 DateTime?
+  abertaTurnoId             Int?
+  ajusteHorarioEm           DateTime?
+  ajusteHorarioPorId        Int?
   criadoEm                  DateTime         @default(now())
   atualizadoEm              DateTime         @updatedAt
 
   termoHibridoAceitoPor Usuario? @relation("TermoHibridoAceitoPor", fields: [termoHibridoAceitoPorId], references: [id], onDelete: Restrict)
+  abertaTurno           Turno?   @relation("TurnoAbertoAgora", fields: [abertaTurnoId], references: [id], onDelete: SetNull)
+  ajusteHorarioPor      Usuario? @relation("AjusteHorarioPor", fields: [ajusteHorarioPorId], references: [id], onDelete: SetNull)
 
   conexaoMercadoPago ConexaoMercadoPago?
   alertas            AlertaPlataforma[]
@@ -266,6 +276,7 @@ model Usuario {
   dinheirosLiberados         ChamadoEntrega[]       @relation("ChamadoDinheiroLiberadoPor")
   pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
   pedidosTaakiChamado        Pedido[]               @relation("PedidoTaakiChamadoPor")
+  ajustesHorario             Loja[]                 @relation("AjusteHorarioPor")
   termosHibridoAceitos       Loja[]                 @relation("TermoHibridoAceitoPor")
   ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
   fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
@@ -531,6 +542,7 @@ model Turno {
   horarios    HorarioTurno[]
   produtos    ProdutoTurno[]
   taxasBairro TaxaTurno[]
+  lojasAbertasAgora Loja[] @relation("TurnoAbertoAgora")
 
   @@unique([lojaId, nome])
 }

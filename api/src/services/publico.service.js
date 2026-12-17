@@ -65,8 +65,8 @@ export function temSaldo(produto) {
  */
 export async function cardapio(lojaId, agora = new Date()) {
   const [turnos, config] = await Promise.all([turnoRepo.listarAtivosComHorarios(lojaId), lojaService.buscar(lojaId)]);
-  const turno = calcularTurnoAtivo(turnos, agora);
-  const proximaAbertura = turno ? null : calcularProximaAbertura(turnos, agora);
+  const turno = calcularTurnoAtivo(turnos, agora, config);
+  const proximaAbertura = turno ? null : calcularProximaAbertura(turnos, agora, config);
   const base = {
     aberto: turno !== null,
     turno,

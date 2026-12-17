@@ -355,9 +355,9 @@ export function atualizar(lojaId, id, dados) {
  * ativo, senão o da próxima abertura, senão o primeiro (mesma regra do PDV).
  */
 export async function cardapioDoDia(lojaId, { turnoId } = {}, agora = new Date()) {
-  const todos = await turnoRepo.listarComHorarios(lojaId);
+  const [todos, ajuste] = await Promise.all([turnoRepo.listarComHorarios(lojaId), turnoRepo.ajusteDaLoja(lojaId)]);
   const ativos = todos.filter((t) => t.ativo);
-  const ativo = calcularTurnoAtivo(ativos, agora);
+  const ativo = calcularTurnoAtivo(ativos, agora, ajuste);
   let turno;
   if (turnoId) {
     const t = todos.find((x) => x.id === turnoId);
@@ -365,7 +365,7 @@ export async function cardapioDoDia(lojaId, { turnoId } = {}, agora = new Date()
     turno = { id: t.id, nome: t.nome };
   } else {
     const primeiro = todos[0] ? { id: todos[0].id, nome: todos[0].nome } : null;
-    turno = ativo ?? calcularProximaAbertura(ativos, agora)?.turno ?? primeiro;
+    turno = ativo ?? calcularProximaAbertura(ativos, agora, ajuste)?.turno ?? primeiro;
   }
   const produtos = turno ? (await produtoRepo.listarDoTurno(lojaId, turno.id)).map(produtoPublico) : [];
   return { turno, turnoAtivo: ativo, turnos: todos.map((t) => ({ id: t.id, nome: t.nome })), produtos };

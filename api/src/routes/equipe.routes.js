@@ -23,6 +23,10 @@ export function criarEquipeRoutes({ relogio, mapas, pagamentos = pagamentosPadra
   });
   r.use(autenticar, exigirPapel('DONO', 'ATENDENTE'), lojaDaEquipe);
   r.get('/loja', assincrono(c.loja));
+  r.get('/loja/horario', assincrono(c.horarioLoja));
+  r.post('/loja/fechar-agora', assincrono(c.fecharLojaAgora));
+  r.post('/loja/abrir-agora', assincrono(c.abrirLojaAgora));
+  r.post('/loja/horario-normal', assincrono(c.horarioNormalLoja));
   r.get('/bairros', assincrono(c.bairros));
   // Insumos do dia: pendências agora e informe (o PDV usa; o garçom vê o bloqueio no cardápio).
   r.get('/insumos/pendentes', assincrono(c.insumosPendentes));

@@ -96,7 +96,7 @@ export async function listarPublicas(agora = new Date(), { comEscondidas = false
   return Promise.all(
     lojas.map(async (l) => {
       const turnos = await turnoRepo.listarAtivosComHorarios(l.id);
-      const turno = calcularTurnoAtivo(turnos, agora);
+      const turno = calcularTurnoAtivo(turnos, agora, l);
       return {
         slug: l.slug,
         nome: l.nome,
@@ -106,7 +106,7 @@ export async function listarPublicas(agora = new Date(), { comEscondidas = false
         corTexto: identidade(l).corTexto,
         corFundo: l.corFundo ?? null,
         aberta: turno !== null,
-        proximaAbertura: turno ? null : calcularProximaAbertura(turnos, agora),
+        proximaAbertura: turno ? null : calcularProximaAbertura(turnos, agora, l),
         temAgora: comAgora.has(l.id),
       };
     }),

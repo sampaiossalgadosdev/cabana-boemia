@@ -1086,8 +1086,10 @@ export function resolverTaxa({ comEntrega, taxaManualCentavos, taxaBairroCentavo
  */
 async function calcularCobranca(tx, d) {
   // 1. Loja aberta agora? (só o cliente; a equipe lança fora do horário)
+  // Com o "abrir/fechar agora" do PDV (a mesma regra da vitrine e do cardápio).
   const turnosAtivos = await turnoRepo.listarAtivosComHorarios(d.lojaId, tx);
-  const turno = calcularTurnoAtivo(turnosAtivos, d.agora);
+  const ajuste = await turnoRepo.ajusteDaLoja(d.lojaId, tx);
+  const turno = calcularTurnoAtivo(turnosAtivos, d.agora, ajuste);
   if (!turno && canalExigeLojaAberta(d.canal)) {
     throw new ErroHttp(409, 'Estamos fechados agora. Os pedidos voltam quando abrirmos.', { codigo: 'LOJA_FECHADA' });
   }
@@ -1114,7 +1116,7 @@ async function calcularCobranca(tx, d) {
   if (d.endereco) {
     // Taxa por turno: o turno ativo agora; encomenda = o turno do horário marcado; sem turno = a da área.
     const agendado = d.entrega?.encomenda && d.entrega.agendadoPara instanceof Date ? d.entrega.agendadoPara : null;
-    const turnoDaTaxa = agendado ? calcularTurnoAtivo(turnosAtivos, agendado) : turno;
+    const turnoDaTaxa = agendado ? calcularTurnoAtivo(turnosAtivos, agendado, ajuste) : turno;
     bairro = await taxaDaLoja(
       d.lojaId,
       d.endereco.bairroId,

@@ -13,6 +13,14 @@ export function listarAtivosComHorarios(lojaId, db = prisma) {
   });
 }
 
+/** O "abrir/fechar agora" do PDV gravado na loja (ver turno.service `ajusteValendo`). */
+export function ajusteDaLoja(lojaId, db = prisma) {
+  return db.loja.findUnique({
+    where: { id: lojaId },
+    select: { fechadaAte: true, abertaAte: true, abertaTurnoId: true, ajusteHorarioEm: true, ajusteHorarioPorId: true },
+  });
+}
+
 /** Todos os turnos da loja (inclusive inativos) com horários, para a retaguarda. */
 export function listarComHorarios(lojaId, db = prisma) {
   return db.turno.findMany({

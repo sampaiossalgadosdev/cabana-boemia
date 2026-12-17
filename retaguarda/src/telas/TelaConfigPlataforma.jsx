@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { errosPorCampo } from '../lib/formatar.js';
 import { CAMPOS_CONFIG, configParaApi, formularioDaConfig } from '../lib/configPlataforma.js';
-import { Campo, Confirmar, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { Campo, CampoDinheiro, Confirmar, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
+import { formatarReais } from '../lib/dinheiro.js';
+import { problemaDoDescontoFrete } from '../lib/descontoFrete.js';
 
 /**
  * Configurações da plataforma (só ADMIN), num lugar só: tempos e limites dos entregadores e o
@@ -26,7 +28,76 @@ export function TelaConfigPlataforma() {
           </>
         )}
       </EstadoCarga>
+      <DescontoFrete />
     </>
+  );
+}
+
+/**
+ * Desconto no frete para outra cidade (pago pelo Taaki): só no app, só nas entradas marcadas como
+ * outra cidade, nas N primeiras compras do telefone verificado. Ligado, valor e número de compras.
+ */
+function DescontoFrete() {
+  const carga = useCarregar(() => api.plataforma.descontoFrete.obter());
+  const avisar = useAvisar();
+  const [f, setF] = useState(null);
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  if (carga.dados && !f) setF(carga.dados.configuracao);
+  async function salvar(e) {
+    e.preventDefault();
+    const problema = problemaDoDescontoFrete(f);
+    if (problema) {
+      setErro(problema);
+      return;
+    }
+    setSalvando(true);
+    setErro('');
+    try {
+      const { configuracao } = await api.plataforma.descontoFrete.salvar({ ativo: f.ativo, valorCentavos: f.valorCentavos, compras: Number(f.compras) });
+      setF(configuracao);
+      avisar('Desconto no frete salvo.');
+      await carga.recarregar();
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <section className="cartao" style={{ marginTop: 16 }}>
+      <h2 className="cartao__titulo">Desconto no frete para outra cidade</h2>
+      <p className="pagina__sub">
+        Pago pelo Taaki. Só no app, só nas entradas marcadas como outra cidade (Bairros da cidade), nunca na retirada nem no PDV, e só com o
+        telefone verificado. Conta pelo telefone; pedido cancelado, recusado, expirado ou "cliente não atendeu" volta a contar.
+      </p>
+      <EstadoCarga carga={carga}>
+        {({ usado, segredoOk }) =>
+          f && (
+            <form onSubmit={salvar}>
+              {!segredoOk && <div className="alerta">O servidor está sem o CAMPANHA_TELEFONE_SECRET: o desconto não pode ser ligado.</div>}
+              <Interruptor ligado={f.ativo} rotulo="Desconto no frete ligado" aoMudar={(v) => setF((x) => ({ ...x, ativo: v }))} />
+              <div className="grade-form">
+                <Campo rotulo="Valor do desconto (R$)">
+                  {(id, d) => <CampoDinheiro id={id} valor={f.valorCentavos} descritoPor={d} aoMudar={(c) => setF((x) => ({ ...x, valorCentavos: c }))} />}
+                </Campo>
+                <Campo rotulo="Nas primeiras (compras por telefone)">
+                  {(id, d) => (
+                    <input id={id} className="entrada entrada--curta" type="number" min={1} max={20} value={f.compras} aria-describedby={d}
+                      onChange={(e) => setF((x) => ({ ...x, compras: e.target.value === '' ? '' : Number(e.target.value) }))} />
+                  )}
+                </Campo>
+              </div>
+              <p className="suave">Já dado: {formatarReais(usado.totalCentavos)} em {usado.pedidos} pedido{usado.pedidos === 1 ? '' : 's'}.</p>
+              {erro && <div className="alerta">{erro}</div>}
+              <button type="submit" className="botao botao--primario" disabled={salvando}>
+                {salvando ? 'Salvando…' : 'Salvar desconto no frete'}
+              </button>
+            </form>
+          )
+        }
+      </EstadoCarga>
+    </section>
   );
 }
 

@@ -413,6 +413,11 @@ function FormTaxaTaaki({ bairro, aoFechar, aoSalvar }) {
   );
 }
 
+/** Ajuda da entrada de outra cidade (solução provisória até o lote de cidades). */
+const AJUDA_OUTRA_CIDADE =
+  'Entrada provisória de outra cidade: o cliente vê o nome com "(informe o bairro no complemento)" e precisa escrever o bairro de lá no ' +
+  'complemento. Na loja híbrida o pagamento é só pelo app; o frete grátis da loja não vale (a não ser com a opção da loja) e vale o desconto no frete.';
+
 function BairrosDaCidade({ aoMudar = async () => {} }) {
   const carga = useCarregar(() => api.plataforma.bairros.listar());
   const [editando, setEditando] = useState(null); // bairro | 'novo'
@@ -458,7 +463,10 @@ function BairrosDaCidade({ aoMudar = async () => {} }) {
               <tbody>
                 {bairros.map((b) => (
                   <tr key={b.id} className={b.ativo ? undefined : 'linha--inativa'}>
-                    <td className="produto-nome">{b.nome}</td>
+                    <td className="produto-nome">
+                      {b.nome}
+                      {b.outraCidade && <span className="etiqueta">Outra cidade</span>}
+                    </td>
                     <td className="num">{b.lojas}</td>
                     <td className="num">{b.enderecos}</td>
                     <td>
@@ -466,7 +474,7 @@ function BairrosDaCidade({ aoMudar = async () => {} }) {
                     </td>
                     <td className="fim">
                       <button type="button" className="botao botao--pequeno" onClick={() => setEditando(b)}>
-                        Renomear
+                        Editar
                       </button>
                     </td>
                   </tr>
@@ -494,6 +502,7 @@ function BairrosDaCidade({ aoMudar = async () => {} }) {
 function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
   const novo = bairro === 'novo';
   const [nome, setNome] = useState('');
+  const [outraCidade, setOutraCidade] = useState(false);
   const [erros, setErros] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -501,6 +510,7 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
   if (bairro !== aberto) {
     setAberto(bairro);
     setNome(bairro && !novo ? bairro.nome : '');
+    setOutraCidade(Boolean(bairro && !novo && bairro.outraCidade));
     setErros({});
     setErroGeral('');
     setSalvando(false);
@@ -514,8 +524,8 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
     setSalvando(true);
     setErroGeral('');
     try {
-      if (novo) await api.plataforma.bairros.criar({ nome: nome.trim() });
-      else await api.plataforma.bairros.alterar(bairro.id, { nome: nome.trim() });
+      if (novo) await api.plataforma.bairros.criar({ nome: nome.trim(), outraCidade });
+      else await api.plataforma.bairros.alterar(bairro.id, { nome: nome.trim(), outraCidade });
       await aoSalvar(novo ? `${nome.trim()} cadastrado na cidade.` : `${nome.trim()} salvo.`);
     } catch (err) {
       setErros(errosPorCampo(err));
@@ -527,7 +537,7 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
   return (
     <Dialogo
       aberto={Boolean(bairro)}
-      titulo={novo ? 'Novo bairro na cidade' : 'Renomear bairro'}
+      titulo={novo ? 'Novo bairro na cidade' : 'Editar bairro'}
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -558,6 +568,8 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
+      <Interruptor ligado={outraCidade} rotulo="Outra cidade (ex.: Ribeirão do Pinhal)" aoMudar={setOutraCidade} />
+      <p className="campo__ajuda">{AJUDA_OUTRA_CIDADE}</p>
     </Dialogo>
   );
 }

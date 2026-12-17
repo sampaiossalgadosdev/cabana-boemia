@@ -251,6 +251,11 @@ export const api = {
       reativar: (id) => post(`/plataforma/entregadores/${id}/reativar`),
       redefinirAcesso: (id, senha) => put(`/plataforma/entregadores/${id}/senha`, { senha }),
     },
+    // Desconto no frete de outra cidade (Lote B): ligado, valor e número de compras.
+    descontoFrete: {
+      obter: () => get('/plataforma/desconto-frete'),
+      salvar: (dados) => put('/plataforma/desconto-frete', dados),
+    },
     cupomLancamento: {
       obter: () => get('/plataforma/cupom-lancamento'),
       salvar: (dados) => put('/plataforma/cupom-lancamento', dados),

@@ -29,6 +29,7 @@ const VAZIA = {
   ativa: true,
   oculta: false,
   aceitaRetirada: false,
+  freteGratisOutraCidade: false,
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
   aceitePedidos: 'AUTOMATICO',
@@ -206,6 +207,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             ativa: loja.ativa,
             oculta: Boolean(loja.oculta),
             aceitaRetirada: Boolean(loja.aceitaRetirada),
+            freteGratisOutraCidade: Boolean(loja.freteGratisOutraCidade),
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
             aceitePedidos: loja.aceitePedidos ?? 'AUTOMATICO',
@@ -236,6 +238,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       ativa: f.ativa,
       oculta: f.oculta,
       aceitaRetirada: f.aceitaRetirada,
+      freteGratisOutraCidade: f.freteGratisOutraCidade,
       aceitePedidos: f.aceitePedidos,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
@@ -454,6 +457,14 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             aoMudar={(v) => setF((x) => ({ ...x, aceitaRetirada: v }))}
             rotulo="Aceita retirada no balcão (app e site)"
           />
+        </div>
+        <div className="campo inteiro">
+          <Interruptor
+            ligado={f.freteGratisOutraCidade}
+            aoMudar={(v) => setF((x) => ({ ...x, freteGratisOutraCidade: v }))}
+            rotulo="Frete grátis da loja vale também para outra cidade"
+          />
+          <span className="campo__ajuda">Desligado (padrão): nas entradas de outra cidade (ex.: Ribeirão do Pinhal) o cliente paga a taxa mesmo acima do mínimo do frete grátis.</span>
         </div>
         <div className="campo inteiro">
           <Interruptor

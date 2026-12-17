@@ -15,13 +15,15 @@ export function HorarioLoja({ menuAberto, statusConexao }) {
   const [erro, setErro] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // Servidor ainda sem as rotas (API anterior ao PDV 0.3.29): 404 = avisa em vez de "Verificando…".
+  const [semSuporte, setSemSuporte] = useState(false);
   const pedido = useRef(0);
 
   const carregar = useCallback(() => {
     const n = ++pedido.current;
     chamar(pdv.horario.obter()).then(
-      (h) => n === pedido.current && (setHorario(h), setErro('')),
-      () => {}, // sem rede: mantém o que sabia
+      (h) => n === pedido.current && (setHorario(h), setErro(''), setSemSuporte(false)),
+      (err) => n === pedido.current && err.status === 404 && setSemSuporte(true), // sem rede: mantém o que sabia
     );
   }, []);
 
@@ -62,6 +64,13 @@ export function HorarioLoja({ menuAberto, statusConexao }) {
   }
 
   const tela = telaDoHorario(horario);
+  if (!tela && semSuporte) {
+    return (
+      <div className="horario-loja horario-loja--fechada">
+        <p className="horario-loja__motivo">Abrir e fechar a loja pelo PDV fica disponível depois da atualização do servidor.</p>
+      </div>
+    );
+  }
   if (!tela) {
     return (
       <div className="horario-loja">

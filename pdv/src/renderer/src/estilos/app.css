@@ -369,6 +369,103 @@ input:focus-visible {
   }
 }
 
+/* ───────── Menu ☰ da barra ───────── */
+
+.menu-pdv {
+  position: relative;
+  flex: none;
+}
+.menu-pdv__botao {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  cursor: pointer;
+}
+.menu-pdv__botao:hover,
+.menu-pdv__botao--aberto {
+  border-color: var(--cor-vermelho);
+  color: var(--cor-primaria-na-base);
+}
+.menu-pdv__botao:focus-visible {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 2px;
+}
+/* Algo precisa de atenção (conexão, impressora, caixa de outro dia). */
+.menu-pdv__alerta {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border: 2px solid var(--cor-superficie);
+  border-radius: 999px;
+  background: var(--cor-laranja);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  animation: piscar 1s ease-in-out infinite;
+}
+.menu-pdv__alerta--grave {
+  background: var(--cor-erro);
+}
+.menu-pdv__painel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  width: 400px;
+  max-height: calc(100vh - var(--topo-pdv) - 20px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--cor-borda);
+  border-top: 4px solid var(--cor-primaria);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  box-shadow: 0 10px 30px rgb(17 17 17 / 18%);
+}
+.menu-pdv__painel[hidden] {
+  display: none;
+}
+.menu-pdv__painel:focus {
+  outline: none;
+}
+.menu-pdv__linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border-radius: var(--raio-pequeno);
+}
+.menu-pdv__linha + .menu-pdv__linha {
+  border-top: 1px solid var(--cor-borda);
+  border-radius: 0;
+}
+.menu-pdv__linha--tempo .campo-tempo {
+  width: 100%;
+  grid-template-columns: 1fr 92px;
+}
+.menu-pdv__rotulo {
+  font-weight: 600;
+  font-size: 14px;
+}
+.menu-pdv__vazio {
+  color: var(--cor-texto-suave);
+  font-size: 14px;
+}
+
 /* ───────── Conteúdo ───────── */
 
 .conteudo {
@@ -597,7 +694,8 @@ input:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .pedido--novo,
-  .conexao--reconectando .conexao__ponto {
+  .conexao--reconectando .conexao__ponto,
+  .menu-pdv__alerta {
     animation: none;
   }
 }

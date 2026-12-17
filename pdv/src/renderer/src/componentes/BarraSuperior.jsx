@@ -1,30 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Logo, useLoja } from './Logo.jsx';
 import { observarAltura } from '../lib/medida.js';
-import { CampoTempo } from './CampoTempo.jsx';
-import { IndicadorConexao } from './IndicadorConexao.jsx';
-import { IndicadorImpressora } from './IndicadorImpressora.jsx';
+import { MenuPdv } from './MenuPdv.jsx';
 import { IconeBicicleta, IconeMesa, IconeSair } from './Icones.jsx';
-import { abertoAntesDeHoje } from '../lib/caixa.js';
-
-/** Botão "Caixa": aberto (abre o painel), esquecido aberto de outro dia (alerta) ou fechado. */
-function BotaoCaixa({ caixa, aoAbrir }) {
-  if (caixa === undefined) return null;
-  if (!caixa) {
-    return (
-      <span className="caixa-status caixa-status--fechado" role="status">
-        <span className="conexao__ponto" aria-hidden="true" /> Caixa fechado
-      </span>
-    );
-  }
-  const esquecido = abertoAntesDeHoje(caixa.abertoEm);
-  return (
-    <button type="button" className={`caixa-status ${esquecido ? 'caixa-status--esquecido' : ''}`} onClick={aoAbrir}
-      title={esquecido ? 'Caixa aberto desde outro dia' : 'Sangria, suprimento e fechar caixa'}>
-      <span className="conexao__ponto" aria-hidden="true" /> {esquecido ? 'Caixa de outro dia' : 'Caixa'}
-    </button>
-  );
-}
 
 export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair, saindo, caixa, aoAbrirCaixa, aoTrocarLoja, aoAtualizarEstoque }) {
   const loja = useLoja();
@@ -33,6 +11,8 @@ export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair
   useLayoutEffect(() => observarAltura(barra.current, '--altura-barra-medida'), []);
   return (
     <header className="barra" ref={barra}>
+      {/* ☰: tempo estimado, estoque, caixa, conexão e impressora (avisa quando algo precisa de atenção). */}
+      <MenuPdv statusConexao={statusConexao} caixa={caixa} aoAbrirCaixa={aoAbrirCaixa} aoAtualizarEstoque={aoAtualizarEstoque} />
       <div className={`barra__loja ${loja?.logoDataUrl ? 'barra__loja--com-nome' : ''}`}>
         <div className="barra__marca">
           <Logo className="barra__logo" />
@@ -65,17 +45,7 @@ export function BarraSuperior({ aba, aoTrocarAba, statusConexao, usuario, aoSair
         </button>
       </nav>
 
-      <CampoTempo />
-
       <div className="barra__direita">
-        {/* Insumos do dia (pão, massa…): contagem ou "chegou mais" a qualquer hora. */}
-        <button type="button" className="botao botao--contorno botao--pequeno" onClick={aoAtualizarEstoque}
-          title="Informar o estoque dos insumos do dia (contagem ou chegou mais)">
-          Atualizar estoque
-        </button>
-        <BotaoCaixa caixa={caixa} aoAbrir={aoAbrirCaixa} />
-        <IndicadorConexao status={statusConexao} />
-        <IndicadorImpressora />
         <span className="barra__usuario" title={usuario.email}>
           {usuario.nome}
         </span>

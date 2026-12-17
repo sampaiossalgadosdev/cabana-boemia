@@ -268,10 +268,17 @@ function TabelaDoTaakiDaLoja({ bairros }) {
   );
 }
 
-/** Adicionar (bairro da lista da cidade + taxa) ou editar a taxa de um bairro da área. */
+/** Opção do "Adicionar bairro" para cadastrar um local que não está na lista (Vila Rural, sítio…). */
+const LOCAL_NOVO = 'novo';
+
+/**
+ * Adicionar (bairro da lista da cidade, ou um local novo pelo nome, + taxa) ou editar a taxa de
+ * um bairro da área.
+ */
 function FormArea({ area, aoFechar, aoSalvar }) {
   const novo = area === 'novo';
   const [bairroId, setBairroId] = useState('');
+  const [nomeLocal, setNomeLocal] = useState('');
   const [opcoes, setOpcoes] = useState(null);
   const [taxa, setTaxa] = useState(null);
   const [erros, setErros] = useState({});
@@ -281,6 +288,7 @@ function FormArea({ area, aoFechar, aoSalvar }) {
   if (area !== aberto) {
     setAberto(area);
     setBairroId('');
+    setNomeLocal('');
     setOpcoes(null);
     setTaxa(area && !novo ? area.taxaCentavos : null);
     setErros({});
@@ -296,7 +304,9 @@ function FormArea({ area, aoFechar, aoSalvar }) {
 
   async function salvar() {
     const e = {};
+    const localNovo = bairroId === LOCAL_NOVO;
     if (novo && !bairroId) e.bairroId = 'Escolha o bairro';
+    if (novo && localNovo && nomeLocal.trim().length < 2) e.nome = 'Informe o nome do local';
     if (taxa == null) e.taxaCentavos = 'Taxa inválida (use 0 para grátis)';
     setErros(e);
     if (Object.keys(e).length) return;
@@ -304,7 +314,9 @@ function FormArea({ area, aoFechar, aoSalvar }) {
     setErroGeral('');
     try {
       if (novo) {
-        const { bairro } = await api.bairros.criar({ bairroId: Number(bairroId), taxaCentavos: taxa });
+        const { bairro } = await api.bairros.criar(
+          localNovo ? { nome: nomeLocal.trim(), taxaCentavos: taxa } : { bairroId: Number(bairroId), taxaCentavos: taxa },
+        );
         await aoSalvar(`${bairro.nome} adicionado à área de entrega.`);
       } else {
         await api.bairros.alterar(area.id, { taxaCentavos: taxa });
@@ -336,7 +348,7 @@ function FormArea({ area, aoFechar, aoSalvar }) {
     >
       {erroGeral && <div className="alerta">{erroGeral}</div>}
       {novo && (
-        <Campo rotulo="Bairro" ajuda="Lista da cidade. Bairro que não aparece: peça ao administrador da plataforma." erro={erros.bairroId}>
+        <Campo rotulo="Bairro" ajuda="Não achou na lista (Vila Rural, um sítio…)? Escolha “Outro local” e digite o nome." erro={erros.bairroId}>
           {(id, d) => (
             <select
               id={id}
@@ -356,7 +368,31 @@ function FormArea({ area, aoFechar, aoSalvar }) {
                   {b.nome}
                 </option>
               ))}
+              {opcoes && <option value={LOCAL_NOVO}>+ Outro local (digitar o nome)</option>}
             </select>
+          )}
+        </Campo>
+      )}
+      {novo && bairroId === LOCAL_NOVO && (
+        <Campo
+          rotulo="Nome do local"
+          ajuda="Ex.: Vila Rural, Sítio São João. O cliente escolhe este nome no endereço; se outra loja já cadastrou o mesmo local, ele é reaproveitado."
+          erro={erros.nome}
+        >
+          {(id, d) => (
+            <input
+              id={id}
+              className="entrada"
+              autoFocus
+              maxLength={80}
+              value={nomeLocal}
+              aria-describedby={d}
+              aria-invalid={Boolean(erros.nome) || undefined}
+              onChange={(e) => {
+                setNomeLocal(e.target.value);
+                setErros((x) => ({ ...x, nome: undefined }));
+              }}
+            />
           )}
         </Campo>
       )}

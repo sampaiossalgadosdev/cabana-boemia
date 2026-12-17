@@ -23,6 +23,7 @@ import * as lojaRepo from '../repositories/loja.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import { prisma } from '../lib/prisma.js';
 import { calcularTurnoAtivo } from './turno.service.js';
+import { paraBusca } from '../lib/texto.js';
 
 /** A loja usa a tabela de bairros do Taaki? (entregador do Taaki) */
 export const usaTabelaTaaki = (modoEntrega) => modoEntrega === 'PLATAFORMA';
@@ -241,8 +242,16 @@ async function gravarArea(lojaId, fn) {
   }
 }
 
-/** @param {{ bairroId: number, taxaCentavos: number, ativo?: boolean }} dados */
+/**
+ * Acrescenta à área de entrega um bairro da lista (`bairroId`) ou um LOCAL NOVO pelo nome
+ * (`nome`: Vila Rural, um sítio…): a loja com motoboy próprio ou híbrida cadastra onde entrega sem
+ * depender do ADMIN. O local entra na lista da cidade (o endereço do cliente vale para qualquer
+ * loja); se já existe um com o mesmo nome (sem diferenciar acento, maiúsculas e espaços), usa esse.
+ * Desativado na cidade = 422 (só o ADMIN reativa).
+ * @param {{ bairroId?: number, nome?: string, taxaCentavos: number, ativo?: boolean }} dados
+ */
 export async function criar(lojaId, dados) {
+  if (dados.nome !== undefined) return criarLocal(lojaId, dados);
   const bairro = await bairroRepo.buscarCidade(dados.bairroId);
   if (!bairro?.ativo) {
     throw new ErroHttp(422, 'Escolha um bairro da lista da cidade', {
@@ -251,6 +260,26 @@ export async function criar(lojaId, dados) {
     });
   }
   return gravarArea(lojaId, () => bairroRepo.criarArea(lojaId, dados));
+}
+
+async function criarLocal(lojaId, { nome, taxaCentavos, ativo = true }) {
+  const limpo = nome.trim().replace(/\s+/g, ' ');
+  return gravarArea(lojaId, () =>
+    prisma.$transaction(async (tx) => {
+      // Duas lojas cadastrando o mesmo local ao mesmo tempo: uma cria, a outra reaproveita.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bairros-da-cidade', 0))`;
+      const chave = paraBusca(limpo);
+      const existente = (await bairroRepo.listarCidade(tx)).find((b) => paraBusca(b.nome) === chave);
+      if (existente && !existente.ativo) {
+        throw new ErroHttp(422, `${existente.nome} está desativado na lista da cidade. Fale com o Taaki para reativar.`, {
+          codigo: 'BAIRRO_INVALIDO',
+          detalhes: [{ campo: 'nome', mensagem: `${existente.nome} está desativado na lista da cidade` }],
+        });
+      }
+      const bairroId = existente?.id ?? (await tx.bairro.create({ data: { nome: limpo }, select: { id: true } })).id;
+      return bairroRepo.criarArea(lojaId, { bairroId, taxaCentavos, ativo }, tx);
+    }),
+  );
 }
 
 /** Só taxa e ativo: o nome é da lista da cidade (ADMIN). @param {{ taxaCentavos?: number, ativo?: boolean }} dados */

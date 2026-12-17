@@ -1753,8 +1753,8 @@ model UsoCampanhaFreteGratis {
 /// por telefone (só o HMAC, como a campanha: sobrevive à exclusão da conta) e uma vez por conta.
 /// Criada na criação do pedido; apagada no cancelamento e na expiração (o cupom volta).
 /// Desconto no frete de outra cidade: um uso por pedido, contado pelo HMAC do telefone (até N
-/// compras; o mesmo telefone pode ter vários). Cancelado, recusado, expirado ou "cliente não
-/// atendeu" apaga a linha (a compra volta a contar).
+/// compras; o mesmo telefone pode ter vários). Cancelado, recusado, sem resposta da loja ou expirado
+/// apaga a linha (a compra volta a contar); no "cliente não atendeu" ela continua contando.
 model UsoDescontoFrete {
   id           Int      @id @default(autoincrement())
   telefoneHash String   @db.VarChar(64)

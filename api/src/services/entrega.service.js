@@ -18,7 +18,6 @@
  * Travas: sempre o pedido e depois o chamado (`travarParaEntrega`), a mesma ordem do cancelamento.
  */
 import { tipoDaPendencia } from '@restaurante/shared/hibrido';
-import { liberarDesconto } from './descontoFrete.service.js';
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import { emitirParaEquipe, emitirParaEntregadores } from '../lib/eventos.js';
@@ -281,8 +280,6 @@ export async function pedidoDevolvido(lojaId, pedidoId, { usuarioId = null, agor
     let resultado;
     if (pago) {
       resultado = { pedido: await finalizarNaTransacao(tx, lojaId, pedidoId, { agora, entregaJaResolvida: true }), trabalho: null, cancelado: false };
-      // Pago e o cliente não atendeu: o desconto no frete volta a contar (decisão do dono).
-      await liberarDesconto(tx, pedidoId);
     } else {
       const { trabalho } = await cancelarNaTransacao(tx, lojaId, pedidoId, { usuarioId, agora, devolucao: true });
       resultado = { trabalho, cancelado: true };

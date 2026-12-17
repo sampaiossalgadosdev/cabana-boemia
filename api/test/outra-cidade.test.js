@@ -498,7 +498,7 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
     assert.equal(visao.corpo.visaoTaaki.descontoFreteCentavos, 2 * DESCONTO);
   });
 
-  test('cliente não atendeu: a compra volta a contar (em dinheiro e paga)', async () => {
+  test('cliente não atendeu: a compra continua contando (em dinheiro e paga)', async () => {
     await ligarDesconto({ compras: 1 });
     await modo('PLATAFORMA');
     await prisma.configuracaoPlataforma.update({ where: { id: 1 }, data: { esperaClienteNaoAtendeuMin: 1 } });
@@ -512,7 +512,35 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
       agora = new Date(agora.getTime() + 2 * 60_000);
       assert.equal((await passo(id, 'nao-atendeu')).status, 200);
       assert.equal((await api('PATCH', `/equipe/pedidos/${id}/devolvido`, { token: tk.ana })).status, 200);
-      assert.equal((await previa(c)).corpo.previa.descontoFrete?.compra, 1, pago ? 'pago: volta' : 'dinheiro: volta');
+      assert.equal((await prisma.pedido.findUnique({ where: { id } })).status, pago ? 'FINALIZADO' : 'CANCELADO');
+      assert.equal(await prisma.usoDescontoFrete.count({ where: { pedidoId: id } }), 1, pago ? 'pago: o uso fica' : 'dinheiro: o uso fica');
+      assert.equal((await previa(c)).corpo.previa.descontoFrete, null, pago ? 'pago: não volta' : 'dinheiro: não volta');
     }
+  });
+
+  test('a compra volta a contar na recusa da loja e na expiração do pagamento', async () => {
+    await ligarDesconto({ compras: 1 });
+    // Recusa (aceite manual): volta.
+    await modo('PROPRIO', { aceitePedidos: 'MANUAL' });
+    try {
+      const c = await novoCliente();
+      const id = (await pedir(c)).corpo.pedido.id;
+      assert.equal((await previa(c)).corpo.previa.descontoFrete, null);
+      const r = await api('PATCH', `/equipe/pedidos/${id}/recusar`, { token: tk.ana, corpo: { motivo: 'PRODUTO_EM_FALTA' } });
+      assert.equal(r.status, 200, JSON.stringify(r.corpo));
+      assert.equal((await previa(c)).corpo.previa.descontoFrete?.compra, 1, 'recusa: volta');
+    } finally {
+      await prisma.loja.update({ where: { id: 1 }, data: { aceitePedidos: 'AUTOMATICO' } });
+    }
+    // Pix recusado pelo Mercado Pago (o pedido expira): volta.
+    const c = await novoCliente();
+    const r = await pedir(c, { pagamentoOnline: 'PIX' });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal((await previa(c)).corpo.previa.descontoFrete, null);
+    const pagamento = await prisma.pagamento.findFirst({ where: { pedidoId: r.corpo.pedido.id } });
+    mp.mudar(pagamento.mpPaymentId, { status: 'rejected' });
+    await notificar(pagamento.mpPaymentId);
+    assert.equal((await prisma.pedido.findUnique({ where: { id: r.corpo.pedido.id } })).status, 'EXPIRADO');
+    assert.equal((await previa(c)).corpo.previa.descontoFrete?.compra, 1, 'expiração: volta');
   });
 });

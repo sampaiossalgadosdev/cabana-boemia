@@ -9,8 +9,9 @@
  * - Contagem pelo HMAC do telefone (`CAMPANHA_TELEFONE_SECRET`, como o cupom: sobrevive à exclusão
  *   da conta), até N compras. Na criação, a leitura fica travada por telefone
  *   (`pg_advisory_xact_lock`) até o commit: dois pedidos ao mesmo tempo não passam de N.
- * - Gravado na criação do pedido (`UsoDescontoFrete`); cancelamento, recusa, prazo do aceite,
- *   expiração do pagamento e "cliente não atendeu" apagam a linha (a compra volta a contar).
+ * - Gravado na criação do pedido (`UsoDescontoFrete`); cancelamento, recusa, prazo do aceite e
+ *   expiração do pagamento apagam a linha (a compra volta a contar). No "cliente não atendeu" (pago
+ *   ou em dinheiro) a compra continua contando (decisão do dono).
  * - Quem paga é o Taaki (livro-razão: a loja PLATAFORMA deve a taxa menos o desconto; a loja que
  *   entregou com o motoboy dela, ou a híbrida que chamou o Taaki, recebe o crédito
  *   CREDITO_DESCONTO_FRETE). O entregador do Taaki recebe a taxa cheia.
@@ -99,7 +100,7 @@ export function reservarDesconto(tx, { telefoneHash, pedidoId, agora = new Date(
   return tx.usoDescontoFrete.create({ data: { telefoneHash, pedidoId, criadoEm: agora } });
 }
 
-/** Pedido cancelado, recusado, expirado ou "cliente não atendeu": a compra volta a contar. */
+/** Pedido cancelado, recusado, expirado ou sem resposta da loja: a compra volta a contar (não no "cliente não atendeu"). */
 export async function liberarDesconto(tx, pedidoId) {
   const { count } = await tx.usoDescontoFrete.deleteMany({ where: { pedidoId } });
   return count > 0;

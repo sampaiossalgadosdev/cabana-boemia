@@ -1893,11 +1893,12 @@ export async function cancelarNaTransacao(
   await estornarVendas(tx, await pedidoRepo.vendasDoPedido(id, tx), usuarioId);
   // Chamado do entregador do Taaki (se havia): sai de todas as listas.
   await chamadoRepo.encerrar(id, agora, tx);
-  // Frete grátis da primeira compra, cupom de lançamento e o desconto no frete voltam para o telefone
-  // (cancelamento, recusa, prazo do aceite e o "cliente não atendeu" em dinheiro passam por aqui).
+  // Frete grátis da primeira compra e cupom de lançamento voltam para o telefone. O desconto no frete
+  // também, no cancelamento, na recusa e no prazo do aceite; no "cliente não atendeu" (a devolução)
+  // NÃO volta (decisão do dono).
   await liberarCampanha(tx, id);
   await liberarCupom(tx, id);
-  await liberarDesconto(tx, id);
+  if (!devolucao) await liberarDesconto(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
   await estornarDoPedido(tx, id, { usuarioId, agora });
 

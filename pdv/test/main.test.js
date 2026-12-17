@@ -135,6 +135,20 @@ describe('handlers IPC', () => {
     assert.deepEqual(chamadas[0], ['PUT', '/equipe/config/tempo-estimado', { minutos: null }]);
   });
 
+  test('abrir/fechar a loja agora: rotas fixas, sem corpo vindo da tela', async () => {
+    const { h, chamadas } = montar();
+    await h['horario:obter']();
+    await h['horario:fecharAgora']({ fechadaAte: 'qualquer' });
+    await h['horario:abrirAgora']({ turnoId: 99 });
+    await h['horario:voltarAoNormal']();
+    assert.deepEqual(chamadas, [
+      ['GET', '/equipe/loja/horario'],
+      ['POST', '/equipe/loja/fechar-agora'],
+      ['POST', '/equipe/loja/abrir-agora'],
+      ['POST', '/equipe/loja/horario-normal'],
+    ]);
+  });
+
   test('pedido do WhatsApp: só os campos aceitos vão para a API (sem preço injetado)', async () => {
     const { h, chamadas } = montar();
     await h['pedidos:criar']({

@@ -170,6 +170,13 @@ contextBridge.exposeInMainWorld('pdv', {
     obter: () => chamar('tempo:obter'),
     definir: (minutos) => chamar('tempo:definir', minutos == null ? null : Number(minutos)),
   },
+  // Menu ☰: "Fechar loja agora" / "Abrir loja agora" (ajuste do turno que vence sozinho).
+  horario: {
+    obter: () => chamar('horario:obter'),
+    fecharAgora: () => chamar('horario:fecharAgora'),
+    abrirAgora: () => chamar('horario:abrirAgora'),
+    voltarAoNormal: () => chamar('horario:voltarAoNormal'),
+  },
   tempoReal: {
     status: () => chamar('tempoReal:status'),
   },

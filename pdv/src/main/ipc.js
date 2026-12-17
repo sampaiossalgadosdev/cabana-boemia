@@ -668,6 +668,12 @@ export function criarHandlers({ config, api, tempoReal, agente, listarImpressora
     'tempo:definir': async (minutos) =>
       api.requisitar('PUT', '/equipe/config/tempo-estimado', { minutos: validarMinutos(minutos) }),
 
+    // Menu ☰: abrir/fechar a loja agora (DONO e ATENDENTE; a API decide o turno e até quando).
+    'horario:obter': async () => (await api.requisitar('GET', '/equipe/loja/horario')).horario,
+    'horario:fecharAgora': async () => (await api.requisitar('POST', '/equipe/loja/fechar-agora')).horario,
+    'horario:abrirAgora': async () => (await api.requisitar('POST', '/equipe/loja/abrir-agora')).horario,
+    'horario:voltarAoNormal': async () => (await api.requisitar('POST', '/equipe/loja/horario-normal')).horario,
+
     'impressao:status': async () => agente.status(),
 
     'impressao:config': async () => ({

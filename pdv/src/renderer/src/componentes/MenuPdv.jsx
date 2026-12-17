@@ -3,6 +3,7 @@ import { CampoTempo } from './CampoTempo.jsx';
 import { IndicadorConexao } from './IndicadorConexao.jsx';
 import { IndicadorImpressora, useStatusImpressao } from './IndicadorImpressora.jsx';
 import { PainelImpressora } from './PainelImpressora.jsx';
+import { HorarioLoja } from './HorarioLoja.jsx';
 import { IconeMenu } from './Icones.jsx';
 import { abertoAntesDeHoje } from '../lib/caixa.js';
 import { alertasDoMenu, rotuloDoMenu } from '../lib/menu.js';
@@ -27,12 +28,12 @@ function BotaoCaixa({ caixa, aoAbrir }) {
 }
 
 /**
- * Menu ☰ da barra: tempo estimado de entrega, atualizar estoque, caixa, conexão e impressora.
- * O painel fica montado (só escondido): o tempo estimado e o status da impressora continuam
- * vivos e o ☰ avisa quando algum indicador precisa de atenção.
- * `topo` = o que vem antes dos itens (a loja aberta/fechada).
+ * Menu ☰ da barra: loja aberta/fechada agora (fechar e abrir pelo PDV), tempo estimado de entrega,
+ * atualizar estoque, caixa, conexão e impressora. O painel fica montado (só escondido): o tempo
+ * estimado e o status da impressora continuam vivos e o ☰ avisa quando algum indicador precisa de
+ * atenção.
  */
-export function MenuPdv({ statusConexao, caixa, aoAbrirCaixa, aoAtualizarEstoque, topo }) {
+export function MenuPdv({ statusConexao, caixa, aoAbrirCaixa, aoAtualizarEstoque }) {
   const [aberto, setAberto] = useState(false);
   const [painelImpressora, setPainelImpressora] = useState(false);
   const impressao = useStatusImpressao();
@@ -99,7 +100,7 @@ export function MenuPdv({ statusConexao, caixa, aoAbrirCaixa, aoAtualizarEstoque
 
       <div id={idPainel} ref={painel} className="menu-pdv__painel" hidden={!aberto} tabIndex={-1}
         role="group" aria-label="Menu do PDV">
-        {topo}
+        <HorarioLoja menuAberto={aberto} statusConexao={statusConexao} />
         <div className="menu-pdv__linha menu-pdv__linha--tempo">
           <CampoTempo />
         </div>

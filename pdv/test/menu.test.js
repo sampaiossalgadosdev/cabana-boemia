@@ -10,6 +10,8 @@ describe('menu ☰ do PDV', () => {
     assert.deepEqual(alertasDoMenu({ conexao: 'conectado', impressao: { estado: 'ok', modo: 'impressora', pendentes: 0 }, caixa: { abertoEm: hoje } }), []);
     assert.deepEqual(alertasDoMenu({ conexao: 'conectado', impressao: { estado: 'desligado' }, caixa: null }), []);
     assert.deepEqual(alertasDoMenu({ conexao: 'conectado', impressao: null, caixa: undefined }), []);
+    // Os primeiros segundos depois de entrar: o agente ainda está verificando a impressora.
+    assert.deepEqual(alertasDoMenu({ conexao: 'conectado', impressao: { estado: 'verificando', conexao: 'verificando' } }), []);
   });
 
   test('conexão caída, impressora com problema e caixa de outro dia aparecem no ☰', () => {
@@ -29,6 +31,6 @@ describe('menu ☰ do PDV', () => {
     const a = alertasDoMenu({ conexao: 'desligado', impressao: { estado: 'ok', conexao: 'offline' } });
     assert.deepEqual(a.map((x) => [x.chave, x.grave]), [['conexao', false], ['impressora', false]]);
     assert.equal(a[0].texto, 'Sem conexão com o servidor');
-    assert.match(rotuloDoMenu([]), /^Menu: tempo/);
+    assert.match(rotuloDoMenu([]), /^Menu: abrir\/fechar a loja/);
   });
 });

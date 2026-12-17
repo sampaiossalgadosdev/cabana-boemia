@@ -16,8 +16,10 @@ export function alertasDoMenu({ conexao, impressao, caixa } = {}) {
   if (conexao && conexao !== 'conectado') {
     alertas.push({ chave: 'conexao', texto: conexao === 'reconectando' ? 'Reconectando ao servidor' : 'Sem conexão com o servidor', grave: false });
   }
+  // Só problema de verdade: "verificando" (os primeiros segundos depois de entrar) não avisa.
   const r = resumoImpressao(impressao);
-  if (impressao && (r.classe === 'erro' || r.classe === 'offline')) {
+  const problema = impressao && (impressao.conexao === 'offline' || ['offline', 'erro', 'sem-papel'].includes(impressao.estado));
+  if (problema) {
     alertas.push({ chave: 'impressora', texto: r.texto, grave: r.classe === 'erro' });
   }
   if (caixa && abertoAntesDeHoje(caixa.abertoEm)) {
@@ -28,6 +30,6 @@ export function alertasDoMenu({ conexao, impressao, caixa } = {}) {
 
 /** Texto do botão ☰ para o leitor de tela e a dica do mouse. */
 export function rotuloDoMenu(alertas) {
-  if (!alertas.length) return 'Menu: tempo de entrega, estoque, caixa, conexão e impressora';
+  if (!alertas.length) return 'Menu: abrir/fechar a loja, tempo de entrega, estoque, caixa, conexão e impressora';
   return `Menu (atenção: ${alertas.map((a) => a.texto.toLowerCase()).join('; ')})`;
 }

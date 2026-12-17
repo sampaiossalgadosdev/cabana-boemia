@@ -399,12 +399,12 @@ input:focus-visible {
 /* Algo precisa de atenção (conexão, impressora, caixa de outro dia). */
 .menu-pdv__alerta {
   position: absolute;
-  top: -7px;
-  right: -7px;
+  top: -8px;
+  right: -8px;
   display: grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: 22px;
+  height: 22px;
   border: 2px solid var(--cor-superficie);
   border-radius: 999px;
   background: var(--cor-laranja);
@@ -412,7 +412,14 @@ input:focus-visible {
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
-  animation: piscar 1s ease-in-out infinite;
+  box-shadow: 0 1px 4px rgb(17 17 17 / 25%);
+  /* Pisca sem sumir (o "piscar" das bolinhas vai a 20%: aqui o aviso precisa ficar legível). */
+  animation: piscar-alerta 1.2s ease-in-out infinite;
+}
+@keyframes piscar-alerta {
+  50% {
+    opacity: 0.55;
+  }
 }
 .menu-pdv__alerta--grave {
   background: var(--cor-erro);
@@ -464,6 +471,60 @@ input:focus-visible {
 .menu-pdv__vazio {
   color: var(--cor-texto-suave);
   font-size: 14px;
+}
+/* Loja aberta/fechada agora, no topo do menu. */
+.horario-loja {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 12px;
+  border-radius: var(--raio-pequeno);
+  background: #e8f3e9;
+}
+.horario-loja--fechada {
+  background: #efe9e2;
+}
+.horario-loja__estado {
+  display: grid;
+  gap: 2px;
+}
+.horario-loja__titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--cor-ok);
+}
+.horario-loja--fechada .horario-loja__titulo {
+  color: var(--cor-texto);
+}
+.horario-loja__detalhe,
+.horario-loja__motivo {
+  margin: 0;
+  font-size: 14px;
+  color: var(--cor-texto-suave);
+}
+.horario-loja__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.horario-loja__confirmar {
+  display: grid;
+  gap: 8px;
+}
+.horario-loja__confirmar p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.horario-loja__erro {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cor-erro-escuro);
 }
 
 /* ───────── Conteúdo ───────── */

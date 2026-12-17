@@ -216,3 +216,43 @@ export async function alterarTurno(lojaId, turnoId, dados) {
   avisarCardapioAtualizado(lojaId, 'turnos');
   return (await turnoRepo.listarComHorarios(lojaId)).find((t) => t.id === turnoId);
 }
+
+// ───────── Retaguarda: excluir ─────────
+
+/**
+ * Produtos da loja que só estão neste turno: com a exclusão ficam sem turno e somem do cardápio
+ * (app, site, PDV e garçom) até o dono marcar outro turno. O produto NÃO é apagado.
+ */
+export function produtosSoDoTurno(lojaId, turnoId, db = prisma) {
+  return db.produto.findMany({
+    where: { lojaId, turnos: { some: { turnoId }, every: { turnoId } } },
+    select: { id: true, nome: true, ativo: true },
+    orderBy: { nome: 'asc' },
+  });
+}
+
+/** O que a exclusão do turno muda (para a confirmação da tela): `{ turno, produtos }`. */
+export async function previaExclusao(lojaId, turnoId) {
+  const turno = await prisma.turno.findFirst({ where: { id: turnoId, lojaId }, select: { id: true, nome: true } });
+  if (!turno) throw new ErroHttp(404, 'Turno não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  return { turno, produtos: await produtosSoDoTurno(lojaId, turnoId) };
+}
+
+/**
+ * Exclui o turno da loja: os horários, os vínculos com os produtos e as taxas por turno dos bairros
+ * vão junto (CASCADE). Nenhum pedido guarda o turno. Os produtos ficam (os que só estavam nele,
+ * sem turno: devolvidos para o aviso).
+ * @returns {Promise<{ turno: { id: number, nome: string }, produtosSemTurno: { id: number, nome: string, ativo: boolean }[] }>}
+ */
+export async function excluirTurno(lojaId, turnoId) {
+  const r = await prisma.$transaction(async (tx) => {
+    await turnoRepo.travarTurnos(lojaId, tx);
+    const turno = await tx.turno.findFirst({ where: { id: turnoId, lojaId }, select: { id: true, nome: true } });
+    if (!turno) throw new ErroHttp(404, 'Turno não encontrado', { codigo: 'NAO_ENCONTRADO' });
+    const produtosSemTurno = await produtosSoDoTurno(lojaId, turnoId, tx);
+    await tx.turno.delete({ where: { id: turnoId } });
+    return { turno, produtosSemTurno };
+  });
+  avisarCardapioAtualizado(lojaId, 'turnos');
+  return r;
+}

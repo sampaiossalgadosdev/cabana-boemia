@@ -10,6 +10,9 @@
  * - TABELA DO TAAKI (lojas com entregador do Taaki, `modoEntrega` PLATAFORMA): a loja entrega em
  *   todo bairro ATIVO da tabela do Taaki (`TaxaBairroTaaki`, do ADMIN), com a taxa de lá; a área
  *   própria da loja é ignorada. Vale no app, no site e no PDV.
+ * - TAXA POR TURNO (área própria; `TaxaTurno`): o bairro pode ter outra taxa num turno (ex.: grátis
+ *   na cidade no almoço). Vale o turno ativo; encomenda = o turno do horário marcado; sem turno = a
+ *   taxa da área. Não vale na tabela do Taaki.
  */
 import { ErroHttp, ehDuplicado, ehInexistente } from '../lib/erros.js';
 import { avisarCardapioAtualizado } from '../lib/eventos.js';
@@ -17,6 +20,9 @@ import * as bairroRepo from '../repositories/bairro.repository.js';
 import { chamaTaakiSobDemanda, modoDoPedido } from '@restaurante/shared/hibrido';
 import { nomeParaCliente } from '@restaurante/shared/outraCidade';
 import * as lojaRepo from '../repositories/loja.repository.js';
+import * as turnoRepo from '../repositories/turno.repository.js';
+import { prisma } from '../lib/prisma.js';
+import { calcularTurnoAtivo } from './turno.service.js';
 
 /** A loja usa a tabela de bairros do Taaki? (entregador do Taaki) */
 export const usaTabelaTaaki = (modoEntrega) => modoEntrega === 'PLATAFORMA';
@@ -28,6 +34,27 @@ export const usaTabelaTaaki = (modoEntrega) => modoEntrega === 'PLATAFORMA';
 export async function modoEntregaDaLoja(lojaId, db) {
   if (lojaId == null) return 'PROPRIO';
   return modoDoPedido((await lojaRepo.buscarPorId(lojaId, db))?.modoEntrega);
+}
+
+/**
+ * Taxas do turno ativo em `agora` (Map bairroId → centavos); vazio sem turno ativo, sem taxa por
+ * turno ou na loja com a tabela do Taaki.
+ */
+export async function taxasDoTurnoAgora(lojaId, agora = new Date(), modoEntrega, db) {
+  if (lojaId == null || usaTabelaTaaki(modoEntrega)) return new Map();
+  const turno = calcularTurnoAtivo(await turnoRepo.listarAtivosComHorarios(lojaId, db), agora);
+  if (!turno) return new Map();
+  return new Map((await bairroRepo.taxasDoTurno(turno.id, db)).map((t) => [t.bairroId, t.taxaCentavos]));
+}
+
+/**
+ * Como a loja vê os bairros agora: o modo de entrega e as taxas do turno ativo, para
+ * `bairroParaLoja` (endereços do cliente e da equipe).
+ * @returns {Promise<{ modoEntrega: string, taxasTurno: Map<number, number> }>}
+ */
+export async function vistaDaLoja(lojaId, agora = new Date()) {
+  const modoEntrega = await modoEntregaDaLoja(lojaId);
+  return { modoEntrega, taxasTurno: await taxasDoTurnoAgora(lojaId, agora, modoEntrega) };
 }
 
 /** Tabela do Taaki ativa, no formato da tela "Bairros e taxas" (só leitura). */
@@ -45,15 +72,20 @@ const tabelaTaakiParaDono = async () =>
  * do site, do app e do PDV: `{ id, nome, taxaCentavos, ativo }`. `ativo` = a loja
  * entrega lá agora; fora da área, `taxaCentavos` = null.
  * Loja com a tabela do Taaki (`modoEntrega` PLATAFORMA): a linha da tabela no lugar da área.
+ * Taxa do turno ativo (`vista.taxasTurno`) no lugar da taxa da área, quando houver.
  * @param {{ id: number, nome: string, ativo: boolean, areas?: { lojaId: number, taxaCentavos: number, ativo: boolean }[],
  *   taxaTaaki?: { taxaCentavos: number, ativo: boolean } | null }} bairro
  * @param {number | null} lojaId
- * @param {'PROPRIO' | 'PLATAFORMA'} [modoEntrega]
+ * @param {'PROPRIO' | 'PLATAFORMA' | { modoEntrega?: string, taxasTurno?: Map<number, number> }} [vista] o modo
+ *   de entrega ou a vista da loja (`vistaDaLoja`)
  */
-export function bairroParaLoja(bairro, lojaId, modoEntrega = 'PROPRIO') {
-  const area = usaTabelaTaaki(modoEntrega) ? bairro.taxaTaaki : bairro.areas?.find((a) => a.lojaId === lojaId);
+export function bairroParaLoja(bairro, lojaId, vista = 'PROPRIO') {
+  const { modoEntrega = 'PROPRIO', taxasTurno } = typeof vista === 'string' ? { modoEntrega: vista } : (vista ?? {});
+  const taaki = usaTabelaTaaki(modoEntrega);
+  const area = taaki ? bairro.taxaTaaki : bairro.areas?.find((a) => a.lojaId === lojaId);
   const entrega = Boolean(bairro.ativo && area?.ativo);
-  return { id: bairro.id, nome: bairro.nome, taxaCentavos: entrega ? area.taxaCentavos : null, ativo: entrega };
+  const doTurno = !taaki ? taxasTurno?.get(bairro.id) : undefined;
+  return { id: bairro.id, nome: bairro.nome, taxaCentavos: entrega ? (doTurno ?? area.taxaCentavos) : null, ativo: entrega };
 }
 
 /** Select do bairro de um endereço com as áreas, para `bairroParaLoja`. */
@@ -78,9 +110,10 @@ const naoEntrega = (lojaNome, bairroNome) =>
  * Taxa da loja para o bairro, dentro da transação do pedido. Fora da área (ou
  * área/bairro desativado) = 422 BAIRRO_FORA_DA_AREA. Bairro inexistente = 422 BAIRRO_INVALIDO.
  * Loja com a tabela do Taaki: a linha ativa da tabela (`origem` TABELA_TAAKI), senão fora da área.
+ * Área própria com `turnoId`: a taxa do bairro naquele turno, se houver (senão a da área).
  * @returns {Promise<{ id: number, nome: string, taxaCentavos: number, origem: 'AREA' | 'TABELA_TAAKI' }>}
  */
-export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PROPRIO' } = {}, db) {
+export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PROPRIO', turnoId = null } = {}, db) {
   if (usaTabelaTaaki(modoEntrega)) {
     const linha = await bairroRepo.buscarTaaki(bairroId, db);
     if (linha?.ativo && linha.bairro.ativo) {
@@ -92,7 +125,14 @@ export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PR
   }
   const area = await bairroRepo.buscarArea(lojaId, bairroId, db);
   if (area?.ativo && area.bairro.ativo) {
-    return { id: bairroId, nome: area.bairro.nome, taxaCentavos: area.taxaCentavos, origem: 'AREA', outraCidade: Boolean(area.bairro.outraCidade) };
+    const doTurno = turnoId != null ? await bairroRepo.buscarTaxaTurno(turnoId, bairroId, db) : null;
+    return {
+      id: bairroId,
+      nome: area.bairro.nome,
+      taxaCentavos: doTurno?.taxaCentavos ?? area.taxaCentavos,
+      origem: 'AREA',
+      outraCidade: Boolean(area.bairro.outraCidade),
+    };
   }
   const bairro = area?.bairro ?? (await bairroRepo.buscarCidade(bairroId, db));
   if (!bairro) throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
@@ -104,15 +144,16 @@ export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PR
 /**
  * Onde a loja entrega agora. `paraCliente` (app e site): o nome da entrada de outra cidade com a
  * instrução do complemento. A entrada de outra cidade sai com `outraCidade: true` (só nela).
+ * A taxa é a do turno ativo em `agora`, quando o bairro tem taxa própria nele.
  */
-export async function listarOndeEntrega(lojaId, { paraCliente = false } = {}) {
-  const linhas = usaTabelaTaaki(await modoEntregaDaLoja(lojaId))
-    ? await bairroRepo.listarTaakiAtiva()
-    : await bairroRepo.listarAreaAtiva(lojaId);
+export async function listarOndeEntrega(lojaId, { paraCliente = false, agora = new Date() } = {}) {
+  const modo = await modoEntregaDaLoja(lojaId);
+  const linhas = usaTabelaTaaki(modo) ? await bairroRepo.listarTaakiAtiva() : await bairroRepo.listarAreaAtiva(lojaId);
+  const doTurno = await taxasDoTurnoAgora(lojaId, agora, modo);
   return linhas.map((a) => ({
     id: a.bairroId,
     nome: paraCliente ? nomeParaCliente(a.bairro) : a.bairro.nome,
-    taxaCentavos: a.taxaCentavos,
+    taxaCentavos: doTurno.get(a.bairroId) ?? a.taxaCentavos,
     ...(a.bairro.outraCidade && { outraCidade: true }),
   }));
 }
@@ -129,7 +170,12 @@ const areaPublica = (a) => ({
 });
 
 export async function listar(lojaId) {
-  return (await bairroRepo.listarArea(lojaId)).map(areaPublica);
+  const taxas = await bairroRepo.listarTaxasTurnoDaLoja(lojaId);
+  return (await bairroRepo.listarArea(lojaId)).map((a) => ({
+    ...areaPublica(a),
+    // Taxa própria do bairro em cada turno (aditivo): `[{ turnoId, taxaCentavos }]`.
+    taxasPorTurno: taxas.filter((t) => t.bairroId === a.bairroId).map(({ turnoId, taxaCentavos }) => ({ turnoId, taxaCentavos })),
+  }));
 }
 
 /**
@@ -143,6 +189,30 @@ export async function listarParaDono(lojaId) {
   if (chamaTaakiSobDemanda(modo)) return { tabelaDoTaaki: false, bairros: await listar(lojaId), tabelaTaakiChamada: await tabelaTaakiParaDono() };
   if (!usaTabelaTaaki(modo)) return { tabelaDoTaaki: false, bairros: await listar(lojaId) };
   return { tabelaDoTaaki: true, bairros: await tabelaTaakiParaDono() };
+}
+
+/**
+ * Troca as taxas do turno na área da loja: `taxas` = os bairros com taxa própria no turno (os que
+ * ficam de fora voltam à taxa da área). Turno de outra loja = 404; bairro fora da área = 422.
+ * @param {{ bairroId: number, taxaCentavos: number }[]} taxas
+ */
+export async function definirTaxasDoTurno(lojaId, turnoId, taxas) {
+  await exigirAreaPropria(lojaId);
+  await prisma.$transaction(async (tx) => {
+    const turno = await tx.turno.findFirst({ where: { id: turnoId, lojaId }, select: { id: true } });
+    if (!turno) throw new ErroHttp(404, 'Turno não encontrado', { codigo: 'NAO_ENCONTRADO' });
+    const naArea = new Set((await bairroRepo.listarArea(lojaId, tx)).map((a) => a.bairroId));
+    const fora = taxas.filter((t) => !naArea.has(t.bairroId));
+    if (fora.length) {
+      throw new ErroHttp(422, 'Algum bairro não está na área de entrega da loja', {
+        codigo: 'BAIRRO_FORA_DA_AREA',
+        detalhes: fora.map((t) => ({ bairroId: t.bairroId })),
+      });
+    }
+    await bairroRepo.substituirTaxasDoTurno(lojaId, turnoId, taxas, tx);
+  });
+  avisarCardapioAtualizado(lojaId, 'bairros');
+  return listar(lojaId);
 }
 
 /** Bairros da cidade (ativos) que a loja ainda não tem na área: as opções do "Adicionar bairro". */
@@ -261,4 +331,39 @@ export async function definirTaaki(bairroId, dados) {
   await bairroRepo.gravarTaaki(bairroId, dados);
   await avisarLojasDaTabela();
   return (await listarTaaki()).find((b) => b.id === bairroId);
+}
+
+// ───────── Troca de turno: avisa o PDV quando a taxa muda ─────────
+
+/**
+ * A cada minuto, nas lojas com taxa por turno, confere o turno ativo; mudou = `cardapio:atualizado`
+ * (origem `bairros`), e o PDV recarrega os bairros com a taxa do turno novo (o app e o site leem a
+ * lista ao abrir o checkout). A primeira passada só guarda o turno de cada loja.
+ * @returns {{ parar: () => void, conferir: () => Promise<void> }}
+ */
+export function iniciarAvisoDeTrocaDeTurno({ intervaloMs = 60_000, relogio = () => new Date(), log = console, rotina = true } = {}) {
+  const ultimo = new Map();
+  const conferir = async () => {
+    const lojas = await prisma.taxaTurno.findMany({ select: { lojaId: true }, distinct: ['lojaId'] });
+    const agora = relogio();
+    for (const { lojaId } of lojas) {
+      const turno = calcularTurnoAtivo(await turnoRepo.listarAtivosComHorarios(lojaId), agora);
+      const id = turno?.id ?? null;
+      if (ultimo.has(lojaId) && ultimo.get(lojaId) !== id) avisarCardapioAtualizado(lojaId, 'bairros');
+      ultimo.set(lojaId, id);
+    }
+  };
+  let timer = null;
+  if (rotina) {
+    const rodar = () => conferir().catch((err) => log.warn(`[bairros] troca de turno: ${err.message}`));
+    rodar();
+    timer = setInterval(rodar, intervaloMs);
+    timer.unref?.();
+  }
+  return {
+    parar() {
+      if (timer) clearInterval(timer);
+    },
+    conferir,
+  };
 }

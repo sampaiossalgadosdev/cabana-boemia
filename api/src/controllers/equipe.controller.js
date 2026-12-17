@@ -330,7 +330,7 @@ export function criarEquipeController(relogio = () => new Date(), mapas, pagamen
   return {
     /** Bairros onde ESTA loja entrega (área ativa, bairro ativo na cidade), com a taxa dela. */
     async bairros(req, res) {
-      res.json({ bairros: await bairroService.listarOndeEntrega(req.lojaId) });
+      res.json({ bairros: await bairroService.listarOndeEntrega(req.lojaId, { agora: relogio() }) });
     },
     /**
      * Insumos do dia pendentes agora: `{ dataRef, turno, pendentes: [{ id, nome, estoque, produtos }] }`.

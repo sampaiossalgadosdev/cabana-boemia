@@ -67,12 +67,16 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.post('/turnos', assincrono(c.criarTurno));
   r.patch('/turnos/:id', assincrono(c.alterarTurno));
   r.put('/turnos/:id/horarios', assincrono(c.definirHorarios));
+  r.get('/turnos/:id/exclusao', assincrono(c.previaExclusaoTurno));
+  r.delete('/turnos/:id', assincrono(c.excluirTurno));
 
   // Área de entrega da loja (bairros da lista da cidade + taxa); `:id` = id do bairro.
   r.get('/bairros', assincrono(c.listarBairros));
   r.get('/bairros/cidade', assincrono(c.bairrosDaCidade));
   r.post('/bairros', assincrono(c.criarBairro));
   r.patch('/bairros/:id', assincrono(c.alterarBairro));
+  // Taxas da área num turno (`:id` = id do turno).
+  r.put('/bairros/turnos/:id', assincrono(c.taxasDoTurno));
 
   r.get('/estoque', assincrono(c.estoque));
   r.post('/estoque/entrada', assincrono(c.entrada));

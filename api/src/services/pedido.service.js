@@ -1086,7 +1086,8 @@ export function resolverTaxa({ comEntrega, taxaManualCentavos, taxaBairroCentavo
  */
 async function calcularCobranca(tx, d) {
   // 1. Loja aberta agora? (só o cliente; a equipe lança fora do horário)
-  const turno = calcularTurnoAtivo(await turnoRepo.listarAtivosComHorarios(d.lojaId, tx), d.agora);
+  const turnosAtivos = await turnoRepo.listarAtivosComHorarios(d.lojaId, tx);
+  const turno = calcularTurnoAtivo(turnosAtivos, d.agora);
   if (!turno && canalExigeLojaAberta(d.canal)) {
     throw new ErroHttp(409, 'Estamos fechados agora. Os pedidos voltam quando abrirmos.', { codigo: 'LOJA_FECHADA' });
   }
@@ -1111,7 +1112,15 @@ async function calcularCobranca(tx, d) {
   const config = await lojaRepo.buscarPorId(d.lojaId, tx);
   let bairro = null;
   if (d.endereco) {
-    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, modoEntrega: modoDoPedido(config?.modoEntrega) }, tx);
+    // Taxa por turno: o turno ativo agora; encomenda = o turno do horário marcado; sem turno = a da área.
+    const agendado = d.entrega?.encomenda && d.entrega.agendadoPara instanceof Date ? d.entrega.agendadoPara : null;
+    const turnoDaTaxa = agendado ? calcularTurnoAtivo(turnosAtivos, agendado) : turno;
+    bairro = await taxaDaLoja(
+      d.lojaId,
+      d.endereco.bairroId,
+      { lojaNome: config?.nome, modoEntrega: modoDoPedido(config?.modoEntrega), turnoId: turnoDaTaxa?.id ?? null },
+      tx,
+    );
   }
   conferirModoEntrega(config, d);
   // Loja HÍBRIDA (Lote B): outra cidade = só pagamento pelo app; bairro da cidade = só na entrega.

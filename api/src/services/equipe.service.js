@@ -21,7 +21,7 @@ import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import { escolhaImpossivel, escolhasDoCardapioAtivo, opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
-import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
+import { bairroParaLoja, vistaDaLoja } from './bairro.service.js';
 import { OPCOES_TRANSACAO, pedidoDaEquipe, pagamentoOnlineDoPedido, STATUS_ABERTOS, STATUS_CANCELAVEIS, STATUS_FORA_DO_PDV, ehDaLoja } from './pedido.service.js';
 import { exigirCaixaAberto } from './caixa.service.js';
 import { usarCampanha } from './campanha.service.js';
@@ -271,7 +271,7 @@ async function clienteJaExiste(existente, lojaId) {
   await clienteLojaRepo.vincular(existente.id, lojaId);
   return new ErroHttp(409, 'Já existe cliente com este telefone.', {
     codigo: 'CLIENTE_JA_EXISTE',
-    detalhes: { cliente: clienteDaEquipe(existente, lojaId, await modoEntregaDaLoja(lojaId)) },
+    detalhes: { cliente: clienteDaEquipe(existente, lojaId, await vistaDaLoja(lojaId)) },
   });
 }
 
@@ -284,7 +284,7 @@ async function vinculadoOu404(lojaId, id, db = prisma) {
 }
 
 const resposta = async (lojaId, id) =>
-  clienteDaEquipe(await clienteLojaRepo.clienteVinculado(id, lojaId), lojaId, await modoEntregaDaLoja(lojaId));
+  clienteDaEquipe(await clienteLojaRepo.clienteVinculado(id, lojaId), lojaId, await vistaDaLoja(lojaId));
 
 /**
  * Busca por nome (sem acento nem maiúsculas, pela coluna nomeBusca) ou trecho do telefone (a partir
@@ -307,7 +307,7 @@ export async function buscarClientes(lojaId, busca) {
     );
     await clienteLojaRepo.vincularVarios(porTelefone.map((c) => c.id), lojaId);
   }
-  const modo = await modoEntregaDaLoja(lojaId);
+  const modo = await vistaDaLoja(lojaId);
   return [...porTelefone, ...vinculados].slice(0, BUSCA_LIMITE).map((c) => clienteDaEquipe(c, lojaId, modo));
 }
 

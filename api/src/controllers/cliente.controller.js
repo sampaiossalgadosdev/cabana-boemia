@@ -256,18 +256,18 @@ export function criarClienteController(
     },
 
     async listarEnderecos(req, res) {
-      res.json({ enderecos: await enderecoService.listar(req.cliente.id, { lojaId: req.lojaId }) });
+      res.json({ enderecos: await enderecoService.listar(req.cliente.id, { lojaId: req.lojaId, agora: relogio() }) });
     },
 
     async criarEndereco(req, res) {
       const dados = validar(enderecoClienteSchema, req.body);
-      res.status(201).json({ endereco: await enderecoService.criar(req.cliente.id, dados, { lojaId: req.lojaId }) });
+      res.status(201).json({ endereco: await enderecoService.criar(req.cliente.id, dados, { lojaId: req.lojaId, agora: relogio() }) });
     },
 
     async atualizarEndereco(req, res) {
       const { id } = validar(idSchema, req.params);
       const dados = validar(enderecoClienteSchema, req.body);
-      res.json({ endereco: await enderecoService.atualizar(req.cliente.id, id, dados, { lojaId: req.lojaId }) });
+      res.json({ endereco: await enderecoService.atualizar(req.cliente.id, id, dados, { lojaId: req.lojaId, agora: relogio() }) });
     },
 
     async removerEndereco(req, res) {

@@ -30,6 +30,8 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
   let produto;
   let centro;
   let semTabela;
+  // Entrada de outra cidade (Lote B): na loja híbrida, o pagamento pelo app só vale nela.
+  let ribeirao;
   let agora = SABADO_20H;
   let pagamentos;
   let motoboy;
@@ -173,6 +175,9 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
     centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: TAXA_AREA });
     semTabela = await criarBairro(prisma, { nome: 'Sítio Longe', taxaCentavos: 900 });
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: TAXA_TAAKI, percentualEntregador: 100 });
+    ribeirao = await criarBairro(prisma, { nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_AREA });
+    await prisma.bairro.update({ where: { id: ribeirao.id }, data: { outraCidade: true } });
+    await usarTabelaTaaki(prisma, { bairroId: ribeirao.id, taxaCentavos: TAXA_TAAKI, percentualEntregador: 100 });
     await usuarios.criarAtendente({ nome: 'Ana', email: 'ana@hibrido.test', senha: 'senha-da-ana' });
     await usuarios.criarDono({ nome: 'Dono', email: 'dono@hibrido.test', senha: 'senha-do-dono' });
     await usuarios.criarDono({ nome: 'Plataforma', email: 'admin@hibrido.test', senha: 'senha-do-admin' });
@@ -235,14 +240,21 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
     assert.equal(site.status, 201, JSON.stringify(site.corpo));
     assert.equal(site.corpo.pedido.canal, 'SITE');
     assert.equal(site.corpo.pedido.taxaEntregaCentavos, TAXA_AREA);
-    // App 1.0.0: prévia com as quatro formas e o online, pedido em dinheiro e Pix pelo app.
+    // App 1.0.0 no Centro: prévia de loja própria com as quatro formas na entrega e, pela regra do
+    // Lote B (loja híbrida, bairro da cidade = só na entrega), sem o pagamento pelo app.
     const p = await api('POST', '/cliente/pedidos/previa', { token: c.token, corpo: { itens: itens(), enderecoId: c.endereco.id, origem: 'APP' } });
     assert.equal(p.status, 200);
     assert.doesNotMatch(p.texto, /HIBRIDO/);
     assert.equal(p.corpo.previa.taxaEntregaCentavos, TAXA_AREA);
-    assert.deepEqual(p.corpo.previa.formasPagamento, { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: ['PIX', 'CARTAO_ONLINE'] });
+    assert.deepEqual(p.corpo.previa.formasPagamento, { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: [] });
     const dinheiro = await pedirPeloApp(c);
-    const { id: online, pagamento } = await pagarPix(c);
+    // Entrada de outra cidade: só o pagamento pelo app (Pix, split zero).
+    const fora = await novoCliente(ribeirao);
+    const pf = await api('POST', '/cliente/pedidos/previa', { token: fora.token, corpo: { itens: itens(), enderecoId: fora.endereco.id, origem: 'APP' } });
+    assert.equal(pf.status, 200);
+    assert.doesNotMatch(pf.texto, /HIBRIDO/);
+    assert.deepEqual(pf.corpo.previa.formasPagamento, { naEntrega: [], online: ['PIX', 'CARTAO_ONLINE'] });
+    const { id: online, pagamento } = await pagarPix(fora);
     for (const id of [dinheiro, online]) {
       const banco = await prisma.pedido.findUnique({ where: { id } });
       assert.equal(banco.taxaEntregaCentavos, TAXA_AREA);
@@ -259,14 +271,14 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
     assert.equal(cardapio.corpo.entregadoresDisponiveis, true);
     assert.equal(cardapio.corpo.chamaTaakiSobDemanda, true);
     assert.equal(cardapio.corpo.entregadoresTaakiDisponiveis, false);
-    assert.deepEqual(cardapio.corpo.tabelaTaaki.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI]]);
+    assert.deepEqual(cardapio.corpo.tabelaTaaki.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI], ['Ribeirão do Pinhal', TAXA_TAAKI]]);
     const rconfig = await api('GET', '/retaguarda/config', { token: tk.dono });
     assert.equal(rconfig.corpo.config.modoEntrega, 'PROPRIO');
     assert.equal(rconfig.corpo.config.chamaTaakiSobDemanda, true);
     // Bairros e taxas do dono: a área dele (editável) e a tabela do Taaki só para leitura.
     const rb = await api('GET', '/retaguarda/bairros', { token: tk.dono });
     assert.equal(rb.corpo.tabelaDoTaaki, false);
-    assert.deepEqual(rb.corpo.tabelaTaakiChamada.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI]]);
+    assert.deepEqual(rb.corpo.tabelaTaakiChamada.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI], ['Ribeirão do Pinhal', TAXA_TAAKI]]);
     // Outras lojas: o campo novo é false.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     assert.equal((await api('GET', '/equipe/cardapio', { token: tk.ana })).corpo.chamaTaakiSobDemanda, false);
@@ -366,7 +378,8 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
 
   test('pago online (Pix no app): o split não levou nada; entregue pelo Taaki, a loja deve a taxa da tabela no acerto', async () => {
     await aceitarTermo();
-    const c = await novoCliente();
+    // Pagamento pelo app na loja híbrida: só na entrada de outra cidade (regra do Lote B).
+    const c = await novoCliente(ribeirao);
     const { id } = await pagarPix(c);
     assert.equal((await previa(id)).corpo.chamada.precisaCiencia, false);
     assert.equal((await chamar(id)).status, 200);
@@ -488,11 +501,30 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
 
   test('pago online, desistiu e a loja entregou: nenhum crédito (o split não levou a taxa)', async () => {
     await aceitarTermo();
-    const { id } = await pagarPix(await novoCliente());
+    // Pagamento pelo app na loja híbrida: só na entrada de outra cidade (regra do Lote B).
+    const { id } = await pagarPix(await novoCliente(ribeirao));
     assert.equal((await chamar(id)).status, 200);
     assert.equal((await api('PATCH', `/equipe/pedidos/${id}/entrega-loja`, { token: tk.ana })).status, 200);
     assert.equal((await api('PATCH', `/equipe/pedidos/${id}/finalizar`, { token: tk.ana, corpo: {} })).status, 200);
     assert.deepEqual(await lancamentos(id), []);
+  });
+
+  test('Centro em dinheiro: entregue pelo Taaki, a loja deve a taxa da tabela no acerto; desistiu e a loja entregou, nenhum lançamento', async () => {
+    await aceitarTermo();
+    // Entregue pelo Taaki: a baixa do dinheiro lança a taxa da tabela (não a da área que o cliente pagou).
+    const entregue = await pedirPeloApp(await novoCliente());
+    assert.equal((await chamar(entregue)).status, 200);
+    for (const n of ['aceitar', 'retirei', 'entregue']) assert.equal((await passo(entregue, n)).status, 200, n);
+    assert.equal((await api('PATCH', `/equipe/pedidos/${entregue}/finalizar`, { token: tk.ana, corpo: { formaPagamento: 'DINHEIRO' } })).status, 200);
+    assert.deepEqual(await lancamentos(entregue), [['TAXA_ENTREGA_DINHEIRO', TAXA_TAAKI]]);
+    const fech = await api('GET', '/retaguarda/fechamento', { token: tk.dono });
+    assert.ok(fech.corpo.semanaAtual.lancamentos.some((l) => l.pedido?.id === entregue && l.descricao.startsWith('Entregador Taaki chamado pela loja')));
+    // Desistiu antes do aceite e entregou com o motoboy dela: nada a dever e nenhum crédito.
+    const desistiu = await pedirPeloApp(await novoCliente());
+    assert.equal((await chamar(desistiu)).status, 200);
+    assert.equal((await api('PATCH', `/equipe/pedidos/${desistiu}/entrega-loja`, { token: tk.ana })).status, 200);
+    assert.equal((await api('PATCH', `/equipe/pedidos/${desistiu}/finalizar`, { token: tk.ana, corpo: { formaPagamento: 'DINHEIRO' } })).status, 200);
+    assert.deepEqual(await lancamentos(desistiu), []);
   });
 
   test('não chama: saiu com o motoboy, retirada, bairro fora da tabela, loja própria ou da plataforma; sem entregador online chama com o aviso', async () => {

@@ -58,12 +58,22 @@ const categoriaAlterarSchema = z
   .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao })
   .superRefine(naoVazio);
 
-/** Área de entrega: um bairro da lista da cidade + a taxa da loja (o nome é do ADMIN). */
-const bairroCriarSchema = z.object({
-  bairroId: z.number({ error: 'Escolha o bairro' }).int().positive('Escolha o bairro'),
-  taxaCentavos: centavos('Taxa inválida'),
-  ativo: ativo.default(true),
-});
+/**
+ * Área de entrega: um bairro da lista da cidade (`bairroId`) ou um local novo pelo nome (`nome`,
+ * ex.: Vila Rural, um sítio), com a taxa da loja. Um dos dois.
+ */
+const bairroCriarSchema = z
+  .object({
+    bairroId: z.number({ error: 'Escolha o bairro' }).int().positive('Escolha o bairro').optional(),
+    nome: z.string({ error: 'Informe o nome' }).trim().min(2, 'Informe o nome do local').max(80, 'Nome longo demais').optional(),
+    taxaCentavos: centavos('Taxa inválida'),
+    ativo: ativo.default(true),
+  })
+  .superRefine((d, ctx) => {
+    if ((d.bairroId === undefined) === (d.nome === undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['bairroId'], message: 'Escolha o bairro da lista ou informe o nome do local novo' });
+    }
+  });
 const bairroAlterarSchema = z
   .object({ taxaCentavos: centavos('Taxa inválida').optional(), ativo: ativo.optional() })
   .superRefine(naoVazio);

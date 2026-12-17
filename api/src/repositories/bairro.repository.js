@@ -63,6 +63,31 @@ export function atualizarArea(lojaId, bairroId, dados, db = prisma) {
   return db.areaEntrega.update({ where: { lojaId_bairroId: { lojaId, bairroId } }, data: dados, select: SELECT_AREA });
 }
 
+// ───────── Taxa por turno (DONO) ─────────
+
+/** Taxas de um turno: `[{ bairroId, taxaCentavos }]` (só os bairros com taxa própria no turno). */
+export function taxasDoTurno(turnoId, db = prisma) {
+  return db.taxaTurno.findMany({ where: { turnoId }, select: { bairroId: true, taxaCentavos: true } });
+}
+
+/** Taxa do bairro no turno (ou null = vale a da área). */
+export function buscarTaxaTurno(turnoId, bairroId, db = prisma) {
+  return db.taxaTurno.findUnique({ where: { turnoId_bairroId: { turnoId, bairroId } }, select: { taxaCentavos: true } });
+}
+
+/** Todas as taxas por turno da loja (tela "Bairros e taxas"). */
+export function listarTaxasTurnoDaLoja(lojaId, db = prisma) {
+  return db.taxaTurno.findMany({ where: { lojaId }, select: { turnoId: true, bairroId: true, taxaCentavos: true } });
+}
+
+/** Troca as taxas do turno pela lista dada (usar dentro de transação). */
+export async function substituirTaxasDoTurno(lojaId, turnoId, taxas, db = prisma) {
+  await db.taxaTurno.deleteMany({ where: { turnoId } });
+  if (taxas.length) {
+    await db.taxaTurno.createMany({ data: taxas.map((t) => ({ lojaId, turnoId, bairroId: t.bairroId, taxaCentavos: t.taxaCentavos })) });
+  }
+}
+
 // ───────── Tabela de bairros do Taaki (ADMIN) ─────────
 
 const SELECT_TAAKI = { bairroId: true, taxaCentavos: true, ativo: true, bairro: { select: { nome: true, ativo: true, outraCidade: true } } };

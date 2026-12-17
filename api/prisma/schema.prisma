@@ -202,9 +202,9 @@ model Loja {
   imagensAgora       ImagemAgora[]
   tamanhosPizza      TamanhoPizza[]
   bordasPizza        BordaPizza[]
-  clientesVinculados       ClienteLoja[]
-  clientesCriados          Cliente[]        @relation("ClienteCriadoPelaLoja")
-  enderecosDigitados       Endereco[]
+  clientesVinculados ClienteLoja[]
+  clientesCriados    Cliente[]           @relation("ClienteCriadoPelaLoja")
+  enderecosDigitados Endereco[]
 }
 
 /// Imagem enviada pela retaguarda (logo da loja) ou pelo seed (foto de produto), servida em
@@ -337,7 +337,7 @@ model Cliente {
   lojasVinculadas  ClienteLoja[]
   /// Cadastro feito no PDV por esta loja (sem conta no app): só ela muda nome, telefone e e-mail.
   criadoPorLojaId  Int?
-  criadoPorLoja    Loja?          @relation("ClienteCriadoPelaLoja", fields: [criadoPorLojaId], references: [id], onDelete: SetNull)
+  criadoPorLoja    Loja?                    @relation("ClienteCriadoPelaLoja", fields: [criadoPorLojaId], references: [id], onDelete: SetNull)
   pedidos          Pedido[]
   refreshTokens    RefreshTokenCliente[]
   dispositivosPush DispositivoPushCliente[]
@@ -397,9 +397,9 @@ model ClienteLoja {
 /// aponta para ele e vale para qualquer loja; onde cada loja entrega (e por quanto)
 /// fica em AreaEntrega. Desativado na cidade = nenhuma loja entrega lá.
 model Bairro {
-  id    Int     @id @default(autoincrement())
-  nome  String  @unique
-  ativo Boolean @default(true)
+  id          Int     @id @default(autoincrement())
+  nome        String  @unique
+  ativo       Boolean @default(true)
   /// Entrada provisória de OUTRA CIDADE (ex.: "Ribeirão do Pinhal"), até o lote de cidades: o cliente
   /// vê o nome com "(informe o bairro no complemento)", a loja híbrida aceita só pagamento pelo app,
   /// o frete grátis da loja não vale (opção da loja) e vale o desconto no frete. ADMIN marca.
@@ -419,29 +419,48 @@ model AreaEntrega {
   taxaCentavos Int
   ativo        Boolean @default(true)
 
-  loja   Loja   @relation(fields: [lojaId], references: [id])
-  bairro Bairro @relation(fields: [bairroId], references: [id])
+  loja       Loja        @relation(fields: [lojaId], references: [id])
+  bairro     Bairro      @relation(fields: [bairroId], references: [id])
+  taxasTurno TaxaTurno[]
 
   @@id([lojaId, bairroId])
   @@index([bairroId])
 }
 
+/// Taxa do bairro da área num TURNO da loja (ex.: grátis na cidade no almoço). Sem linha = a taxa
+/// da área (`AreaEntrega.taxaCentavos`). Vale o turno ativo na criação do pedido (encomenda: o turno
+/// do horário marcado); sem turno (PDV fora do horário) = a taxa da área. Não vale na tabela do Taaki.
+/// O turno é da mesma loja (conferido no service). Apagar o turno apaga as linhas dele.
+/// CHECK (migration taxa_por_turno): taxaCentavos >= 0.
+model TaxaTurno {
+  turnoId      Int
+  lojaId       Int
+  bairroId     Int
+  taxaCentavos Int
+
+  turno Turno       @relation(fields: [turnoId], references: [id], onDelete: Cascade)
+  area  AreaEntrega @relation(fields: [lojaId, bairroId], references: [lojaId, bairroId], onDelete: Cascade)
+
+  @@id([turnoId, bairroId])
+  @@index([lojaId, bairroId])
+}
+
 // ───────────── Cardápio ─────────────
 
 model Categoria {
-  id     Int     @id @default(autoincrement())
-  lojaId Int
-  nome   String
-  ordem  Int     @default(0)
-  ativo  Boolean @default(true)
+  id               Int     @id @default(autoincrement())
+  lojaId           Int
+  nome             String
+  ordem            Int     @default(0)
+  ativo            Boolean @default(true)
   /// Ilha de impressão dos produtos da categoria (null = a padrão da loja); o produto pode ter a própria.
-  ilhaId Int?
+  ilhaId           Int?
   /// Dica dentro do campo de observação do produto no app (ex.: "Ex.: sem açúcar, com gelo" nos
   /// sucos). null = a padrão do app ("Ex.: sem cebola, ponto da carne…").
-  dicaObservacao String? @db.VarChar(60)
+  dicaObservacao   String? @db.VarChar(60)
   /// Bebida alcoólica (+18): todo produto da categoria. O app pede a confirmação de 18 anos ou mais e o
   /// pedido grava a declaração; o cupom e o entregador avisam para conferir o documento.
-  alcoolica      Boolean @default(false)
+  alcoolica        Boolean @default(false)
   /// O app mostra o campo de observação nos produtos da categoria (false = some; ex.: farmácia).
   /// Só o app do cliente: o PDV e o garçom continuam com a observação.
   aceitaObservacao Boolean @default(true)
@@ -508,9 +527,10 @@ model Turno {
   nome   String
   ativo  Boolean @default(true)
 
-  loja     Loja           @relation(fields: [lojaId], references: [id])
-  horarios HorarioTurno[]
-  produtos ProdutoTurno[]
+  loja        Loja           @relation(fields: [lojaId], references: [id])
+  horarios    HorarioTurno[]
+  produtos    ProdutoTurno[]
+  taxasBairro TaxaTurno[]
 
   @@unique([lojaId, nome])
 }
@@ -1933,7 +1953,7 @@ model Entregador {
   /// Conta de demonstração (revisores da Apple e do Google): só vê e aceita chamados de loja
   /// escondida, não conta como disponível e não recebe o alarme de pedido real.
   demonstracao           Boolean                  @default(false)
-  online                Boolean                  @default(false)
+  online                 Boolean                  @default(false)
   /// Quando o estado (online/offline) mudou por último.
   estadoEm               DateTime                 @default(now())
   motivoOffline          MotivoOfflineEntregador?

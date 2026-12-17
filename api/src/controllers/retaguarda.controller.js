@@ -68,6 +68,21 @@ const bairroAlterarSchema = z
   .object({ taxaCentavos: centavos('Taxa inválida').optional(), ativo: ativo.optional() })
   .superRefine(naoVazio);
 
+/** Taxas de um turno: os bairros com taxa própria nele (os de fora voltam à taxa da área). */
+const taxasDoTurnoSchema = z
+  .object({
+    taxas: z
+      .array(z.object({ bairroId: idPositivoBairro(), taxaCentavos: centavos('Taxa inválida') }), { error: 'Taxas inválidas' })
+      .max(500, 'Bairros demais'),
+  })
+  .superRefine((d, ctx) => {
+    const ids = d.taxas.map((t) => t.bairroId);
+    if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', path: ['taxas'], message: 'Bairro repetido' });
+  });
+function idPositivoBairro() {
+  return z.number({ error: 'Bairro inválido' }).int('Bairro inválido').positive('Bairro inválido');
+}
+
 const idsUnicos = (lista, ctx, campo) => {
   if (new Set(lista).size !== lista.length) ctx.addIssue({ code: 'custom', path: [campo], message: 'Item repetido' });
 };
@@ -576,6 +591,14 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       const { horarios } = validar(horariosSchema, req.body);
       res.json({ turno: await turnoService.definirHorarios(req.lojaId, id(req), horarios) });
     },
+    /** O que a exclusão muda: `{ turno, produtos }` (produtos que só estão neste turno). */
+    async previaExclusaoTurno(req, res) {
+      res.json(await turnoService.previaExclusao(req.lojaId, id(req)));
+    },
+    /** Exclui o turno (horários, vínculos e taxas por turno juntos); os produtos ficam. */
+    async excluirTurno(req, res) {
+      res.json(await turnoService.excluirTurno(req.lojaId, id(req)));
+    },
 
     // Bairros
     /**
@@ -595,6 +618,11 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async alterarBairro(req, res) {
       const dados = validar(bairroAlterarSchema, req.body);
       res.json({ bairro: await bairroService.atualizar(req.lojaId, id(req), dados) });
+    },
+    /** Taxas da área num turno (troca a coluna inteira do turno): `{ bairros }` como no GET. */
+    async taxasDoTurno(req, res) {
+      const { taxas } = validar(taxasDoTurnoSchema, req.body ?? {});
+      res.json({ bairros: await bairroService.definirTaxasDoTurno(req.lojaId, id(req), taxas) });
     },
 
     // Estoque

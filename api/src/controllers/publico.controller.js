@@ -79,7 +79,7 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
       res.json(await publicoService.cardapio(req.lojaId, relogio()));
     },
     async bairros(req, res) {
-      res.json({ bairros: await publicoService.bairros(req.lojaId) });
+      res.json({ bairros: await publicoService.bairros(req.lojaId, relogio()) });
     },
     /** Imagem (logo) guardada no banco, com o tipo conferido no envio. */
     async imagem(req, res) {

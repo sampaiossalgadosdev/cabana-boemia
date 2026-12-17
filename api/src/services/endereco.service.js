@@ -1,7 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { ErroHttp } from '../lib/erros.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
-import { bairroParaLoja, modoEntregaDaLoja } from './bairro.service.js';
+import { bairroParaLoja, vistaDaLoja } from './bairro.service.js';
 import { dentroDoRaio, mapasPadrao } from './mapa.service.js';
 import { nomeParaCliente, problemaNoComplemento } from '@restaurante/shared/outraCidade';
 
@@ -61,16 +61,16 @@ const mudouOLugar = (antes, depois) =>
  * Endereço com o bairro visto pela loja (`ativo` = a loja entrega lá; taxa da loja, ou da tabela
  * do Taaki na loja com entregador do Taaki).
  */
-export const enderecoParaLoja = (e, lojaId, modoEntrega) => ({ ...e, bairro: bairroParaLoja(e.bairro, lojaId, modoEntrega) });
+export const enderecoParaLoja = (e, lojaId, vista) => ({ ...e, bairro: bairroParaLoja(e.bairro, lojaId, vista) });
 
 /** O endereço como o cliente vê (app e site): a entrada de outra cidade com a instrução no nome. */
-const paraCliente = (e, lojaId, modoEntrega) => {
-  const v = enderecoParaLoja(e, lojaId, modoEntrega);
+const paraCliente = (e, lojaId, vista) => {
+  const v = enderecoParaLoja(e, lojaId, vista);
   return e.bairro?.outraCidade ? { ...v, bairro: { ...v.bairro, nome: nomeParaCliente(e.bairro) } } : v;
 };
 
-export async function listar(clienteId, { lojaId } = {}) {
-  const modo = await modoEntregaDaLoja(lojaId);
+export async function listar(clienteId, { lojaId, agora } = {}) {
+  const modo = await vistaDaLoja(lojaId, agora);
   return (await enderecoRepo.listarDoCliente(clienteId)).map((e) => paraCliente(e, lojaId, modo));
 }
 
@@ -78,7 +78,7 @@ export async function listar(clienteId, { lojaId } = {}) {
  * O primeiro endereço vira principal. Marcar um como principal desmarca os
  * outros: no máximo um principal por cliente (regra sem suporte no schema).
  */
-export async function criar(clienteId, { principal, latitude, longitude, ...dados }, { lojaId = null } = {}) {
+export async function criar(clienteId, { principal, latitude, longitude, ...dados }, { lojaId = null, agora } = {}) {
   const pin = pinoDoCorpo({ latitude, longitude });
   const endereco = await prisma.$transaction(async (tx) => {
     conferirComplemento(await garantirBairroAtivo(dados.bairroId, tx), dados.complemento);
@@ -92,7 +92,7 @@ export async function criar(clienteId, { principal, latitude, longitude, ...dado
     if (ehPrincipal) await enderecoRepo.desmarcarPrincipais(clienteId, null, tx);
     return enderecoRepo.criar({ ...dados, ...camposDoPino(pin), clienteId, principal: ehPrincipal }, tx);
   });
-  return paraCliente(endereco, lojaId, await modoEntregaDaLoja(lojaId));
+  return paraCliente(endereco, lojaId, await vistaDaLoja(lojaId, agora));
 }
 
 /**
@@ -100,7 +100,7 @@ export async function criar(clienteId, { principal, latitude, longitude, ...dado
  * mudam: aí o pino antigo é apagado (apontaria para o lugar antigo). Site, PDV
  * e o app sem mapa não mandam pino.
  */
-export async function atualizar(clienteId, id, { principal, latitude, longitude, ...dados }, { lojaId = null } = {}) {
+export async function atualizar(clienteId, id, { principal, latitude, longitude, ...dados }, { lojaId = null, agora } = {}) {
   let pin = pinoDoCorpo({ latitude, longitude });
   const endereco = await prisma.$transaction(async (tx) => {
     const antes = await enderecoRepo.buscarDoCliente(clienteId, id, tx);
@@ -112,7 +112,7 @@ export async function atualizar(clienteId, id, { principal, latitude, longitude,
     const campos = principal === undefined ? base : { ...base, principal };
     return enderecoRepo.atualizar(id, campos, tx);
   });
-  return paraCliente(endereco, lojaId, await modoEntregaDaLoja(lojaId));
+  return paraCliente(endereco, lojaId, await vistaDaLoja(lojaId, agora));
 }
 
 /** Apagar o principal promove o endereço mais recente que sobrou. */

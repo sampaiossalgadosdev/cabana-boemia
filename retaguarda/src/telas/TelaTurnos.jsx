@@ -43,12 +43,14 @@ export function TelaTurnos() {
 }
 
 /**
- * Turnos da loja: criar, renomear e desativar. Desativado não abre a loja nem
- * entra no cardápio; os horários ficam guardados para religar.
+ * Turnos da loja: criar, renomear, desativar e excluir. Desativado não abre a loja nem
+ * entra no cardápio; os horários ficam guardados para religar. Excluir apaga o turno com os
+ * horários e as taxas de entrega dele; os produtos ficam.
  */
 function ListaTurnos({ turnos, aoMudar }) {
   const avisar = useAvisar();
   const [editando, setEditando] = useState(null); // turno | 'novo'
+  const [excluindo, setExcluindo] = useState(null); // turno
   const ordenados = useMemo(() => ordenarTurnos(turnos), [turnos]);
 
   async function alternar(t, ativo) {
@@ -90,9 +92,14 @@ function ListaTurnos({ turnos, aoMudar }) {
                   <Interruptor ligado={t.ativo} aoMudar={(v) => alternar(t, v)} rotulo={`${t.nome} ativo`} ocultarRotulo />
                 </td>
                 <td className="fim">
-                  <button type="button" className="botao botao--pequeno" onClick={() => setEditando(t)}>
-                    Renomear
-                  </button>
+                  <span className="acoes">
+                    <button type="button" className="botao botao--pequeno" onClick={() => setEditando(t)}>
+                      Renomear
+                    </button>
+                    <button type="button" className="botao botao--pequeno botao--perigo" onClick={() => setExcluindo(t)}>
+                      Excluir
+                    </button>
+                  </span>
                 </td>
               </tr>
             ))}
@@ -108,7 +115,103 @@ function ListaTurnos({ turnos, aoMudar }) {
           await aoMudar();
         }}
       />
+      <ExcluirTurno
+        turno={excluindo}
+        aoFechar={() => setExcluindo(null)}
+        aoExcluir={async (mensagem) => {
+          setExcluindo(null);
+          avisar(mensagem);
+          await aoMudar();
+        }}
+      />
     </section>
+  );
+}
+
+/**
+ * Confirmação da exclusão. Avisa, sem bloquear, os produtos que só estão neste turno: eles
+ * NÃO são apagados, mas ficam sem turno e saem do cardápio até o dono marcar outro turno.
+ */
+function ExcluirTurno({ turno, aoFechar, aoExcluir }) {
+  const [produtos, setProdutos] = useState(null); // null = carregando
+  const [erro, setErro] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+
+  useEffect(() => {
+    if (!turno) return undefined;
+    let vivo = true;
+    setProdutos(null);
+    setErro('');
+    setExcluindo(false);
+    api.turnos
+      .previaExclusao(turno.id)
+      .then((r) => vivo && setProdutos(r.produtos))
+      .catch((err) => vivo && setErro(err.message));
+    return () => {
+      vivo = false;
+    };
+  }, [turno]);
+
+  async function excluir() {
+    setExcluindo(true);
+    try {
+      const r = await api.turnos.excluir(turno.id);
+      const sem = r.produtosSemTurno.length;
+      await aoExcluir(
+        sem
+          ? `Turno ${turno.nome} excluído. ${sem === 1 ? '1 produto ficou' : `${sem} produtos ficaram`} sem turno: marque outro turno em Produtos.`
+          : `Turno ${turno.nome} excluído.`,
+      );
+    } catch (err) {
+      setErro(err.message);
+      setExcluindo(false);
+    }
+  }
+
+  const um = produtos?.length === 1;
+  return (
+    <Dialogo
+      aberto={Boolean(turno)}
+      titulo={turno ? `Excluir o turno ${turno.nome}?` : 'Excluir turno'}
+      aoFechar={aoFechar}
+      aoEnviar={excluir}
+      rodape={
+        <>
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao botao--perigo" disabled={excluindo || produtos === null}>
+            {excluindo ? 'Excluindo…' : 'Excluir turno'}
+          </button>
+        </>
+      }
+    >
+      <p>Os horários do turno e as taxas de entrega dele saem junto. Os pedidos já feitos não mudam.</p>
+      {produtos === null && !erro && <p className="estado">Conferindo os produtos…</p>}
+      {produtos?.length === 0 && <p>Nenhum produto fica sem turno.</p>}
+      {produtos?.length > 0 && (
+        <>
+          <p>
+            <strong>{um ? 'Este produto só está neste turno.' : `Estes ${produtos.length} produtos só estão neste turno.`}</strong>{' '}
+            {um ? 'Ele não é apagado, mas fica sem turno e sai' : 'Eles não são apagados, mas ficam sem turno e saem'} do cardápio (app,
+            site e PDV) até você marcar outro turno em Produtos:
+          </p>
+          <ul className="lista-produtos-turno">
+            {produtos.map((p) => (
+              <li key={p.id}>
+                {p.nome}
+                {!p.ativo && ' (inativo)'}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {erro && (
+        <p className="campo__erro" role="alert">
+          {erro}
+        </p>
+      )}
+    </Dialogo>
   );
 }
 

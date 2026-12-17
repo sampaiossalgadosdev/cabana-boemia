@@ -135,8 +135,8 @@ export async function cardapio(lojaId, agora = new Date()) {
 }
 
 /** Onde a loja entrega agora (área ativa, bairro ativo na cidade): `{ id, nome, taxaCentavos }`. */
-export function bairros(lojaId) {
-  return bairroService.listarOndeEntrega(lojaId, { paraCliente: true });
+export function bairros(lojaId, agora = new Date()) {
+  return bairroService.listarOndeEntrega(lojaId, { paraCliente: true, agora });
 }
 
 /** Bairros ativos da cidade (`{ id, nome }`): endereço do cliente vale para qualquer loja. */

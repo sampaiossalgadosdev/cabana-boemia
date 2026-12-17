@@ -77,6 +77,7 @@ const get = (rota) => sessao.chamar('GET', rota);
 const post = (rota, corpo) => sessao.chamar('POST', rota, corpo);
 const put = (rota, corpo) => sessao.chamar('PUT', rota, corpo);
 const patch = (rota, corpo) => sessao.chamar('PATCH', rota, corpo);
+const apagar = (rota) => sessao.chamar('DELETE', rota);
 
 const consulta = (params) => {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''));
@@ -131,6 +132,9 @@ export const api = {
     criar: (nome) => post('/retaguarda/turnos', { nome }),
     alterar: (id, dados) => patch(`/retaguarda/turnos/${id}`, dados),
     definirHorarios: (id, horarios) => put(`/retaguarda/turnos/${id}/horarios`, { horarios }),
+    // O que a exclusão muda ({ turno, produtos }: os produtos que só estão neste turno).
+    previaExclusao: (id) => get(`/retaguarda/turnos/${id}/exclusao`),
+    excluir: (id) => apagar(`/retaguarda/turnos/${id}`),
   },
   // Área de entrega da loja (`id` = id do bairro da cidade).
   bairros: {
@@ -138,6 +142,8 @@ export const api = {
     daCidade: () => get('/retaguarda/bairros/cidade'),
     criar: (dados) => post('/retaguarda/bairros', dados),
     alterar: (id, dados) => patch(`/retaguarda/bairros/${id}`, dados),
+    // Taxas da área num turno: os bairros com taxa própria (os de fora voltam à taxa da área).
+    taxasDoTurno: (turnoId, taxas) => put(`/retaguarda/bairros/turnos/${turnoId}`, { taxas }),
   },
   // Perfil da loja (cor e logo; o ADMIN define o padrão).
   perfil: {

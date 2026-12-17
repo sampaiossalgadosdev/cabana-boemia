@@ -13,6 +13,7 @@ import { iniciarLimpezaDiaria } from './services/registroAcesso.service.js';
 import { iniciarLimpezaDoCache, mapasPadrao } from './services/mapa.service.js';
 import { iniciarFechamentoSemanal } from './services/livroRazao.service.js';
 import { iniciarMonitorDePendencias } from './services/insumoDiario.service.js';
+import { iniciarAvisoDeTrocaDeTurno } from './services/bairro.service.js';
 import { iniciarRotinaChamados } from './services/chamado.service.js';
 import { iniciarLimpezaAgora } from './services/agora.service.js';
 import { iniciarFechamentoEntregadores } from './services/fechamentoEntregador.service.js';
@@ -118,6 +119,8 @@ const pararFechamento = iniciarFechamentoSemanal();
 // Insumos do dia: avisa a loja quando uma pendência começa (início de turno, a cada minuto;
 // mudança na retaguarda, na hora).
 const monitorInsumos = iniciarMonitorDePendencias();
+// Taxa por turno: na troca de turno avisa o PDV das lojas com taxa por turno (recarrega os bairros).
+const avisoTrocaDeTurno = iniciarAvisoDeTrocaDeTurno();
 // Entregadores (chamado): a cada minuto, alerta do chamado sem aceite no tempo máximo, o
 // "chamado disponível" de cada online e o offline de quem passou do tempo sem aceitar.
 const pararRotinaEntregadores = iniciarRotinaChamados();
@@ -148,6 +151,7 @@ function encerrar(sinal) {
   pararRotinaAceite();
   pararFechamento();
   monitorInsumos.parar();
+  avisoTrocaDeTurno.parar();
   pararRotinaEntregadores();
   pararFechamentoEntregadores();
   pararLimpezaAgora();

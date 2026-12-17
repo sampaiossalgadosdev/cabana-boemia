@@ -26,6 +26,22 @@ export const manterPedidoAoVoltar = (voltouEm, agora) =>
   voltouEm == null || agora - voltouEm < TEMPO_MANTER_PEDIDO_MS;
 
 export const CIDADE_PADRAO = 'Abatiá';
+
+/**
+ * Bairro da lista para o CEP consultado (ViaCEP). Na cidade da loja: o bairro de mesmo nome. CEP de
+ * OUTRA cidade (Lote B): o bairro do ViaCEP é ignorado (um "Centro" de lá não é o Centro daqui) e
+ * vale a entrada daquela cidade, se a lista tiver (ex.: "Ribeirão do Pinhal", marcada como outra
+ * cidade). Nada achado = null (o operador escolhe).
+ * @param {{ bairro?: string, cidade?: string }} r
+ * @param {{ id: number, nome: string, outraCidade?: boolean }[]} bairros
+ */
+export function bairroDoCep(r, bairros, cidadeDaLoja = CIDADE_PADRAO) {
+  const cidade = paraBusca(r?.cidade ?? '');
+  if (cidade && cidade !== paraBusca(cidadeDaLoja)) {
+    return bairros.find((b) => b.outraCidade && paraBusca(b.nome) === cidade) ?? null;
+  }
+  return bairros.find((b) => paraBusca(b.nome) === paraBusca(r?.bairro ?? '')) ?? null;
+}
 export const ESTADO_PADRAO = 'Paraná';
 
 export const CLIENTE_VAZIO = { nome: '', telefone: '', email: '', observacao: '' };

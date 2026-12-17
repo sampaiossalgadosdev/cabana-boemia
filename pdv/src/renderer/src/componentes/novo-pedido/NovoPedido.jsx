@@ -22,6 +22,7 @@ import {
 import { IconeSeta } from '../Icones.jsx';
 import { EtapaTipo } from './EtapaTipo.jsx';
 import { EtapaCliente } from './EtapaCliente.jsx';
+import { freteGratisValeNoBairro } from '@restaurante/shared/outraCidade';
 import { EtapaProdutos } from './EtapaProdutos.jsx';
 import { ModalPagamento } from './ModalPagamento.jsx';
 
@@ -304,7 +305,8 @@ export function NovoPedido({ aoSair, aoConcluir }) {
   const bairroDaTaxa = bairros.find((b) => String(b.id) === String(endereco.bairroId));
   const totais = totaisDoPedido(linhas, {
     taxaBairroCentavos: bairroDaTaxa?.taxaCentavos ?? 0,
-    freteGratis: cardapio?.freteGratis ?? null,
+    // Entrada de outra cidade: sem o frete grátis da loja (a não ser com a opção da loja; a API decide).
+    freteGratis: freteGratisValeNoBairro({ freteGratisOutraCidade: cardapio?.freteGratisOutraCidade }, bairroDaTaxa) ? (cardapio?.freteGratis ?? null) : null,
     taxaManualCentavos: taxaManual,
     descontoCentavos: desconto,
     retirarNoBalcao,

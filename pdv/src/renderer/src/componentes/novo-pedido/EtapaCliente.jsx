@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { chamar, pdv } from '../../lib/pdv.js';
 import { formatarPreco, formatarTelefone } from '../../lib/formatar.js';
 import { textoEndereco } from '../../lib/lancamento.js';
-import { paraBusca } from '../../lib/painel.js';
-import { formatarCep } from '../../lib/novoPedido.js';
+import { bairroDoCep, formatarCep } from '../../lib/novoPedido.js';
 import { Destaque } from '../Destaque.jsx';
 import { IconeLupa } from '../Icones.jsx';
 
@@ -170,7 +169,8 @@ function CampoCep({ endereco, bairros, erro, aoMudar }) {
     setEstado('buscando');
     try {
       const r = await chamar(pdv.cep.consultar(digitos));
-      const bairro = bairros.find((b) => paraBusca(b.nome) === paraBusca(r.bairro));
+      // CEP de outra cidade: a entrada daquela cidade (nunca o bairro de mesmo nome daqui).
+      const bairro = bairroDoCep(r, bairros);
       aoMudar({
         ...endereco,
         cep: formatarCep(digitos),

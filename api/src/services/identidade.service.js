@@ -94,14 +94,14 @@ export async function limparImagensDaLoja(loja, db) {
   return limparImagens(loja, db);
 }
 
-async function limparImagens(loja, db) {
+async function limparImagens(loja, db, opcoes) {
   const manter = [
     idDaImagem(loja.logoUrl),
     idDaImagem(loja.logoUrlPadrao),
     // Foto de produto guardada no banco (ex.: a tampa da caixa nos sabores de pizza).
     ...(await imagemRepo.idsUsadosEmProdutos(loja.id, PREFIXO_IMAGEM, db)),
   ].filter((x) => x != null);
-  await imagemRepo.apagarOutras(loja.id, manter, db);
+  await imagemRepo.apagarOutras(loja.id, manter, db, opcoes);
 }
 
 function avisar(lojaId) {
@@ -130,18 +130,39 @@ export async function definirLocalizacao(lojaId, { latitude, longitude }) {
   return perfil(loja);
 }
 
-/** Confere e guarda o arquivo da logo; devolve o caminho público. */
-async function guardarLogo(lojaId, arquivo, db) {
+/** Confere e guarda o arquivo da logo (ou da foto de produto); devolve o caminho público. */
+async function guardarLogo(lojaId, arquivo, db, { envie = 'Envie a imagem da logo', grande = 'A logo pode ter no máximo 500 KB' } = {}) {
   if (!Buffer.isBuffer(arquivo) || arquivo.length === 0) {
-    throw new ErroHttp(400, 'Envie a imagem da logo', { codigo: 'VALIDACAO' });
+    throw new ErroHttp(400, envie, { codigo: 'VALIDACAO' });
   }
   if (arquivo.length > MAX_LOGO_BYTES) {
-    throw new ErroHttp(413, 'A logo pode ter no máximo 500 KB', { codigo: 'IMAGEM_GRANDE' });
+    throw new ErroHttp(413, grande, { codigo: 'IMAGEM_GRANDE' });
   }
   const mime = tipoDaImagem(arquivo);
   if (!mime) throw new ErroHttp(415, 'Use uma imagem PNG, JPEG ou WebP', { codigo: 'IMAGEM_INVALIDA' });
   const { id } = await imagemRepo.criar({ lojaId, mime, dados: arquivo }, db);
   return `${PREFIXO_IMAGEM}${id}`;
+}
+
+/** Foto enviada e não usada (o dono não salvou o produto) fica guardada este tempo, depois é apagada. */
+export const FOTO_SOLTA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * DONO: guarda a foto de um produto enviada do computador (PNG, JPEG ou WebP, até 500 KB, tipo
+ * conferido pelos bytes) e devolve o caminho ("/api/publico/imagens/<id>") para o campo da foto.
+ * Só passa a valer quando o produto é salvo com ela. De passagem, apaga as imagens da loja enviadas
+ * há mais de 24 h que não são a logo, a padrão nem foto de algum produto (envios abandonados).
+ */
+export async function guardarFotoDeProduto(lojaId, arquivo, agora = new Date()) {
+  return prisma.$transaction(async (tx) => {
+    const loja = await buscarLoja(lojaId, tx);
+    const imagemUrl = await guardarLogo(lojaId, arquivo, tx, {
+      envie: 'Envie a foto do produto',
+      grande: 'A foto pode ter no máximo 500 KB',
+    });
+    await limparImagens(loja, tx, { criadasAntesDe: new Date(agora.getTime() - FOTO_SOLTA_MS) });
+    return { imagemUrl };
+  });
 }
 
 /** DONO: troca a logo (arquivo). */

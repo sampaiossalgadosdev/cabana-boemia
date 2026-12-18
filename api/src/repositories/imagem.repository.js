@@ -24,6 +24,8 @@ export function criar({ lojaId, mime, dados }, db = prisma) {
 }
 
 /** Apaga as imagens da loja que não estão nos ids informados (logo atual, padrão e fotos de produto). */
-export function apagarOutras(lojaId, manter, db = prisma) {
-  return db.imagemLoja.deleteMany({ where: { lojaId, id: { notIn: manter } } });
+export function apagarOutras(lojaId, manter, db = prisma, { criadasAntesDe } = {}) {
+  return db.imagemLoja.deleteMany({
+    where: { lojaId, id: { notIn: manter }, ...(criadasAntesDe && { criadoEm: { lt: criadasAntesDe } }) },
+  });
 }

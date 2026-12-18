@@ -5,6 +5,7 @@ import { errosPorCampo, paraBusca } from '../lib/formatar.js';
 import { ilhaDoProduto } from '../lib/ilhas.js';
 import { adicionaisEscolhidos, adicionaisFora, incluirAdicional, tirarAdicional, todosOsAdicionais } from '../lib/adicionais.js';
 import { NOME_TIPO_PIZZA, TIPOS_PIZZA, fotoValida, precoDaPizzaNaLista } from '../lib/pizza.js';
+import { prepararFoto, problemaDaFoto } from '../lib/fotoProduto.js';
 import {
   erroDasOpcoes,
   faixaDoProduto,
@@ -264,6 +265,7 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
   const [erros, setErros] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [chave, setChave] = useState(null);
 
   // Reinicia o formulário a cada abertura.
@@ -274,12 +276,34 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
     setErros({});
     setErroGeral('');
     setSalvando(false);
+    setEnviandoFoto(false);
   }
 
   const mudar = (campo, valor) => {
     setF((x) => ({ ...x, [campo]: valor }));
     setErros((e) => (e[campo] ? { ...e, [campo]: undefined } : e));
   };
+
+  // Foto do computador: reduzida aqui (até 1600 px e 500 KB) e guardada no banco da loja; o campo
+  // da foto recebe o caminho dela e só vale quando o produto é salvo.
+  async function enviarFoto(arquivo) {
+    const problema = problemaDaFoto(arquivo);
+    if (problema) {
+      setErros((e) => ({ ...e, imagemUrl: problema }));
+      return;
+    }
+    setEnviandoFoto(true);
+    setErros((e) => ({ ...e, imagemUrl: undefined }));
+    try {
+      const pronta = await prepararFoto(arquivo);
+      const { imagemUrl } = await api.produtos.enviarFoto(pronta);
+      mudar('imagemUrl', imagemUrl);
+    } catch (err) {
+      setErros((e) => ({ ...e, imagemUrl: err.message }));
+    } finally {
+      setEnviandoFoto(false);
+    }
+  }
 
   // Banco de imagens da plataforma: foto sugerida pelo nome (ex.: "Coca-Cola 2L"),
   // meio segundo depois de parar de digitar. O dono escolhe usar ou não.
@@ -435,10 +459,10 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
               </div>
             )}
             <Campo
-              rotulo="Foto (link)"
+              rotulo="Foto"
               erro={erros.imagemUrl}
               className="inteiro"
-              ajuda="Link https:// da imagem (ou uma imagem guardada no sistema, como as do banco de imagens do Taaki). Vazio: o talher no lugar da foto."
+              ajuda="Envie uma foto do computador (ela é reduzida sozinha) ou cole o link https:// de uma imagem. Vazio: o talher no lugar da foto."
             >
               {(id, d) => (
                 <input
@@ -455,6 +479,32 @@ function FormProduto({ aberto, produto, dados, aoFechar, aoSalvar, irParaEstoque
                 />
               )}
             </Campo>
+            <div className="foto-produto inteiro">
+              {fotoValida(f.imagemUrl) && f.imagemUrl.trim() !== '' && (
+                <img src={f.imagemUrl.trim()} alt="Foto do produto" className="foto-produto__previa" />
+              )}
+              <div className="acoes">
+                <label className={`botao botao--pequeno${enviandoFoto || salvando ? ' botao--desabilitado' : ''}`}>
+                  {enviandoFoto ? 'Enviando a foto…' : f.imagemUrl.trim() ? 'Trocar por foto do computador…' : 'Enviar foto do computador…'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="visualmente-oculto"
+                    disabled={enviandoFoto || salvando}
+                    onChange={(e) => {
+                      const a = e.target.files?.[0];
+                      e.target.value = '';
+                      if (a) enviarFoto(a);
+                    }}
+                  />
+                </label>
+                {f.imagemUrl.trim() !== '' && !enviandoFoto && (
+                  <button type="button" className="botao botao--pequeno" onClick={() => mudar('imagemUrl', '')}>
+                    Tirar a foto
+                  </button>
+                )}
+              </div>
+            </div>
             <Campo rotulo="Categoria" erro={erros.categoriaId}>
               {(id, d) => (
                 <select

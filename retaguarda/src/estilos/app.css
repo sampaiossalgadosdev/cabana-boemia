@@ -475,7 +475,8 @@ h3 {
   border-color: var(--cor-texto-suave);
 }
 
-.botao:disabled {
+.botao:disabled,
+.botao--desabilitado {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -1256,6 +1257,30 @@ textarea.entrada {
   width: 72px;
   height: 72px;
   object-fit: contain;
+  flex: none;
+}
+
+/* Foto do produto: prévia e os botões de enviar/tirar. */
+.foto-produto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+/* O campo do arquivo fica escondido dentro do botão: o foco do teclado aparece no botão. */
+.foto-produto label.botao:has(input:focus-visible) {
+  outline: 3px solid var(--cor-dourado);
+  outline-offset: 2px;
+}
+
+.foto-produto__previa {
+  width: 128px;
+  height: 80px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
   flex: none;
 }
 

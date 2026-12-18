@@ -53,6 +53,8 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/produtos', assincrono(c.listarProdutos));
   r.post('/produtos', assincrono(c.criarProduto));
   r.post('/produtos/lote', assincrono(c.alterarEmLote));
+  // Foto do produto enviada do computador (corpo = o arquivo) → { imagemUrl } para o campo da foto.
+  r.post('/produtos/imagens', corpoImagem(), assincrono(c.enviarFotoDeProduto));
   // Banco de imagens: foto e descrição sugeridas pelo nome do produto (ex.: "Coca-Cola 2L").
   r.get('/catalogo-imagens/sugestao', assincrono(c.sugestaoDeImagem));
   r.get('/produtos/:id', assincrono(c.obterProduto));

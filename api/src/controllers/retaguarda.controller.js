@@ -559,6 +559,10 @@ export function criarRetaguardaController(relogio = () => new Date()) {
       const { nome } = validar(z.object({ nome: z.string().trim().min(1).max(80) }), req.query);
       res.json({ sugestao: await catalogoImagemService.sugestao(nome) });
     },
+    // Foto do produto enviada do computador (corpo = o arquivo); o produto é salvo depois com ela.
+    async enviarFotoDeProduto(req, res) {
+      res.status(201).json(await identidadeService.guardarFotoDeProduto(req.lojaId, req.body));
+    },
     async criarProduto(req, res) {
       res.status(201).json({ produto: await produtoService.criar(req.lojaId, validar(produtoSchema, req.body)) });
     },

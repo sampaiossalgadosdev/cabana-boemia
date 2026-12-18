@@ -122,6 +122,8 @@ export const api = {
     emLote: (corpo) => post('/retaguarda/produtos/lote', corpo),
     // Banco de imagens da plataforma: foto e descrição sugeridas pelo nome ({ sugestao | null }).
     sugestaoDeImagem: (nome) => get(`/retaguarda/catalogo-imagens/sugestao${consulta({ nome })}`),
+    // Foto enviada do computador (corpo = o arquivo) → { imagemUrl } para o campo da foto.
+    enviarFoto: (arquivo) => post('/retaguarda/produtos/imagens', arquivo),
   },
   cardapioDoDia: {
     obter: (turnoId) => get(`/retaguarda/cardapio-do-dia${consulta({ turnoId })}`),

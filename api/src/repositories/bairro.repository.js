@@ -2,15 +2,23 @@ import { prisma } from '../lib/prisma.js';
 
 // ───────── Bairros da cidade (ADMIN) ─────────
 
-const SELECT_CIDADE = { id: true, nome: true, ativo: true, outraCidade: true, _count: { select: { areas: true, enderecos: true } } };
+const SELECT_CIDADE = {
+  id: true,
+  nome: true,
+  ativo: true,
+  outraCidade: true,
+  lojaId: true,
+  loja: { select: { id: true, nome: true } },
+  _count: { select: { areas: true, enderecos: true } },
+};
 
-/** Todos os bairros da cidade (inclusive inativos), por nome. */
+/** Todos os bairros (inclusive inativos e os locais das lojas, com `lojaId`), por nome. */
 export function listarCidade(db = prisma) {
   return db.bairro.findMany({ select: SELECT_CIDADE, orderBy: { nome: 'asc' } });
 }
 
 export function buscarCidade(id, db = prisma) {
-  return db.bairro.findUnique({ where: { id }, select: { id: true, nome: true, ativo: true, outraCidade: true } });
+  return db.bairro.findUnique({ where: { id }, select: { id: true, nome: true, ativo: true, outraCidade: true, lojaId: true } });
 }
 
 export function criarCidade(dados, db = prisma) {
@@ -96,21 +104,42 @@ export function buscarTaaki(bairroId, db = prisma) {
   return db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: SELECT_TAAKI });
 }
 
-/** Onde as lojas com entregador do Taaki entregam agora: linha ativa e bairro ativo na cidade. */
-export function listarTaakiAtiva(db = prisma) {
-  return db.taxaBairroTaaki.findMany({
-    where: { ativo: true, bairro: { ativo: true } },
-    select: SELECT_TAAKI,
-    orderBy: { bairro: { nome: 'asc' } },
-  });
+/** Bairro com a exceção da tabela do Taaki (ou null), para `taxaTaakiDoBairro`. */
+const SELECT_COM_TAAKI = {
+  id: true,
+  nome: true,
+  ativo: true,
+  outraCidade: true,
+  lojaId: true,
+  taxaTaaki: { select: { taxaCentavos: true, ativo: true } },
+};
+
+export function buscarComTaaki(bairroId, db = prisma) {
+  return db.bairro.findUnique({ where: { id: bairroId }, select: SELECT_COM_TAAKI });
 }
 
-/** Todos os bairros da cidade com a linha da tabela do Taaki (ou null), por nome. */
+/** Bairro DA CIDADE pelo nome (o pedido guarda só o nome), com a exceção do Taaki. */
+export function buscarCidadePorNomeComTaaki(nome, db = prisma) {
+  return db.bairro.findFirst({ where: { nome, lojaId: null }, select: SELECT_COM_TAAKI });
+}
+
+/** Todos os bairros DA CIDADE (sem os locais das lojas) com a exceção do Taaki (ou null), por nome. */
 export function listarCidadeComTaaki(db = prisma) {
-  return db.bairro.findMany({
-    select: { id: true, nome: true, ativo: true, taxaTaaki: { select: { taxaCentavos: true, ativo: true } } },
-    orderBy: { nome: 'asc' },
-  });
+  return db.bairro.findMany({ where: { lojaId: null }, select: SELECT_COM_TAAKI, orderBy: { nome: 'asc' } });
+}
+
+/** Taxa padrão da tabela do Taaki (centavos) ou null. */
+export async function taxaTaakiPadrao(db = prisma) {
+  return (await db.configuracaoPlataforma.findUnique({ where: { id: 1 }, select: { taxaTaakiPadraoCentavos: true } }))?.taxaTaakiPadraoCentavos ?? null;
+}
+
+export function gravarTaxaTaakiPadrao(taxaCentavos, db = prisma) {
+  return db.configuracaoPlataforma.update({ where: { id: 1 }, data: { taxaTaakiPadraoCentavos: taxaCentavos } });
+}
+
+/** Tira a exceção (o bairro volta à taxa padrão). Sem exceção = nada. */
+export function removerTaaki(bairroId, db = prisma) {
+  return db.taxaBairroTaaki.deleteMany({ where: { bairroId } });
 }
 
 /** Cria ou atualiza a linha (campos ausentes não mudam; na criação, ativo padrão true). */

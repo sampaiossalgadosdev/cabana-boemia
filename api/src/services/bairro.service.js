@@ -7,9 +7,13 @@
  * - Não se exclui (endereços e pedidos apontam para o bairro): desativa-se.
  *   Bairro desativado na cidade = nenhuma loja entrega lá; área desativada = só aquela loja.
  * - A taxa vale para pedidos novos (o pedido grava o snapshot).
- * - TABELA DO TAAKI (lojas com entregador do Taaki, `modoEntrega` PLATAFORMA): a loja entrega em
- *   todo bairro ATIVO da tabela do Taaki (`TaxaBairroTaaki`, do ADMIN), com a taxa de lá; a área
- *   própria da loja é ignorada. Vale no app, no site e no PDV.
+ * - TABELA DO TAAKI (lojas com entregador do Taaki, `modoEntrega` PLATAFORMA): a loja entrega com a
+ *   taxa do Taaki (do ADMIN) e a área própria dela é ignorada. Vale no app, no site e no PDV. A taxa
+ *   é a PADRÃO DA CIDADE (`ConfiguracaoPlataforma.taxaTaakiPadraoCentavos`) em todo bairro da
+ *   cidade, menos onde há EXCEÇÃO (`TaxaBairroTaaki`: ex.: Vila Rural R$ 5; exceção inativa = o Taaki
+ *   não entrega lá). Entrada de outra cidade só com exceção. Regra única: `taxaTaakiDoBairro`.
+ * - LOCAL DA LOJA (`Bairro.lojaId`): criado pela loja com motoboy próprio ("Outro local"); só ela vê
+ *   e usa. Nunca entra na tabela do Taaki nem nas opções das outras lojas.
  * - TAXA POR TURNO (área própria; `TaxaTurno`): o bairro pode ter outra taxa num turno (ex.: grátis
  *   na cidade no almoço). Vale o turno ativo; encomenda = o turno do horário marcado; sem turno = a
  *   taxa da área. Não vale na tabela do Taaki.
@@ -27,6 +31,47 @@ import { paraBusca } from '../lib/texto.js';
 
 /** A loja usa a tabela de bairros do Taaki? (entregador do Taaki) */
 export const usaTabelaTaaki = (modoEntrega) => modoEntrega === 'PLATAFORMA';
+
+/** O bairro é da cidade (vale para todas as lojas) ou de uma loja só? */
+const daCidade = (bairro) => bairro.lojaId == null;
+
+/** A loja pode usar o bairro: da cidade ou um local dela. */
+const visivelPara = (bairro, lojaId) => daCidade(bairro) || bairro.lojaId === lojaId;
+
+/**
+ * Função pura, a REGRA ÚNICA da taxa do Taaki: centavos, ou null = o Taaki não entrega lá.
+ * Bairro inativo ou local de loja = null; exceção da tabela vale primeiro (inativa = null); sem
+ * exceção, a taxa padrão da cidade (nunca na entrada de outra cidade).
+ * @param {{ ativo: boolean, outraCidade?: boolean, lojaId?: number | null,
+ *   taxaTaaki?: { taxaCentavos: number, ativo: boolean } | null } | null} bairro
+ * @param {number | null | undefined} padraoCentavos
+ */
+export function taxaTaakiDoBairro(bairro, padraoCentavos) {
+  if (!bairro?.ativo || !daCidade(bairro)) return null;
+  if (bairro.taxaTaaki) return bairro.taxaTaaki.ativo ? bairro.taxaTaaki.taxaCentavos : null;
+  if (bairro.outraCidade) return null;
+  return padraoCentavos ?? null;
+}
+
+/**
+ * Onde as lojas com entregador do Taaki entregam agora, por nome:
+ * `[{ bairroId, taxaCentavos, excecao, bairro: { nome, outraCidade } }]`.
+ */
+export async function tabelaTaakiAtiva(db) {
+  const [padrao, bairros] = await Promise.all([bairroRepo.taxaTaakiPadrao(db), bairroRepo.listarCidadeComTaaki(db)]);
+  return bairros.flatMap((b) => {
+    const taxaCentavos = taxaTaakiDoBairro(b, padrao);
+    if (taxaCentavos == null) return [];
+    return [{ bairroId: b.id, taxaCentavos, excecao: Boolean(b.taxaTaaki), bairro: { nome: b.nome, outraCidade: b.outraCidade } }];
+  });
+}
+
+/** Taxa do Taaki para o bairro da cidade com esse nome (o pedido guarda só o nome); null = fora. */
+export async function taxaTaakiPorNome(nome, db) {
+  if (!nome) return null;
+  const [padrao, bairro] = await Promise.all([bairroRepo.taxaTaakiPadrao(db), bairroRepo.buscarCidadePorNomeComTaaki(nome, db)]);
+  return taxaTaakiDoBairro(bairro, padrao);
+}
 
 /**
  * Modo de entrega da loja para a taxa e os bairros (sem loja ou inexistente = PROPRIO, a área da
@@ -56,12 +101,13 @@ export async function taxasDoTurnoAgora(lojaId, agora = new Date(), modoEntrega,
  */
 export async function vistaDaLoja(lojaId, agora = new Date()) {
   const modoEntrega = await modoEntregaDaLoja(lojaId);
+  if (usaTabelaTaaki(modoEntrega)) return { modoEntrega, taxasTurno: new Map(), taxaTaakiPadrao: await bairroRepo.taxaTaakiPadrao() };
   return { modoEntrega, taxasTurno: await taxasDoTurnoAgora(lojaId, agora, modoEntrega) };
 }
 
 /** Tabela do Taaki ativa, no formato da tela "Bairros e taxas" (só leitura). */
 const tabelaTaakiParaDono = async () =>
-  (await bairroRepo.listarTaakiAtiva()).map((a) => ({
+  (await tabelaTaakiAtiva()).map((a) => ({
     id: a.bairroId,
     nome: a.bairro.nome,
     taxaCentavos: a.taxaCentavos,
@@ -73,20 +119,24 @@ const tabelaTaakiParaDono = async () =>
  * Função pura: o bairro de um endereço visto por uma loja, no formato de sempre
  * do site, do app e do PDV: `{ id, nome, taxaCentavos, ativo }`. `ativo` = a loja
  * entrega lá agora; fora da área, `taxaCentavos` = null.
- * Loja com a tabela do Taaki (`modoEntrega` PLATAFORMA): a linha da tabela no lugar da área.
+ * Loja com a tabela do Taaki (`modoEntrega` PLATAFORMA): a taxa do Taaki (`taxaTaakiDoBairro`, com a
+ * padrão de `vista.taxaTaakiPadrao`) no lugar da área.
  * Taxa do turno ativo (`vista.taxasTurno`) no lugar da taxa da área, quando houver.
  * @param {{ id: number, nome: string, ativo: boolean, areas?: { lojaId: number, taxaCentavos: number, ativo: boolean }[],
  *   taxaTaaki?: { taxaCentavos: number, ativo: boolean } | null }} bairro
  * @param {number | null} lojaId
- * @param {'PROPRIO' | 'PLATAFORMA' | { modoEntrega?: string, taxasTurno?: Map<number, number> }} [vista] o modo
- *   de entrega ou a vista da loja (`vistaDaLoja`)
+ * @param {'PROPRIO' | 'PLATAFORMA' | { modoEntrega?: string, taxasTurno?: Map<number, number>, taxaTaakiPadrao?: number | null }} [vista]
+ *   o modo de entrega ou a vista da loja (`vistaDaLoja`)
  */
 export function bairroParaLoja(bairro, lojaId, vista = 'PROPRIO') {
-  const { modoEntrega = 'PROPRIO', taxasTurno } = typeof vista === 'string' ? { modoEntrega: vista } : (vista ?? {});
-  const taaki = usaTabelaTaaki(modoEntrega);
-  const area = taaki ? bairro.taxaTaaki : bairro.areas?.find((a) => a.lojaId === lojaId);
+  const { modoEntrega = 'PROPRIO', taxasTurno, taxaTaakiPadrao } = typeof vista === 'string' ? { modoEntrega: vista } : (vista ?? {});
+  if (usaTabelaTaaki(modoEntrega)) {
+    const taxa = taxaTaakiDoBairro(bairro, taxaTaakiPadrao);
+    return { id: bairro.id, nome: bairro.nome, taxaCentavos: taxa, ativo: taxa != null };
+  }
+  const area = bairro.areas?.find((a) => a.lojaId === lojaId);
   const entrega = Boolean(bairro.ativo && area?.ativo);
-  const doTurno = !taaki ? taxasTurno?.get(bairro.id) : undefined;
+  const doTurno = taxasTurno?.get(bairro.id);
   return { id: bairro.id, nome: bairro.nome, taxaCentavos: entrega ? (doTurno ?? area.taxaCentavos) : null, ativo: entrega };
 }
 
@@ -97,6 +147,7 @@ export const SELECT_BAIRRO_ENDERECO = {
     nome: true,
     ativo: true,
     outraCidade: true,
+    lojaId: true,
     areas: { select: { lojaId: true, taxaCentavos: true, ativo: true } },
     taxaTaaki: { select: { taxaCentavos: true, ativo: true } },
   },
@@ -111,19 +162,17 @@ const naoEntrega = (lojaNome, bairroNome) =>
 /**
  * Taxa da loja para o bairro, dentro da transação do pedido. Fora da área (ou
  * área/bairro desativado) = 422 BAIRRO_FORA_DA_AREA. Bairro inexistente = 422 BAIRRO_INVALIDO.
- * Loja com a tabela do Taaki: a linha ativa da tabela (`origem` TABELA_TAAKI), senão fora da área.
+ * Loja com a tabela do Taaki: a taxa do Taaki (padrão ou exceção; `origem` TABELA_TAAKI), senão fora da área.
  * Área própria com `turnoId`: a taxa do bairro naquele turno, se houver (senão a da área).
  * @returns {Promise<{ id: number, nome: string, taxaCentavos: number, origem: 'AREA' | 'TABELA_TAAKI' }>}
  */
 export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PROPRIO', turnoId = null } = {}, db) {
   if (usaTabelaTaaki(modoEntrega)) {
-    const linha = await bairroRepo.buscarTaaki(bairroId, db);
-    if (linha?.ativo && linha.bairro.ativo) {
-      return { id: bairroId, nome: linha.bairro.nome, taxaCentavos: linha.taxaCentavos, origem: 'TABELA_TAAKI', outraCidade: Boolean(linha.bairro.outraCidade) };
-    }
-    const bairro = linha?.bairro ?? (await bairroRepo.buscarCidade(bairroId, db));
+    const [bairro, padrao] = await Promise.all([bairroRepo.buscarComTaaki(bairroId, db), bairroRepo.taxaTaakiPadrao(db)]);
     if (!bairro) throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
-    throw naoEntrega(lojaNome, bairro.nome);
+    const taxaCentavos = taxaTaakiDoBairro(bairro, padrao);
+    if (taxaCentavos == null) throw naoEntrega(lojaNome, bairro.nome);
+    return { id: bairroId, nome: bairro.nome, taxaCentavos, origem: 'TABELA_TAAKI', outraCidade: Boolean(bairro.outraCidade) };
   }
   const area = await bairroRepo.buscarArea(lojaId, bairroId, db);
   if (area?.ativo && area.bairro.ativo) {
@@ -150,7 +199,7 @@ export async function taxaDaLoja(lojaId, bairroId, { lojaNome, modoEntrega = 'PR
  */
 export async function listarOndeEntrega(lojaId, { paraCliente = false, agora = new Date() } = {}) {
   const modo = await modoEntregaDaLoja(lojaId);
-  const linhas = usaTabelaTaaki(modo) ? await bairroRepo.listarTaakiAtiva() : await bairroRepo.listarAreaAtiva(lojaId);
+  const linhas = usaTabelaTaaki(modo) ? await tabelaTaakiAtiva() : await bairroRepo.listarAreaAtiva(lojaId);
   const doTurno = await taxasDoTurnoAgora(lojaId, agora, modo);
   return linhas.map((a) => ({
     id: a.bairroId,
@@ -217,10 +266,15 @@ export async function definirTaxasDoTurno(lojaId, turnoId, taxas) {
   return listar(lojaId);
 }
 
-/** Bairros da cidade (ativos) que a loja ainda não tem na área: as opções do "Adicionar bairro". */
+/**
+ * Bairros da cidade (ativos) e locais da própria loja que ela ainda não tem na área: as opções do
+ * "Adicionar bairro". Os locais das outras lojas não aparecem.
+ */
 export async function disponiveisParaLoja(lojaId) {
   const naArea = new Set((await bairroRepo.listarArea(lojaId)).map((a) => a.bairroId));
-  return (await bairroRepo.listarCidade()).filter((b) => b.ativo && !naArea.has(b.id)).map((b) => ({ id: b.id, nome: b.nome }));
+  return (await bairroRepo.listarCidade())
+    .filter((b) => b.ativo && visivelPara(b, lojaId) && !naArea.has(b.id))
+    .map((b) => ({ id: b.id, nome: b.nome }));
 }
 
 /** O dono de loja com a tabela do Taaki não edita a área (ela é ignorada): 409 TABELA_DO_TAAKI. */
@@ -245,16 +299,17 @@ async function gravarArea(lojaId, fn) {
 
 /**
  * Acrescenta à área de entrega um bairro da lista (`bairroId`) ou um LOCAL NOVO pelo nome
- * (`nome`: Vila Rural, um sítio…): a loja com motoboy próprio ou híbrida cadastra onde entrega sem
- * depender do ADMIN. O local entra na lista da cidade (o endereço do cliente vale para qualquer
- * loja); se já existe um com o mesmo nome (sem diferenciar acento, maiúsculas e espaços), usa esse.
- * Desativado na cidade = 422 (só o ADMIN reativa).
+ * (`nome`: um sítio…): a loja com motoboy próprio ou híbrida cadastra onde entrega sem depender do
+ * ADMIN. O local é SÓ DESTA LOJA (`Bairro.lojaId`): fica fora da tabela do Taaki e das outras lojas.
+ * Se já existe um bairro da cidade ou um local dela com o mesmo nome (sem diferenciar acento,
+ * maiúsculas e espaços), usa esse. Desativado = 422 (só o ADMIN reativa). Local de outra loja pelo
+ * `bairroId` = 422.
  * @param {{ bairroId?: number, nome?: string, taxaCentavos: number, ativo?: boolean }} dados
  */
 export async function criar(lojaId, dados) {
   if (dados.nome !== undefined) return criarLocal(lojaId, dados);
   const bairro = await bairroRepo.buscarCidade(dados.bairroId);
-  if (!bairro?.ativo) {
+  if (!bairro?.ativo || !visivelPara(bairro, lojaId)) {
     throw new ErroHttp(422, 'Escolha um bairro da lista da cidade', {
       codigo: 'BAIRRO_INVALIDO',
       detalhes: [{ campo: 'bairroId', mensagem: 'Escolha um bairro da lista da cidade' }],
@@ -267,17 +322,19 @@ async function criarLocal(lojaId, { nome, taxaCentavos, ativo = true }) {
   const limpo = nome.trim().replace(/\s+/g, ' ');
   return gravarArea(lojaId, () =>
     prisma.$transaction(async (tx) => {
-      // Duas lojas cadastrando o mesmo local ao mesmo tempo: uma cria, a outra reaproveita.
+      // Dois cadastros do mesmo nome ao mesmo tempo: um cria, o outro reaproveita.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('bairros-da-cidade', 0))`;
       const chave = paraBusca(limpo);
-      const existente = (await bairroRepo.listarCidade(tx)).find((b) => paraBusca(b.nome) === chave);
+      const iguais = (await bairroRepo.listarCidade(tx)).filter((b) => visivelPara(b, lojaId) && paraBusca(b.nome) === chave);
+      // O da cidade vence o local da loja (o endereço do cliente nele vale para todas as lojas).
+      const existente = iguais.find(daCidade) ?? iguais[0];
       if (existente && !existente.ativo) {
         throw new ErroHttp(422, `${existente.nome} está desativado na lista da cidade. Fale com o Taaki para reativar.`, {
           codigo: 'BAIRRO_INVALIDO',
           detalhes: [{ campo: 'nome', mensagem: `${existente.nome} está desativado na lista da cidade` }],
         });
       }
-      const bairroId = existente?.id ?? (await tx.bairro.create({ data: { nome: limpo }, select: { id: true } })).id;
+      const bairroId = existente?.id ?? (await tx.bairro.create({ data: { nome: limpo, lojaId }, select: { id: true } })).id;
       return bairroRepo.criarArea(lojaId, { bairroId, taxaCentavos, ativo }, tx);
     }),
   );
@@ -290,7 +347,14 @@ export function atualizar(lojaId, bairroId, dados) {
 
 // ───────── Plataforma (ADMIN): bairros da cidade ─────────
 
-const cidadePublica = ({ _count, outraCidade, ...b }) => ({ ...b, ...(outraCidade && { outraCidade: true }), lojas: _count.areas, enderecos: _count.enderecos });
+/** Formato da tela "Bairros da cidade"; o local de uma loja sai com `loja: { id, nome }` (só ele). */
+const cidadePublica = ({ _count, outraCidade, lojaId, loja, ...b }) => ({
+  ...b,
+  ...(outraCidade && { outraCidade: true }),
+  ...(lojaId != null && { loja }),
+  lojas: _count.areas,
+  enderecos: _count.enderecos,
+});
 
 export async function listarCidade() {
   return (await bairroRepo.listarCidade()).map(cidadePublica);
@@ -331,36 +395,68 @@ async function avisarLojasDaTabela() {
 }
 
 /**
- * Todos os bairros da cidade com a linha da tabela do Taaki (ou null): `{ id, nome, ativoNaCidade,
- * taxaCentavos, ativo, naTabela }`. Bairro fora da tabela = as lojas com entregador do Taaki não entregam lá.
+ * Tabela do Taaki para o ADMIN: a taxa padrão e todos os bairros DA CIDADE (os locais das lojas
+ * ficam de fora) com a exceção (ou null) e a taxa que vale: `{ padraoCentavos, bairros: [{ id, nome,
+ * ativoNaCidade, outraCidade?, naTabela (= tem exceção), taxaCentavos (da exceção), ativo (da
+ * exceção), taxaVigenteCentavos (null = o Taaki não entrega lá) }] }`.
  */
 export async function listarTaaki() {
-  return (await bairroRepo.listarCidadeComTaaki()).map((b) => ({
-    id: b.id,
-    nome: b.nome,
-    ativoNaCidade: b.ativo,
-    naTabela: Boolean(b.taxaTaaki),
-    taxaCentavos: b.taxaTaaki?.taxaCentavos ?? null,
-    ativo: b.taxaTaaki?.ativo ?? false,
-  }));
+  const [padraoCentavos, bairros] = await Promise.all([bairroRepo.taxaTaakiPadrao(), bairroRepo.listarCidadeComTaaki()]);
+  return {
+    padraoCentavos,
+    bairros: bairros.map((b) => ({
+      id: b.id,
+      nome: b.nome,
+      ativoNaCidade: b.ativo,
+      ...(b.outraCidade && { outraCidade: true }),
+      naTabela: Boolean(b.taxaTaaki),
+      taxaCentavos: b.taxaTaaki?.taxaCentavos ?? null,
+      ativo: b.taxaTaaki?.ativo ?? false,
+      taxaVigenteCentavos: taxaTaakiDoBairro(b, padraoCentavos),
+    })),
+  };
+}
+
+/** Taxa padrão da cidade na tabela do Taaki (null tira o padrão: só as exceções valem). */
+export async function definirTaakiPadrao(taxaCentavos) {
+  await bairroRepo.gravarTaxaTaakiPadrao(taxaCentavos);
+  await avisarLojasDaTabela();
+  return listarTaaki();
+}
+
+/** Bairro da cidade para a tabela do Taaki (local de loja = 422; inexistente = 404). */
+async function bairroDaTabela(bairroId) {
+  const bairro = await bairroRepo.buscarCidade(bairroId);
+  if (!bairro) throw new ErroHttp(404, 'Bairro não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  if (!daCidade(bairro)) {
+    throw new ErroHttp(422, 'Este é um local cadastrado por uma loja e não entra na tabela do Taaki.', { codigo: 'BAIRRO_INVALIDO' });
+  }
+  return bairro;
+}
+
+/** Tira a exceção do bairro (volta à taxa padrão). */
+export async function removerExcecaoTaaki(bairroId) {
+  await bairroDaTabela(bairroId);
+  await bairroRepo.removerTaaki(bairroId);
+  await avisarLojasDaTabela();
+  return (await listarTaaki()).bairros.find((b) => b.id === bairroId);
 }
 
 /**
- * Põe ou muda o bairro na tabela do Taaki (`taxaCentavos` obrigatória na primeira vez; `ativo`
- * opcional). Bairro inexistente = 404.
+ * Põe ou muda a EXCEÇÃO do bairro na tabela do Taaki (`taxaCentavos` obrigatória na primeira vez;
+ * `ativo` opcional; `ativo: false` = o Taaki não entrega lá). Inexistente = 404; local de loja = 422.
  * @param {number} bairroId
  * @param {{ taxaCentavos?: number, ativo?: boolean }} dados
  */
 export async function definirTaaki(bairroId, dados) {
-  const bairro = await bairroRepo.buscarCidade(bairroId);
-  if (!bairro) throw new ErroHttp(404, 'Bairro não encontrado', { codigo: 'NAO_ENCONTRADO' });
+  await bairroDaTabela(bairroId);
   const atual = await bairroRepo.buscarTaaki(bairroId);
   if (!atual && dados.taxaCentavos == null) {
     throw new ErroHttp(400, 'Informe a taxa', { codigo: 'VALIDACAO', detalhes: [{ campo: 'taxaCentavos', mensagem: 'Informe a taxa' }] });
   }
   await bairroRepo.gravarTaaki(bairroId, dados);
   await avisarLojasDaTabela();
-  return (await listarTaaki()).find((b) => b.id === bairroId);
+  return (await listarTaaki()).bairros.find((b) => b.id === bairroId);
 }
 
 // ───────── Troca de turno: avisa o PDV quando a taxa muda ─────────

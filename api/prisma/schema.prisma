@@ -196,6 +196,7 @@ model Loja {
   adicionais         Adicional[]
   turnos             Turno[]
   areas              AreaEntrega[]
+  locaisProprios     Bairro[]
   pedidos            Pedido[]
   contadores         ContadorPedido[]
   caixas             Caixa[]
@@ -407,10 +408,17 @@ model ClienteLoja {
 /// Bairro da cidade (lista única, cadastrada pelo ADMIN). O endereço do cliente
 /// aponta para ele e vale para qualquer loja; onde cada loja entrega (e por quanto)
 /// fica em AreaEntrega. Desativado na cidade = nenhuma loja entrega lá.
+/// Nome único entre os bairros da cidade (`lojaId` null) e, à parte, entre os locais de cada loja:
+/// índices únicos parciais na migration `bairros_taaki_padrao` (o Prisma não declara índice parcial).
 model Bairro {
   id          Int     @id @default(autoincrement())
-  nome        String  @unique
+  nome        String
   ativo       Boolean @default(true)
+  /// Local criado por uma loja com motoboy próprio ("Outro local", ex.: um sítio): só ela vê e usa.
+  /// Fica fora da tabela do Taaki, do "Adicionar bairro" das outras lojas e da lista da cidade do
+  /// cliente. null = bairro da cidade (cadastrado pelo ADMIN), que vale para todos.
+  lojaId      Int?
+  loja        Loja?   @relation(fields: [lojaId], references: [id], onDelete: Restrict)
   /// Entrada provisória de OUTRA CIDADE (ex.: "Ribeirão do Pinhal"), até o lote de cidades: o cliente
   /// vê o nome com "(informe o bairro no complemento)", a loja híbrida aceita só pagamento pelo app,
   /// o frete grátis da loja não vale (opção da loja) e vale o desconto no frete. ADMIN marca.
@@ -2039,6 +2047,11 @@ model ConfiguracaoPlataforma {
   descontoFreteAtivo          Boolean   @default(false)
   descontoFreteCentavos       Int       @default(500)
   descontoFreteCompras        Int       @default(2)
+  /// Tabela do Taaki: taxa PADRÃO para todo bairro da cidade (não vale nos locais das lojas nem nas
+  /// entradas de outra cidade). As linhas de `TaxaBairroTaaki` são as exceções (ex.: Vila Rural
+  /// R$ 5; exceção inativa = o Taaki não entrega lá). null = sem padrão (só as exceções).
+  /// CHECK 0 a 100000 na migration.
+  taxaTaakiPadraoCentavos     Int?
   atualizadoEm                DateTime  @updatedAt
 }
 

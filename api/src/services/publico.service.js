@@ -139,10 +139,13 @@ export function bairros(lojaId, agora = new Date()) {
   return bairroService.listarOndeEntrega(lojaId, { paraCliente: true, agora });
 }
 
-/** Bairros ativos da cidade (`{ id, nome }`): endereço do cliente vale para qualquer loja. */
+/**
+ * Bairros ativos da cidade (`{ id, nome }`): endereço do cliente vale para qualquer loja. Os locais
+ * cadastrados por uma loja ficam de fora (o cliente os escolhe no checkout daquela loja).
+ */
 export async function bairrosDaCidade() {
   // Entrada de outra cidade: o nome com a instrução do complemento (o cliente escreve o bairro real).
-  return (await bairroService.listarCidade()).filter((b) => b.ativo).map((b) => ({ id: b.id, nome: nomeParaCliente(b) }));
+  return (await bairroService.listarCidade()).filter((b) => b.ativo && !b.loja).map((b) => ({ id: b.id, nome: nomeParaCliente(b) }));
 }
 
 export async function config(lojaId, agora = new Date()) {

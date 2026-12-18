@@ -21,7 +21,7 @@ import { adicionaisDoCardapio } from '../repositories/adicional.repository.js';
 import { escolhaImpossivel, escolhasDoCardapioAtivo, opcoesDoCardapio, semOpcaoAtiva } from '../repositories/opcao.repository.js';
 import * as turnoRepo from '../repositories/turno.repository.js';
 import * as enderecoService from './endereco.service.js';
-import { bairroParaLoja, vistaDaLoja } from './bairro.service.js';
+import { bairroParaLoja, tabelaTaakiAtiva, vistaDaLoja } from './bairro.service.js';
 import { OPCOES_TRANSACAO, pedidoDaEquipe, pagamentoOnlineDoPedido, STATUS_ABERTOS, STATUS_CANCELAVEIS, STATUS_FORA_DO_PDV, ehDaLoja } from './pedido.service.js';
 import { exigirCaixaAberto } from './caixa.service.js';
 import { usarCampanha } from './campanha.service.js';
@@ -422,7 +422,7 @@ export async function atualizarEndereco(lojaId, clienteId, enderecoId, endereco)
  */
 async function chamadaDoTaaki(config) {
   if (!chamaTaakiSobDemanda(config.modoEntrega)) return { chamaTaakiSobDemanda: false };
-  const linhas = await bairroRepo.listarTaakiAtiva();
+  const linhas = await tabelaTaakiAtiva();
   return {
     chamaTaakiSobDemanda: true,
     termoHibridoAceito: config.termoHibridoVersao === TERMO_HIBRIDO_VERSAO,

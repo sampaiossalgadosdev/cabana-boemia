@@ -248,6 +248,8 @@ export const api = {
     bairrosTaaki: {
       listar: () => get('/plataforma/bairros-taaki'),
       definir: (bairroId, dados) => put(`/plataforma/bairros-taaki/${bairroId}`, dados),
+      remover: (bairroId) => apagar(`/plataforma/bairros-taaki/${bairroId}`),
+      definirPadrao: (taxaCentavos) => put('/plataforma/bairros-taaki/padrao', { taxaCentavos }),
     },
     entregadores: {
       listar: () => get('/plataforma/entregadores'),

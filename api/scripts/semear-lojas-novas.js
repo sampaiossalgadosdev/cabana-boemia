@@ -203,7 +203,7 @@ export async function semearLoja(prisma, dados, pasta) {
         await tx.horarioTurno.createMany({ data: horarios.map((h) => ({ turnoId: turno.id, diaSemana: h.diaSemana, inicio: h.inicio, fim: h.fim })) });
       }
       if (dados.areaEntrega) {
-        const bairros = await tx.bairro.findMany({ where: { ativo: true }, select: { id: true } });
+        const bairros = await tx.bairro.findMany({ where: { ativo: true, lojaId: null }, select: { id: true } });
         await tx.areaEntrega.createMany({ data: bairros.map((b) => ({ lojaId, bairroId: b.id, taxaCentavos: dados.areaEntrega.taxaCentavos })) });
       }
 

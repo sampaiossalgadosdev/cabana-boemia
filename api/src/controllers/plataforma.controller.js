@@ -48,13 +48,29 @@ const bairroTaakiSchema = z
   .object({ taxaCentavos: taxaTaaki.optional(), ativo: ativo.optional() })
   .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
 
+/** `{ bairros, padraoCentavos }` (o `padraoCentavos` é aditivo). */
 export async function listarBairrosTaaki(req, res) {
-  res.json({ bairros: await bairroService.listarTaaki() });
+  res.json(await bairroService.listarTaaki());
 }
 
+/** Exceção do bairro (Vila Rural R$ 5; `ativo: false` = o Taaki não entrega lá). */
 export async function definirBairroTaaki(req, res) {
   const { id } = validar(idSchema, req.params);
   res.json({ bairro: await bairroService.definirTaaki(id, validar(bairroTaakiSchema, req.body ?? {})) });
+}
+
+/** Tira a exceção: o bairro volta à taxa padrão da cidade. */
+export async function removerBairroTaaki(req, res) {
+  const { id } = validar(idSchema, req.params);
+  res.json({ bairro: await bairroService.removerExcecaoTaaki(id) });
+}
+
+const padraoTaakiSchema = z.object({ taxaCentavos: taxaTaaki.nullable() });
+
+/** Taxa padrão da cidade (null tira: só as exceções valem). */
+export async function definirPadraoTaaki(req, res) {
+  const { taxaCentavos } = validar(padraoTaakiSchema, req.body ?? {});
+  res.json(await bairroService.definirTaakiPadrao(taxaCentavos));
 }
 
 /** Pedidos de exclusão de conta da página pública /excluir-conta. */

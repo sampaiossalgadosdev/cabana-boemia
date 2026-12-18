@@ -174,7 +174,7 @@ export async function seed(prisma, { cardapio, caminho = CAMINHO_JSON, log = con
 
       // ── Área de entrega (bairros da cidade + taxa): só acrescenta o que falta ──
       for (const a of cardapio.areaEntrega ?? []) {
-        const bairro = await tx.bairro.upsert({ where: { nome: a.bairro }, create: { nome: a.bairro }, update: {} });
+        const bairro = (await tx.bairro.findFirst({ where: { nome: a.bairro, lojaId: null } })) ?? (await tx.bairro.create({ data: { nome: a.bairro } }));
         await tx.areaEntrega.upsert({
           where: { lojaId_bairroId: { lojaId, bairroId: bairro.id } },
           create: { lojaId, bairroId: bairro.id, taxaCentavos: a.taxa_centavos ?? 0 },

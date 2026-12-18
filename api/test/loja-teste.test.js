@@ -63,7 +63,7 @@ describe('loja de teste (script) × Cabana: isolamento e identidade', { skip: se
     // Cabana: estoque e a área de entrega no Centro (a loja de teste já tem a dela).
     await prisma.insumo.updateMany({ where: { lojaId: cabana.id }, data: { estoque: 50 } });
     await prisma.produto.updateMany({ where: { lojaId: cabana.id, controlaEstoque: true }, data: { estoque: 50 } });
-    const centro = await prisma.bairro.findUnique({ where: { nome: 'Centro' } });
+    const centro = await prisma.bairro.findFirst({ where: { lojaId: null, nome: 'Centro' } });
     await prisma.areaEntrega.create({ data: { lojaId: cabana.id, bairroId: centro.id, taxaCentavos: 500 } });
 
     const { criarApp } = await import('../src/app.js');
@@ -129,7 +129,7 @@ describe('loja de teste (script) × Cabana: isolamento e identidade', { skip: se
 
   test('pedido da loja de teste não aparece no PDV nem na retaguarda da Cabana, e vice-versa', async () => {
     const cliente = await prisma.cliente.create({ data: { googleId: 'g-iso', nome: 'Cliente Iso', telefone: '43999990011' } });
-    const centro = await prisma.bairro.findUnique({ where: { nome: 'Centro' } });
+    const centro = await prisma.bairro.findFirst({ where: { lojaId: null, nome: 'Centro' } });
     const endereco = await prisma.endereco.create({ data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: cliente.id, rua: 'Rua A', numero: '1', bairroId: centro.id, principal: true } });
     const tokenCliente = gerarTokenCliente(cliente);
     const xTeste = await prisma.produto.findUnique({ where: { lojaId_nome: { lojaId: teste.id, nome: 'X-Teste' } } });

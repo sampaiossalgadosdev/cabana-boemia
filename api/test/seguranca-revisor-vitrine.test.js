@@ -79,7 +79,7 @@ describe('segurança: vitrine com a loja escondida só para a conta de demonstra
   });
 
   test('a conta de demonstração pede na loja escondida e continua sem pedir em loja visível', async () => {
-    const centro = await prisma.bairro.findUnique({ where: { nome: 'Centro' } });
+    const centro = await prisma.bairro.findFirst({ where: { lojaId: null, nome: 'Centro' } });
     const endereco = await chamar('POST', '/cliente/enderecos', {
       token: tokens.revisor,
       corpo: { rua: 'Rua da Revisão', numero: '10', bairroId: centro.id, complemento: 'casa azul', referencia: 'perto da praça' },

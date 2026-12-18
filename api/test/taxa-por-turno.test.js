@@ -311,7 +311,7 @@ describe('taxa de entrega por turno e excluir turno', { skip: semBancoDeTeste },
     parar();
   });
 
-  test('loja com motoboy próprio cadastra um local novo (Vila Rural, sítio) com a taxa dela, sem o ADMIN', async () => {
+  test('loja com motoboy próprio cadastra um local novo (sítio) com a taxa dela, só para ela', async () => {
     const usuarios = await import('../src/services/usuario.service.js');
     const criar = (corpo, token = tokenDono) => api('POST', '/retaguarda/bairros', { corpo, token });
 
@@ -319,26 +319,37 @@ describe('taxa de entrega por turno e excluir turno', { skip: semBancoDeTeste },
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     assert.equal(r.corpo.bairro.nome, 'Sítio São João');
     assert.equal(r.corpo.bairro.taxaCentavos, 1500);
-    const local = await prisma.bairro.findUnique({ where: { nome: 'Sítio São João' } });
-    assert.ok(local?.ativo, 'entrou na lista da cidade');
+    const local = await prisma.bairro.findFirst({ where: { nome: 'Sítio São João' } });
+    assert.ok(local?.ativo);
+    assert.equal(local.lojaId, 1, 'o local é da loja que criou');
     const daCidade = (await api('GET', '/publico/bairros-da-cidade', { token: null })).corpo.bairros;
-    assert.ok(daCidade.some((b) => b.id === local.id), 'o cliente acha o local no cadastro de endereço');
-    assert.equal(taxaDe((await api('GET', '/publico/bairros', { token: null })).corpo.bairros, local), 1500);
+    assert.ok(!daCidade.some((b) => b.id === local.id), 'fora da lista da cidade do cliente');
+    assert.equal(taxaDe((await api('GET', '/publico/bairros', { token: null })).corpo.bairros, local), 1500, 'no checkout da loja, sim');
 
     // De novo, com outra grafia: já está na área.
     const repetido = await criar({ nome: 'sitio sao joao', taxaCentavos: 100 });
     assert.equal(repetido.status, 409);
     assert.equal(repetido.corpo.erro.codigo, 'BAIRRO_JA_NA_AREA');
 
-    // Outra loja com o mesmo local: reaproveita o da lista (não cria outro).
+    // Outra loja não vê o local da primeira: nem nas opções, nem pelo id; o mesmo nome vira o dela.
     const outra = await prisma.loja.create({ data: { slug: 'lanches-do-sitio', nome: 'Lanches do Sítio' } });
     await usuarios.criarDono({ nome: 'Zé', email: 'ze-sitio@teste.com', senha: 'senha-do-ze', lojaId: outra.id });
     const tokenZe = (await api('POST', '/auth/login', { corpo: { email: 'ze-sitio@teste.com', senha: 'senha-do-ze' }, token: null })).corpo.accessToken;
+    const opcoesZe = (await api('GET', '/retaguarda/bairros/cidade', { token: tokenZe })).corpo.bairros;
+    assert.ok(!opcoesZe.some((b) => b.id === local.id), 'o local da outra loja não aparece no "Adicionar bairro"');
+    assert.ok(opcoesZe.some((b) => b.id === centro.id), 'os bairros da cidade aparecem');
+    const peloId = await criar({ bairroId: local.id, taxaCentavos: 2000 }, tokenZe);
+    assert.equal(peloId.status, 422);
+    assert.equal(peloId.corpo.erro.codigo, 'BAIRRO_INVALIDO');
     const doZe = await criar({ nome: 'SÍTIO SÃO JOÃO', taxaCentavos: 2000 }, tokenZe);
     assert.equal(doZe.status, 201, JSON.stringify(doZe.corpo));
-    assert.equal(doZe.corpo.bairro.id, local.id);
-    assert.equal(doZe.corpo.bairro.taxaCentavos, 2000, 'cada loja com a sua taxa');
-    assert.equal(await prisma.bairro.count({ where: { nome: { contains: 'Jo', mode: 'insensitive' } } }), 1);
+    assert.notEqual(doZe.corpo.bairro.id, local.id, 'um local para cada loja');
+    assert.equal((await prisma.bairro.findUnique({ where: { id: doZe.corpo.bairro.id } })).lojaId, outra.id);
+    assert.equal(await prisma.bairro.count({ where: { nome: { contains: 'Jo', mode: 'insensitive' } } }), 2);
+    // Nome de um bairro DA CIDADE: a loja usa o da cidade (não cria um local).
+    const doCentro = await criar({ nome: 'centro', taxaCentavos: 700 }, tokenZe);
+    assert.equal(doCentro.status, 201, JSON.stringify(doCentro.corpo));
+    assert.equal(doCentro.corpo.bairro.id, centro.id);
 
     // Desativado na cidade (pelo ADMIN): só o ADMIN reativa.
     await prisma.bairro.create({ data: { nome: 'Sítio Velho', ativo: false } });

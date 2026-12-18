@@ -115,11 +115,10 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
 
 // ───────── PDV: "Chamar entregador Taaki" (loja HÍBRIDA) ─────────
 
-/** Taxa da tabela do Taaki (linha ativa, bairro ativo) para o bairro do pedido; null = fora da tabela. */
+/** Taxa do Taaki (padrão da cidade ou exceção) para o bairro do pedido; null = fora da tabela. */
 async function taxaTaakiDoBairro(bairroNome, db) {
-  if (!bairroNome) return null;
-  const linha = await db.taxaBairroTaaki.findFirst({ where: { ativo: true, bairro: { nome: bairroNome, ativo: true } }, select: { taxaCentavos: true } });
-  return linha?.taxaCentavos ?? null;
+  const { taxaTaakiPorNome } = await import('./bairro.service.js');
+  return taxaTaakiPorNome(bairroNome, db);
 }
 
 /** Situação da chamada (o que o PDV mostra antes de confirmar e o que a rota confere). */

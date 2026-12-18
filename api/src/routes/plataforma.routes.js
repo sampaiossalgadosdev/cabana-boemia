@@ -76,7 +76,9 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.patch('/bairros/:id', assincrono(c.alterarBairro));
   // Tabela de bairros do Taaki: a taxa de todas as lojas com entregador do Taaki.
   r.get('/bairros-taaki', assincrono(c.listarBairrosTaaki));
+  r.put('/bairros-taaki/padrao', assincrono(c.definirPadraoTaaki));
   r.put('/bairros-taaki/:id', assincrono(c.definirBairroTaaki));
+  r.delete('/bairros-taaki/:id', assincrono(c.removerBairroTaaki));
   // Entregadores do Taaki e configurações globais.
   r.get('/entregadores', assincrono(entregadores.listar));
   r.post('/entregadores', assincrono(entregadores.criar));

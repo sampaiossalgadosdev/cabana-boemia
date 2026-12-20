@@ -107,28 +107,50 @@ export function ilhasDosItens(pedidoId, db = prisma) {
   });
 }
 
-/** Itens ativos que ainda não foram para a cozinha (comanda do salão), na ordem de lançamento. */
-export function itensParaEnviar(pedidoId, db = prisma, itemIds = null) {
-  return db.itemPedido.findMany({
+/**
+ * Itens ativos que ainda não foram para a cozinha (comanda do salão), na ordem de lançamento,
+ * com `semPapel` (categoria que não imprime no salão, ex.: cerveja).
+ */
+export async function itensParaEnviar(pedidoId, db = prisma, itemIds = null) {
+  const itens = await db.itemPedido.findMany({
     where: { pedidoId, canceladoEm: null, enviadoCozinhaEm: null, ...(itemIds && { id: { in: itemIds } }) },
-    select: { id: true, ilhaId: true },
+    select: { id: true, ilhaId: true, produto: { select: { categoria: { select: { imprimirNoSalao: true } } } } },
     orderBy: { id: 'asc' },
   });
+  return itens.map(({ produto, ...i }) => ({ ...i, semPapel: produto?.categoria?.imprimirNoSalao === false }));
 }
 
-/** Algum item (mesmo removido depois) já foi para a cozinha: o próximo envio é "ADICIONAL". */
+/**
+ * Algum papel já foi para a cozinha (uma ordem de produção, mesmo de itens removidos depois): o
+ * próximo envio é "ADICIONAL". Itens sem papel (categoria que não imprime no salão) não contam.
+ */
 export async function jaEnviouAlgum(pedidoId, db = prisma) {
-  return (await db.itemPedido.count({ where: { pedidoId, enviadoCozinhaEm: { not: null } } })) > 0;
+  return (await db.itemTrabalhoImpressao.count({ where: { itemPedido: { pedidoId }, trabalho: { tipo: 'PEDIDO' } } })) > 0;
+}
+
+/**
+ * Salão: dos itens dados (recém-lançados), os de categoria que não imprime no salão contam como
+ * enviados já no lançamento, sem papel (não entram no "a enviar" nem na pergunta do PDV).
+ */
+export function marcarSemPapel(pedidoId, ids, agora, db = prisma) {
+  if (!ids?.length) return { count: 0 };
+  return db.itemPedido.updateMany({
+    where: { pedidoId, id: { in: ids }, enviadoCozinhaEm: null, produto: { categoria: { imprimirNoSalao: false } } },
+    data: { enviadoCozinhaEm: agora },
+  });
 }
 
 export function marcarEnviados(ids, agora, db = prisma) {
   return db.itemPedido.updateMany({ where: { id: { in: ids }, enviadoCozinhaEm: null }, data: { enviadoCozinhaEm: agora } });
 }
 
-/** Dos itens dados, os que já tinham ido para a cozinha (precisam do aviso CANCELADO). */
+/**
+ * Dos itens dados, os que já tinham ido para a cozinha NUM PAPEL (precisam do aviso CANCELADO). O
+ * item sem papel (categoria que não imprime no salão) sai sem aviso.
+ */
 export function itensEnviados(pedidoId, ids, db = prisma) {
   return db.itemPedido.findMany({
-    where: { pedidoId, id: { in: ids }, enviadoCozinhaEm: { not: null } },
+    where: { pedidoId, id: { in: ids }, enviadoCozinhaEm: { not: null }, impressoes: { some: { trabalho: { tipo: 'PEDIDO' } } } },
     select: { id: true, ilhaId: true },
     orderBy: { id: 'asc' },
   });

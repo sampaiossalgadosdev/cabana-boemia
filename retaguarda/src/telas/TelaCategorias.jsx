@@ -101,6 +101,7 @@ export function TelaCategorias() {
                           <td className="produto-nome">
                             {c.nome}
                             {c.alcoolica && <> <span className="etiqueta">+18</span></>}
+                            {c.imprimirNoSalao === false && <> <span className="etiqueta">sem papel no salão</span></>}
                           </td>
                           <td className="num">{c.quantidadeProdutos}</td>
                           <td>
@@ -156,6 +157,7 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
   const [dica, setDica] = useState('');
   const [alcoolica, setAlcoolica] = useState(false);
   const [aceitaObservacao, setAceitaObservacao] = useState(true);
+  const [imprimirNoSalao, setImprimirNoSalao] = useState(true);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aberta, setAberta] = useState(null);
@@ -165,6 +167,7 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setDica(categoria && !nova ? (categoria.dicaObservacao ?? '') : '');
     setAlcoolica(Boolean(categoria && !nova && categoria.alcoolica));
     setAceitaObservacao(!(categoria && !nova && categoria.aceitaObservacao === false));
+    setImprimirNoSalao(!(categoria && !nova && categoria.imprimirNoSalao === false));
     setErro('');
     setSalvando(false);
   }
@@ -177,8 +180,9 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
     setSalvando(true);
     try {
       const dicaObservacao = dica.trim() || null;
-      if (nova) await api.categorias.criar({ nome: nome.trim(), ordem: proximaOrdem, dicaObservacao, alcoolica, aceitaObservacao });
-      else await api.categorias.alterar(categoria.id, { nome: nome.trim(), dicaObservacao, alcoolica, aceitaObservacao });
+      const campos = { nome: nome.trim(), dicaObservacao, alcoolica, aceitaObservacao, imprimirNoSalao };
+      if (nova) await api.categorias.criar({ ...campos, ordem: proximaOrdem });
+      else await api.categorias.alterar(categoria.id, campos);
       await aoSalvar(nova ? `Categoria ${nome.trim()} criada.` : 'Categoria salva.');
     } catch (err) {
       setErro(errosPorCampo(err).nome ?? err.message);
@@ -217,6 +221,12 @@ function FormCategoria({ categoria, proximaOrdem, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
+      <div className="campo">
+        <Interruptor ligado={imprimirNoSalao} aoMudar={setImprimirNoSalao} rotulo="Imprimir na cozinha (salão)" />
+        <span className="campo__ajuda">
+          Desligado, os itens desta categoria lançados no salão não saem no papel da cozinha (ex.: cerveja, refrigerante): contam como enviados na hora. O delivery continua imprimindo normalmente.
+        </span>
+      </div>
       <div className="campo">
         <Interruptor ligado={aceitaObservacao} aoMudar={setAceitaObservacao} rotulo="Campo de observação no app" />
         <span className="campo__ajuda">

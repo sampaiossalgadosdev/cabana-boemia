@@ -113,6 +113,9 @@ const itemPago = () => new ErroHttp(409, 'Item já pago.', { codigo: 'ITEM_PAGO'
 const itemJaEnviado = () =>
   new ErroHttp(409, 'Já foi para a cozinha: remova e lance de novo', { codigo: 'ITEM_JA_ENVIADO' });
 
+/** Item que já saiu num papel da cozinha (o sem papel, ex.: cerveja, ainda muda observação e adicionais). */
+const foiNoPapel = (i) => Boolean(i.enviadoCozinhaEm) && (i.impressoes?.length ?? 0) > 0;
+
 /**
  * "Enviar à cozinha": os itens ainda não enviados saem numa ordem de produção por ilha.
  * Nada a enviar = nada impresso. Comanda fechada/cancelada = 409 PEDIDO_ENCERRADO.
@@ -202,7 +205,9 @@ export async function lancarItem(lojaId, id, item, { usuarioId = null, agora = n
 
     const { linhas } = calcularValores([linha], produtosPorId, 0, pizzaria);
     await baixarEstoque(tx, necessidadesDeEstoque(linhas));
-    await gravarItens(tx, id, linhas, usuarioId);
+    const itemIds = await gravarItens(tx, id, linhas, usuarioId);
+    // Categoria que não imprime no salão (ex.: cerveja): já conta como enviada, sem papel.
+    await ilhaService.marcarSemPapel(tx, { pedidoId: id, itemIds, agora });
     await comandaRepo.recalcularTotais(id, tx);
     return pedidoRepo.buscarPorId(id, tx);
   }, OPCOES_TRANSACAO);
@@ -254,7 +259,7 @@ export async function alterarObservacao(lojaId, id, { itemIds, observacao }) {
     await travarAberta(tx, lojaId, id);
     const itens = await itensAtivos(tx, id, itemIds);
     if (itens.some(itemComPagamento)) throw itemPago();
-    if (itens.some((i) => i.enviadoCozinhaEm)) throw itemJaEnviado();
+    if (itens.some(foiNoPapel)) throw itemJaEnviado();
     await comandaRepo.definirObservacao(id, itemIds, observacao, tx);
     return pedidoRepo.buscarPorId(id, tx);
   }, OPCOES_TRANSACAO);
@@ -300,7 +305,8 @@ export async function alterarQuantidade(lojaId, id, { itemIds, quantidade }, { u
       await conferirSemPendencia(tx, lojaId, [produto], agora);
       const { linhas } = calcularValores(novos, produtosPorId, 0, pizzaria);
       await baixarEstoque(tx, necessidadesDeEstoque(linhas));
-      await gravarItens(tx, id, linhas, usuarioId);
+      const novosIds = await gravarItens(tx, id, linhas, usuarioId);
+      await ilhaService.marcarSemPapel(tx, { pedidoId: id, itemIds: novosIds, agora });
     } else if (quantidade < atual) {
       // Do mais recente para o mais antigo, enquanto não passar do pedido; item pago não sai.
       let restante = atual;
@@ -354,7 +360,7 @@ export async function alterarAdicionais(lojaId, id, { itemIds, adicionais }) {
     if (itens.some((i) => i.partes.length)) {
       throw new ErroHttp(409, 'Item dividido: desfaça a divisão antes de mudar os adicionais.', { codigo: 'ITEM_DIVIDIDO' });
     }
-    if (itens.some((i) => i.enviadoCozinhaEm)) throw itemJaEnviado();
+    if (itens.some(foiNoPapel)) throw itemJaEnviado();
     const [produto] = await pedidoRepo.buscarProdutosParaPedido(lojaId, [itens[0].produtoId], tx);
     if (!produto) throw new ErroHttp(409, 'Este produto não existe mais', { codigo: 'PRODUTO_INDISPONIVEL' });
     // Pizza não tem adicionais (e o valor dela inclui a borda, que valorDaLinha não conhece).

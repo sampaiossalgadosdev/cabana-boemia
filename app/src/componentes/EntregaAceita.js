@@ -17,6 +17,7 @@ import { textoBonus,
   contatosDoAceito,
   mensagemDoPasso,
   textoCobrar,
+  avisoDepoisDoEntregue,
   textoContagem,
   textoPagamento,
 } from '../logica/chamados.js';
@@ -34,9 +35,9 @@ export function EntregaAceita({ a, agora, passo }) {
     setOcupado(acao);
     try {
       const p = await passo(a.pedidoId, acao);
-      if (acao === 'entregue' && p?.dinheiroPendente) {
-        Alert.alert('Leve o dinheiro à loja', `Leve ${formatarPreco(p.dinheiroCentavos)} à loja antes de pegar outro pedido.`);
-      }
+      // Não pago: levar o dinheiro à loja ou, com a maquininha da loja (híbrida), devolvê-la.
+      const aviso = acao === 'entregue' ? avisoDepoisDoEntregue(p, a) : null;
+      if (aviso) Alert.alert(aviso.titulo, aviso.mensagem);
     } catch (err) {
       Alert.alert('Não foi possível', mensagemDoPasso(err));
     } finally {

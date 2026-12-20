@@ -10,7 +10,6 @@ import { useCliente } from '../../estado/Cliente.js';
 import * as api from '../../lib/api.js';
 import { subtotal } from '../../logica/carrinho.js';
 import {
-  enderecoDaTaxa,
   limiteDaLinha,
   produtosDoCardapio,
   resumoDaSacola,
@@ -23,7 +22,8 @@ import { Botao, ImagemProduto, Quantidade } from '../../componentes/basicos.js';
 import { LinhaFreteGratis } from '../../componentes/BarraSacola.js';
 import { useEstilos, useTema } from '../../tema/tema.js';
 import { LogoLoja } from '../../componentes/Loja.js';
-import { taxaNaLoja } from '../../logica/lojas.js';
+import { enderecoInicialNaLoja, taxaNaLoja } from '../../logica/lojas.js';
+import { freteGratisNoEndereco } from '../../logica/outraCidade.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
 import { TextoPizza } from '../../componentes/Pizza.js';
 
@@ -84,25 +84,33 @@ function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
 /**
  * Taxa DESTA LOJA para o endereço principal (logado), pela área de entrega
  * dela; null se ainda não dá para saber ou se ela não entrega lá (o checkout explica).
+ * Devolve também o bairro (outra cidade: o frete grátis da loja só vale com a opção dela).
  */
 function useTaxaDoCliente(emFoco, slug) {
   const { status, chamar } = useCliente();
-  const [taxa, setTaxa] = useState(null);
+  const [onde, setOnde] = useState({ taxa: null, bairro: null });
   useEffect(() => {
     if (status !== 'logado' || !slug) {
-      setTaxa(null);
+      setOnde({ taxa: null, bairro: null });
       return undefined;
     }
     if (!emFoco) return undefined;
     let vivo = true;
     Promise.all([chamar((token) => api.listarEnderecos(token)), api.buscarBairrosDaLoja(slug)])
-      .then(([{ enderecos }, { bairros }]) => vivo && setTaxa(taxaNaLoja(enderecoDaTaxa(enderecos), bairros)))
-      .catch(() => vivo && setTaxa(null));
+      .then(([{ enderecos }, { bairros }]) => {
+        if (!vivo) return;
+        // O mesmo endereço que o checkout escolhe (o principal se ESTA loja entrega lá, senão o primeiro
+        // atendido): o "ativo" do endereço vem visto pela loja padrão, não pela loja da sacola.
+        const endereco = enderecoInicialNaLoja(enderecos, bairros);
+        const taxa = taxaNaLoja(endereco, bairros);
+        setOnde({ taxa, bairro: taxa == null ? null : (bairros.find((b) => b.id === endereco.bairro.id) ?? endereco.bairro) });
+      })
+      .catch(() => vivo && setOnde({ taxa: null, bairro: null }));
     return () => {
       vivo = false;
     };
   }, [status, chamar, emFoco, slug]);
-  return taxa;
+  return onde;
 }
 
 /**
@@ -179,8 +187,9 @@ export default function TelaSacola() {
   }, [emFoco, carregado, itens.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const produtos = useMemo(() => produtosDoCardapio(dados?.categorias), [dados]);
-  const freteGratis = dados?.freteGratis ?? null;
-  const taxaBairro = useTaxaDoCliente(emFoco, slug);
+  const { taxa: taxaBairro, bairro: bairroDaTaxa } = useTaxaDoCliente(emFoco, slug);
+  // Outra cidade sem a opção da loja: nada de "Grátis" nem da barra do frete grátis.
+  const freteGratis = freteGratisNoEndereco(dados?.freteGratis ?? null, bairroDaTaxa, loja);
   const cupom = useCupomDoCliente(emFoco);
   const resumo = resumoDaSacola(itens, { taxaBairroCentavos: taxaBairro, freteGratis, cupom });
   const listaSugestoes = podePedir ? listarSugestoes(dados, itens, recem) : [];

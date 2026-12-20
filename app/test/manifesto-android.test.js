@@ -39,9 +39,9 @@ test('app.config: retrato mantido, AD_ID bloqueada, plugin ligado', () => {
   assert.ok(config.plugins.some((p) => typeof p === 'function'));
 });
 
-test('app.config: versionCode 5 e buildNumber "5" (versão de exibição 1.0.0)', () => {
-  assert.equal(config.android.versionCode, 5);
-  assert.equal(config.ios.buildNumber, '5');
+test('app.config: versionCode 6 e buildNumber "6" (versão de exibição 1.0.0)', () => {
+  assert.equal(config.android.versionCode, 6);
+  assert.equal(config.ios.buildNumber, '6');
   assert.equal(config.version, '1.0.0');
 });
 

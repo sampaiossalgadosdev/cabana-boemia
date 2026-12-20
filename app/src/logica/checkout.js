@@ -34,6 +34,9 @@ export const CARDAPIO_MUDOU = new Set([
   'BORDA_INDISPONIVEL',
 ]);
 
+/** Loja híbrida: o pagamento escolhido não vale no endereço (a API diz qual vale). */
+export const FORMA_NAO_VALE_NO_ENDERECO = new Set(['SOMENTE_ONLINE_OUTRA_CIDADE', 'SOMENTE_NA_ENTREGA']);
+
 /** "Rua das Flores, 120 - Casa 2" */
 export const textoEndereco = (e) => `${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`;
 
@@ -150,5 +153,7 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
   if (erro?.codigo === 'SEM_ENTREGADORES') return { acao: 'semEntregadores', mensagem: erro.message };
   // "Exigir telefone verificado para pedir" ligado e a conta sem o celular confirmado: abre a verificação.
   if (erro?.codigo === 'TELEFONE_NAO_VERIFICADO') return { acao: 'verificar', mensagem: erro.message };
+  // Loja híbrida: a forma não vale para este endereço (outra cidade só pelo app; Abatiá só na entrega).
+  if (FORMA_NAO_VALE_NO_ENDERECO.has(erro?.codigo)) return { acao: 'formas', mensagem: erro.message };
   return { acao: 'mensagem', mensagem: erro?.status ? erro.message : ERRO_GENERICO_ENVIO };
 }

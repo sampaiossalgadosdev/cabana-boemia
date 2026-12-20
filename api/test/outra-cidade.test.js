@@ -359,10 +359,16 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
     assert.equal(config.freteGratisOutraCidade, true);
     assert.equal(config.outraCidadeSoPeloApp, true);
     assert.deepEqual(config.descontoFrete, { valorCentavos: DESCONTO, compras: 2 });
-    // A loja tirou a outra cidade da área: a lista fica vazia.
+    // A loja tirou a outra cidade da área: os campos da outra cidade somem (a resposta das lojas sem o
+    // recurso fica como antes); na híbrida fica só a marca do pagamento por endereço.
     await prisma.areaEntrega.update({ where: { lojaId_bairroId: { lojaId: 1, bairroId: ribeirao.id } }, data: { ativo: false } });
     try {
-      assert.deepEqual((await api('GET', '/publico/config')).corpo.outrasCidades, []);
+      config = (await api('GET', '/publico/config')).corpo;
+      assert.equal(config.outraCidadeSoPeloApp, true);
+      for (const campo of ['outrasCidades', 'freteGratisOutraCidade', 'descontoFrete']) assert.equal(campo in config, false, campo);
+      await modo('PROPRIO');
+      config = (await api('GET', '/publico/config')).corpo;
+      for (const campo of ['outrasCidades', 'freteGratisOutraCidade', 'outraCidadeSoPeloApp', 'descontoFrete']) assert.equal(campo in config, false, campo);
     } finally {
       await prisma.areaEntrega.update({ where: { lojaId_bairroId: { lojaId: 1, bairroId: ribeirao.id } }, data: { ativo: true } });
     }

@@ -153,16 +153,21 @@ export async function bairrosDaCidade() {
 }
 
 /**
- * Outra cidade no app novo (aditivo; o site e o app 1.0.0 ignoram): as entradas de outra cidade onde
- * a loja entrega agora (a faixa da loja), se o frete grátis dela vale lá, se lá o pagamento é só
- * pelo app (loja HÍBRIDA) e o desconto no frete do Taaki ligado (null = desligado).
+ * Outra cidade no app novo (aditivo; o site e o app 1.0.0 ignoram). Só na loja que usa o recurso, para
+ * a resposta das outras lojas ficar como antes: na loja HÍBRIDA, `outraCidadeSoPeloApp` (lá o pagamento
+ * é só pelo app; nos bairros da cidade, só na entrega); na loja que entrega em outra cidade, as
+ * entradas de outra cidade de agora (a faixa da loja), se o frete grátis dela vale lá e o desconto no
+ * frete do Taaki ligado (null = desligado).
  */
 async function outraCidadeDaConfig(lojaId, c, agora) {
-  const [ondeEntrega, desconto] = await Promise.all([bairroService.listarOndeEntrega(lojaId, { agora }), descontoFreteService.obterConfig()]);
+  const hibrida = c.modoEntrega === 'HIBRIDO';
+  const outras = (await bairroService.listarOndeEntrega(lojaId, { agora })).filter((b) => b.outraCidade);
+  if (!outras.length) return hibrida ? { outraCidadeSoPeloApp: true } : {};
+  const desconto = await descontoFreteService.obterConfig();
   return {
-    outrasCidades: ondeEntrega.filter((b) => b.outraCidade).map((b) => ({ id: b.id, nome: b.nome, taxaCentavos: b.taxaCentavos })),
+    outrasCidades: outras.map((b) => ({ id: b.id, nome: b.nome, taxaCentavos: b.taxaCentavos })),
     freteGratisOutraCidade: Boolean(c.freteGratisOutraCidade),
-    outraCidadeSoPeloApp: c.modoEntrega === 'HIBRIDO',
+    outraCidadeSoPeloApp: hibrida,
     descontoFrete: desconto.ativo && descontoFreteService.segredoOk() ? { valorCentavos: desconto.valorCentavos, compras: desconto.compras } : null,
   };
 }

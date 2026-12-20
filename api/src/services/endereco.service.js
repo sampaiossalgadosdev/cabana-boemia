@@ -66,7 +66,8 @@ export const enderecoParaLoja = (e, lojaId, vista) => ({ ...e, bairro: bairroPar
 /** O endereço como o cliente vê (app e site): a entrada de outra cidade com a instrução no nome. */
 const paraCliente = (e, lojaId, vista) => {
   const v = enderecoParaLoja(e, lojaId, vista);
-  return e.bairro?.outraCidade ? { ...v, bairro: { ...v.bairro, nome: nomeParaCliente(e.bairro) } } : v;
+  // App novo: a marca e o nome limpo da cidade (aditivo; só na entrada de outra cidade).
+  return e.bairro?.outraCidade ? { ...v, bairro: { ...v.bairro, nome: nomeParaCliente(e.bairro), outraCidade: true, cidade: e.bairro.nome } } : v;
 };
 
 export async function listar(clienteId, { lojaId, agora } = {}) {

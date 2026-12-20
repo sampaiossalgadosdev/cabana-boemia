@@ -329,6 +329,45 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
     assert.equal('outraCidade' in desmarcada.corpo.bairro, false);
   });
 
+  test('app novo (aditivo): a marca e o nome limpo da cidade nas listas do cliente e no endereço; o config com as outras cidades, o frete grátis, o só pelo app e o desconto', async () => {
+    const nomeCliente = 'Ribeirão do Pinhal (informe o bairro no complemento)';
+    // Listas do cliente: o `nome` de sempre (app 1.0.0 e site) e, só na entrada de outra cidade, a marca e a cidade.
+    const daLoja = (await api('GET', '/publico/lojas/cabana-boemia/bairros')).corpo.bairros;
+    assert.deepEqual(daLoja.find((b) => b.id === ribeirao.id), { id: ribeirao.id, nome: nomeCliente, taxaCentavos: TAXA_RIBEIRAO, outraCidade: true, cidade: 'Ribeirão do Pinhal' });
+    assert.deepEqual(daLoja.find((b) => b.id === centro.id), { id: centro.id, nome: 'Centro', taxaCentavos: 700 });
+    const daCidade = (await api('GET', '/publico/bairros-da-cidade')).corpo.bairros;
+    assert.deepEqual(daCidade.find((b) => b.id === ribeirao.id), { id: ribeirao.id, nome: nomeCliente, outraCidade: true, cidade: 'Ribeirão do Pinhal' });
+    assert.deepEqual(daCidade.find((b) => b.id === centro.id), { id: centro.id, nome: 'Centro' });
+    // O PDV continua sem a `cidade` (o nome dele já é o limpo).
+    assert.equal('cidade' in (await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros.find((b) => b.id === ribeirao.id), false);
+    const c = await novoCliente();
+    const [end] = (await api('GET', '/cliente/enderecos', { token: c.token })).corpo.enderecos;
+    assert.deepEqual(end.bairro, { id: ribeirao.id, nome: nomeCliente, taxaCentavos: TAXA_RIBEIRAO, ativo: true, outraCidade: true, cidade: 'Ribeirão do Pinhal' });
+    const noCentro = await novoCliente({ bairro: centro });
+    assert.deepEqual((await api('GET', '/cliente/enderecos', { token: noCentro.token })).corpo.enderecos[0].bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 700, ativo: true });
+
+    // Config: motoboy próprio, sem desconto.
+    let config = (await api('GET', '/publico/lojas/cabana-boemia/config')).corpo;
+    assert.deepEqual(config.outrasCidades, [{ id: ribeirao.id, nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_RIBEIRAO }]);
+    assert.equal(config.freteGratisOutraCidade, false);
+    assert.equal(config.outraCidadeSoPeloApp, false);
+    assert.equal(config.descontoFrete, null);
+    // Híbrida, com o frete grátis em outra cidade e o desconto ligado.
+    await modo('HIBRIDO', { freteGratisOutraCidade: true });
+    assert.equal((await ligarDesconto()).status, 200);
+    config = (await api('GET', '/publico/config')).corpo;
+    assert.equal(config.freteGratisOutraCidade, true);
+    assert.equal(config.outraCidadeSoPeloApp, true);
+    assert.deepEqual(config.descontoFrete, { valorCentavos: DESCONTO, compras: 2 });
+    // A loja tirou a outra cidade da área: a lista fica vazia.
+    await prisma.areaEntrega.update({ where: { lojaId_bairroId: { lojaId: 1, bairroId: ribeirao.id } }, data: { ativo: false } });
+    try {
+      assert.deepEqual((await api('GET', '/publico/config')).corpo.outrasCidades, []);
+    } finally {
+      await prisma.areaEntrega.update({ where: { lojaId_bairroId: { lojaId: 1, bairroId: ribeirao.id } }, data: { ativo: true } });
+    }
+  });
+
   test('loja híbrida: outra cidade só pelo app (app 4 é avisado para atualizar), bairro da cidade só na entrega, retirada e PDV livres', async () => {
     await modo('HIBRIDO');
     const fora = await novoCliente();

@@ -4,6 +4,7 @@ import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { modoDoPedido } from '@restaurante/shared/hibrido';
 import { nomeParaCliente } from '@restaurante/shared/outraCidade';
+import * as descontoFreteService from './descontoFrete.service.js';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
@@ -145,7 +146,25 @@ export function bairros(lojaId, agora = new Date()) {
  */
 export async function bairrosDaCidade() {
   // Entrada de outra cidade: o nome com a instrução do complemento (o cliente escreve o bairro real).
-  return (await bairroService.listarCidade()).filter((b) => b.ativo && !b.loja).map((b) => ({ id: b.id, nome: nomeParaCliente(b) }));
+  // App novo: a entrada de outra cidade também sai marcada, com o nome limpo em `cidade` (aditivo; só nela).
+  return (await bairroService.listarCidade())
+    .filter((b) => b.ativo && !b.loja)
+    .map((b) => ({ id: b.id, nome: nomeParaCliente(b), ...(b.outraCidade && { outraCidade: true, cidade: b.nome }) }));
+}
+
+/**
+ * Outra cidade no app novo (aditivo; o site e o app 1.0.0 ignoram): as entradas de outra cidade onde
+ * a loja entrega agora (a faixa da loja), se o frete grátis dela vale lá, se lá o pagamento é só
+ * pelo app (loja HÍBRIDA) e o desconto no frete do Taaki ligado (null = desligado).
+ */
+async function outraCidadeDaConfig(lojaId, c, agora) {
+  const [ondeEntrega, desconto] = await Promise.all([bairroService.listarOndeEntrega(lojaId, { agora }), descontoFreteService.obterConfig()]);
+  return {
+    outrasCidades: ondeEntrega.filter((b) => b.outraCidade).map((b) => ({ id: b.id, nome: b.nome, taxaCentavos: b.taxaCentavos })),
+    freteGratisOutraCidade: Boolean(c.freteGratisOutraCidade),
+    outraCidadeSoPeloApp: c.modoEntrega === 'HIBRIDO',
+    descontoFrete: desconto.ativo && descontoFreteService.segredoOk() ? { valorCentavos: desconto.valorCentavos, compras: desconto.compras } : null,
+  };
 }
 
 export async function config(lojaId, agora = new Date()) {
@@ -181,5 +200,6 @@ export async function config(lojaId, agora = new Date()) {
     exigeTelefoneVerificado: (await configuracaoPlataforma.obter()).exigirTelefoneVerificado,
     // Agora (story) no ar: o anel na logo da página da loja (aditivo).
     temAgora: (await lojasComAgora([lojaId], agora)).has(lojaId),
+    ...(await outraCidadeDaConfig(lojaId, c, agora)),
   };
 }

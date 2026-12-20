@@ -205,7 +205,8 @@ export async function listarOndeEntrega(lojaId, { paraCliente = false, agora = n
     id: a.bairroId,
     nome: paraCliente ? nomeParaCliente(a.bairro) : a.bairro.nome,
     taxaCentavos: doTurno.get(a.bairroId) ?? a.taxaCentavos,
-    ...(a.bairro.outraCidade && { outraCidade: true }),
+    // App novo: o nome limpo da cidade (o `nome` do cliente leva a instrução, pelo app 1.0.0 e o site).
+    ...(a.bairro.outraCidade && { outraCidade: true, ...(paraCliente && { cidade: a.bairro.nome }) }),
   }));
 }
 
@@ -218,6 +219,8 @@ const areaPublica = (a) => ({
   taxaCentavos: a.taxaCentavos,
   ativo: a.ativo,
   ativoNaCidade: a.bairro.ativo,
+  // Entrada de outra cidade (a retaguarda mostra a etiqueta "Cidade"; aditivo, só nela).
+  ...(a.bairro.outraCidade && { outraCidade: true }),
 });
 
 export async function listar(lojaId) {
@@ -274,7 +277,7 @@ export async function disponiveisParaLoja(lojaId) {
   const naArea = new Set((await bairroRepo.listarArea(lojaId)).map((a) => a.bairroId));
   return (await bairroRepo.listarCidade())
     .filter((b) => b.ativo && visivelPara(b, lojaId) && !naArea.has(b.id))
-    .map((b) => ({ id: b.id, nome: b.nome }));
+    .map((b) => ({ id: b.id, nome: b.nome, ...(b.outraCidade && { outraCidade: true }) }));
 }
 
 /** O dono de loja com a tabela do Taaki não edita a área (ela é ignorada): 409 TABELA_DO_TAAKI. */

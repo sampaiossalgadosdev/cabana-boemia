@@ -243,6 +243,8 @@ function cardDoChamado(c) {
     reaberturas: c.reaberturas ?? 0,
     formaPagamento: p.formaPagamento,
     pagoOnline: Boolean(p.meioOnline),
+    // Pago no balcão antes da entrega (loja híbrida): o app novo não mostra "na entrega" (aditivo).
+    pagoAgora: Boolean(p.pagoEm),
     disponivelDesde: c.disponivelDesde,
   };
 }

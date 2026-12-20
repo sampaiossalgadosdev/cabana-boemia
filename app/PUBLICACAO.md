@@ -11,8 +11,8 @@ Passo a passo de build, envio, versão e dos formulários de privacidade das loj
 | Campo | O que é | Quando muda |
 |---|---|---|
 | `version` (hoje `1.0.0`) | versão que o cliente vê | a cada versão publicada (0.3.1 correção, 0.4.0 novidade) |
-| `android.versionCode` (hoje `5`) | número interno do Play | **+1 a cada AAB enviado ao Play**, mesmo que o anterior tenha sido recusado ou só testado. O Play recusa número repetido ou menor. Nunca volta. |
-| `ios.buildNumber` (hoje `"5"`) | número interno da App Store | **+1 a cada build enviado à App Store Connect** (mesma regra) |
+| `android.versionCode` (hoje `6`) | número interno do Play | **+1 a cada AAB enviado ao Play**, mesmo que o anterior tenha sido recusado ou só testado. O Play recusa número repetido ou menor. Nunca volta. |
+| `ios.buildNumber` (hoje `"6"`) | número interno da App Store | **+1 a cada build enviado à App Store Connect** (mesma regra) |
 
 Mude os três no mesmo commit (`chore(app): versão X (versionCode N, buildNumber N)`), junto com `"version"` do `app/package.json`.
 

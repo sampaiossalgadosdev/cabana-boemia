@@ -110,18 +110,31 @@ export function pagamentoOnlineDoPedido(p) {
 /** Entrega pelos entregadores do Taaki (decidido na criação do pedido). */
 export const entregaPeloTaaki = (p) => p.valorEntregadorCentavos != null && Boolean(p.enderecoTexto) && !p.retirarNoBalcao;
 
+/** Status em que a loja ainda não mexeu no pedido (o cliente ainda cancela pelo app). */
+const STATUS_SEM_PREPARO = ['AGUARDANDO_ACEITE', 'ABERTO', 'CONFIRMADO'];
+
 /**
- * O cliente ainda pode cancelar pelo app?
- * - Entrega pelo Taaki (Etapa 3 dos entregadores), em dinheiro ou online: até a loja marcar
- *   "Pronto (chamar entregador)" (o chamado existe); online, com o pagamento aprovado.
- * - Os outros: pago online, aberto e sem o aceite da loja (Etapa 5 do pagamento).
+ * Por que o cliente não cancela pelo app (null = pode). Regra do dono (dezembro/2026), em toda
+ * loja e qualquer forma de pagamento: só enquanto a loja não mexeu no pedido. Aceitou (aceite
+ * manual ou o aceite do pago online), pôs "Em preparo", saiu para entrega ou marcou "Pronto
+ * (chamar entregador)" = não cancela mais (fala com a loja pelo WhatsApp). Loja com aceite
+ * automático em dinheiro: o bloqueio começa no "Em preparo". Pedido lançado no PDV: nunca.
+ * `p`: o pedido do banco (`chamado`) ou a linha travada do cancelamento (`temChamado`).
+ * @returns {null | 'CANCELAR_PELO_WHATSAPP' | 'PEDIDO_PRONTO' | 'PEDIDO_JA_ACEITO'}
  */
-export const clientePodeCancelar = (p) => {
-  // Aceite manual: esperando a loja, valem as mesmas regras de hoje (pago online ou entrega pelo Taaki).
-  if (!STATUS_ABERTOS.includes(p.status) && p.status !== 'AGUARDANDO_ACEITE') return false;
-  if (entregaPeloTaaki(p)) return !p.chamado && (!p.meioOnline || pagamentoOnlineDoPedido(p)?.situacao === 'PAGO');
-  return pagamentoOnlineDoPedido(p)?.situacao === 'PAGO' && !p.aceitoEm;
-};
+export function bloqueioDoCancelamentoPeloCliente(p) {
+  if (!ehCanalDoCliente(p.canal)) return 'CANCELAR_PELO_WHATSAPP';
+  if (p.temChamado ?? Boolean(p.chamado)) return 'PEDIDO_PRONTO';
+  if (p.status === 'AGUARDANDO_ACEITE') return null;
+  if (!STATUS_SEM_PREPARO.includes(p.status) || p.aceitoEm || p.aceiteManual) return 'PEDIDO_JA_ACEITO';
+  return null;
+}
+
+/** O cliente ainda pode cancelar pelo app? (o botão "Cancelar pedido"; pago online, só com o pagamento aprovado) */
+export const clientePodeCancelar = (p) =>
+  STATUS_SEM_PREPARO.includes(p.status) &&
+  bloqueioDoCancelamentoPeloCliente(p) === null &&
+  (!p.meioOnline || pagamentoOnlineDoPedido(p)?.situacao === 'PAGO');
 
 /** Pedido feito pelo próprio cliente (site ou app): mesmas regras de cardápio, horário e total. */
 export const ehCanalDoCliente = (canal) => canal === 'SITE' || canal === 'APP';

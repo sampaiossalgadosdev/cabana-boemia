@@ -54,7 +54,7 @@ test('notificações novas: refação pronta e pedido cancelado', () => {
 
 test('cliente: cancelar (texto e erro do "Pronto"), cliente marcado e etapas novas', () => {
   assert.match(textoDoCancelamento({ numeroDia: 5, pagamentoOnline: null }), /não pagou nada/);
-  assert.match(textoDoCancelamento({ numeroDia: 5, pagamentoOnline: { meio: 'PIX' }, aceitoEm: '2026-12-02' }), /ainda não ficou pronto.*Mercado Pago/);
+  assert.match(textoDoCancelamento({ numeroDia: 5, pagamentoOnline: null }), /não começou a preparar/);
   assert.match(textoDoCancelamento({ numeroDia: 5, pagamentoOnline: { meio: 'PIX' } }), /ainda não aceitou/);
   assert.equal(mensagemDoCancelamento({ codigo: 'PEDIDO_PRONTO' }), 'O pedido já está pronto. Fale com a loja.');
   assert.equal(avisoDoPedidoOnline({ podeCancelar: true, aceitoEm: '2026-12-02', pagamentoOnline: { meio: 'PIX', situacao: 'PAGO' } }), null);

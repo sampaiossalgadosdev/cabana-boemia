@@ -59,9 +59,16 @@ import {
   STATUS_AGUARDANDO_ACEITE,
   STATUS_CANCELAVEIS,
   STATUS_FORA_DO_PDV,
-  entregaPeloTaaki,
+  bloqueioDoCancelamentoPeloCliente,
   pedidoJaAceito,
 } from './pedido.service.js';
+
+/** Textos do cancelamento pelo cliente recusado (os códigos que o app já conhece). */
+const MENSAGEM_DO_BLOQUEIO = {
+  CANCELAR_PELO_WHATSAPP: 'Para cancelar este pedido, fale com a loja pelo WhatsApp.',
+  PEDIDO_PRONTO: 'O pedido já está pronto. Fale com a loja.',
+  PEDIDO_JA_ACEITO: 'A loja já aceitou o pedido. Para cancelar, fale com a loja pelo WhatsApp.',
+};
 import { MOTIVOS_DA_LOJA, PRAZO_ACEITE_MS, textoDaRecusa } from '@restaurante/shared/aceite';
 import { avisarClienteDoPedido } from './pushCliente.service.js';
 import * as pagamentoRepo from '../repositories/pagamento.repository.js';
@@ -707,7 +714,8 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
    * Cancela um pedido pago online com estorno (total, ou parcial pelo ADMIN), numa transação com
    * o pedido travado; o Mercado Pago é chamado depois do commit. `quem`:
    * - LOJA: só antes do aceite (depois = 409 CANCELAR_COM_TAAKI);
-   * - CLIENTE: só o dono, só antes do aceite (depois = 409 PEDIDO_JA_ACEITO);
+   * - CLIENTE: só o dono, pago online ou na entrega, só enquanto a loja não mexeu no pedido
+   *   (bloqueioDoCancelamentoPeloCliente: 409 PEDIDO_JA_ACEITO, PEDIDO_PRONTO ou CANCELAR_PELO_WHATSAPP);
    * - ADMIN: a qualquer momento (pedido aberto).
    * - SISTEMA: o prazo do aceite manual (só com `recusa`).
    * `recusa` (aceite manual): o motivo da recusa da loja ou do prazo; só vale com o pedido esperando
@@ -720,10 +728,10 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
       if (!linha) throw naoEncontrado();
       if (quem === 'LOJA' && !ehDaLoja(linha, lojaId)) throw naoEncontrado();
       if (quem === 'CLIENTE' && linha.clienteId !== clienteId) throw naoEncontrado();
-      // Entregadores, Etapa 3: com entrega pelo Taaki o cliente cancela (em dinheiro ou online)
-      // até a loja marcar "Pronto (chamar entregador)"; a trava do pedido segura o "Pronto".
-      const taakiDoCliente = quem === 'CLIENTE' && entregaPeloTaaki(linha);
-      if (!linha.meioOnline && !taakiDoCliente) {
+      // Cliente: pago online ou na entrega, em qualquer loja, só enquanto a loja não mexeu no
+      // pedido (bloqueioDoCancelamentoPeloCliente); a trava do pedido segura o aceite, o "Em
+      // preparo" e o "Pronto" ao mesmo tempo. Os outros (loja, ADMIN, prazo): só pago online.
+      if (quem !== 'CLIENTE' && !linha.meioOnline) {
         throw new ErroHttp(409, 'Este pedido é pago na entrega: para cancelar, fale com a loja pelo WhatsApp.', { codigo: 'CANCELAR_PELO_WHATSAPP' });
       }
       if (!STATUS_CANCELAVEIS.includes(linha.status)) {
@@ -731,14 +739,12 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
         throw encerrado(linha.status);
       }
       if (recusa && linha.status !== STATUS_AGUARDANDO_ACEITE) throw pedidoJaAceito();
-      if (taakiDoCliente && linha.temChamado) {
-        throw new ErroHttp(409, 'O pedido já está pronto. Fale com a loja.', { codigo: 'PEDIDO_PRONTO' });
+      if (quem === 'CLIENTE') {
+        const bloqueio = bloqueioDoCancelamentoPeloCliente(linha);
+        if (bloqueio) throw new ErroHttp(409, MENSAGEM_DO_BLOQUEIO[bloqueio], { codigo: bloqueio });
       }
       if (linha.aceitoEm && quem === 'LOJA') {
         throw new ErroHttp(409, 'Este pedido pago online já foi aceito. Para cancelar, fale com o Taaki.', { codigo: 'CANCELAR_COM_TAAKI' });
-      }
-      if (linha.aceitoEm && quem === 'CLIENTE' && !taakiDoCliente) {
-        throw new ErroHttp(409, 'A loja já aceitou o pedido. Para cancelar, fale com a loja pelo WhatsApp.', { codigo: 'PEDIDO_JA_ACEITO' });
       }
       const pagamento = await tx.pagamento.findFirst({ where: { pedidoId }, orderBy: { id: 'desc' } });
       if (pagamento?.status === 'REEMBOLSO_PENDENTE') {
@@ -768,7 +774,7 @@ export function criarServicoPagamentos({ mercadoPago, env = process.env, log = c
     return pedidoDaEquipe(await cancelarComEstorno(pedidoId, { quem: 'LOJA', lojaId, motivo: MOTIVO.LOJA, usuarioId, agora }));
   }
 
-  /** Cancelar pelo app, antes do aceite da loja (Decisão 6 da Etapa 5). */
+  /** Cancelar pelo app, enquanto a loja não mexeu no pedido (sem aceite, sem "Em preparo", sem "Pronto"). */
   async function cancelarPeloCliente(clienteId, pedidoId, agora = new Date()) {
     return pedidoPublico(await cancelarComEstorno(pedidoId, { quem: 'CLIENTE', clienteId, motivo: MOTIVO.CLIENTE, agora }));
   }

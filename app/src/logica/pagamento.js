@@ -260,12 +260,12 @@ export function mensagemDoCancelamento(erro) {
 }
 
 /**
- * Texto da confirmação do "Cancelar pedido" (o botão só aparece quando a API deixa: podeCancelar).
- * Pago online: o valor volta pelo Mercado Pago. Na entrega (entregador do Taaki, Etapa 3): nada a devolver.
+ * Texto da confirmação do "Cancelar pedido" (o botão só aparece quando a API deixa: podeCancelar,
+ * enquanto a loja não aceitou nem começou a preparar). Pago online: o valor volta pelo Mercado
+ * Pago. Na entrega: nada a devolver.
  */
 export function textoDoCancelamento(pedido) {
   const n = pedido?.numeroDia ? ` nº ${pedido.numeroDia}` : '';
-  if (!pedido?.pagamentoOnline) return `Cancelar o pedido${n}? Ele ainda não ficou pronto e você ainda não pagou nada.`;
-  if (pedido.aceitoEm) return `Cancelar o pedido${n}? Ele ainda não ficou pronto. O valor pago volta para você pelo Mercado Pago.`;
+  if (!pedido?.pagamentoOnline) return `Cancelar o pedido${n}? A loja ainda não começou a preparar e você ainda não pagou nada.`;
   return `A loja ainda não aceitou o pedido${n}. O valor pago volta para você pelo Mercado Pago.`;
 }

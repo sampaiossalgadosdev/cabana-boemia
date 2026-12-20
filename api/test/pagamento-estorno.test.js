@@ -362,10 +362,10 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     const naEntrega = await pedir(c);
     assert.equal(naEntrega.corpo.pedido.pagamentoOnline, null);
     assert.equal(naEntrega.corpo.pedido.podeCancelar, true);
-    // Loja com motoboy próprio: pago na entrega continua sem "pode cancelar".
+    // Loja com motoboy próprio: pago na entrega também cancela pelo app (regra de dezembro/2026).
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     const proprio = await pedir(c);
-    assert.equal(proprio.corpo.pedido.podeCancelar, false);
+    assert.equal(proprio.corpo.pedido.podeCancelar, true);
   });
 
   test('recusa da loja antes do aceite: estorno total, cancelado, estoque, campanha e cupom', async () => {
@@ -437,7 +437,7 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     assert.equal((await api('PATCH', `/equipe/pedidos/${naEntrega.id}/cancelar`, { token: tk.ana })).status, 200);
   });
 
-  test('cliente cancela pelo app antes do aceite: estorno total; outro cliente = 404; pago na entrega = WhatsApp', async () => {
+  test('cliente cancela pelo app antes do aceite: estorno total; outro cliente = 404; pago na entrega também', async () => {
     const c = await novoCliente();
     const outro = await novoCliente();
     const { id } = await pedidoPago(c);
@@ -455,10 +455,63 @@ describe('estorno, aceite e PDV (pagamento online, Etapa 5)', { skip: semBancoDe
     const cancelado = await api('POST', `/cliente/pedidos/${naEntrega.id}/cancelar`, { token: c.token });
     assert.equal(cancelado.status, 200, JSON.stringify(cancelado.corpo));
     assert.equal((await noBanco(naEntrega.id)).canceladoPeloCliente, true);
-    // Motoboy próprio: pago na entrega continua pelo WhatsApp.
+    // Motoboy próprio: pago na entrega também cancela pelo app enquanto a loja não mexeu.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     const proprio = (await pedir(c)).corpo.pedido;
-    assert.equal((await api('POST', `/cliente/pedidos/${proprio.id}/cancelar`, { token: c.token })).corpo.erro.codigo, 'CANCELAR_PELO_WHATSAPP');
+    const r2 = await api('POST', `/cliente/pedidos/${proprio.id}/cancelar`, { token: c.token });
+    assert.equal(r2.status, 200, JSON.stringify(r2.corpo));
+    assert.equal((await noBanco(proprio.id)).canceladoPeloCliente, true);
+  });
+
+  test('regra de dezembro/2026: a loja mexeu no pedido (aceite, Em preparo) = o cliente não cancela, em qualquer loja e forma', async () => {
+    const c = await novoCliente();
+    const cancelar = (id) => api('POST', `/cliente/pedidos/${id}/cancelar`, { token: c.token });
+    const podeCancelar = async (id) => (await api('GET', '/cliente/pedidos', { token: c.token })).corpo.pedidos.find((p) => p.id === id).podeCancelar;
+    const recusado = async (id, codigo) => {
+      const r = await cancelar(id);
+      assert.equal(r.status, 409, JSON.stringify(r.corpo));
+      assert.equal(r.corpo.erro.codigo, codigo);
+      assert.equal((await noBanco(id)).status === 'CANCELADO', false, 'nada cancelado');
+    };
+    try {
+      // Entregador do Taaki, em dinheiro: "Em preparo" bloqueia (antes ia até o "Pronto").
+      const a = (await pedir(c)).corpo.pedido;
+      assert.equal(await podeCancelar(a.id), true);
+      await api('PATCH', `/equipe/pedidos/${a.id}/status`, { token: tk.ana, corpo: { status: 'EM_PREPARO' } });
+      assert.equal(await podeCancelar(a.id), false);
+      await recusado(a.id, 'PEDIDO_JA_ACEITO');
+      // Entregador do Taaki, pago online: aceito (sem "Pronto") já bloqueia.
+      const b = await pedidoPago(c);
+      await api('PATCH', `/equipe/pedidos/${b.id}/aceitar`, { token: tk.ana });
+      assert.equal(await podeCancelar(b.id), false);
+      await recusado(b.id, 'PEDIDO_JA_ACEITO');
+      // Motoboy próprio, em dinheiro: "Em preparo" bloqueia; "Saiu para entrega" também.
+      await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
+      const d = (await pedir(c)).corpo.pedido;
+      await api('PATCH', `/equipe/pedidos/${d.id}/status`, { token: tk.ana, corpo: { status: 'SAIU_ENTREGA' } });
+      await recusado(d.id, 'PEDIDO_JA_ACEITO');
+      // Aceite manual em dinheiro: esperando = cancela; aceito = não cancela mais.
+      await prisma.loja.update({ where: { id: 1 }, data: { aceitePedidos: 'MANUAL' } });
+      const e = (await pedir(c)).corpo.pedido;
+      assert.equal(e.status, 'AGUARDANDO_ACEITE');
+      assert.equal(e.podeCancelar, true);
+      await api('PATCH', `/equipe/pedidos/${e.id}/aceitar`, { token: tk.ana });
+      assert.equal(await podeCancelar(e.id), false);
+      await recusado(e.id, 'PEDIDO_JA_ACEITO');
+      const f = (await pedir(c)).corpo.pedido;
+      const ok = await cancelar(f.id);
+      assert.equal(ok.status, 200, JSON.stringify(ok.corpo));
+      assert.equal(ok.corpo.pedido.status, 'CANCELADO');
+      assert.equal((await noBanco(f.id)).canceladoPeloCliente, true);
+      // Pedido lançado no PDV (WhatsApp/balcão): nunca pelo app.
+      await prisma.loja.update({ where: { id: 1 }, data: { aceitePedidos: 'AUTOMATICO' } });
+      const g = (await pedir(c)).corpo.pedido;
+      await prisma.pedido.update({ where: { id: g.id }, data: { canal: 'WHATSAPP' } });
+      assert.equal(await podeCancelar(g.id), false);
+      await recusado(g.id, 'CANCELAR_PELO_WHATSAPP');
+    } finally {
+      await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA', aceitePedidos: 'AUTOMATICO' } });
+    }
   });
 
   test('ADMIN: parcial em pedido aceito (cancela, estoque volta), motivo obrigatório, valor até o pago; DONO = 403', async () => {

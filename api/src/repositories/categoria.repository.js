@@ -9,6 +9,7 @@ const SELECT_CATEGORIA = {
   dicaObservacao: true,
   alcoolica: true,
   aceitaObservacao: true,
+  imprimirNoSalao: true,
   _count: { select: { produtos: true } },
 };
 

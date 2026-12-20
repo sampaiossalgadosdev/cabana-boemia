@@ -181,13 +181,17 @@ export async function criarDocumentos(tx, { lojaId, pedidoId, tipo, agora = new 
 
 /**
  * Salão: os itens ainda não enviados vão para a cozinha, numa OP por ilha (todas as ilhas com
- * item, com ou sem impressora própria). Do segundo envio em diante, "ADICIONAL". Dentro da
- * transação de quem chama (comanda travada). Nada a enviar = [].
+ * item, com ou sem impressora própria). Do segundo papel em diante, "ADICIONAL". Itens de
+ * categoria que não imprime no salão (ex.: cerveja) contam como enviados, sem papel. Dentro da
+ * transação de quem chama (comanda travada). Nada a imprimir = [].
  * @returns {Promise<object[]>} os trabalhos criados
  */
 export async function enviarItensACozinha(tx, { lojaId, pedidoId, usuarioId = null, agora = new Date(), itemIds = null }) {
   // `itemIds`: só esses (o lote do app do garçom); sem ele, todos os ainda não enviados (PDV).
-  const itens = await ilhaRepo.itensParaEnviar(pedidoId, tx, itemIds);
+  const todos = await ilhaRepo.itensParaEnviar(pedidoId, tx, itemIds);
+  const semPapel = todos.filter((i) => i.semPapel).map((i) => i.id);
+  if (semPapel.length) await ilhaRepo.marcarEnviados(semPapel, agora, tx);
+  const itens = todos.filter((i) => !i.semPapel);
   if (!itens.length) return [];
   const adicional = await ilhaRepo.jaEnviouAlgum(pedidoId, tx);
   const { padraoId } = await ilhaRepo.contexto(lojaId, tx);
@@ -195,6 +199,14 @@ export async function enviarItensACozinha(tx, { lojaId, pedidoId, usuarioId = nu
   const trabalhos = await documentosPorIlha(tx, { lojaId, pedidoId, tipo: 'PEDIDO', itens, ilhas, usuarioId, adicional });
   await ilhaRepo.marcarEnviados(itens.map((i) => i.id), agora, tx);
   return trabalhos;
+}
+
+/**
+ * Salão: itens recém-lançados de categoria que não imprime no salão contam como enviados na hora
+ * (sem papel; fora do "a enviar"). Dentro da transação de quem chama.
+ */
+export function marcarSemPapel(tx, { pedidoId, itemIds, agora = new Date() }) {
+  return ilhaRepo.marcarSemPapel(pedidoId, itemIds, agora, tx);
 }
 
 /**

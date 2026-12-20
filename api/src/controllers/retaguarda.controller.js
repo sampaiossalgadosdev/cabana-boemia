@@ -53,9 +53,11 @@ const dicaObservacao = z
 const alcoolica = z.boolean({ error: 'Valor inválido' }).optional();
 /** Campo de observação no app (false = some; ex.: farmácia). */
 const aceitaObservacao = z.boolean({ error: 'Valor inválido' }).optional();
-const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao, alcoolica, aceitaObservacao });
+/** Salão: false = os itens da categoria vão para a cozinha sem papel (ex.: cerveja); o delivery não muda. */
+const imprimirNoSalao = z.boolean({ error: 'Valor inválido' }).optional();
+const categoriaCriarSchema = z.object({ nome: nome(60), ordem: ordem.default(0), ativo: ativo.default(true), dicaObservacao, alcoolica, aceitaObservacao, imprimirNoSalao });
 const categoriaAlterarSchema = z
-  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao })
+  .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao, imprimirNoSalao })
   .superRefine(naoVazio);
 
 /**

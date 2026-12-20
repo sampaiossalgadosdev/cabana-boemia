@@ -60,6 +60,8 @@ export function buscarItens(pedidoId, ids, tx) {
       precoUnitarioCentavos: true,
       canceladoEm: true,
       enviadoCozinhaEm: true,
+      // Foi para a cozinha num papel (ordem de produção)? O sem papel ainda muda observação e adicionais.
+      impressoes: { where: { trabalho: { tipo: 'PEDIDO' } }, select: { trabalhoId: true }, take: 1 },
       totalCentavos: true,
       recebimentoId: true,
       partes: { select: { id: true, valorCentavos: true, recebimentoId: true }, orderBy: { numero: 'asc' } },

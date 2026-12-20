@@ -483,6 +483,10 @@ model Categoria {
   /// O app mostra o campo de observação nos produtos da categoria (false = some; ex.: farmácia).
   /// Só o app do cliente: o PDV e o garçom continuam com a observação.
   aceitaObservacao Boolean @default(true)
+  /// Salão: os itens da categoria vão para a cozinha SEM papel (ex.: cerveja, refrigerante). Contam
+  /// como enviados no lançamento (não entram no "a enviar"), não saem na ordem de produção nem no
+  /// "CANCELADO". false = sem papel. O delivery não muda (ticket e ordem de produção como sempre).
+  imprimirNoSalao  Boolean @default(true)
 
   loja     Loja           @relation(fields: [lojaId], references: [id])
   ilha     IlhaImpressao? @relation(fields: [ilhaId], references: [id], onDelete: Restrict)

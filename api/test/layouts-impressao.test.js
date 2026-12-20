@@ -306,6 +306,67 @@ describe('layouts de impressão: OP, ticket, envio do salão e cancelamento na i
     assert.deepEqual(avisos.map((t) => t.ilhaId), [ilha.pastel.id]);
   });
 
+  test('salão: categoria "sem papel" (ex.: cerveja) conta como enviada no lançamento, sem OP nem CANCELADO; o delivery imprime normal', async () => {
+    const semPapel = (v) => api('PATCH', `/retaguarda/categorias/${C.categoriaId}`, { corpo: { imprimirNoSalao: v } });
+    try {
+      // Lançado antes de desligar (ainda "a enviar"): no envio vai sem papel.
+      const z = await abrir('Zé');
+      await lancar(z.id, C);
+      const r = await semPapel(false);
+      assert.equal(r.status, 200, JSON.stringify(r.corpo));
+      assert.equal(r.corpo.categoria.imprimirNoSalao, false);
+      const lista = (await api('GET', '/retaguarda/categorias')).corpo.categorias;
+      assert.equal(lista.find((c) => c.id === C.categoriaId).imprimirNoSalao, false);
+      const e0 = await enviar(z.id);
+      assert.equal(e0.status, 200);
+      assert.ok(e0.corpo.comanda.itens.every((i) => i.enviadoCozinha));
+      assert.equal((await trabalhosDo(z.id)).length, 0, 'nenhum papel');
+
+      // Lançado com a categoria desligada: já conta como enviado (fora do "a enviar" do PDV).
+      const c = await abrir('Tião');
+      const c1 = await lancar(c.id, C);
+      const cerveja = idsDe(c1, C);
+      assert.equal(c1.itens.find((i) => i.id === cerveja[0]).enviadoCozinha, true);
+      // A observação continua editável (não saiu em papel nenhum).
+      const obs = await api('PATCH', `/equipe/comandas/${c.id}/itens/observacao`, { corpo: { itemIds: cerveja, observacao: 'bem gelada' } });
+      assert.equal(obs.status, 200, JSON.stringify(obs.corpo));
+      // "Mais unidades" também nascem enviadas.
+      const q = await api('PATCH', `/equipe/comandas/${c.id}/itens/quantidade`, { corpo: { itemIds: cerveja, quantidade: 3 } });
+      assert.equal(q.status, 200, JSON.stringify(q.corpo));
+      assert.ok(q.corpo.comanda.itens.filter((i) => i.produtoId === C.id).every((i) => i.enviadoCozinha));
+      const e1 = await enviar(c.id);
+      assert.equal(e1.corpo.enviados, 0);
+      assert.equal((await trabalhosDo(c.id)).length, 0, 'só cerveja: nada impresso');
+
+      // Comida depois: o primeiro papel NÃO é "ADICIONAL" e leva só a comida.
+      await lancar(c.id, A);
+      await enviar(c.id);
+      const [op] = await trabalhosDo(c.id);
+      assert.deepEqual(resumo([op]), [['PEDIDO', ilha.pastel.id]]);
+      assert.equal(op.adicional, false);
+      assert.equal(op.itens.length, 1);
+      const [doPdv] = (await reservar()).corpo.trabalhos.filter((t) => t.pedidoId === c.id);
+      assert.deepEqual(doPdv.outrasIlhas, [], 'a cerveja não aparece no "Também tem itens em"');
+
+      // Tirar cerveja: sem "CANCELADO".
+      const q2 = await api('PATCH', `/equipe/comandas/${c.id}/itens/quantidade`, { corpo: { itemIds: idsDe(q.corpo.comanda, C), quantidade: 1 } });
+      assert.equal(q2.status, 200, JSON.stringify(q2.corpo));
+      assert.equal((await trabalhosDo(c.id)).filter((t) => t.tipo === 'CANCELAMENTO_ITEM').length, 0);
+
+      // Delivery não muda: com a OP nas ilhas sem impressora ligada, a cerveja sai na Cozinha.
+      await prisma.loja.update({ where: { id: 1 }, data: { imprimirOrdemProducao: true } });
+      const d = await pedirDelivery();
+      assert.equal(d.status, 201, JSON.stringify(d.corpo));
+      const ts = await trabalhosDo(d.corpo.pedido.id);
+      const daCozinha = ts.find((t) => t.ilhaId === ilha.cozinha.id);
+      assert.ok(daCozinha, 'OP da Cozinha no delivery');
+      const itensC = (await prisma.itemPedido.findMany({ where: { pedidoId: d.corpo.pedido.id, produtoId: C.id } })).map((i) => i.id);
+      assert.ok(daCozinha.itens.some((v) => itensC.includes(v.itemPedidoId)));
+    } finally {
+      await semPapel(true);
+    }
+  });
+
   test('enviar comanda fechada = 409 PEDIDO_ENCERRADO', async () => {
     const c = await abrir('Zé');
     await lancar(c.id, C);

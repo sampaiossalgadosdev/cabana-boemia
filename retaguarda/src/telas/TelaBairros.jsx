@@ -38,7 +38,7 @@ export function TelaBairros() {
     <>
       <div className="pagina__topo">
         <div>
-          <h1 className="pagina__titulo">Bairros e taxas</h1>
+          <h1 className="pagina__titulo">Frete por bairro/cidade</h1>
           <p className="pagina__sub">
             {tabelaDoTaaki
               ? 'A entrega da sua loja é feita pelos entregadores do Taaki: os bairros e as taxas são os da tabela do Taaki.'
@@ -47,7 +47,7 @@ export function TelaBairros() {
         </div>
         {carga.dados && !tabelaDoTaaki && (
           <button type="button" className="botao botao--primario" onClick={() => setEditando('novo')}>
-            + Adicionar bairro
+            + Adicionar bairro/cidade
           </button>
         )}
       </div>
@@ -75,6 +75,7 @@ export function TelaBairros() {
                   <tr key={b.id} className={b.ativo && b.ativoNaCidade ? undefined : 'linha--inativa'}>
                     <td className="produto-nome">
                       {b.nome}
+                      {b.outraCidade && <span className="etiqueta">Cidade</span>}
                       {!b.ativoNaCidade && <span className="etiqueta">Desativado na cidade</span>}
                     </td>
                     <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
@@ -333,7 +334,7 @@ function FormArea({ area, aoFechar, aoSalvar }) {
   return (
     <Dialogo
       aberto={Boolean(area)}
-      titulo={novo ? 'Adicionar bairro' : `Taxa de ${area?.nome ?? ''}`}
+      titulo={novo ? 'Adicionar bairro/cidade' : `Taxa de ${area?.nome ?? ''}`}
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -363,10 +364,10 @@ function FormArea({ area, aoFechar, aoSalvar }) {
                 setErros((x) => ({ ...x, bairroId: undefined }));
               }}
             >
-              <option value="">{opcoes ? (opcoes.length ? 'Escolha o bairro' : 'Todos os bairros já estão na área') : 'Carregando…'}</option>
+              <option value="">{opcoes ? (opcoes.length ? 'Escolha o bairro ou a cidade' : 'Todos os bairros já estão na área') : 'Carregando…'}</option>
               {(opcoes ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.nome}
+                  {b.outraCidade ? `${b.nome} (cidade)` : b.nome}
                 </option>
               ))}
               {opcoes && <option value={LOCAL_NOVO}>+ Outro local (digitar o nome)</option>}
@@ -507,7 +508,7 @@ function TabelaTaaki({ versao }) {
                       <tr key={b.id} className={linha.entrega ? undefined : 'linha--inativa'}>
                         <td className="produto-nome">
                           {b.nome}
-                          {b.outraCidade && <span className="etiqueta">Outra cidade</span>}
+                          {b.outraCidade && <span className="etiqueta">Cidade</span>}
                           {!b.ativoNaCidade && <span className="etiqueta">Desativado na cidade</span>}
                         </td>
                         <td className="num">
@@ -703,8 +704,9 @@ function FormTaxaTaaki({ bairro, aoFechar, aoSalvar }) {
 
 /** Ajuda da entrada de outra cidade (solução provisória até o lote de cidades). */
 const AJUDA_OUTRA_CIDADE =
-  'Entrada provisória de outra cidade: o cliente vê o nome com "(informe o bairro no complemento)" e precisa escrever o bairro de lá no ' +
-  'complemento. Na loja híbrida o pagamento é só pelo app; o frete grátis da loja não vale (a não ser com a opção da loja) e vale o desconto no frete.';
+  'Cidade vizinha com taxa fixa: no app o cliente escolhe a cidade (com a taxa) e escreve o bairro dele no campo "Bairro e complemento" ' +
+  '(no app antigo, vê o nome com "(informe o bairro no complemento)"). Na loja híbrida o pagamento para lá é só pelo app; o frete grátis da ' +
+  'loja não vale (a não ser com a opção da loja) e vale o desconto no frete.';
 
 function BairrosDaCidade({ aoMudar = async () => {} }) {
   const carga = useCarregar(() => api.plataforma.bairros.listar());
@@ -726,11 +728,11 @@ function BairrosDaCidade({ aoMudar = async () => {} }) {
     <>
       <div className="pagina__topo">
         <div>
-          <h1 className="pagina__titulo">Bairros da cidade</h1>
-          <p className="pagina__sub">Bairros usados por todas as lojas e pelos endereços dos clientes. Cada loja escolhe onde entrega (e a taxa) em Bairros e taxas. Os locais que uma loja com motoboy próprio cadastra aparecem com a etiqueta “Local de …” e só ela usa.</p>
+          <h1 className="pagina__titulo">Bairros e cidades</h1>
+          <p className="pagina__sub">Bairros de Abatiá e as cidades vizinhas atendidas (etiqueta “Cidade”), usados por todas as lojas e pelos endereços dos clientes. Cada loja escolhe onde entrega (e a taxa) em Frete por bairro/cidade. Os locais que uma loja com motoboy próprio cadastra aparecem com a etiqueta “Local de …” e só ela usa.</p>
         </div>
         <button type="button" className="botao" onClick={() => setEditando('novo')}>
-          + Novo bairro na cidade
+          + Novo bairro ou cidade
         </button>
       </div>
       <EstadoCarga carga={carga}>
@@ -753,7 +755,7 @@ function BairrosDaCidade({ aoMudar = async () => {} }) {
                   <tr key={b.id} className={b.ativo ? undefined : 'linha--inativa'}>
                     <td className="produto-nome">
                       {b.nome}
-                      {b.outraCidade && <span className="etiqueta">Outra cidade</span>}
+                      {b.outraCidade && <span className="etiqueta">Cidade</span>}
                       {b.loja && <span className="etiqueta">Local de {b.loja.nome}</span>}
                     </td>
                     <td className="num">{b.lojas}</td>
@@ -826,7 +828,7 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
   return (
     <Dialogo
       aberto={Boolean(bairro)}
-      titulo={novo ? 'Novo bairro na cidade' : 'Editar bairro'}
+      titulo={novo ? 'Novo bairro ou cidade' : 'Editar bairro ou cidade'}
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -857,7 +859,7 @@ function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
-      <Interruptor ligado={outraCidade} rotulo="Outra cidade (ex.: Ribeirão do Pinhal)" aoMudar={setOutraCidade} />
+      <Interruptor ligado={outraCidade} rotulo="É uma cidade vizinha, não um bairro de Abatiá (ex.: Ribeirão do Pinhal)" aoMudar={setOutraCidade} />
       <p className="campo__ajuda">{AJUDA_OUTRA_CIDADE}</p>
     </Dialogo>
   );

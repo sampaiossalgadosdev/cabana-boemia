@@ -68,7 +68,7 @@ function DescontoFrete() {
     <section className="cartao" style={{ marginTop: 16 }}>
       <h2 className="cartao__titulo">Desconto no frete para outra cidade</h2>
       <p className="pagina__sub">
-        Pago pelo Taaki. Só no app, só nas entradas marcadas como outra cidade (Bairros da cidade), nunca na retirada nem no PDV, e só com o
+        Pago pelo Taaki. Só no app, só nas entradas marcadas como cidade (Bairros e cidades), nunca na retirada nem no PDV, e só com o
         telefone verificado. Conta pelo telefone; pedido cancelado, recusado, expirado ou "cliente não atendeu" volta a contar.
       </p>
       <EstadoCarga carga={carga}>

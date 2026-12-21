@@ -29,7 +29,10 @@ describe('lojas novas no deploy (Top Pizza, Farmácia Teste e Parada Obrigatóri
     const { semearCatalogoImagens } = await import('../scripts/semear-catalogo-imagens.js');
     await semearCatalogoImagens({ prisma, log: () => {}, avisar: () => {} });
     // Bairros da cidade para a área de entrega da farmácia (o desativado fica de fora).
-    await prisma.bairro.createMany({ data: [{ nome: 'Centro' }, { nome: 'Vila Nova' }, { nome: 'Bairro Velho', ativo: false }] });
+    const sede = await prisma.cidade.findFirst({ where: { sede: true } });
+    await prisma.bairro.createMany({
+      data: [{ nome: 'Centro' }, { nome: 'Vila Nova' }, { nome: 'Bairro Velho', ativo: false }].map((b) => ({ ...b, cidadeId: sede.id })),
+    });
   });
 
   after(async () => {

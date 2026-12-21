@@ -175,8 +175,12 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
     centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: TAXA_AREA });
     semTabela = await criarBairro(prisma, { nome: 'Sítio Longe', taxaCentavos: 900 });
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: TAXA_TAAKI, percentualEntregador: 100 });
-    ribeirao = await criarBairro(prisma, { nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_AREA });
-    await prisma.bairro.update({ where: { id: ribeirao.id }, data: { outraCidade: true } });
+    // Outra cidade (lote das cidades): o Centro de Ribeirão do Pinhal, com a cidade ligada pela loja.
+    const cidadeRibeirao = await prisma.cidade.create({ data: { nome: 'Ribeirão do Pinhal' } });
+    const centroRibeirao = await prisma.bairro.create({ data: { nome: 'Centro', cidadeId: cidadeRibeirao.id, outraCidade: true } });
+    await prisma.areaEntrega.create({ data: { lojaId: 1, bairroId: centroRibeirao.id, taxaCentavos: TAXA_AREA } });
+    await prisma.lojaCidade.create({ data: { lojaId: 1, cidadeId: cidadeRibeirao.id } });
+    ribeirao = { id: centroRibeirao.id, nome: 'Centro · Ribeirão do Pinhal', taxaCentavos: TAXA_AREA };
     await usarTabelaTaaki(prisma, { bairroId: ribeirao.id, taxaCentavos: TAXA_TAAKI, percentualEntregador: 100 });
     await usuarios.criarAtendente({ nome: 'Ana', email: 'ana@hibrido.test', senha: 'senha-da-ana' });
     await usuarios.criarDono({ nome: 'Dono', email: 'dono@hibrido.test', senha: 'senha-do-dono' });
@@ -271,14 +275,20 @@ describe('modo HÍBRIDO e "Chamar entregador Taaki"', { skip: semBancoDeTeste },
     assert.equal(cardapio.corpo.entregadoresDisponiveis, true);
     assert.equal(cardapio.corpo.chamaTaakiSobDemanda, true);
     assert.equal(cardapio.corpo.entregadoresTaakiDisponiveis, false);
-    assert.deepEqual(cardapio.corpo.tabelaTaaki.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI], ['Ribeirão do Pinhal', TAXA_TAAKI]]);
+    assert.deepEqual(cardapio.corpo.tabelaTaaki.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI], ['Centro · Ribeirão do Pinhal', TAXA_TAAKI]]);
     const rconfig = await api('GET', '/retaguarda/config', { token: tk.dono });
     assert.equal(rconfig.corpo.config.modoEntrega, 'PROPRIO');
     assert.equal(rconfig.corpo.config.chamaTaakiSobDemanda, true);
-    // Bairros e taxas do dono: a área dele (editável) e a tabela do Taaki só para leitura.
+    // Frete do dono: o valor da loja (editável) e, em cada bairro, a taxa do Taaki (só leitura).
     const rb = await api('GET', '/retaguarda/bairros', { token: tk.dono });
     assert.equal(rb.corpo.tabelaDoTaaki, false);
-    assert.deepEqual(rb.corpo.tabelaTaakiChamada.map((b) => [b.nome, b.taxaCentavos]), [['Centro', TAXA_TAAKI], ['Ribeirão do Pinhal', TAXA_TAAKI]]);
+    assert.equal(rb.corpo.modoEntrega, 'HIBRIDO');
+    assert.equal(rb.corpo.podeCriarLocal, false, 'híbrida: só os bairros do Taaki');
+    assert.deepEqual(rb.corpo.bairros.map((b) => [b.rotulo, b.taxaCentavos, b.taxaTaakiCentavos]), [
+      ['Centro', TAXA_AREA, TAXA_TAAKI],
+      ['Sítio Longe', 900, null],
+      ['Centro · Ribeirão do Pinhal', TAXA_AREA, TAXA_TAAKI],
+    ]);
     // Outras lojas: o campo novo é false.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     assert.equal((await api('GET', '/equipe/cardapio', { token: tk.ana })).corpo.chamaTaakiSobDemanda, false);

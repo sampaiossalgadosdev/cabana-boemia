@@ -317,7 +317,7 @@ describe('login com celular: /cliente/auth/telefone/*', { skip: semBancoDeTeste 
       data: { nome: 'Carlos Google', googleId: 'g-carlos', email: 'carlos@exemplo.com', telefone: '43999990005' },
     });
     await prisma.endereco.create({
-      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: google.id, rua: 'Rua Secreta', numero: '1', bairroId: ((await prisma.bairro.findFirst({ where: { nome: 'Bairro do Teste', lojaId: null } })) ?? (await prisma.bairro.create({ data: { nome: 'Bairro do Teste' } }))).id, principal: true },
+      data: { complemento: 'Casa verde', referencia: 'Perto da igreja', clienteId: google.id, rua: 'Rua Secreta', numero: '1', bairroId: ((await prisma.bairro.findFirst({ where: { nome: 'Bairro do Teste', lojaId: null } })) ?? (await prisma.bairro.create({ data: { nome: 'Bairro do Teste', cidadeId: (await prisma.cidade.findFirst({ where: { sede: true } })).id } }))).id, principal: true },
     });
     const antes = await prisma.cliente.findMany({ where: { id: { in: [pdv.id, google.id] } }, orderBy: { id: 'asc' } });
 

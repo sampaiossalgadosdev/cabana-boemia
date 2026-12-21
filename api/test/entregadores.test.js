@@ -404,18 +404,20 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     await prisma.taxaBairroTaaki.deleteMany({ where: { bairroId: vila.id } });
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
     const slug = (await prisma.loja.findUnique({ where: { id: 1 } })).slug;
-    assert.deepEqual((await api('GET', `/publico/lojas/${slug}/bairros`)).corpo.bairros, [{ id: centro.id, nome: 'Centro', taxaCentavos: 300 }]);
-    assert.deepEqual((await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros, [{ id: centro.id, nome: 'Centro', taxaCentavos: 300 }]);
+    const sedeId = (await prisma.cidade.findFirst({ where: { sede: true } })).id;
+    const linhaCentro = { id: centro.id, nome: 'Centro', taxaCentavos: 300, bairro: 'Centro', cidadeId: sedeId, cidade: 'Abatiá' };
+    assert.deepEqual((await api('GET', `/publico/lojas/${slug}/bairros`)).corpo.bairros, [linhaCentro]);
+    assert.deepEqual((await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros, [linhaCentro]);
     const c = await novoCliente();
     const [end] = (await api('GET', `/cliente/enderecos?lojaSlug=${slug}`, { token: c.token })).corpo.enderecos;
-    assert.deepEqual(end.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 300, ativo: true });
+    assert.deepEqual(end.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 300, ativo: true, bairro: 'Centro', cidadeId: sedeId, cidade: 'Abatiá' });
     const dono = await api('GET', '/retaguarda/bairros', { token: tk.dono });
     assert.equal(dono.corpo.tabelaDoTaaki, true);
     assert.deepEqual(dono.corpo.bairros.map((b) => [b.nome, b.taxaCentavos]), [['Centro', 300]]);
     const muda = await api('PATCH', `/retaguarda/bairros/${centro.id}`, { token: tk.dono, corpo: { taxaCentavos: 100 } });
     assert.equal(muda.status, 409);
     assert.equal(muda.corpo.erro.codigo, 'TABELA_DO_TAAKI');
-    // Loja com motoboy próprio: a área dela, editável.
+    // Loja com motoboy próprio: a taxa dela, editável.
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     const proprio = await api('GET', '/retaguarda/bairros', { token: tk.dono });
     assert.equal(proprio.corpo.tabelaDoTaaki, false);
@@ -424,12 +426,15 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
 
   test('ADMIN mantém a tabela do Taaki: listar com todos os bairros, pôr, mudar a taxa e desativar; DONO = 403', async () => {
     await prisma.taxaBairroTaaki.deleteMany({});
-    const lista = (await api('GET', '/plataforma/bairros-taaki', { token: tk.admin })).corpo.bairros;
-    assert.ok(lista.every((b) => b.naTabela === false && b.taxaCentavos === null));
+    const doTaaki = (await api('GET', '/plataforma/bairros-taaki', { token: tk.admin })).corpo;
+    const lista = doTaaki.cidades.flatMap((c) => c.bairros);
+    assert.ok(lista.length > 0 && lista.every((b) => b.naTabela === false && b.taxaCentavos === null));
     assert.equal((await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { ativo: true } })).status, 400, 'primeira vez exige a taxa');
     const pos = await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { taxaCentavos: 500 } });
     assert.equal(pos.status, 200);
-    assert.deepEqual(pos.corpo.bairro, { id: vila.id, nome: 'Vila Nova', ativoNaCidade: true, naTabela: true, taxaCentavos: 500, ativo: true, taxaVigenteCentavos: 500 });
+    const { cidadeId, ...linha } = pos.corpo.bairro;
+    assert.ok(Number.isInteger(cidadeId));
+    assert.deepEqual(linha, { id: vila.id, nome: 'Vila Nova', ativoNaCidade: true, naTabela: true, taxaCentavos: 500, ativo: true, taxaVigenteCentavos: 500 });
     const off = await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { ativo: false } });
     assert.equal(off.corpo.bairro.taxaCentavos, 500);
     assert.equal(off.corpo.bairro.ativo, false);
@@ -438,51 +443,60 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     assert.equal((await api('GET', '/plataforma/bairros-taaki', { token: tk.dono })).status, 403);
   });
 
-  test('tabela do Taaki: taxa padrão da cidade + exceções; local de loja e outra cidade (sem exceção) ficam de fora', async () => {
+  test('tabela do Taaki por cidade: padrão + exceções; outra cidade só ligada pela loja; local de loja fica de fora', async () => {
     await prisma.taxaBairroTaaki.deleteMany({});
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PLATAFORMA' } });
     const slug = (await prisma.loja.findUnique({ where: { id: 1 } })).slug;
-    const local = await prisma.bairro.create({ data: { nome: 'Sítio do Dono', lojaId: 1 } });
-    const ribeirao = await prisma.bairro.create({ data: { nome: 'Ribeirão Teste', outraCidade: true } });
+    const sede = await prisma.cidade.findFirst({ where: { sede: true } });
+    const local = await prisma.bairro.create({ data: { nome: 'Sítio do Dono', lojaId: 1, cidadeId: sede.id } });
+    const cidade = (await api('POST', '/plataforma/cidades', { token: tk.admin, corpo: { nome: 'Ribeirão Teste' } })).corpo.cidade;
+    const ribeirao = (await api('POST', '/plataforma/bairros', { token: tk.admin, corpo: { nome: 'Centro', cidadeId: cidade.id } })).corpo.bairro;
+    assert.equal(ribeirao.rotulo, 'Centro · Ribeirão Teste');
     const ids = (lista) => Object.fromEntries(lista.map((b) => [b.id, b.taxaCentavos]));
     const publica = async () => ids((await api('GET', `/publico/lojas/${slug}/bairros`)).corpo.bairros);
 
     // Sem padrão e sem exceção: o Taaki não entrega em lugar nenhum.
     assert.deepEqual(await publica(), {});
 
-    // Padrão R$ 3 (cidade inteira) e a Vila Nova como exceção a R$ 5.
+    // Padrão R$ 3 na sede e a Vila Nova como exceção a R$ 5.
     assert.equal((await api('PUT', '/plataforma/bairros-taaki/padrao', { token: tk.dono, corpo: { taxaCentavos: 300 } })).status, 403);
     assert.equal((await api('PUT', '/plataforma/bairros-taaki/padrao', { token: tk.admin, corpo: { taxaCentavos: -1 } })).status, 400);
     const padrao = await api('PUT', '/plataforma/bairros-taaki/padrao', { token: tk.admin, corpo: { taxaCentavos: 300 } });
     assert.equal(padrao.status, 200, JSON.stringify(padrao.corpo));
-    assert.equal(padrao.corpo.padraoCentavos, 300);
+    assert.equal(padrao.corpo.cidades.find((c) => c.sede).padraoCentavos, 300);
     assert.equal((await api('PUT', `/plataforma/bairros-taaki/${vila.id}`, { token: tk.admin, corpo: { taxaCentavos: 500 } })).status, 200);
+    // Outra cidade com padrão próprio: só entra depois que a loja liga a cidade.
+    await api('PUT', '/plataforma/bairros-taaki/padrao', { token: tk.admin, corpo: { cidadeId: cidade.id, taxaCentavos: 2000 } });
     let lista = await publica();
     assert.equal(lista[centro.id], 300);
     assert.equal(lista[vila.id], 500);
     assert.equal(lista[local.id], undefined, 'local de loja nunca entra na tabela do Taaki');
-    assert.equal(lista[ribeirao.id], undefined, 'outra cidade só com exceção');
+    assert.equal(lista[ribeirao.id], undefined, 'outra cidade só ligada pela loja');
+    const ligou = await api('PUT', `/retaguarda/bairros/cidades/${cidade.id}`, { token: tk.dono, corpo: { ligada: true } });
+    assert.equal(ligou.status, 200, JSON.stringify(ligou.corpo));
+    lista = await publica();
+    assert.equal(lista[ribeirao.id], 2000);
     assert.deepEqual(ids((await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros), lista, 'o PDV vê o mesmo');
 
     // Endereço do cliente e o pedido com a taxa padrão.
     const c = await novoCliente();
     const [end] = (await api('GET', `/cliente/enderecos?lojaSlug=${slug}`, { token: c.token })).corpo.enderecos;
-    assert.deepEqual(end.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 300, ativo: true });
+    assert.deepEqual(end.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 300, ativo: true, bairro: 'Centro', cidadeId: sede.id, cidade: 'Abatiá' });
     const r = await pedir(c);
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
     const pedido = await prisma.pedido.findUnique({ where: { id: r.corpo.pedido.id } });
     assert.equal(pedido.taxaEntregaCentavos, 300);
     assert.equal(pedido.origemTaxaEntrega, 'TABELA_TAAKI');
+    assert.equal(pedido.bairroId, centro.id);
 
-    // Lista do ADMIN: só os bairros da cidade, com a taxa que vale.
+    // Lista do ADMIN: os bairros por cidade (sem os locais), com a taxa que vale.
     const admin = (await api('GET', '/plataforma/bairros-taaki', { token: tk.admin })).corpo;
-    assert.equal(admin.padraoCentavos, 300);
-    const doAdmin = Object.fromEntries(admin.bairros.map((b) => [b.id, b]));
+    const doAdmin = Object.fromEntries(admin.cidades.flatMap((x) => x.bairros).map((b) => [b.id, b]));
     assert.equal(doAdmin[local.id], undefined);
     assert.equal(doAdmin[centro.id].naTabela, false);
     assert.equal(doAdmin[centro.id].taxaVigenteCentavos, 300);
     assert.equal(doAdmin[vila.id].taxaVigenteCentavos, 500);
-    assert.equal(doAdmin[ribeirao.id].taxaVigenteCentavos, null);
+    assert.equal(doAdmin[ribeirao.id].taxaVigenteCentavos, 2000);
     const noLocal = await api('PUT', `/plataforma/bairros-taaki/${local.id}`, { token: tk.admin, corpo: { taxaCentavos: 100 } });
     assert.equal(noLocal.status, 422);
     assert.equal(noLocal.corpo.erro.codigo, 'BAIRRO_INVALIDO');
@@ -495,18 +509,21 @@ describe('entregadores do Taaki (Etapa 1: base)', { skip: semBancoDeTeste }, () 
     assert.equal(tirada.corpo.bairro.naTabela, false);
     assert.equal((await publica())[vila.id], 300);
 
-    // Sem padrão: só as exceções.
-    await api('PUT', `/plataforma/bairros-taaki/${ribeirao.id}`, { token: tk.admin, corpo: { taxaCentavos: 1500 } });
+    // Sem padrão na sede: só as exceções (e a outra cidade, com o padrão dela).
+    await api('PUT', `/plataforma/bairros-taaki/${centro.id}`, { token: tk.admin, corpo: { taxaCentavos: 350 } });
     await api('PUT', '/plataforma/bairros-taaki/padrao', { token: tk.admin, corpo: { taxaCentavos: null } });
     lista = await publica();
-    assert.deepEqual(lista, { [ribeirao.id]: 1500 });
+    assert.deepEqual(lista, { [centro.id]: 350, [ribeirao.id]: 2000 });
 
-    // Loja com motoboy próprio: a área dela, nada da tabela do Taaki.
+    // Loja com motoboy próprio: a taxa dela onde tem; sem ela, a do Taaki (a Vila, sem valor nenhum, fica de fora).
     await prisma.loja.update({ where: { id: 1 }, data: { modoEntrega: 'PROPRIO' } });
     lista = await publica();
     assert.equal(lista[centro.id], 500);
-    assert.equal(lista[ribeirao.id], undefined);
+    assert.equal(lista[vila.id], 700, 'a Vila tem a taxa própria da loja');
+    assert.equal(lista[ribeirao.id], 2000, 'sem taxa da loja: a do Taaki');
+    await api('PUT', `/retaguarda/bairros/cidades/${cidade.id}`, { token: tk.dono, corpo: { ligada: false } });
     await prisma.taxaBairroTaaki.deleteMany({});
+    await prisma.cidade.update({ where: { id: cidade.id }, data: { taxaTaakiPadraoCentavos: null } });
   });
 
   test('split: percentual do entregador da configuração; a taxa inteira continua sendo da plataforma', async () => {

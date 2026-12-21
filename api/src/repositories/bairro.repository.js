@@ -1,74 +1,154 @@
 import { prisma } from '../lib/prisma.js';
 
-// ───────── Bairros da cidade (ADMIN) ─────────
+// ───────── Cidades (ADMIN) ─────────
 
-const SELECT_CIDADE = {
+export const SELECT_CIDADE_CURTA = { id: true, nome: true, uf: true, sede: true, ativo: true, taxaTaakiPadraoCentavos: true };
+
+/** A sede (Abatiá): a cidade de quem não tem cidade escolhida. */
+export function sede(db = prisma) {
+  return db.cidade.findFirst({ where: { sede: true }, select: SELECT_CIDADE_CURTA });
+}
+
+export function buscarCidadeCadastro(id, db = prisma) {
+  return db.cidade.findUnique({ where: { id }, select: SELECT_CIDADE_CURTA });
+}
+
+/** Todas as cidades (a sede primeiro, depois por nome), com quantos bairros do ADMIN e lojas têm. */
+export function listarCidades(db = prisma) {
+  return db.cidade.findMany({
+    select: {
+      ...SELECT_CIDADE_CURTA,
+      _count: { select: { bairros: { where: { lojaId: null } }, lojas: true, lojasLigadas: true } },
+    },
+    orderBy: [{ sede: 'desc' }, { nome: 'asc' }],
+  });
+}
+
+export function criarCidadeCadastro(dados, db = prisma) {
+  return db.cidade.create({ data: dados, select: SELECT_CIDADE_CURTA });
+}
+
+export function atualizarCidadeCadastro(id, dados, db = prisma) {
+  return db.cidade.update({ where: { id }, data: dados, select: SELECT_CIDADE_CURTA });
+}
+
+/** Outras cidades que a loja ligou (ids). */
+export async function cidadesLigadas(lojaId, db = prisma) {
+  return (await db.lojaCidade.findMany({ where: { lojaId }, select: { cidadeId: true } })).map((c) => c.cidadeId);
+}
+
+export function ligarCidade(lojaId, cidadeId, db = prisma) {
+  return db.lojaCidade.upsert({
+    where: { lojaId_cidadeId: { lojaId, cidadeId } },
+    create: { lojaId, cidadeId },
+    update: {},
+  });
+}
+
+export function desligarCidade(lojaId, cidadeId, db = prisma) {
+  return db.lojaCidade.deleteMany({ where: { lojaId, cidadeId } });
+}
+
+// ───────── Bairros (ADMIN) ─────────
+
+const SELECT_BAIRRO_ADMIN = {
   id: true,
   nome: true,
   ativo: true,
   outraCidade: true,
   lojaId: true,
+  cidadeId: true,
+  cidade: { select: SELECT_CIDADE_CURTA },
   loja: { select: { id: true, nome: true } },
   _count: { select: { areas: true, enderecos: true } },
 };
 
-/** Todos os bairros (inclusive inativos e os locais das lojas, com `lojaId`), por nome. */
-export function listarCidade(db = prisma) {
-  return db.bairro.findMany({ select: SELECT_CIDADE, orderBy: { nome: 'asc' } });
+/** Todos os bairros (inclusive inativos e os locais das lojas, com `lojaId`), por cidade e nome. */
+export function listarBairrosAdmin(db = prisma) {
+  return db.bairro.findMany({ select: SELECT_BAIRRO_ADMIN, orderBy: [{ cidade: { sede: 'desc' } }, { cidade: { nome: 'asc' } }, { nome: 'asc' }] });
 }
 
-export function buscarCidade(id, db = prisma) {
-  return db.bairro.findUnique({ where: { id }, select: { id: true, nome: true, ativo: true, outraCidade: true, lojaId: true } });
-}
-
-export function criarCidade(dados, db = prisma) {
-  return db.bairro.create({ data: dados, select: SELECT_CIDADE });
-}
-
-export function atualizarCidade(id, dados, db = prisma) {
-  return db.bairro.update({ where: { id }, data: dados, select: SELECT_CIDADE });
-}
-
-/** Lojas que têm o bairro na área de entrega (para avisar o PDV de cada uma). */
-export async function lojasDoBairro(bairroId, db = prisma) {
-  return (await db.areaEntrega.findMany({ where: { bairroId }, select: { lojaId: true } })).map((a) => a.lojaId);
-}
-
-// ───────── Área de entrega da loja (DONO) ─────────
-
-const SELECT_AREA = {
-  bairroId: true,
-  taxaCentavos: true,
-  ativo: true,
-  bairro: { select: { nome: true, ativo: true, outraCidade: true } },
-};
-
-/** Área de entrega da loja (inclusive inativa), por nome do bairro. */
-export function listarArea(lojaId, db = prisma) {
-  return db.areaEntrega.findMany({ where: { lojaId }, select: SELECT_AREA, orderBy: { bairro: { nome: 'asc' } } });
-}
-
-/** Bairros onde a loja entrega agora: área ativa e bairro ativo na cidade. */
-export function listarAreaAtiva(lojaId, db = prisma) {
-  return db.areaEntrega.findMany({
-    where: { lojaId, ativo: true, bairro: { ativo: true } },
-    select: SELECT_AREA,
-    orderBy: { bairro: { nome: 'asc' } },
+export function buscarBairro(id, db = prisma) {
+  return db.bairro.findUnique({
+    where: { id },
+    select: { id: true, nome: true, ativo: true, outraCidade: true, lojaId: true, cidadeId: true, cidade: { select: SELECT_CIDADE_CURTA } },
   });
 }
 
-/** Linha da área (ou null): onde a loja entrega e a taxa. */
+export function criarBairroAdmin(dados, db = prisma) {
+  return db.bairro.create({ data: dados, select: SELECT_BAIRRO_ADMIN });
+}
+
+export function atualizarBairroAdmin(id, dados, db = prisma) {
+  return db.bairro.update({ where: { id }, data: dados, select: SELECT_BAIRRO_ADMIN });
+}
+
+/** Bairros do ADMIN e locais de uma loja numa cidade (para achar pelo nome ao criar um local). */
+export function listarDaCidade(cidadeId, db = prisma) {
+  return db.bairro.findMany({ where: { cidadeId }, select: { id: true, nome: true, ativo: true, lojaId: true } });
+}
+
+// ───────── O que cada loja vê ─────────
+
+/**
+ * Bairro com tudo o que a regra da entrega precisa: a cidade (sede, ativa, taxa padrão do Taaki), a
+ * exceção do Taaki e as linhas de área (taxas próprias das lojas). `areasDe`: só as de uma loja (id), todas
+ * (null) ou nenhuma (false).
+ */
+export const selectBairroCompleto = (areasDe) => ({
+  id: true,
+  nome: true,
+  ativo: true,
+  lojaId: true,
+  cidadeId: true,
+  cidade: { select: SELECT_CIDADE_CURTA },
+  taxaTaaki: { select: { taxaCentavos: true, ativo: true } },
+  ...(areasDe !== false && {
+    areas: { ...(areasDe != null && { where: { lojaId: areasDe } }), select: { lojaId: true, taxaCentavos: true, ativo: true } },
+  }),
+});
+
+/**
+ * Bairros que a loja pode atender: os do ADMIN nas cidades dadas e os locais dela (inativos inclusive;
+ * a regra decide). Por nome.
+ */
+export function candidatosDaLoja(lojaId, cidadeIds, db = prisma) {
+  return db.bairro.findMany({
+    where: { OR: [{ lojaId: null, cidadeId: { in: cidadeIds } }, { lojaId }] },
+    select: selectBairroCompleto(lojaId),
+    orderBy: { nome: 'asc' },
+  });
+}
+
+export function buscarCompleto(bairroId, lojaId, db = prisma) {
+  return db.bairro.findUnique({ where: { id: bairroId }, select: selectBairroCompleto(lojaId) });
+}
+
+/** Bairro do ADMIN na sede pelo nome (pedidos de antes do lote das cidades guardam só o nome). */
+export function buscarNaSedePorNome(nome, db = prisma) {
+  return db.bairro.findFirst({ where: { nome, lojaId: null, cidade: { sede: true } }, select: selectBairroCompleto(false) });
+}
+
+// ───────── Taxa própria da loja (AreaEntrega) ─────────
+
+/** Cria ou atualiza a taxa própria (campos ausentes não mudam; na criação a taxa é obrigatória). */
+export async function definirTaxaPropria(lojaId, bairroId, { taxaCentavos, ativo }, db = prisma) {
+  const update = {};
+  if (taxaCentavos !== undefined) update.taxaCentavos = taxaCentavos;
+  if (ativo !== undefined) update.ativo = ativo;
+  const onde = { lojaId_bairroId: { lojaId, bairroId } };
+  // O Prisma confere o `create` do upsert mesmo quando atualiza: sem a taxa (só o "ativo"), atualiza direto.
+  if (await db.areaEntrega.findUnique({ where: onde, select: { lojaId: true } })) return db.areaEntrega.update({ where: onde, data: update });
+  return db.areaEntrega.create({ data: { lojaId, bairroId, taxaCentavos, ativo: ativo ?? true } });
+}
+
 export function buscarArea(lojaId, bairroId, db = prisma) {
-  return db.areaEntrega.findUnique({ where: { lojaId_bairroId: { lojaId, bairroId } }, select: SELECT_AREA });
+  return db.areaEntrega.findUnique({ where: { lojaId_bairroId: { lojaId, bairroId } }, select: { taxaCentavos: true, ativo: true } });
 }
 
-export function criarArea(lojaId, { bairroId, taxaCentavos, ativo = true }, db = prisma) {
-  return db.areaEntrega.create({ data: { lojaId, bairroId, taxaCentavos, ativo }, select: SELECT_AREA });
-}
-
-/** De bairro fora da área = P2025 (não encontrado). */
-export function atualizarArea(lojaId, bairroId, dados, db = prisma) {
-  return db.areaEntrega.update({ where: { lojaId_bairroId: { lojaId, bairroId } }, data: dados, select: SELECT_AREA });
+/** Volta ao valor do Taaki (apaga a taxa própria). Sem linha = nada. */
+export function apagarTaxaPropria(lojaId, bairroId, db = prisma) {
+  return db.areaEntrega.deleteMany({ where: { lojaId, bairroId } });
 }
 
 // ───────── Taxa por turno (DONO) ─────────
@@ -78,12 +158,7 @@ export function taxasDoTurno(turnoId, db = prisma) {
   return db.taxaTurno.findMany({ where: { turnoId }, select: { bairroId: true, taxaCentavos: true } });
 }
 
-/** Taxa do bairro no turno (ou null = vale a da área). */
-export function buscarTaxaTurno(turnoId, bairroId, db = prisma) {
-  return db.taxaTurno.findUnique({ where: { turnoId_bairroId: { turnoId, bairroId } }, select: { taxaCentavos: true } });
-}
-
-/** Todas as taxas por turno da loja (tela "Bairros e taxas"). */
+/** Todas as taxas por turno da loja (tela "Frete por bairro/cidade"). */
 export function listarTaxasTurnoDaLoja(lojaId, db = prisma) {
   return db.taxaTurno.findMany({ where: { lojaId }, select: { turnoId: true, bairroId: true, taxaCentavos: true } });
 }
@@ -98,46 +173,20 @@ export async function substituirTaxasDoTurno(lojaId, turnoId, taxas, db = prisma
 
 // ───────── Tabela de bairros do Taaki (ADMIN) ─────────
 
-const SELECT_TAAKI = { bairroId: true, taxaCentavos: true, ativo: true, bairro: { select: { nome: true, ativo: true, outraCidade: true } } };
-
 export function buscarTaaki(bairroId, db = prisma) {
-  return db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: SELECT_TAAKI });
+  return db.taxaBairroTaaki.findUnique({ where: { bairroId }, select: { bairroId: true, taxaCentavos: true, ativo: true } });
 }
 
-/** Bairro com a exceção da tabela do Taaki (ou null), para `taxaTaakiDoBairro`. */
-const SELECT_COM_TAAKI = {
-  id: true,
-  nome: true,
-  ativo: true,
-  outraCidade: true,
-  lojaId: true,
-  taxaTaaki: { select: { taxaCentavos: true, ativo: true } },
-};
-
-export function buscarComTaaki(bairroId, db = prisma) {
-  return db.bairro.findUnique({ where: { id: bairroId }, select: SELECT_COM_TAAKI });
+/** Bairros do ADMIN (sem os locais das lojas) com a cidade e a exceção do Taaki, por cidade e nome. */
+export function listarComTaaki(db = prisma) {
+  return db.bairro.findMany({
+    where: { lojaId: null },
+    select: selectBairroCompleto(false),
+    orderBy: [{ cidade: { sede: 'desc' } }, { cidade: { nome: 'asc' } }, { nome: 'asc' }],
+  });
 }
 
-/** Bairro DA CIDADE pelo nome (o pedido guarda só o nome), com a exceção do Taaki. */
-export function buscarCidadePorNomeComTaaki(nome, db = prisma) {
-  return db.bairro.findFirst({ where: { nome, lojaId: null }, select: SELECT_COM_TAAKI });
-}
-
-/** Todos os bairros DA CIDADE (sem os locais das lojas) com a exceção do Taaki (ou null), por nome. */
-export function listarCidadeComTaaki(db = prisma) {
-  return db.bairro.findMany({ where: { lojaId: null }, select: SELECT_COM_TAAKI, orderBy: { nome: 'asc' } });
-}
-
-/** Taxa padrão da tabela do Taaki (centavos) ou null. */
-export async function taxaTaakiPadrao(db = prisma) {
-  return (await db.configuracaoPlataforma.findUnique({ where: { id: 1 }, select: { taxaTaakiPadraoCentavos: true } }))?.taxaTaakiPadraoCentavos ?? null;
-}
-
-export function gravarTaxaTaakiPadrao(taxaCentavos, db = prisma) {
-  return db.configuracaoPlataforma.update({ where: { id: 1 }, data: { taxaTaakiPadraoCentavos: taxaCentavos } });
-}
-
-/** Tira a exceção (o bairro volta à taxa padrão). Sem exceção = nada. */
+/** Tira a exceção (o bairro volta à taxa padrão da cidade). Sem exceção = nada. */
 export function removerTaaki(bairroId, db = prisma) {
   return db.taxaBairroTaaki.deleteMany({ where: { bairroId } });
 }

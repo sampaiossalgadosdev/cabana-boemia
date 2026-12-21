@@ -318,7 +318,8 @@ describe('cliente do site: login Google, perfil e endereços', { skip: semBancoD
     assert.equal(a.corpo.endereco.principal, true);
     assert.equal(a.corpo.endereco.complemento, 'Casa 2');
     assert.equal(a.corpo.endereco.referencia, 'Perto da praça');
-    assert.deepEqual(a.corpo.endereco.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true });
+    const sedeId = (await prisma.cidade.findFirst({ where: { sede: true } })).id;
+    assert.deepEqual(a.corpo.endereco.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true, bairro: 'Centro', cidadeId: sedeId, cidade: 'Abatiá' });
 
     const b = await api('POST', '/cliente/enderecos', { token, corpo: endereco({ numero: '7', bairroId: vilaNova.id }) });
     assert.equal(b.corpo.endereco.principal, false);
@@ -373,12 +374,13 @@ describe('cliente do site: login Google, perfil e endereços', { skip: semBancoD
     const { token } = await novoCliente();
     const r = await api('POST', '/cliente/enderecos', { token, corpo: endereco({ bairroId: foraDaArea.id }) });
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
-    assert.deepEqual(r.corpo.endereco.bairro, { id: foraDaArea.id, nome: 'Longe', taxaCentavos: null, ativo: false });
+    const sedeId = (await prisma.cidade.findFirst({ where: { sede: true } })).id;
+    assert.deepEqual(r.corpo.endereco.bairro, { id: foraDaArea.id, nome: 'Longe', taxaCentavos: null, ativo: false, bairro: 'Longe', cidadeId: sedeId, cidade: 'Abatiá' });
     const lista = (await api('GET', '/cliente/enderecos', { token })).corpo.enderecos;
     assert.equal(lista.find((e) => e.id === r.corpo.endereco.id).bairro.ativo, false);
     // Bairro da área: a taxa da loja, como sempre.
     const centroEnd = await api('POST', '/cliente/enderecos', { token, corpo: endereco() });
-    assert.deepEqual(centroEnd.corpo.endereco.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true });
+    assert.deepEqual(centroEnd.corpo.endereco.bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true, bairro: 'Centro', cidadeId: sedeId, cidade: 'Abatiá' });
   });
 
   test('endereço sem rua, número ou bairro responde 400', async () => {

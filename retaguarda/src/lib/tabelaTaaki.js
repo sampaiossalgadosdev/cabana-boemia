@@ -1,7 +1,8 @@
 /**
- * Tabela de bairros do Taaki (tela do ADMIN): a taxa PADRÃO da cidade vale em todo bairro da cidade,
- * menos onde há EXCEÇÃO (ex.: Vila Rural R$ 5; exceção desligada = o Taaki não entrega lá). Entrada
- * de outra cidade só com exceção. A taxa que vale vem pronta da API (`taxaVigenteCentavos`).
+ * Tabela de bairros do Taaki (tela do ADMIN, por cidade): a taxa PADRÃO de cada cidade vale em todo
+ * bairro dela, menos onde há EXCEÇÃO (ex.: Vila Rural R$ 5; exceção desligada = o Taaki não entrega
+ * lá). É também o valor padrão de toda loja (até o dono mudar). A taxa que vale vem pronta da API
+ * (`taxaVigenteCentavos`).
  */
 import { formatarReais } from './dinheiro.js';
 

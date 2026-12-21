@@ -34,7 +34,7 @@ import { Campo, Opcao, TextoErro, Titulo } from './formulario.js';
 import { FormEndereco } from './FormEndereco.js';
 import { MapaPino, temMapa } from './MapaPino.js';
 import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
-import { avisoSemFormas, formasSemPrevia, freteGratisNoEndereco, nomeDoLugar, resumoComDescontoFrete, separarCidades } from '../logica/outraCidade.js';
+import { agruparPorCidade, avisoSemFormas, formasSemPrevia, freteGratisNoEndereco, nomeDoLugar, resumoComDescontoFrete } from '../logica/outraCidade.js';
 
 /**
  * Depois do login e do telefone (como Finalizacao.jsx do site): endereço
@@ -225,7 +225,7 @@ export function Finalizacao({ onEditarTelefone }) {
         )}
       <FormEndereco
         bairros={bairros}
-        titulo={`Endereço de entrega (${nomeLoja} entrega nestes ${separarCidades(bairros).outras.length ? 'bairros e cidades' : 'bairros'})`}
+        titulo={`Endereço de entrega (${nomeLoja} entrega nestes ${agruparPorCidade(bairros).length > 1 ? 'bairros e cidades' : 'bairros'})`}
         onCancelar={enderecos.length ? () => setModoEndereco(enderecoInicialNaLoja(enderecos, bairros) ? null : 'escolher') : null}
         onSalvo={(novo) => {
           setEnderecos((lista) => [novo, ...lista.map((e) => (novo.principal ? { ...e, principal: false } : e))]);

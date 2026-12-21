@@ -67,7 +67,7 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
     assert.equal((await api('GET', '/publico/config')).corpo.nome, 'Cabana Boemia');
   });
 
-  test('bairros da cidade: só o ADMIN cadastra; cada loja escolhe os seus com a própria taxa', async () => {
+  test('bairros da cidade: só o ADMIN cadastra; cada loja define a própria taxa (sem taxa nem a do Taaki, não entrega lá)', async () => {
     assert.equal((await api('POST', '/plataforma/bairros', { corpo: { nome: 'Centro' }, token: tk.outra })).status, 403);
     const centro = await api('POST', '/plataforma/bairros', { corpo: { nome: 'Centro' }, token: tk.admin });
     assert.equal(centro.status, 201);
@@ -75,10 +75,10 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
     const jardim = await api('POST', '/plataforma/bairros', { corpo: { nome: 'Jardim' }, token: tk.admin });
     bairro.centro = centro.corpo.bairro.id;
     bairro.jardim = jardim.corpo.bairro.id;
-    // O mesmo bairro, uma taxa em cada loja; a Cabana também entrega no Jardim, a outra não.
-    assert.equal((await api('POST', '/retaguarda/bairros', { corpo: { bairroId: bairro.centro, taxaCentavos: 300 }, token: tk.outra })).status, 201);
-    assert.equal((await api('POST', '/retaguarda/bairros', { corpo: { bairroId: bairro.centro, taxaCentavos: 500 }, token: tk.cabana })).status, 201);
-    assert.equal((await api('POST', '/retaguarda/bairros', { corpo: { bairroId: bairro.jardim, taxaCentavos: 800 }, token: tk.cabana })).status, 201);
+    // O mesmo bairro, uma taxa em cada loja; a Cabana também entrega no Jardim, a outra não (sem valor).
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${bairro.centro}`, { corpo: { taxaCentavos: 300 }, token: tk.outra })).status, 200);
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${bairro.centro}`, { corpo: { taxaCentavos: 500 }, token: tk.cabana })).status, 200);
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${bairro.jardim}`, { corpo: { taxaCentavos: 800 }, token: tk.cabana })).status, 200);
     const lista = (await api('GET', '/plataforma/bairros', { token: tk.admin })).corpo.bairros;
     assert.deepEqual(lista.map((b) => [b.nome, b.lojas]), [['Centro', 2], ['Jardim', 1]]);
   });
@@ -95,7 +95,8 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
     const cats = (await api('GET', '/retaguarda/categorias', { token: tk.outra })).corpo.categorias;
     assert.deepEqual(cats.map((c) => c.nome), ['Lanches']);
     assert.equal((await api('GET', '/retaguarda/produtos', { token: tk.outra })).corpo.produtos.length, 0);
-    assert.deepEqual((await api('GET', '/retaguarda/bairros', { token: tk.outra })).corpo.bairros.map((b) => b.taxaCentavos), [300]);
+    // Os bairros da cidade aparecem todos: o Centro com a taxa dela; o Jardim sem valor (não entrega lá).
+    assert.deepEqual((await api('GET', '/retaguarda/bairros', { token: tk.outra })).corpo.bairros.map((b) => [b.nome, b.taxaCentavos]), [['Centro', 300], ['Jardim', null]]);
     assert.equal((await api('GET', '/retaguarda/config', { token: tk.outra })).corpo.config.nomeRestaurante, 'Lanchonete Teste');
     assert.equal((await api('GET', '/retaguarda/config', { token: tk.cabana })).corpo.config.nomeRestaurante, 'Cabana Boemia');
     const equipe = (await api('GET', '/usuarios', { token: tk.outra })).corpo.usuarios.map((u) => u.email).sort();
@@ -190,9 +191,11 @@ describe('multi-loja: Cabana é a loja 1 e as lojas não se misturam', { skip: s
     assert.equal(await prisma.pedido.count({ where: { clienteId: cliente.id, id: { not: daCabana.id } } }), 0);
     // Na lista do PDV da outra loja o endereço aparece como "não entregamos"; na Cabana, com a taxa dela.
     const naOutra = (await api('GET', '/equipe/clientes?busca=Jardim', { token: tk.anaOutra })).corpo.clientes[0];
-    assert.deepEqual(naOutra.enderecos[0].bairro, { id: bairro.jardim, nome: 'Jardim', taxaCentavos: null, ativo: false });
+    const sedeId = (await prisma.cidade.findFirst({ where: { sede: true } })).id;
+    const daSede = { bairro: 'Jardim', cidadeId: sedeId, cidade: 'Abatiá' };
+    assert.deepEqual(naOutra.enderecos[0].bairro, { id: bairro.jardim, nome: 'Jardim', taxaCentavos: null, ativo: false, ...daSede });
     const naCabana = (await api('GET', '/equipe/clientes?busca=Jardim', { token: tk.cabana })).corpo.clientes[0];
-    assert.deepEqual(naCabana.enderecos[0].bairro, { id: bairro.jardim, nome: 'Jardim', taxaCentavos: 800, ativo: true });
+    assert.deepEqual(naCabana.enderecos[0].bairro, { id: bairro.jardim, nome: 'Jardim', taxaCentavos: 800, ativo: true, ...daSede });
     // Bairro desativado NA CIDADE: nenhuma loja entrega (some do site).
     await api('PATCH', `/plataforma/bairros/${bairro.jardim}`, { corpo: { ativo: false }, token: tk.admin });
     assert.deepEqual((await api('GET', '/publico/bairros')).corpo.bairros.map((b) => b.nome), ['Centro']);

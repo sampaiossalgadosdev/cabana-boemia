@@ -1,74 +1,62 @@
 /**
- * Outra cidade no app (regras puras, sem React Native; testadas em test/outra-cidade.test.js).
+ * Cidades no app (regras puras, sem React Native; testadas em test/outra-cidade.test.js).
  *
- * No banco a cidade vizinha (ex.: "Ribeirão do Pinhal") é uma entrada da lista de bairros marcada
- * como outra cidade, com taxa fixa. Para o cliente ela aparece como CIDADE: ele escolhe "Abatiá"
- * (e depois o bairro) ou a outra cidade (e escreve o bairro dele no campo "Bairro e complemento").
- *
- * A API nova manda `outraCidade: true` e `cidade` (o nome limpo) só nessas entradas; a antiga manda só
- * o nome com "(informe o bairro no complemento)". As duas funcionam aqui.
+ * Lote das cidades (2026-12-20): a API manda em cada bairro a cidade (`cidadeId`, `cidade`), o
+ * nome curto (`bairro`) e, fora da cidade da loja (ou da sede, sem loja), `outraCidade: true`. O
+ * `nome` já vem pronto para mostrar ("Centro · Ribeirão do Pinhal"). No endereço o cliente escolhe a
+ * cidade (com a faixa das taxas) e depois o bairro dela.
  */
-import {
-  COMPLEMENTO_MIN_OUTRA_CIDADE,
-  SUFIXO_OUTRA_CIDADE,
-  formasPorEndereco,
-  freteGratisValeNoBairro,
-} from '@restaurante/shared/outraCidade';
+import { faixaDeTaxas } from '@restaurante/shared/cidades';
+import { formasPorEndereco, freteGratisValeNoBairro } from '@restaurante/shared/outraCidade';
 import { formatarPreco } from './dinheiro.js';
 
-/** A cidade da lista de bairros (a que não é "outra cidade"). */
-export const CIDADE_DA_LISTA = 'Abatiá';
-
-/** Valor do seletor de cidade para os bairros da lista. */
-export const CIDADE_LISTA = 'lista';
-
-/** Nome da cidade de uma entrada de outra cidade; null = bairro da cidade da lista. */
+/** Nome da cidade quando o bairro é de outra cidade (que não a da loja); null = mesma cidade. */
 export function cidadeDoBairro(b) {
-  if (!b) return null;
-  if (typeof b.cidade === 'string' && b.cidade.trim()) return b.cidade.trim();
-  const nome = String(b.nome ?? '');
-  if (nome.endsWith(SUFIXO_OUTRA_CIDADE)) return nome.slice(0, -SUFIXO_OUTRA_CIDADE.length).trim();
-  return b.outraCidade ? nome : null;
+  if (!b?.outraCidade) return null;
+  return (typeof b.cidade === 'string' && b.cidade.trim()) || b.nome || null;
 }
 
-/** A entrada é de outra cidade? */
-export const ehOutraCidade = (b) => cidadeDoBairro(b) != null;
+/** O bairro é de outra cidade (que não a da loja)? */
+export const ehOutraCidade = (b) => Boolean(b?.outraCidade);
 
-/** Nome para mostrar: a cidade (sem a instrução do app antigo) ou o bairro. */
-export const nomeDoLugar = (b) => cidadeDoBairro(b) ?? b?.nome ?? '';
+/** Nome para mostrar (a API já manda com a cidade fora da sede). */
+export const nomeDoLugar = (b) => b?.nome ?? '';
 
-/** Bairros da cidade da lista e as outras cidades, cada grupo na ordem que veio. */
-export function separarCidades(bairros) {
-  const lista = [];
-  const outras = [];
-  for (const b of bairros ?? []) (ehOutraCidade(b) ? outras : lista).push(b);
-  return { lista, outras };
-}
-
-/** Cidade marcada no formulário pelo bairro escolhido: `CIDADE_LISTA` ou o id da outra cidade. */
-export function cidadeDoFormulario(bairros, bairroId) {
-  const b = (bairros ?? []).find((x) => x.id === bairroId);
-  return b && ehOutraCidade(b) ? b.id : CIDADE_LISTA;
-}
-
-/** Texto do campo do complemento quando o endereço é de outra cidade. */
-export const ROTULO_BAIRRO_E_COMPLEMENTO = 'Bairro e complemento';
-export const PLACEHOLDER_BAIRRO_E_COMPLEMENTO = 'Ex.: Vila Nova, casa verde';
-export const ajudaDoComplemento = (cidade) => `Escreva o seu bairro em ${cidade} e um complemento (ex.: casa verde).`;
+/** Nome curto do bairro (sem a cidade), para a lista dentro da cidade escolhida. */
+export const nomeDoBairro = (b) => b?.bairro ?? b?.nome ?? '';
 
 /**
- * Erro do campo do complemento na outra cidade (o bairro real vai nele: pelo menos 4 letras, a mesma
- * regra da API). `{}` = tudo certo.
+ * Bairros agrupados por cidade, na ordem que vieram (a API manda a cidade da loja primeiro):
+ * `[{ cidadeId, cidade, bairros, faixa }]` (`faixa` = a menor e a maior taxa, ou null sem taxas).
+ * Bairro sem cidade (API antiga) fica num grupo só.
  */
-export function errosDaOutraCidade(dados, bairro) {
-  const cidade = cidadeDoBairro(bairro);
-  if (!cidade) return {};
-  if (String(dados?.complemento ?? '').trim().length >= COMPLEMENTO_MIN_OUTRA_CIDADE) return {};
-  return { complemento: `Escreva o seu bairro em ${cidade} (pelo menos ${COMPLEMENTO_MIN_OUTRA_CIDADE} letras)` };
+export function agruparPorCidade(bairros) {
+  const grupos = [];
+  for (const b of bairros ?? []) {
+    const id = b.cidadeId ?? null;
+    let g = grupos.find((x) => x.cidadeId === id);
+    if (!g) grupos.push((g = { cidadeId: id, cidade: b.cidade ?? null, bairros: [] }));
+    g.bairros.push(b);
+  }
+  return grupos.map((g) => ({ ...g, faixa: faixaDeTaxas(g.bairros.map((b) => b.taxaCentavos)) }));
 }
 
-/** Detalhe da opção do seletor: "Entrega R$ 20,00" (sem taxa conhecida: nada). */
+/** Detalhe da cidade no seletor: "Entrega R$ 20,00", "Entrega de R$ 20,00 a R$ 25,00" ou o próximo passo. */
+export function detalheDaCidade(grupo) {
+  const f = grupo?.faixa;
+  if (!f) return 'Escolha o bairro em seguida';
+  if (f.minimoCentavos === f.maximoCentavos) return `Entrega ${formatarPreco(f.minimoCentavos)}`;
+  return `Entrega de ${formatarPreco(f.minimoCentavos)} a ${formatarPreco(f.maximoCentavos)}`;
+}
+
+/** Detalhe do bairro: "Entrega R$ 20,00" (sem taxa conhecida: nada). */
 export const detalheDaTaxa = (b) => (Number.isInteger(b?.taxaCentavos) ? `Entrega ${formatarPreco(b.taxaCentavos)}` : undefined);
+
+/** Cidade marcada no formulário pelo bairro escolhido (o id da cidade dele), ou null. */
+export function cidadeDoFormulario(bairros, bairroId) {
+  const b = (bairros ?? []).find((x) => x.id === bairroId);
+  return b ? (b.cidadeId ?? null) : null;
+}
 
 /**
  * O frete grátis da loja vale no endereço? Na outra cidade, só com a opção da loja (a mesma regra da

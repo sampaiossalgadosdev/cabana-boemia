@@ -72,11 +72,12 @@ export function criarRetaguardaRoutes({ relogio, mapas, conexaoMp } = {}) {
   r.get('/turnos/:id/exclusao', assincrono(c.previaExclusaoTurno));
   r.delete('/turnos/:id', assincrono(c.excluirTurno));
 
-  // Área de entrega da loja (bairros da lista da cidade + taxa); `:id` = id do bairro.
+  // Frete da loja: todos os bairros das cidades dela, com a taxa da loja ou a do Taaki; `:id` = id do
+  // bairro. POST = "Outro local" (motoboy próprio). Outras cidades: liga/desliga (`:id` = id da cidade).
   r.get('/bairros', assincrono(c.listarBairros));
-  r.get('/bairros/cidade', assincrono(c.bairrosDaCidade));
   r.post('/bairros', assincrono(c.criarBairro));
   r.patch('/bairros/:id', assincrono(c.alterarBairro));
+  r.put('/bairros/cidades/:id', assincrono(c.ligarCidade));
   // Taxas da área num turno (`:id` = id do turno).
   r.put('/bairros/turnos/:id', assincrono(c.taxasDoTurno));
 

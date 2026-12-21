@@ -3,7 +3,6 @@ import { ErroHttp } from '../lib/erros.js';
 import * as enderecoRepo from '../repositories/endereco.repository.js';
 import { bairroParaLoja, vistaDaLoja } from './bairro.service.js';
 import { dentroDoRaio, mapasPadrao } from './mapa.service.js';
-import { nomeParaCliente, problemaNoComplemento } from '@restaurante/shared/outraCidade';
 
 export const ENDERECOS_MAX = 10;
 
@@ -12,24 +11,15 @@ const naoEncontrado = () =>
 
 /**
  * O endereço é do cliente (cadastro único entre lojas) e aponta para um bairro
- * da CIDADE: vale para qualquer loja. Só recusa bairro inexistente ou desativado
- * na cidade; se a loja entrega lá, é conferido no pedido (BAIRRO_FORA_DA_AREA).
+ * de uma CIDADE: vale para qualquer loja. Só recusa bairro inexistente ou desativado
+ * (ou na cidade desativada); se a loja entrega lá, é conferido no pedido (BAIRRO_FORA_DA_AREA).
  */
 export async function garantirBairroAtivo(bairroId, db) {
   const bairro = await enderecoRepo.buscarBairro(bairroId, db);
-  if (!bairro || !bairro.ativo) {
+  if (!bairro || !bairro.ativo || bairro.cidade?.ativo === false) {
     throw new ErroHttp(422, 'Bairro não encontrado', { codigo: 'BAIRRO_INVALIDO' });
   }
   return bairro;
-}
-
-/**
- * Entrada de outra cidade (app e site): o bairro real vai no complemento; curto demais = 400 no
- * campo ("Informe o bairro de <cidade> no complemento").
- */
-function conferirComplemento(bairro, complemento) {
-  const mensagem = problemaNoComplemento(bairro, complemento);
-  if (mensagem) throw new ErroHttp(400, mensagem, { codigo: 'VALIDACAO', detalhes: [{ campo: 'complemento', mensagem }] });
 }
 
 /**
@@ -63,12 +53,8 @@ const mudouOLugar = (antes, depois) =>
  */
 export const enderecoParaLoja = (e, lojaId, vista) => ({ ...e, bairro: bairroParaLoja(e.bairro, lojaId, vista) });
 
-/** O endereço como o cliente vê (app e site): a entrada de outra cidade com a instrução no nome. */
-const paraCliente = (e, lojaId, vista) => {
-  const v = enderecoParaLoja(e, lojaId, vista);
-  // App novo: a marca e o nome limpo da cidade (aditivo; só na entrada de outra cidade).
-  return e.bairro?.outraCidade ? { ...v, bairro: { ...v.bairro, nome: nomeParaCliente(e.bairro), outraCidade: true, cidade: e.bairro.nome } } : v;
-};
+/** O endereço como o cliente vê (app e site): o bairro com a cidade (`bairroParaLoja`). */
+const paraCliente = enderecoParaLoja;
 
 export async function listar(clienteId, { lojaId, agora } = {}) {
   const modo = await vistaDaLoja(lojaId, agora);
@@ -82,7 +68,7 @@ export async function listar(clienteId, { lojaId, agora } = {}) {
 export async function criar(clienteId, { principal, latitude, longitude, ...dados }, { lojaId = null, agora } = {}) {
   const pin = pinoDoCorpo({ latitude, longitude });
   const endereco = await prisma.$transaction(async (tx) => {
-    conferirComplemento(await garantirBairroAtivo(dados.bairroId, tx), dados.complemento);
+    await garantirBairroAtivo(dados.bairroId, tx);
     const total = await enderecoRepo.contarDoCliente(clienteId, tx);
     if (total >= ENDERECOS_MAX) {
       throw new ErroHttp(409, `Limite de ${ENDERECOS_MAX} endereços. Apague um para cadastrar outro.`, {
@@ -106,7 +92,7 @@ export async function atualizar(clienteId, id, { principal, latitude, longitude,
   const endereco = await prisma.$transaction(async (tx) => {
     const antes = await enderecoRepo.buscarDoCliente(clienteId, id, tx);
     if (!antes) throw naoEncontrado();
-    conferirComplemento(await garantirBairroAtivo(dados.bairroId, tx), dados.complemento);
+    await garantirBairroAtivo(dados.bairroId, tx);
     if (pin === undefined && mudouOLugar(antes, dados)) pin = null;
     if (principal === true) await enderecoRepo.desmarcarPrincipais(clienteId, id, tx);
     const base = { ...dados, ...camposDoPino(pin) };

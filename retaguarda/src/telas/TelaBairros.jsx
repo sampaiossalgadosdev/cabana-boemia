@@ -5,145 +5,255 @@ import { errosPorCampo } from '../lib/formatar.js';
 import { ordenarTurnos } from '../lib/turnos.js';
 import { corpoDoInterruptor, interruptorHabilitado, linhaDaTabela, textoDoPadrao } from '../lib/tabelaTaaki.js';
 import { formularioDoTurno, mudouOTurno, resumoPorTurno, taxasParaApi, textoPadrao, todosCom } from '../lib/taxaTurno.js';
+import {
+  ETIQUETA_DA_ORIGEM,
+  ajudaDoValor,
+  diferencaNoHibrido,
+  origemDaLinha,
+  porCidade,
+  semValor,
+  textoDaDiferenca,
+  textoDaTaxa,
+} from '../lib/freteLoja.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, Interruptor, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 
+const SUBTITULO = {
+  PROPRIO:
+    'A loja entrega em todos os bairros da cidade dela e das cidades que você ligar. O valor de cada bairro já vem com o padrão do Taaki e você pode mudar. Vale para pedidos novos.',
+  HIBRIDO:
+    'A loja entrega em todos os bairros da cidade dela e das cidades que você ligar. O cliente paga o valor da loja (já vem com o padrão do Taaki e você pode mudar). Quando a loja chama o entregador do Taaki, deve a taxa do Taaki no acerto semanal (tabela no fim da página).',
+  PLATAFORMA: 'A entrega da sua loja é feita pelos entregadores do Taaki: as taxas são as do Taaki e só o Taaki muda os valores.',
+};
+
 /**
- * Bairros e taxas. Os bairros são da lista da cidade (cadastrada pelo ADMIN);
- * aqui o dono escolhe onde a loja entrega e por quanto. Desativar tira o bairro
- * do site e do PDV desta loja. A lista da cidade o ADMIN edita na plataforma
- * (TelaBairrosCidade).
+ * Frete por bairro/cidade (dono). A loja entrega em todos os bairros da cidade dela e das cidades que
+ * ligar; a taxa é a da loja ou, sem ela, a do Taaki. Motoboy próprio também cadastra locais (sítios).
  */
 export function TelaBairros() {
   // Os turnos vêm junto: a taxa de cada bairro pode mudar por turno (ex.: grátis no almoço).
   const carga = useCarregar(async () => {
-    const [bairros, { turnos }] = await Promise.all([api.bairros.listar(), api.turnos.listar()]);
-    return { ...bairros, turnos: ordenarTurnos(turnos) };
+    const [tela, { turnos }] = await Promise.all([api.bairros.listar(), api.turnos.listar()]);
+    return { ...tela, turnos: ordenarTurnos(turnos) };
   });
-  const [editando, setEditando] = useState(null); // área | 'novo'
+  const [editando, setEditando] = useState(null); // linha do bairro
+  const [novoLocal, setNovoLocal] = useState(false);
   const avisar = useAvisar();
 
-  async function alternar(b, ativo) {
+  async function chamar(fn, mensagem) {
     try {
-      await api.bairros.alterar(b.id, { ativo });
-      avisar(ativo ? `${b.nome} ativado.` : `${b.nome} desativado: não aparece mais no site.`);
+      await fn();
+      if (mensagem) avisar(mensagem);
     } catch (err) {
       avisar(err.message, 'erro');
     }
     await carga.recarregar();
   }
 
-  const tabelaDoTaaki = carga.dados?.tabelaDoTaaki === true;
+  const recarregarCom = async (mensagem) => {
+    setEditando(null);
+    setNovoLocal(false);
+    avisar(mensagem);
+    await carga.recarregar();
+  };
 
   return (
     <>
       <div className="pagina__topo">
         <div>
           <h1 className="pagina__titulo">Frete por bairro/cidade</h1>
-          <p className="pagina__sub">
-            {tabelaDoTaaki
-              ? 'A entrega da sua loja é feita pelos entregadores do Taaki: os bairros e as taxas são os da tabela do Taaki.'
-              : 'Onde a loja entrega. A taxa vale para pedidos novos; pedidos já feitos guardam a taxa da época.'}
-          </p>
+          <p className="pagina__sub">{SUBTITULO[carga.dados?.modoEntrega] ?? SUBTITULO.PROPRIO}</p>
         </div>
-        {carga.dados && !tabelaDoTaaki && (
-          <button type="button" className="botao botao--primario" onClick={() => setEditando('novo')}>
-            + Adicionar bairro/cidade
+        {carga.dados?.podeCriarLocal && (
+          <button type="button" className="botao botao--primario" onClick={() => setNovoLocal(true)}>
+            + Outro local
           </button>
         )}
       </div>
       <EstadoCarga carga={carga}>
-        {({ bairros, tabelaDoTaaki: doTaaki, tabelaTaakiChamada, turnos }) =>
-          doTaaki ? (
-            <TabelaDoTaakiDaLoja bairros={bairros} />
-          ) : (
-          <>
-          <section className="cartao tabela-rolagem">
-            <table className="tabela">
-              <thead>
-                <tr>
-                  <th>Bairro</th>
-                  <th className="num">Taxa de entrega</th>
-                  {turnos.length > 0 && <th>Por turno</th>}
-                  <th>Ativo</th>
-                  <th className="fim">
-                    <span className="visualmente-oculto">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {bairros.map((b) => (
-                  <tr key={b.id} className={b.ativo && b.ativoNaCidade ? undefined : 'linha--inativa'}>
-                    <td className="produto-nome">
-                      {b.nome}
-                      {b.outraCidade && <span className="etiqueta">Cidade</span>}
-                      {!b.ativoNaCidade && <span className="etiqueta">Desativado na cidade</span>}
-                    </td>
-                    <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
-                    {turnos.length > 0 && (
-                      <td>
-                        {resumoPorTurno(b, turnos).map((t) => (
-                          <span key={t} className="etiqueta">
-                            {t}
-                          </span>
-                        ))}
-                        {!resumoPorTurno(b, turnos).length && <span className="suave">Igual em todos</span>}
-                      </td>
-                    )}
-                    <td>
-                      <Interruptor ligado={b.ativo} rotulo={`${b.nome} ativo`} ocultarRotulo aoMudar={(v) => alternar(b, v)} />
-                    </td>
-                    <td className="fim">
-                      <button type="button" className="botao botao--pequeno" onClick={() => setEditando(b)}>
-                        Editar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!bairros.length && <div className="tabela-vazia">Nenhum bairro na área de entrega.</div>}
-          </section>
-          {bairros.length > 0 && turnos.length > 0 && (
-            <TaxaPorTurno
-              bairros={bairros}
-              turnos={turnos}
-              aoSalvar={async (mensagem) => {
-                avisar(mensagem);
-                await carga.recarregar();
-              }}
-            />
-          )}
-          {tabelaTaakiChamada && (
-            <section className="cartao" style={{ marginTop: 16 }}>
-              <h2 className="cartao__titulo">Tabela do Taaki (quando a loja chama o entregador do Taaki)</h2>
-              <p className="suave">
-                Sua loja está no modo híbrido. Quando o PDV chama um entregador do Taaki, a loja deve ao Taaki a taxa desta tabela para o
-                bairro do pedido, cobrada no acerto semanal (o cliente continua pagando a taxa da sua área, acima). Só o Taaki muda estes valores.
-              </p>
-              <TabelaDoTaakiDaLoja bairros={tabelaTaakiChamada} />
-            </section>
-          )}
-          </>
-          )
-        }
-      </EstadoCarga>
-      <FormArea
-        area={editando}
-        aoFechar={() => setEditando(null)}
-        aoSalvar={async (mensagem) => {
-          setEditando(null);
-          avisar(mensagem);
-          await carga.recarregar();
+        {({ bairros, cidades, cidadeDaLoja, tabelaDoTaaki, modoEntrega, turnos }) => {
+          const faltando = semValor(bairros);
+          const comTurnos = !tabelaDoTaaki && turnos.length > 0;
+          return (
+            <>
+              <Cidades
+                cidades={cidades}
+                cidadeDaLoja={cidadeDaLoja}
+                aoLigar={(c, ligada) =>
+                  chamar(
+                    () => api.bairros.ligarCidade(c.id, ligada),
+                    ligada ? `A loja passa a entregar em ${c.nome}.` : `A loja deixa de entregar em ${c.nome}.`,
+                  )
+                }
+              />
+              {faltando.length > 0 && (
+                <div className="alerta" style={{ marginTop: 16 }}>
+                  {faltando.length === 1 ? '1 bairro está' : `${faltando.length} bairros estão`} sem valor (o Taaki não tem taxa para{' '}
+                  {faltando.length === 1 ? 'ele' : 'eles'}): a loja não entrega lá até você definir o valor. ({faltando.map((b) => b.rotulo).join(', ')})
+                </div>
+              )}
+              {porCidade(bairros).map((g) => (
+                <section key={g.cidadeId} className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
+                  <div className="cartao__topo">
+                    <h2 className="cartao__titulo">{g.cidade}</h2>
+                  </div>
+                  <table className="tabela">
+                    <thead>
+                      <tr>
+                        <th>Bairro</th>
+                        <th className="num">Taxa de entrega</th>
+                        {comTurnos && <th>Por turno</th>}
+                        <th className="fim">
+                          <span className="visualmente-oculto">Ações</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.bairros.map((b) => (
+                        <LinhaBairro
+                          key={b.id}
+                          b={b}
+                          turnos={comTurnos ? turnos : null}
+                          soLeitura={tabelaDoTaaki}
+                          aoEditar={() => setEditando(b)}
+                          aoUsarTaaki={() => chamar(() => api.bairros.alterar(b.id, { taxaCentavos: null }), `${b.rotulo}: volta ao padrão do Taaki.`)}
+                          aoLigar={(ativo) => chamar(() => api.bairros.alterar(b.id, { ativo }), ativo ? `${b.nome} ligado.` : `${b.nome} desligado.`)}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              ))}
+              {!bairros.length && (
+                <section className="cartao" style={{ marginTop: 16 }}>
+                  <div className="tabela-vazia">
+                    {tabelaDoTaaki ? 'O Taaki ainda não tem taxa nas cidades da sua loja.' : 'Nenhum bairro cadastrado nas cidades da sua loja.'}
+                  </div>
+                </section>
+              )}
+              {comTurnos && bairros.length > 0 && <TaxaPorTurno bairros={bairros} turnos={turnos} aoSalvar={recarregarCom} />}
+              {modoEntrega === 'HIBRIDO' && <TabelaDoTaakiHibrida bairros={bairros.filter((b) => !b.local)} />}
+            </>
+          );
         }}
-      />
+      </EstadoCarga>
+      <FormTaxa linha={editando} aoFechar={() => setEditando(null)} aoSalvar={recarregarCom} />
+      <FormLocal aberto={novoLocal} aoFechar={() => setNovoLocal(false)} aoSalvar={recarregarCom} />
     </>
   );
 }
 
+/** Cidades onde a loja entrega: a dela (sempre) e as outras com o interruptor. */
+function Cidades({ cidades, cidadeDaLoja, aoLigar }) {
+  const outras = cidades.filter((c) => !c.daLoja);
+  return (
+    <section className="cartao">
+      <div className="cartao__topo">
+        <h2 className="cartao__titulo">Cidades onde a loja entrega</h2>
+      </div>
+      <div className="cartao__corpo" style={{ display: 'grid', gap: 10 }}>
+        <div>
+          <strong>{cidadeDaLoja?.nome ?? 'Cidade da loja'}</strong> <span className="etiqueta">cidade da loja</span>
+          <div className="suave">A loja entrega em todos os bairros dela.</div>
+        </div>
+        {outras.map((c) => (
+          <Interruptor key={c.id} ligado={c.ligada} rotulo={`Entregar em ${c.nome} (todos os bairros)`} aoMudar={(v) => aoLigar(c, v)} />
+        ))}
+        {!outras.length && <div className="suave">Nenhuma outra cidade cadastrada pelo Taaki.</div>}
+      </div>
+    </section>
+  );
+}
+
+function LinhaBairro({ b, turnos, soLeitura, aoEditar, aoUsarTaaki, aoLigar }) {
+  const origem = origemDaLinha(b);
+  const resumo = turnos ? resumoPorTurno(b, turnos) : [];
+  return (
+    <tr className={b.local && !b.ativo ? 'linha--inativa' : undefined}>
+      <td className="produto-nome">
+        {b.nome}
+        {b.local && <span className="etiqueta">local da loja</span>}
+      </td>
+      <td className="num">
+        {textoDaTaxa(b.taxaCentavos)}
+        {!soLeitura && !b.local && (
+          <span className={`etiqueta${origem === 'SEM_VALOR' ? ' etiqueta--alerta' : ''}`} style={{ marginLeft: 6 }}>
+            {ETIQUETA_DA_ORIGEM[origem]}
+          </span>
+        )}
+      </td>
+      {turnos && (
+        <td>
+          {resumo.map((t) => (
+            <span key={t} className="etiqueta">
+              {t}
+            </span>
+          ))}
+          {!resumo.length && <span className="suave">Igual em todos</span>}
+        </td>
+      )}
+      <td className="fim">
+        {!soLeitura && (
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
+            {b.local && <Interruptor ligado={b.ativo} rotulo={`${b.nome} ligado`} ocultarRotulo aoMudar={aoLigar} />}
+            <button type="button" className="botao botao--pequeno" onClick={aoEditar}>
+              {origem === 'SEM_VALOR' ? 'Definir valor' : 'Alterar valor'}
+            </button>
+            {b.propria && !b.local && b.taxaTaakiCentavos != null && (
+              <button type="button" className="botao botao--pequeno" onClick={aoUsarTaaki}>
+                Usar padrão do Taaki
+              </button>
+            )}
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 /**
- * Taxa por turno: o dono escolhe o turno e a taxa de cada bairro nele. Em branco = a taxa padrão
- * do bairro. Ex.: no Almoço, grátis nos bairros da cidade e a Vila Rural e os sítios em branco
- * (cobram a taxa normal). Vale o turno aberto na hora do pedido (encomenda: o do horário marcado).
+ * Loja HÍBRIDA: o valor da loja (o cliente paga) e a taxa do Taaki (a loja deve ao chamar o
+ * entregador do Taaki) de cada bairro, só leitura.
+ */
+function TabelaDoTaakiHibrida({ bairros }) {
+  return (
+    <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
+      <div className="cartao__topo">
+        <div>
+          <h2 className="cartao__titulo">Tabela do Taaki (quando a loja chama o entregador do Taaki)</h2>
+          <p className="pagina__sub">
+            O cliente sempre paga o valor da loja. Quando o PDV chama um entregador do Taaki, a loja deve ao Taaki a taxa do Taaki daquele bairro,
+            cobrada no acerto semanal. Só o Taaki muda esses valores.
+          </p>
+        </div>
+      </div>
+      <table className="tabela">
+        <thead>
+          <tr>
+            <th>Bairro</th>
+            <th className="num">Valor da loja</th>
+            <th className="num">Taxa do Taaki</th>
+            <th>Diferença</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bairros.map((b) => (
+            <tr key={b.id}>
+              <td className="produto-nome">{b.rotulo}</td>
+              <td className="num">{textoDaTaxa(b.taxaCentavos)}</td>
+              <td className="num">{b.taxaTaakiCentavos == null ? 'O Taaki não entrega' : textoDaTaxa(b.taxaTaakiCentavos)}</td>
+              <td>{textoDaDiferenca(diferencaNoHibrido(b))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/**
+ * Taxa por turno: o dono escolhe o turno e a taxa de cada bairro nele. Em branco = a taxa normal do
+ * bairro. Ex.: no Almoço, grátis nos bairros da cidade e a Vila Rural e os sítios em branco.
+ * Vale o turno aberto na hora do pedido (encomenda: o do horário marcado).
  */
 function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
   const avisar = useAvisar();
@@ -182,8 +292,8 @@ function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
       </div>
       <div className="cartao__corpo" style={{ paddingBottom: 0 }}>
         <p className="suave" style={{ marginTop: 0 }}>
-          Use quando a taxa muda conforme o turno (ex.: no almoço, entrega grátis na cidade). Em branco = a taxa padrão do bairro. Vale
-          o turno aberto na hora do pedido; na encomenda, o turno do horário marcado.
+          Use quando a taxa muda conforme o turno (ex.: no almoço, entrega grátis na cidade). Em branco = a taxa normal do bairro. Vale o turno
+          aberto na hora do pedido; na encomenda, o turno do horário marcado.
         </p>
         <div className="abas" role="tablist" aria-label="Turno">
           {turnos.map((t) => (
@@ -206,17 +316,17 @@ function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
           <thead>
             <tr>
               <th>Bairro</th>
-              <th className="num">Taxa padrão</th>
+              <th className="num">Taxa normal</th>
               <th className="num">No turno {turno.nome}</th>
             </tr>
           </thead>
           <tbody>
             {bairros.map((b) => (
-              <tr key={b.id} className={b.ativo && b.ativoNaCidade ? undefined : 'linha--inativa'}>
+              <tr key={b.id} className={b.local && !b.ativo ? 'linha--inativa' : undefined}>
                 <td className="produto-nome">
-                  <label htmlFor={`taxa-turno-${b.id}`}>{b.nome}</label>
+                  <label htmlFor={`taxa-turno-${b.id}`}>{b.rotulo}</label>
                 </td>
-                <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
+                <td className="num">{textoDaTaxa(b.taxaCentavos)}</td>
                 <td className="num">
                   <CampoDinheiro
                     id={`taxa-turno-${b.id}`}
@@ -235,7 +345,7 @@ function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
           Grátis em todos
         </button>
         <button type="button" className="botao" onClick={() => setFormulario(todosCom(bairros, null))}>
-          Limpar (usar a taxa padrão)
+          Limpar (usar a taxa normal)
         </button>
         <button type="button" className="botao botao--primario" disabled={!mudou || salvando} onClick={salvar}>
           {salvando ? 'Salvando…' : 'Salvar taxas do turno'}
@@ -245,85 +355,34 @@ function TaxaPorTurno({ bairros, turnos, aoSalvar }) {
   );
 }
 
-/** Loja com entregador do Taaki: a tabela do Taaki, só leitura (quem muda é o administrador do Taaki). */
-function TabelaDoTaakiDaLoja({ bairros }) {
-  return (
-    <section className="cartao tabela-rolagem">
-      <table className="tabela">
-        <thead>
-          <tr>
-            <th>Bairro</th>
-            <th className="num">Taxa de entrega</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bairros.map((b) => (
-            <tr key={b.id}>
-              <td className="produto-nome">{b.nome}</td>
-              <td className="num">{b.taxaCentavos ? formatarReais(b.taxaCentavos) : 'Grátis'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!bairros.length && <div className="tabela-vazia">A tabela do Taaki ainda não tem bairros.</div>}
-    </section>
-  );
-}
-
-/** Opção do "Adicionar bairro" para cadastrar um local que não está na lista (Vila Rural, sítio…). */
-const LOCAL_NOVO = 'novo';
-
-/**
- * Adicionar (bairro da lista da cidade, ou um local novo pelo nome, + taxa) ou editar a taxa de
- * um bairro da área.
- */
-function FormArea({ area, aoFechar, aoSalvar }) {
-  const novo = area === 'novo';
-  const [bairroId, setBairroId] = useState('');
-  const [nomeLocal, setNomeLocal] = useState('');
-  const [opcoes, setOpcoes] = useState(null);
+/** Valor da loja num bairro (com o padrão do Taaki na ajuda e o atalho para voltar a ele). */
+function FormTaxa({ linha, aoFechar, aoSalvar }) {
   const [taxa, setTaxa] = useState(null);
   const [erros, setErros] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aberto, setAberto] = useState(null);
-  if (area !== aberto) {
-    setAberto(area);
-    setBairroId('');
-    setNomeLocal('');
-    setOpcoes(null);
-    setTaxa(area && !novo ? area.taxaCentavos : null);
+  if (linha !== aberto) {
+    setAberto(linha);
+    setTaxa(linha?.taxaCentavos ?? null);
     setErros({});
     setErroGeral('');
     setSalvando(false);
-    if (novo) {
-      api.bairros
-        .daCidade()
-        .then(({ bairros }) => setOpcoes(bairros))
-        .catch((err) => setErroGeral(err.message));
-    }
   }
 
-  async function salvar() {
-    const e = {};
-    const localNovo = bairroId === LOCAL_NOVO;
-    if (novo && !bairroId) e.bairroId = 'Escolha o bairro';
-    if (novo && localNovo && nomeLocal.trim().length < 2) e.nome = 'Informe o nome do local';
-    if (taxa == null) e.taxaCentavos = 'Taxa inválida (use 0 para grátis)';
-    setErros(e);
-    if (Object.keys(e).length) return;
+  async function gravar(valor) {
+    if (valor === undefined) {
+      if (taxa == null) {
+        setErros({ taxaCentavos: 'Taxa inválida (use 0 para grátis)' });
+        return;
+      }
+      valor = taxa;
+    }
     setSalvando(true);
     setErroGeral('');
     try {
-      if (novo) {
-        const { bairro } = await api.bairros.criar(
-          localNovo ? { nome: nomeLocal.trim(), taxaCentavos: taxa } : { bairroId: Number(bairroId), taxaCentavos: taxa },
-        );
-        await aoSalvar(`${bairro.nome} adicionado à área de entrega.`);
-      } else {
-        await api.bairros.alterar(area.id, { taxaCentavos: taxa });
-        await aoSalvar(`${area.nome} salvo.`);
-      }
+      await api.bairros.alterar(linha.id, { taxaCentavos: valor });
+      await aoSalvar(valor == null ? `${linha.rotulo}: volta ao padrão do Taaki.` : `${linha.rotulo}: ${textoDaTaxa(valor)}.`);
     } catch (err) {
       setErros(errosPorCampo(err));
       setErroGeral(err.message);
@@ -333,8 +392,84 @@ function FormArea({ area, aoFechar, aoSalvar }) {
 
   return (
     <Dialogo
-      aberto={Boolean(area)}
-      titulo={novo ? 'Adicionar bairro/cidade' : `Taxa de ${area?.nome ?? ''}`}
+      aberto={Boolean(linha)}
+      titulo={`Taxa de entrega em ${linha?.rotulo ?? ''}`}
+      aoFechar={aoFechar}
+      aoEnviar={() => gravar()}
+      rodape={
+        <>
+          {linha?.propria && !linha.local && linha.taxaTaakiCentavos != null && (
+            <button type="button" className="botao" disabled={salvando} onClick={() => gravar(null)}>
+              Usar padrão do Taaki
+            </button>
+          )}
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao botao--primario" disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
+        </>
+      }
+    >
+      {erroGeral && <div className="alerta">{erroGeral}</div>}
+      <Campo rotulo="Valor da loja (R$)" ajuda={linha && !linha.local ? ajudaDoValor(linha) : 'Vale para pedidos novos.'} erro={erros.taxaCentavos}>
+        {(id, d) => (
+          <CampoDinheiro
+            id={id}
+            valor={taxa}
+            descritoPor={d}
+            autoFocus
+            aoMudar={(c) => {
+              setTaxa(c);
+              setErros((x) => ({ ...x, taxaCentavos: undefined }));
+            }}
+          />
+        )}
+      </Campo>
+    </Dialogo>
+  );
+}
+
+/** "Outro local" (só motoboy próprio): um lugar fora da lista do Taaki, só da sua loja. */
+function FormLocal({ aberto, aoFechar, aoSalvar }) {
+  const [nome, setNome] = useState('');
+  const [taxa, setTaxa] = useState(null);
+  const [erros, setErros] = useState({});
+  const [erroGeral, setErroGeral] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [abriu, setAbriu] = useState(false);
+  if (aberto !== abriu) {
+    setAbriu(aberto);
+    setNome('');
+    setTaxa(null);
+    setErros({});
+    setErroGeral('');
+    setSalvando(false);
+  }
+
+  async function salvar() {
+    const e = {};
+    if (nome.trim().length < 2) e.nome = 'Informe o nome do local';
+    if (taxa == null) e.taxaCentavos = 'Taxa inválida (use 0 para grátis)';
+    setErros(e);
+    if (Object.keys(e).length) return;
+    setSalvando(true);
+    setErroGeral('');
+    try {
+      const { bairro } = await api.bairros.criar({ nome: nome.trim(), taxaCentavos: taxa });
+      await aoSalvar(`${bairro?.rotulo ?? nome.trim()}: ${textoDaTaxa(taxa)}.`);
+    } catch (err) {
+      setErros(errosPorCampo(err));
+      setErroGeral(err.message);
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Dialogo
+      aberto={aberto}
+      titulo="Outro local"
       aoFechar={aoFechar}
       aoEnviar={salvar}
       rodape={
@@ -349,55 +484,27 @@ function FormArea({ area, aoFechar, aoSalvar }) {
       }
     >
       {erroGeral && <div className="alerta">{erroGeral}</div>}
-      {novo && (
-        <Campo rotulo="Bairro" ajuda="Não achou na lista (um sítio…)? Escolha “Outro local” e digite o nome." erro={erros.bairroId}>
-          {(id, d) => (
-            <select
-              id={id}
-              className="entrada"
-              autoFocus
-              value={bairroId}
-              aria-describedby={d}
-              disabled={!opcoes}
-              onChange={(e) => {
-                setBairroId(e.target.value);
-                setErros((x) => ({ ...x, bairroId: undefined }));
-              }}
-            >
-              <option value="">{opcoes ? (opcoes.length ? 'Escolha o bairro ou a cidade' : 'Todos os bairros já estão na área') : 'Carregando…'}</option>
-              {(opcoes ?? []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.outraCidade ? `${b.nome} (cidade)` : b.nome}
-                </option>
-              ))}
-              {opcoes && <option value={LOCAL_NOVO}>+ Outro local (digitar o nome)</option>}
-            </select>
-          )}
-        </Campo>
-      )}
-      {novo && bairroId === LOCAL_NOVO && (
-        <Campo
-          rotulo="Nome do local"
-          ajuda="Ex.: Sítio São João. Só a sua loja vê este local (ele não aparece para as outras lojas nem na tabela do Taaki); o cliente o escolhe no endereço ao pedir na sua loja."
-          erro={erros.nome}
-        >
-          {(id, d) => (
-            <input
-              id={id}
-              className="entrada"
-              autoFocus
-              maxLength={80}
-              value={nomeLocal}
-              aria-describedby={d}
-              aria-invalid={Boolean(erros.nome) || undefined}
-              onChange={(e) => {
-                setNomeLocal(e.target.value);
-                setErros((x) => ({ ...x, nome: undefined }));
-              }}
-            />
-          )}
-        </Campo>
-      )}
+      <Campo
+        rotulo="Nome do local"
+        ajuda="Ex.: Sítio São João. Só a sua loja vê este local; o cliente o escolhe no endereço ao pedir na sua loja. Se o nome já existir na lista do Taaki, vale o bairro de lá com este valor."
+        erro={erros.nome}
+      >
+        {(id, d) => (
+          <input
+            id={id}
+            className="entrada"
+            autoFocus
+            maxLength={80}
+            value={nome}
+            aria-describedby={d}
+            aria-invalid={Boolean(erros.nome) || undefined}
+            onChange={(e) => {
+              setNome(e.target.value);
+              setErros((x) => ({ ...x, nome: undefined }));
+            }}
+          />
+        )}
+      </Campo>
       <Campo rotulo="Taxa de entrega (R$)" erro={erros.taxaCentavos}>
         {(id, d) => (
           <CampoDinheiro
@@ -415,168 +522,435 @@ function FormArea({ area, aoFechar, aoSalvar }) {
   );
 }
 
+// ───────── Plataforma (ADMIN): cidades, bairros e a tabela do Taaki ─────────
+
 /**
- * Plataforma (só ADMIN): a lista única de bairros da cidade, usada por todas as lojas, e a tabela de
- * bairros do Taaki (taxa de todas as lojas com entregador do Taaki).
+ * Bairros e cidades (só ADMIN): as cidades atendidas, os bairros de cada uma e a tabela do Taaki por
+ * cidade (taxa padrão + exceções). A taxa do Taaki é o valor das lojas com entregador do Taaki e o
+ * valor padrão de todas as outras (até o dono mudar). Os locais cadastrados pelas lojas ficam à parte.
  */
 export function TelaBairrosCidade() {
-  const [versao, setVersao] = useState(0);
+  const carga = useCarregar(async () => {
+    const [{ cidades }, { bairros }, taaki] = await Promise.all([
+      api.plataforma.cidades.listar(),
+      api.plataforma.bairros.listar(),
+      api.plataforma.bairrosTaaki.listar(),
+    ]);
+    return { cidades, bairros, taaki };
+  });
+  const [editandoCidade, setEditandoCidade] = useState(null); // cidade | 'nova'
+  const [editandoBairro, setEditandoBairro] = useState(null); // { bairro } | { cidadeId }
+  const [editandoExcecao, setEditandoExcecao] = useState(null);
+  const [editandoPadrao, setEditandoPadrao] = useState(null); // cidade da tabela do Taaki
+  const avisar = useAvisar();
+
+  async function chamar(fn, mensagem) {
+    try {
+      await fn();
+      if (mensagem) avisar(mensagem);
+    } catch (err) {
+      avisar(err.message, 'erro');
+    }
+    await carga.recarregar();
+  }
+
+  const fechar = async (mensagem) => {
+    setEditandoCidade(null);
+    setEditandoBairro(null);
+    setEditandoExcecao(null);
+    setEditandoPadrao(null);
+    avisar(mensagem);
+    await carga.recarregar();
+  };
+
   return (
     <>
-      <BairrosDaCidade aoMudar={async () => setVersao((v) => v + 1)} />
-      <TabelaTaaki versao={versao} />
+      <div className="pagina__topo">
+        <div>
+          <h1 className="pagina__titulo">Bairros e cidades</h1>
+          <p className="pagina__sub">
+            As cidades atendidas e os bairros de cada uma, usados por todas as lojas e pelos endereços dos clientes. Toda loja entrega em todos os
+            bairros da cidade dela (e das cidades que ligar). A taxa do Taaki (padrão da cidade + exceções) é o valor das lojas com entregador do
+            Taaki e o valor padrão das outras lojas, até o dono mudar.
+          </p>
+        </div>
+        <button type="button" className="botao" onClick={() => setEditandoCidade('nova')}>
+          + Nova cidade
+        </button>
+      </div>
+      <EstadoCarga carga={carga}>
+        {({ cidades, bairros, taaki }) => {
+          const locais = bairros.filter((b) => b.loja);
+          return (
+            <>
+              {cidades.map((c) => (
+                <CartaoCidade
+                  key={c.id}
+                  cidade={c}
+                  bairros={bairros.filter((b) => !b.loja && b.cidadeId === c.id)}
+                  taaki={taaki.cidades.find((x) => x.id === c.id)}
+                  aoEditarCidade={() => setEditandoCidade(c)}
+                  aoNovoBairro={() => setEditandoBairro({ cidadeId: c.id })}
+                  aoEditarBairro={(b) => setEditandoBairro({ bairro: b })}
+                  aoPadrao={(t) => setEditandoPadrao(t)}
+                  aoExcecao={(linha) => setEditandoExcecao(linha)}
+                  aoLigarBairro={(b, ativo) =>
+                    chamar(() => api.plataforma.bairros.alterar(b.id, { ativo }), ativo ? `${b.rotulo} ativado.` : `${b.rotulo} desativado: nenhuma loja entrega lá.`)
+                  }
+                  aoLigarTaaki={(linha, ligar, padrao) => {
+                    const corpo = corpoDoInterruptor(linha, ligar, padrao);
+                    if (corpo) {
+                      chamar(
+                        () => api.plataforma.bairrosTaaki.definir(linha.id, corpo),
+                        ligar ? `O Taaki volta a entregar em ${linha.nome}.` : `${linha.nome}: as lojas com entregador do Taaki não entregam lá.`,
+                      );
+                    }
+                  }}
+                  aoUsarPadrao={(linha) => chamar(() => api.plataforma.bairrosTaaki.remover(linha.id), `${linha.nome} voltou à taxa padrão.`)}
+                />
+              ))}
+              {locais.length > 0 && (
+                <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
+                  <div className="cartao__topo">
+                    <div>
+                      <h2 className="cartao__titulo">Locais das lojas</h2>
+                      <p className="pagina__sub">Lugares cadastrados por lojas com motoboy próprio (um sítio…): só a loja que criou usa, com a taxa dela.</p>
+                    </div>
+                  </div>
+                  <table className="tabela">
+                    <thead>
+                      <tr>
+                        <th>Local</th>
+                        <th>Loja</th>
+                        <th className="num">Endereços</th>
+                        <th>Ativo</th>
+                        <th className="fim">
+                          <span className="visualmente-oculto">Ações</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {locais.map((b) => (
+                        <tr key={b.id} className={b.ativo ? undefined : 'linha--inativa'}>
+                          <td className="produto-nome">{b.rotulo}</td>
+                          <td>{b.loja.nome}</td>
+                          <td className="num">{b.enderecos}</td>
+                          <td>
+                            <Interruptor
+                              ligado={b.ativo}
+                              rotulo={`${b.nome} ativo`}
+                              ocultarRotulo
+                              aoMudar={(v) => chamar(() => api.plataforma.bairros.alterar(b.id, { ativo: v }), v ? `${b.nome} ativado.` : `${b.nome} desativado.`)}
+                            />
+                          </td>
+                          <td className="fim">
+                            <button type="button" className="botao botao--pequeno" onClick={() => setEditandoBairro({ bairro: b })}>
+                              Editar
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
+              <FormBairro
+                pedido={editandoBairro}
+                cidades={cidades}
+                aoFechar={() => setEditandoBairro(null)}
+                aoSalvar={fechar}
+              />
+            </>
+          );
+        }}
+      </EstadoCarga>
+      <FormCidade cidade={editandoCidade} aoFechar={() => setEditandoCidade(null)} aoSalvar={fechar} />
+      <FormTaxaTaaki bairro={editandoExcecao} aoFechar={() => setEditandoExcecao(null)} aoSalvar={fechar} />
+      <FormPadraoTaaki cidade={editandoPadrao} aoFechar={() => setEditandoPadrao(null)} aoSalvar={fechar} />
     </>
   );
 }
 
-/**
- * Tabela de bairros do Taaki: vale para TODAS as lojas com entregador do Taaki (a área de entrega
- * delas é ignorada). A taxa PADRÃO vale em todo bairro da cidade; a EXCEÇÃO muda a taxa de um bairro
- * (Vila Rural R$ 5) ou o tira (desligado = essas lojas não entregam lá). Os locais criados pelas
- * lojas com motoboy próprio não aparecem aqui.
- */
-function TabelaTaaki({ versao }) {
-  const carga = useCarregar(() => api.plataforma.bairrosTaaki.listar(), [versao]);
-  const [editando, setEditando] = useState(null);
-  const [editandoPadrao, setEditandoPadrao] = useState(false);
-  const avisar = useAvisar();
-  const padrao = carga.dados?.padraoCentavos ?? null;
-
-  async function alternar(b, ligar) {
-    const corpo = corpoDoInterruptor(b, ligar, padrao);
-    if (!corpo) return;
-    try {
-      await api.plataforma.bairrosTaaki.definir(b.id, corpo);
-      avisar(ligar ? `O Taaki volta a entregar em ${b.nome}.` : `${b.nome}: as lojas com entregador do Taaki não entregam lá.`);
-    } catch (err) {
-      avisar(err.message, 'erro');
-    }
-    await carga.recarregar();
-  }
-
-  async function usarPadrao(b) {
-    try {
-      await api.plataforma.bairrosTaaki.remover(b.id);
-      avisar(`${b.nome} voltou à taxa padrão.`);
-    } catch (err) {
-      avisar(err.message, 'erro');
-    }
-    await carga.recarregar();
-  }
-
+/** Uma cidade: os bairros (ativo, taxa do Taaki com padrão/exceção, entrega do Taaki) e a taxa padrão dela. */
+function CartaoCidade({ cidade, bairros, taaki, aoEditarCidade, aoNovoBairro, aoEditarBairro, aoPadrao, aoExcecao, aoLigarBairro, aoLigarTaaki, aoUsarPadrao }) {
+  const padrao = taaki?.padraoCentavos ?? null;
+  const linhaTaaki = (id) => taaki?.bairros.find((x) => x.id === id);
   return (
-    <section className="cartao" style={{ marginTop: 16 }}>
-      <div className="cartao__topo">
+    <section className="cartao tabela-rolagem" style={{ marginTop: 16 }}>
+      <div className="cartao__topo" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h2 className="cartao__titulo">Tabela de bairros do Taaki</h2>
+          <h2 className="cartao__titulo">
+            {cidade.nome} ({cidade.uf}){cidade.sede && <span className="etiqueta">sede</span>}
+            {!cidade.ativo && <span className="etiqueta">desativada</span>}
+          </h2>
           <p className="pagina__sub">
-            Taxa de entrega de todas as lojas com entregador do Taaki, no app, no site e no PDV. A área de entrega
-            dessas lojas não vale. A taxa padrão vale em todos os bairros da cidade; use a exceção para cobrar outro
-            valor num bairro (ex.: Vila Rural) ou desligue o bairro para não entregar lá. Os locais cadastrados pelas
-            lojas com motoboy próprio não entram aqui.
+            Taxa padrão do Taaki: <strong>{textoDoPadrao(padrao)}</strong> · {cidade.lojas ?? 0} loja(s) entregam aqui
           </p>
         </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="botao botao--pequeno" onClick={() => aoPadrao({ ...cidade, padraoCentavos: padrao })}>
+            {padrao == null ? 'Definir taxa padrão' : 'Alterar taxa padrão'}
+          </button>
+          <button type="button" className="botao botao--pequeno" onClick={aoEditarCidade}>
+            Editar cidade
+          </button>
+          <button type="button" className="botao botao--pequeno botao--primario" onClick={aoNovoBairro}>
+            + Novo bairro
+          </button>
+        </div>
       </div>
-      <EstadoCarga carga={carga}>
-        {({ bairros, padraoCentavos }) => (
-          <>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '4px 16px 14px' }}>
-              <div>
-                <div className="campo__rotulo">Taxa padrão da cidade</div>
-                <strong style={{ fontSize: '1.25rem' }}>{textoDoPadrao(padraoCentavos ?? null)}</strong>
-              </div>
-              <button type="button" className="botao botao--pequeno" onClick={() => setEditandoPadrao(true)}>
-                {padraoCentavos == null ? 'Definir taxa padrão' : 'Alterar taxa padrão'}
-              </button>
-            </div>
-            <div className="tabela-rolagem">
-              <table className="tabela">
-                <thead>
-                  <tr>
-                    <th>Bairro</th>
-                    <th className="num">Taxa do Taaki</th>
-                    <th>Entrega</th>
-                    <th className="fim">
-                      <span className="visualmente-oculto">Ações</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bairros.map((b) => {
-                    const linha = linhaDaTabela(b);
-                    return (
-                      <tr key={b.id} className={linha.entrega ? undefined : 'linha--inativa'}>
-                        <td className="produto-nome">
-                          {b.nome}
-                          {b.outraCidade && <span className="etiqueta">Cidade</span>}
-                          {!b.ativoNaCidade && <span className="etiqueta">Desativado na cidade</span>}
-                        </td>
-                        <td className="num">
-                          {linha.taxa}
-                          {linha.origem === 'PADRAO' && <span className="etiqueta">padrão</span>}
-                          {linha.origem === 'EXCECAO' && <span className="etiqueta">exceção</span>}
-                        </td>
-                        <td>
-                          <Interruptor
-                            ligado={linha.entrega}
-                            desabilitado={!interruptorHabilitado(b)}
-                            rotulo={`O Taaki entrega em ${b.nome}`}
-                            ocultarRotulo
-                            aoMudar={(v) => alternar(b, v)}
-                          />
-                        </td>
-                        <td className="fim">
-                          <button type="button" className="botao botao--pequeno" onClick={() => setEditando(b)}>
-                            {b.naTabela ? 'Editar exceção' : 'Criar exceção'}
-                          </button>
-                          {b.naTabela && !b.outraCidade && padraoCentavos != null && (
-                            <button type="button" className="botao botao--pequeno" style={{ marginLeft: 8 }} onClick={() => usarPadrao(b)}>
-                              Usar padrão
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {!bairros.length && <div className="tabela-vazia">Nenhum bairro cadastrado na cidade.</div>}
-            </div>
-          </>
-        )}
-      </EstadoCarga>
-      <FormTaxaTaaki
-        bairro={editando}
-        aoFechar={() => setEditando(null)}
-        aoSalvar={async (mensagem) => {
-          setEditando(null);
-          avisar(mensagem);
-          await carga.recarregar();
-        }}
-      />
-      <FormPadraoTaaki
-        aberto={editandoPadrao}
-        padraoCentavos={padrao}
-        aoFechar={() => setEditandoPadrao(false)}
-        aoSalvar={async (mensagem) => {
-          setEditandoPadrao(false);
-          avisar(mensagem);
-          await carga.recarregar();
-        }}
-      />
+      <table className="tabela">
+        <thead>
+          <tr>
+            <th>Bairro</th>
+            <th className="num">Taxa do Taaki</th>
+            <th>Taaki entrega</th>
+            <th className="num">Endereços</th>
+            <th>Ativo</th>
+            <th className="fim">
+              <span className="visualmente-oculto">Ações</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {bairros.map((b) => {
+            const t = linhaTaaki(b.id);
+            const vista = t ? linhaDaTabela(t) : { taxa: '—', origem: null, entrega: false };
+            return (
+              <tr key={b.id} className={b.ativo ? undefined : 'linha--inativa'}>
+                <td className="produto-nome">{b.nome}</td>
+                <td className="num">
+                  {vista.taxa}
+                  {vista.origem === 'PADRAO' && <span className="etiqueta">padrão</span>}
+                  {vista.origem === 'EXCECAO' && <span className="etiqueta">exceção</span>}
+                </td>
+                <td>
+                  {t && (
+                    <Interruptor
+                      ligado={vista.entrega}
+                      desabilitado={!interruptorHabilitado(t)}
+                      rotulo={`O Taaki entrega em ${b.nome}`}
+                      ocultarRotulo
+                      aoMudar={(v) => aoLigarTaaki(t, v, padrao)}
+                    />
+                  )}
+                </td>
+                <td className="num">{b.enderecos}</td>
+                <td>
+                  <Interruptor ligado={b.ativo} rotulo={`${b.nome} ativo`} ocultarRotulo aoMudar={(v) => aoLigarBairro(b, v)} />
+                </td>
+                <td className="fim">
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <button type="button" className="botao botao--pequeno" onClick={() => aoEditarBairro(b)}>
+                      Editar
+                    </button>
+                    {t && (
+                      <button type="button" className="botao botao--pequeno" onClick={() => aoExcecao(t)}>
+                        {t.naTabela ? 'Editar exceção' : 'Criar exceção'}
+                      </button>
+                    )}
+                    {t?.naTabela && padrao != null && (
+                      <button type="button" className="botao botao--pequeno" onClick={() => aoUsarPadrao(t)}>
+                        Usar padrão
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!bairros.length && <div className="tabela-vazia">Nenhum bairro nesta cidade.</div>}
     </section>
   );
 }
 
-/** Taxa padrão da cidade (vazio + "Tirar taxa padrão" = só as exceções valem). */
-function FormPadraoTaaki({ aberto, padraoCentavos, aoFechar, aoSalvar }) {
+/** Nova cidade ou editar (nome, UF, ativa; a sede não se desativa). */
+function FormCidade({ cidade, aoFechar, aoSalvar }) {
+  const nova = cidade === 'nova';
+  const [nome, setNome] = useState('');
+  const [uf, setUf] = useState('PR');
+  const [ativo, setAtivo] = useState(true);
+  const [erros, setErros] = useState({});
+  const [erroGeral, setErroGeral] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [aberto, setAberto] = useState(null);
+  if (cidade !== aberto) {
+    setAberto(cidade);
+    setNome(cidade && !nova ? cidade.nome : '');
+    setUf(cidade && !nova ? cidade.uf : 'PR');
+    setAtivo(cidade && !nova ? cidade.ativo : true);
+    setErros({});
+    setErroGeral('');
+    setSalvando(false);
+  }
+
+  async function salvar() {
+    if (!nome.trim()) {
+      setErros({ nome: 'Informe o nome' });
+      return;
+    }
+    setSalvando(true);
+    setErroGeral('');
+    try {
+      const corpo = { nome: nome.trim(), uf: uf.trim(), ativo };
+      if (nova) await api.plataforma.cidades.criar(corpo);
+      else await api.plataforma.cidades.alterar(cidade.id, corpo);
+      await aoSalvar(nova ? `${nome.trim()} cadastrada. Cadastre os bairros dela.` : `${nome.trim()} salva.`);
+    } catch (err) {
+      setErros(errosPorCampo(err));
+      setErroGeral(err.message);
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Dialogo
+      aberto={Boolean(cidade)}
+      titulo={nova ? 'Nova cidade' : 'Editar cidade'}
+      aoFechar={aoFechar}
+      aoEnviar={salvar}
+      rodape={
+        <>
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao botao--primario" disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
+        </>
+      }
+    >
+      {erroGeral && <div className="alerta">{erroGeral}</div>}
+      <Campo rotulo="Nome" erro={erros.nome}>
+        {(id, d) => (
+          <input
+            id={id}
+            className="entrada"
+            maxLength={80}
+            autoFocus
+            value={nome}
+            aria-describedby={d}
+            onChange={(e) => {
+              setNome(e.target.value);
+              setErros((x) => ({ ...x, nome: undefined }));
+            }}
+          />
+        )}
+      </Campo>
+      <Campo rotulo="UF" erro={erros.uf}>
+        {(id, d) => (
+          <input id={id} className="entrada entrada--curta" maxLength={2} value={uf} aria-describedby={d} onChange={(e) => setUf(e.target.value.toUpperCase())} />
+        )}
+      </Campo>
+      {!(cidade && !nova && cidade.sede) && (
+        <Interruptor ligado={ativo} rotulo="Cidade ativa (desativada, nenhuma loja entrega lá)" aoMudar={setAtivo} />
+      )}
+    </Dialogo>
+  );
+}
+
+/** Novo bairro numa cidade, ou editar (nome e cidade; o local de uma loja só muda o nome). */
+function FormBairro({ pedido, cidades, aoFechar, aoSalvar }) {
+  const bairro = pedido?.bairro ?? null;
+  const [nome, setNome] = useState('');
+  const [cidadeId, setCidadeId] = useState('');
+  const [erros, setErros] = useState({});
+  const [erroGeral, setErroGeral] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [aberto, setAberto] = useState(null);
+  if (pedido !== aberto) {
+    setAberto(pedido);
+    setNome(bairro?.nome ?? '');
+    setCidadeId(String(bairro?.cidadeId ?? pedido?.cidadeId ?? ''));
+    setErros({});
+    setErroGeral('');
+    setSalvando(false);
+  }
+
+  async function salvar() {
+    if (!nome.trim()) {
+      setErros({ nome: 'Informe o nome' });
+      return;
+    }
+    setSalvando(true);
+    setErroGeral('');
+    try {
+      if (bairro) {
+        const corpo = { nome: nome.trim(), ...(!bairro.loja && { cidadeId: Number(cidadeId) }) };
+        await api.plataforma.bairros.alterar(bairro.id, corpo);
+      } else {
+        await api.plataforma.bairros.criar({ nome: nome.trim(), cidadeId: Number(cidadeId) });
+      }
+      await aoSalvar(bairro ? `${nome.trim()} salvo.` : `${nome.trim()} cadastrado.`);
+    } catch (err) {
+      setErros(errosPorCampo(err));
+      setErroGeral(err.message);
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <Dialogo
+      aberto={Boolean(pedido)}
+      titulo={bairro ? `Editar ${bairro.loja ? 'local' : 'bairro'}` : 'Novo bairro'}
+      aoFechar={aoFechar}
+      aoEnviar={salvar}
+      rodape={
+        <>
+          <button type="button" className="botao" onClick={aoFechar}>
+            Cancelar
+          </button>
+          <button type="submit" className="botao botao--primario" disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
+        </>
+      }
+    >
+      {erroGeral && <div className="alerta">{erroGeral}</div>}
+      <Campo rotulo="Nome" erro={erros.nome}>
+        {(id, d) => (
+          <input
+            id={id}
+            className="entrada"
+            maxLength={80}
+            autoFocus
+            value={nome}
+            aria-describedby={d}
+            onChange={(e) => {
+              setNome(e.target.value);
+              setErros((x) => ({ ...x, nome: undefined }));
+            }}
+          />
+        )}
+      </Campo>
+      {!bairro?.loja && (
+        <Campo rotulo="Cidade" erro={erros.cidadeId}>
+          {(id, d) => (
+            <select id={id} className="entrada" value={cidadeId} aria-describedby={d} onChange={(e) => setCidadeId(e.target.value)}>
+              {cidades.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          )}
+        </Campo>
+      )}
+    </Dialogo>
+  );
+}
+
+/** Taxa padrão do Taaki numa cidade (vazio + "Tirar taxa padrão" = só as exceções valem). */
+function FormPadraoTaaki({ cidade, aoFechar, aoSalvar }) {
   const [taxa, setTaxa] = useState(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const [aberta, setAberta] = useState(false);
-  if (aberto !== aberta) {
-    setAberta(aberto);
-    setTaxa(padraoCentavos);
+  const [aberta, setAberta] = useState(null);
+  if (cidade !== aberta) {
+    setAberta(cidade);
+    setTaxa(cidade?.padraoCentavos ?? null);
     setErro('');
     setSalvando(false);
   }
@@ -585,8 +959,10 @@ function FormPadraoTaaki({ aberto, padraoCentavos, aoFechar, aoSalvar }) {
     setSalvando(true);
     setErro('');
     try {
-      await api.plataforma.bairrosTaaki.definirPadrao(valor);
-      await aoSalvar(valor == null ? 'Sem taxa padrão: só os bairros com exceção.' : `Taxa padrão do Taaki: ${valor ? formatarReais(valor) : 'grátis'}.`);
+      await api.plataforma.bairrosTaaki.definirPadrao(cidade.id, valor);
+      await aoSalvar(
+        valor == null ? `${cidade.nome}: sem taxa padrão, só os bairros com exceção.` : `Taxa padrão do Taaki em ${cidade.nome}: ${valor ? formatarReais(valor) : 'grátis'}.`,
+      );
     } catch (err) {
       setErro(err.message);
       setSalvando(false);
@@ -595,13 +971,13 @@ function FormPadraoTaaki({ aberto, padraoCentavos, aoFechar, aoSalvar }) {
 
   return (
     <Dialogo
-      aberto={aberto}
-      titulo="Taxa padrão da cidade"
+      aberto={Boolean(cidade)}
+      titulo={`Taxa padrão do Taaki em ${cidade?.nome ?? ''}`}
       aoFechar={aoFechar}
       aoEnviar={() => (taxa == null ? setErro('Taxa inválida (use 0 para grátis)') : gravar(taxa))}
       rodape={
         <>
-          {padraoCentavos != null && (
+          {cidade?.padraoCentavos != null && (
             <button type="button" className="botao" disabled={salvando} onClick={() => gravar(null)}>
               Tirar taxa padrão
             </button>
@@ -617,7 +993,7 @@ function FormPadraoTaaki({ aberto, padraoCentavos, aoFechar, aoSalvar }) {
     >
       <Campo
         rotulo="Taxa de entrega (R$)"
-        ajuda="Vale em todos os bairros da cidade sem exceção, para pedidos novos de todas as lojas com entregador do Taaki."
+        ajuda="Vale em todos os bairros da cidade sem exceção, para pedidos novos: é a taxa das lojas com entregador do Taaki e o valor padrão das outras lojas (até o dono mudar)."
         erro={erro}
       >
         {(id, d) => (
@@ -636,6 +1012,7 @@ function FormPadraoTaaki({ aberto, padraoCentavos, aoFechar, aoSalvar }) {
   );
 }
 
+/** Exceção do Taaki num bairro (vale no lugar da taxa padrão da cidade). */
 function FormTaxaTaaki({ bairro, aoFechar, aoSalvar }) {
   const [taxa, setTaxa] = useState(null);
   const [erros, setErros] = useState({});
@@ -685,7 +1062,11 @@ function FormTaxaTaaki({ bairro, aoFechar, aoSalvar }) {
       }
     >
       {erroGeral && <div className="alerta">{erroGeral}</div>}
-      <Campo rotulo="Taxa de entrega (R$)" ajuda="Esta taxa vale neste bairro no lugar da taxa padrão, para pedidos novos de todas as lojas com entregador do Taaki." erro={erros.taxaCentavos}>
+      <Campo
+        rotulo="Taxa de entrega (R$)"
+        ajuda="Vale neste bairro no lugar da taxa padrão da cidade, para pedidos novos (taxa das lojas com entregador do Taaki e valor padrão das outras)."
+        erro={erros.taxaCentavos}
+      >
         {(id, d) => (
           <CampoDinheiro
             id={id}
@@ -698,169 +1079,6 @@ function FormTaxaTaaki({ bairro, aoFechar, aoSalvar }) {
           />
         )}
       </Campo>
-    </Dialogo>
-  );
-}
-
-/** Ajuda da entrada de outra cidade (solução provisória até o lote de cidades). */
-const AJUDA_OUTRA_CIDADE =
-  'Cidade vizinha com taxa fixa: no app o cliente escolhe a cidade (com a taxa) e escreve o bairro dele no campo "Bairro e complemento" ' +
-  '(no app antigo, vê o nome com "(informe o bairro no complemento)"). Na loja híbrida o pagamento para lá é só pelo app; o frete grátis da ' +
-  'loja não vale (a não ser com a opção da loja) e vale o desconto no frete.';
-
-function BairrosDaCidade({ aoMudar = async () => {} }) {
-  const carga = useCarregar(() => api.plataforma.bairros.listar());
-  const [editando, setEditando] = useState(null); // bairro | 'novo'
-  const avisar = useAvisar();
-
-  async function alternar(b, ativo) {
-    try {
-      await api.plataforma.bairros.alterar(b.id, { ativo });
-      avisar(ativo ? `${b.nome} ativado na cidade.` : `${b.nome} desativado: nenhuma loja entrega lá.`);
-    } catch (err) {
-      avisar(err.message, 'erro');
-    }
-    await carga.recarregar();
-    await aoMudar();
-  }
-
-  return (
-    <>
-      <div className="pagina__topo">
-        <div>
-          <h1 className="pagina__titulo">Bairros e cidades</h1>
-          <p className="pagina__sub">Bairros de Abatiá e as cidades vizinhas atendidas (etiqueta “Cidade”), usados por todas as lojas e pelos endereços dos clientes. Cada loja escolhe onde entrega (e a taxa) em Frete por bairro/cidade. Os locais que uma loja com motoboy próprio cadastra aparecem com a etiqueta “Local de …” e só ela usa.</p>
-        </div>
-        <button type="button" className="botao" onClick={() => setEditando('novo')}>
-          + Novo bairro ou cidade
-        </button>
-      </div>
-      <EstadoCarga carga={carga}>
-        {({ bairros }) => (
-          <section className="cartao tabela-rolagem">
-            <table className="tabela">
-              <thead>
-                <tr>
-                  <th>Bairro</th>
-                  <th className="num">Lojas que entregam</th>
-                  <th className="num">Endereços</th>
-                  <th>Ativo</th>
-                  <th className="fim">
-                    <span className="visualmente-oculto">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {bairros.map((b) => (
-                  <tr key={b.id} className={b.ativo ? undefined : 'linha--inativa'}>
-                    <td className="produto-nome">
-                      {b.nome}
-                      {b.outraCidade && <span className="etiqueta">Cidade</span>}
-                      {b.loja && <span className="etiqueta">Local de {b.loja.nome}</span>}
-                    </td>
-                    <td className="num">{b.lojas}</td>
-                    <td className="num">{b.enderecos}</td>
-                    <td>
-                      <Interruptor ligado={b.ativo} rotulo={`${b.nome} ativo na cidade`} ocultarRotulo aoMudar={(v) => alternar(b, v)} />
-                    </td>
-                    <td className="fim">
-                      <button type="button" className="botao botao--pequeno" onClick={() => setEditando(b)}>
-                        Editar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!bairros.length && <div className="tabela-vazia">Nenhum bairro cadastrado.</div>}
-          </section>
-        )}
-      </EstadoCarga>
-      <FormBairroCidade
-        bairro={editando}
-        aoFechar={() => setEditando(null)}
-        aoSalvar={async (mensagem) => {
-          setEditando(null);
-          avisar(mensagem);
-          await carga.recarregar();
-          await aoMudar();
-        }}
-      />
-    </>
-  );
-}
-
-function FormBairroCidade({ bairro, aoFechar, aoSalvar }) {
-  const novo = bairro === 'novo';
-  const [nome, setNome] = useState('');
-  const [outraCidade, setOutraCidade] = useState(false);
-  const [erros, setErros] = useState({});
-  const [erroGeral, setErroGeral] = useState('');
-  const [salvando, setSalvando] = useState(false);
-  const [aberto, setAberto] = useState(null);
-  if (bairro !== aberto) {
-    setAberto(bairro);
-    setNome(bairro && !novo ? bairro.nome : '');
-    setOutraCidade(Boolean(bairro && !novo && bairro.outraCidade));
-    setErros({});
-    setErroGeral('');
-    setSalvando(false);
-  }
-
-  async function salvar() {
-    if (!nome.trim()) {
-      setErros({ nome: 'Informe o nome' });
-      return;
-    }
-    setSalvando(true);
-    setErroGeral('');
-    try {
-      if (novo) await api.plataforma.bairros.criar({ nome: nome.trim(), outraCidade });
-      else await api.plataforma.bairros.alterar(bairro.id, { nome: nome.trim(), outraCidade });
-      await aoSalvar(novo ? `${nome.trim()} cadastrado na cidade.` : `${nome.trim()} salvo.`);
-    } catch (err) {
-      setErros(errosPorCampo(err));
-      setErroGeral(err.message);
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <Dialogo
-      aberto={Boolean(bairro)}
-      titulo={novo ? 'Novo bairro ou cidade' : 'Editar bairro ou cidade'}
-      aoFechar={aoFechar}
-      aoEnviar={salvar}
-      rodape={
-        <>
-          <button type="button" className="botao" onClick={aoFechar}>
-            Cancelar
-          </button>
-          <button type="submit" className="botao botao--primario" disabled={salvando}>
-            {salvando ? 'Salvando…' : 'Salvar'}
-          </button>
-        </>
-      }
-    >
-      {erroGeral && <div className="alerta">{erroGeral}</div>}
-      <Campo rotulo="Nome" erro={erros.nome}>
-        {(id, d) => (
-          <input
-            id={id}
-            className="entrada"
-            maxLength={80}
-            autoFocus
-            value={nome}
-            aria-describedby={d}
-            onChange={(e) => {
-              setNome(e.target.value);
-              setErros((x) => ({ ...x, nome: undefined }));
-            }}
-          />
-        )}
-      </Campo>
-      <Interruptor ligado={outraCidade} rotulo="É uma cidade vizinha, não um bairro de Abatiá (ex.: Ribeirão do Pinhal)" aoMudar={setOutraCidade} />
-      <p className="campo__ajuda">{AJUDA_OUTRA_CIDADE}</p>
     </Dialogo>
   );
 }

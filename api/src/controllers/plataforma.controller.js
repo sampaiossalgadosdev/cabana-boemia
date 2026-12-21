@@ -17,25 +17,48 @@ import { MENSAGEM_WHATSAPP_INVALIDO, numeroWhatsappDoAnuncio } from '@restaurant
 const idSchema = z.object({ id: z.coerce.number().int().positive() });
 const nomeBairro = z.string({ error: 'Informe o nome' }).trim().min(1, 'Informe o nome').max(80);
 const ativo = z.boolean({ error: 'Ativo deve ser verdadeiro ou falso' });
-// `outraCidade`: entrada provisória de outra cidade (ex.: "Ribeirão do Pinhal"), até o lote de cidades.
-const outraCidade = z.boolean({ error: 'Valor inválido' });
-const bairroCriarSchema = z.object({ nome: nomeBairro, ativo: ativo.default(true), outraCidade: outraCidade.default(false) });
+const idCidade = z.number({ error: 'Escolha a cidade' }).int('Escolha a cidade').positive('Escolha a cidade');
+const bairroCriarSchema = z.object({ nome: nomeBairro, cidadeId: idCidade.nullish(), ativo: ativo.default(true) });
 const bairroAlterarSchema = z
-  .object({ nome: nomeBairro.optional(), ativo: ativo.optional(), outraCidade: outraCidade.optional() })
-  .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
+  .object({ nome: nomeBairro.optional(), ativo: ativo.optional(), cidadeId: idCidade.optional() })
+  .refine((d) => Object.values(d).some((v) => v !== undefined), 'Nada para alterar');
+const uf = z
+  .string({ error: 'Informe a UF' })
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .refine((v) => /^[A-Z]{2}$/.test(v), 'UF com 2 letras (ex.: PR)');
+const cidadeCriarSchema = z.object({ nome: nomeBairro, uf: uf.default('PR'), ativo: ativo.default(true) });
+const cidadeAlterarSchema = z
+  .object({ nome: nomeBairro.optional(), uf: uf.optional(), ativo: ativo.optional() })
+  .refine((d) => Object.values(d).some((v) => v !== undefined), 'Nada para alterar');
 
-/** Bairros da cidade: a lista única que todas as lojas usam. */
+/** Cidades atendidas (a sede primeiro), com quantos bairros e lojas. */
+export async function listarCidades(req, res) {
+  res.json({ cidades: await bairroService.listarCidades() });
+}
+
+export async function criarCidade(req, res) {
+  res.status(201).json({ cidade: await bairroService.criarCidade(validar(cidadeCriarSchema, req.body ?? {})) });
+}
+
+export async function alterarCidade(req, res) {
+  const { id } = validar(idSchema, req.params);
+  res.json({ cidade: await bairroService.atualizarCidade(id, validar(cidadeAlterarSchema, req.body ?? {})) });
+}
+
+/** Bairros de todas as cidades (e os locais das lojas): a lista que todas as lojas usam. */
 export async function listarBairros(req, res) {
-  res.json({ bairros: await bairroService.listarCidade() });
+  res.json({ bairros: await bairroService.listarBairrosAdmin() });
 }
 
 export async function criarBairro(req, res) {
-  res.status(201).json({ bairro: await bairroService.criarCidade(validar(bairroCriarSchema, req.body)) });
+  res.status(201).json({ bairro: await bairroService.criarBairroAdmin(validar(bairroCriarSchema, req.body ?? {})) });
 }
 
 export async function alterarBairro(req, res) {
   const { id } = validar(idSchema, req.params);
-  res.json({ bairro: await bairroService.atualizarCidade(id, validar(bairroAlterarSchema, req.body ?? {})) });
+  const dados = Object.fromEntries(Object.entries(validar(bairroAlterarSchema, req.body ?? {})).filter(([, v]) => v !== undefined));
+  res.json({ bairro: await bairroService.atualizarBairroAdmin(id, dados) });
 }
 
 /** Tabela de bairros do Taaki: taxa de todas as lojas com entregador do Taaki. */
@@ -48,7 +71,7 @@ const bairroTaakiSchema = z
   .object({ taxaCentavos: taxaTaaki.optional(), ativo: ativo.optional() })
   .refine((d) => Object.keys(d).length > 0, 'Nada para alterar');
 
-/** `{ bairros, padraoCentavos }` (o `padraoCentavos` é aditivo). */
+/** `{ cidades: [{ ..., padraoCentavos, bairros }] }`: a tabela do Taaki por cidade. */
 export async function listarBairrosTaaki(req, res) {
   res.json(await bairroService.listarTaaki());
 }
@@ -65,12 +88,12 @@ export async function removerBairroTaaki(req, res) {
   res.json({ bairro: await bairroService.removerExcecaoTaaki(id) });
 }
 
-const padraoTaakiSchema = z.object({ taxaCentavos: taxaTaaki.nullable() });
+const padraoTaakiSchema = z.object({ taxaCentavos: taxaTaaki.nullable(), cidadeId: idCidade.nullish() });
 
-/** Taxa padrão da cidade (null tira: só as exceções valem). */
+/** Taxa padrão do Taaki numa cidade (sem `cidadeId`, a sede; null tira: só as exceções valem). */
 export async function definirPadraoTaaki(req, res) {
-  const { taxaCentavos } = validar(padraoTaakiSchema, req.body ?? {});
-  res.json(await bairroService.definirTaakiPadrao(taxaCentavos));
+  const { taxaCentavos, cidadeId } = validar(padraoTaakiSchema, req.body ?? {});
+  res.json(await bairroService.definirTaakiPadrao(cidadeId ?? null, taxaCentavos));
 }
 
 /** Pedidos de exclusão de conta da página pública /excluir-conta. */
@@ -183,8 +206,10 @@ const camposLoja = {
   oculta: z.boolean({ error: 'Escondida: sim ou não' }),
   // "Aceita retirada no balcão" (app e site).
   aceitaRetirada: z.boolean({ error: 'Retirada: sim ou não' }),
-  // Lote B: o frete grátis da loja vale também nas entradas de outra cidade (padrão: não).
+  // Lote B: o frete grátis da loja vale também em outra cidade (padrão: não).
   freteGratisOutraCidade: z.boolean({ error: 'Frete grátis em outra cidade: sim ou não' }),
+  // Cidade da loja (null = a sede): ela entrega em todos os bairros dela.
+  cidadeId: z.number({ error: 'Cidade inválida' }).int('Cidade inválida').positive('Cidade inválida').nullish(),
   // Aceite dos pedidos do app e do site (só o ADMIN muda; vale para os pedidos novos).
   aceitePedidos: z.enum(['AUTOMATICO', 'MANUAL'], { error: 'Aceite de pedidos: automático ou manual' }),
   ordem: z.number({ error: 'Ordem inválida' }).int().min(0).max(9999),

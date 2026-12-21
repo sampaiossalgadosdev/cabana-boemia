@@ -10,13 +10,13 @@ Passo a passo de build, envio, versão e dos formulários de privacidade das loj
 
 | Campo | O que é | Quando muda |
 |---|---|---|
-| `version` (hoje `1.0.0`) | versão que o cliente vê | a cada versão publicada (0.3.1 correção, 0.4.0 novidade) |
+| `version` (hoje `1.0.1`) | versão que o cliente vê | a cada versão publicada (0.3.1 correção, 0.4.0 novidade) |
 | `android.versionCode` (hoje `6`) | número interno do Play | **+1 a cada AAB enviado ao Play**, mesmo que o anterior tenha sido recusado ou só testado. O Play recusa número repetido ou menor. Nunca volta. |
 | `ios.buildNumber` (hoje `"6"`) | número interno da App Store | **+1 a cada build enviado à App Store Connect** (mesma regra) |
 
 Mude os três no mesmo commit (`chore(app): versão X (versionCode N, buildNumber N)`), junto com `"version"` do `app/package.json`.
 
-Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS) e o **controle de atualizações** (primeiro build com ele), publicado como 1.0.0, a versão do lançamento (OK do dono em 2026-12-15; no App Store Connect a versão também é 1.0.0).
+Histórico: 1 = primeiro teste, 2 = multi-loja (0.2.0), 3 = anúncios, aceite e Sobre (0.3.0), 4 = código do erro no login com Google e manifesto (tela retrato e Wi-Fi não obrigatórios, sem AD_ID), 5 = pino do endereço no mapa e "Usar minha localização" (permissão de localização só com o app em uso; precisa da chave `GOOGLE_MAPS_ANDROID_KEY` no EAS) e o **controle de atualizações** (primeiro build com ele), publicado como 1.0.0, a versão do lançamento (OK do dono em 2026-12-15; no App Store Connect a versão também é 1.0.0), 6 = a cidade no endereço (o cliente escolhe a cidade e depois o bairro dela), o frete e as formas de pagamento por cidade e a maquininha da loja no app do entregador, **1.0.1** (OK do dono em 2026-12-20).
 
 ### Regras do iOS
 

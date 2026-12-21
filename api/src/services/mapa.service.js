@@ -18,15 +18,13 @@ export const SERVICOS = Object.freeze({ GEOCODING: 'geocoding', ROTAS: 'rotas' }
 export const INTERVALO_LIMPEZA_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Texto enviado ao Geocoding: só a rua, o número, o bairro e a cidade (nada do cliente). Entrada de
- * outra cidade (Lote B): o nome dela é a cidade (com a UF da cidade da plataforma) e não há bairro.
+ * Texto enviado ao Geocoding: só a rua, o número, o bairro e a cidade (nada do cliente). A cidade é a
+ * do bairro ("Ribeirão do Pinhal-PR"); sem ela, a da plataforma (Abatiá-PR).
+ * @param {{ rua: string, numero: string, bairroNome?: string, cidade?: { nome: string, uf?: string } | null }} d
  */
-export function textoParaGeocodificar({ rua, numero, bairroNome, outraCidade = false }, cidade = CONTROLADOR.cidade) {
-  if (outraCidade) {
-    const uf = String(cidade).split('-').pop();
-    return [`${rua.trim()}, ${numero.trim()}`, `${bairroNome}-${uf}`, 'Brasil'].filter(Boolean).join(' - ');
-  }
-  return [`${rua.trim()}, ${numero.trim()}`, bairroNome, cidade, 'Brasil'].filter(Boolean).join(' - ');
+export function textoParaGeocodificar({ rua, numero, bairroNome, cidade = null }, cidadePadrao = CONTROLADOR.cidade) {
+  const daCidade = cidade?.nome ? `${cidade.nome}-${cidade.uf ?? String(cidadePadrao).split('-').pop()}` : cidadePadrao;
+  return [`${rua.trim()}, ${numero.trim()}`, bairroNome, daCidade, 'Brasil'].filter(Boolean).join(' - ');
 }
 
 /** O pino está a até `raioAceitoM` do centro configurado? */

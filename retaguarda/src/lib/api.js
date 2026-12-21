@@ -138,13 +138,16 @@ export const api = {
     previaExclusao: (id) => get(`/retaguarda/turnos/${id}/exclusao`),
     excluir: (id) => apagar(`/retaguarda/turnos/${id}`),
   },
-  // Área de entrega da loja (`id` = id do bairro da cidade).
+  // Frete da loja (`id` = id do bairro): todos os bairros das cidades dela, com a taxa da loja ou a do Taaki.
   bairros: {
     listar: () => get('/retaguarda/bairros'),
-    daCidade: () => get('/retaguarda/bairros/cidade'),
+    // "Outro local" (só motoboy próprio): { nome, taxaCentavos }.
     criar: (dados) => post('/retaguarda/bairros', dados),
+    // { taxaCentavos } (null = volta ao valor do Taaki) e, só no local da loja, { ativo }.
     alterar: (id, dados) => patch(`/retaguarda/bairros/${id}`, dados),
-    // Taxas da área num turno: os bairros com taxa própria (os de fora voltam à taxa da área).
+    // Liga/desliga uma outra cidade (a loja entrega em todos os bairros dela).
+    ligarCidade: (cidadeId, ligada) => put(`/retaguarda/bairros/cidades/${cidadeId}`, { ligada }),
+    // Taxas num turno: os bairros com taxa própria (os de fora voltam à taxa normal).
     taxasDoTurno: (turnoId, taxas) => put(`/retaguarda/bairros/turnos/${turnoId}`, { taxas }),
   },
   // Perfil da loja (cor e logo; o ADMIN define o padrão).
@@ -241,17 +244,22 @@ export const api = {
       listar: () => get('/plataforma/solicitacoes-exclusao'),
       atender: (id) => patch(`/plataforma/solicitacoes-exclusao/${id}/atendida`),
     },
+    cidades: {
+      listar: () => get('/plataforma/cidades'),
+      criar: (dados) => post('/plataforma/cidades', dados),
+      alterar: (id, dados) => patch(`/plataforma/cidades/${id}`, dados),
+    },
     bairros: {
       listar: () => get('/plataforma/bairros'),
       criar: (dados) => post('/plataforma/bairros', dados),
       alterar: (id, dados) => patch(`/plataforma/bairros/${id}`, dados),
     },
-    /** Tabela de bairros do Taaki (lojas com entregador do Taaki). */
+    /** Tabela de bairros do Taaki, por cidade (o valor das lojas com entregador do Taaki e o padrão das outras). */
     bairrosTaaki: {
       listar: () => get('/plataforma/bairros-taaki'),
       definir: (bairroId, dados) => put(`/plataforma/bairros-taaki/${bairroId}`, dados),
       remover: (bairroId) => apagar(`/plataforma/bairros-taaki/${bairroId}`),
-      definirPadrao: (taxaCentavos) => put('/plataforma/bairros-taaki/padrao', { taxaCentavos }),
+      definirPadrao: (cidadeId, taxaCentavos) => put('/plataforma/bairros-taaki/padrao', { cidadeId, taxaCentavos }),
     },
     entregadores: {
       listar: () => get('/plataforma/entregadores'),

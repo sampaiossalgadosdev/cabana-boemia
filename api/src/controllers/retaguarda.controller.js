@@ -60,25 +60,18 @@ const categoriaAlterarSchema = z
   .object({ nome: nome(60).optional(), ordem: ordem.optional(), ativo: ativo.optional(), dicaObservacao, alcoolica, aceitaObservacao, imprimirNoSalao })
   .superRefine(naoVazio);
 
-/**
- * Área de entrega: um bairro da lista da cidade (`bairroId`) ou um local novo pelo nome (`nome`,
- * ex.: Vila Rural, um sítio), com a taxa da loja. Um dos dois.
- */
-const bairroCriarSchema = z
-  .object({
-    bairroId: z.number({ error: 'Escolha o bairro' }).int().positive('Escolha o bairro').optional(),
-    nome: z.string({ error: 'Informe o nome' }).trim().min(2, 'Informe o nome do local').max(80, 'Nome longo demais').optional(),
-    taxaCentavos: centavos('Taxa inválida'),
-    ativo: ativo.default(true),
-  })
-  .superRefine((d, ctx) => {
-    if ((d.bairroId === undefined) === (d.nome === undefined)) {
-      ctx.addIssue({ code: 'custom', path: ['bairroId'], message: 'Escolha o bairro da lista ou informe o nome do local novo' });
-    }
-  });
+/** "Outro local" (só motoboy próprio): um lugar fora da lista do Taaki (um sítio), com a taxa da loja. */
+const bairroCriarSchema = z.object({
+  nome: z.string({ error: 'Informe o nome' }).trim().min(2, 'Informe o nome do local').max(80, 'Nome longo demais'),
+  taxaCentavos: centavos('Taxa inválida'),
+  ativo: ativo.default(true),
+});
+/** Taxa da loja no bairro (null = volta ao valor do Taaki) e, só no local da loja, liga/desliga. */
 const bairroAlterarSchema = z
-  .object({ taxaCentavos: centavos('Taxa inválida').optional(), ativo: ativo.optional() })
+  .object({ taxaCentavos: centavos('Taxa inválida').nullable().optional(), ativo: ativo.optional() })
   .superRefine(naoVazio);
+/** Liga ou desliga uma outra cidade (a loja entrega em todos os bairros dela). */
+const cidadeLigadaSchema = z.object({ ligada: z.boolean({ error: 'Ligada: sim ou não' }) });
 
 /** Taxas de um turno: os bairros com taxa própria nele (os de fora voltam à taxa da área). */
 const taxasDoTurnoSchema = z
@@ -624,9 +617,10 @@ export function criarRetaguardaController(relogio = () => new Date()) {
     async listarBairros(req, res) {
       res.json(await bairroService.listarParaDono(req.lojaId));
     },
-    /** Bairros da cidade que a loja ainda pode acrescentar à área de entrega. */
-    async bairrosDaCidade(req, res) {
-      res.json({ bairros: await bairroService.disponiveisParaLoja(req.lojaId) });
+    /** Liga ou desliga uma outra cidade (`:id` = id da cidade): `{ ...tela }` como no GET. */
+    async ligarCidade(req, res) {
+      const { ligada } = validar(cidadeLigadaSchema, req.body ?? {});
+      res.json(await bairroService.ligarCidade(req.lojaId, id(req), ligada));
     },
     async criarBairro(req, res) {
       res.status(201).json({ bairro: await bairroService.criar(req.lojaId, validar(bairroCriarSchema, req.body)) });

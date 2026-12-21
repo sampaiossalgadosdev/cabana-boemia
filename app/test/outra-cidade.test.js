@@ -9,49 +9,52 @@ import { opcoesDePagamento } from '../src/logica/pagamento.js';
 import { resumoDaSacola } from '../src/logica/sacola.js';
 import { formatarPreco } from '../src/logica/dinheiro.js';
 
-const SUFIXO = ' (informe o bairro no complemento)';
-// Como a API nova manda (com a marca e a cidade) e como a antiga mandava (só o nome com a instrução).
-const ribeiraoNovo = { id: 9, nome: `Ribeirão do Pinhal${SUFIXO}`, taxaCentavos: 2000, outraCidade: true, cidade: 'Ribeirão do Pinhal' };
-const ribeiraoAntigo = { id: 9, nome: `Ribeirão do Pinhal${SUFIXO}`, taxaCentavos: 2000 };
-const centro = { id: 1, nome: 'Centro', taxaCentavos: 700 };
-const vila = { id: 2, nome: 'Vila Nova', taxaCentavos: 800 };
+// Como a API manda desde o lote das cidades: a cidade, o nome curto e a marca de outra cidade.
+const ribeirao = { id: 9, nome: 'Centro · Ribeirão do Pinhal', bairro: 'Centro', cidadeId: 2, cidade: 'Ribeirão do Pinhal', taxaCentavos: 2000, outraCidade: true };
+const aldeia = { id: 10, nome: 'Aldeia · Santa Amélia', bairro: 'Aldeia', cidadeId: 3, cidade: 'Santa Amélia', taxaCentavos: 2500, outraCidade: true };
+const centroSA = { id: 11, nome: 'Centro · Santa Amélia', bairro: 'Centro', cidadeId: 3, cidade: 'Santa Amélia', taxaCentavos: 2000, outraCidade: true };
+const centro = { id: 1, nome: 'Centro', bairro: 'Centro', cidadeId: 1, cidade: 'Abatiá', taxaCentavos: 700 };
+const vila = { id: 2, nome: 'Vila Nova', bairro: 'Vila Nova', cidadeId: 1, cidade: 'Abatiá', taxaCentavos: 800 };
 
-test('cidade da entrada: pela marca da API nova, pelo nome do app antigo ou nenhuma (bairro de Abatiá)', () => {
-  assert.equal(oc.cidadeDoBairro(ribeiraoNovo), 'Ribeirão do Pinhal');
-  assert.equal(oc.cidadeDoBairro(ribeiraoAntigo), 'Ribeirão do Pinhal');
-  assert.equal(oc.cidadeDoBairro({ id: 3, nome: 'Santa Amélia', outraCidade: true }), 'Santa Amélia');
+test('cidade do bairro: só fora da cidade da loja; o nome para mostrar e o nome curto', () => {
+  assert.equal(oc.cidadeDoBairro(ribeirao), 'Ribeirão do Pinhal');
   assert.equal(oc.cidadeDoBairro(centro), null);
   assert.equal(oc.cidadeDoBairro(null), null);
-  assert.equal(oc.nomeDoLugar(ribeiraoAntigo), 'Ribeirão do Pinhal');
-  assert.equal(oc.nomeDoLugar(centro), 'Centro');
-  assert.equal(oc.ehOutraCidade(ribeiraoNovo), true);
+  assert.equal(oc.nomeDoLugar(ribeirao), 'Centro · Ribeirão do Pinhal');
+  assert.equal(oc.nomeDoBairro(ribeirao), 'Centro');
+  assert.equal(oc.nomeDoBairro({ id: 1, nome: 'Centro' }), 'Centro', 'API antiga: o nome');
+  assert.equal(oc.ehOutraCidade(ribeirao), true);
   assert.equal(oc.ehOutraCidade(vila), false);
 });
 
-test('formulário: separa os bairros de Abatiá das outras cidades e acha a cidade pelo bairro escolhido', () => {
-  const bairros = [centro, ribeiraoNovo, vila];
-  assert.deepEqual(oc.separarCidades(bairros), { lista: [centro, vila], outras: [ribeiraoNovo] });
-  assert.deepEqual(oc.separarCidades([centro, vila]).outras, [], 'sem outra cidade: o formulário de sempre');
-  assert.equal(oc.cidadeDoFormulario(bairros, 9), 9);
-  assert.equal(oc.cidadeDoFormulario(bairros, 1), oc.CIDADE_LISTA);
-  assert.equal(oc.cidadeDoFormulario(bairros, null), oc.CIDADE_LISTA);
-  assert.equal(oc.detalheDaTaxa(ribeiraoNovo), `Entrega ${formatarPreco(2000)}`);
+test('formulário: agrupa por cidade (a da loja primeiro) com a faixa das taxas; acha a cidade pelo bairro', () => {
+  const grupos = oc.agruparPorCidade([centro, vila, ribeirao, centroSA, aldeia]);
+  assert.deepEqual(
+    grupos.map((g) => [g.cidade, g.bairros.map((b) => b.id), g.faixa]),
+    [
+      ['Abatiá', [1, 2], { minimoCentavos: 700, maximoCentavos: 800 }],
+      ['Ribeirão do Pinhal', [9], { minimoCentavos: 2000, maximoCentavos: 2000 }],
+      ['Santa Amélia', [11, 10], { minimoCentavos: 2000, maximoCentavos: 2500 }],
+    ],
+  );
+  assert.equal(oc.agruparPorCidade([centro, vila]).length, 1, 'uma cidade só: o formulário de sempre');
+  assert.equal(oc.detalheDaCidade(grupos[1]), `Entrega ${formatarPreco(2000)}`);
+  assert.equal(oc.detalheDaCidade(grupos[2]), `Entrega de ${formatarPreco(2000)} a ${formatarPreco(2500)}`);
+  // Perfil: os bairros sem taxa.
+  const semTaxa = oc.agruparPorCidade([{ id: 1, nome: 'Centro', cidadeId: 1, cidade: 'Abatiá' }]);
+  assert.equal(oc.detalheDaCidade(semTaxa[0]), 'Escolha o bairro em seguida');
+  assert.equal(oc.cidadeDoFormulario([centro, ribeirao], 9), 2);
+  assert.equal(oc.cidadeDoFormulario([centro, ribeirao], 1), 1);
+  assert.equal(oc.cidadeDoFormulario([centro, ribeirao], null), null);
+  assert.equal(oc.detalheDaTaxa(ribeirao), `Entrega ${formatarPreco(2000)}`);
   assert.equal(oc.detalheDaTaxa({ id: 1, nome: 'Centro' }), undefined, 'Perfil: sem taxa');
-});
-
-test('outra cidade: o bairro vai no "Bairro e complemento" (pelo menos 4 letras, a regra da API)', () => {
-  assert.deepEqual(oc.errosDaOutraCidade({ complemento: 'ab' }, ribeiraoNovo), { complemento: 'Escreva o seu bairro em Ribeirão do Pinhal (pelo menos 4 letras)' });
-  assert.deepEqual(oc.errosDaOutraCidade({ complemento: '  ab  ' }, ribeiraoAntigo).complemento.startsWith('Escreva o seu bairro em Ribeirão do Pinhal'), true);
-  assert.deepEqual(oc.errosDaOutraCidade({ complemento: 'Vila Nova' }, ribeiraoNovo), {});
-  assert.deepEqual(oc.errosDaOutraCidade({ complemento: 'ab' }, centro), {}, 'Abatiá: a regra de sempre (2 letras)');
-  assert.equal(oc.ajudaDoComplemento('Ribeirão do Pinhal'), 'Escreva o seu bairro em Ribeirão do Pinhal e um complemento (ex.: casa verde).');
 });
 
 test('frete grátis da loja: não vale em outra cidade, a não ser com a opção da loja (sacola e checkout)', () => {
   const regra = { minimoCentavos: 5000 };
-  assert.equal(oc.freteGratisNoEndereco(regra, ribeiraoNovo, {}), null);
-  assert.equal(oc.freteGratisNoEndereco(regra, ribeiraoAntigo, { freteGratisOutraCidade: false }), null);
-  assert.equal(oc.freteGratisNoEndereco(regra, ribeiraoNovo, { freteGratisOutraCidade: true }), regra);
+  assert.equal(oc.freteGratisNoEndereco(regra, ribeirao, {}), null);
+  assert.equal(oc.freteGratisNoEndereco(regra, ribeirao, { freteGratisOutraCidade: false }), null);
+  assert.equal(oc.freteGratisNoEndereco(regra, ribeirao, { freteGratisOutraCidade: true }), regra);
   assert.equal(oc.freteGratisNoEndereco(regra, centro, {}), regra);
   assert.equal(oc.freteGratisNoEndereco(regra, null, {}), regra, 'sem endereço: a regra de antes');
   assert.equal(oc.freteGratisNoEndereco(null, centro, {}), null);
@@ -60,7 +63,7 @@ test('frete grátis da loja: não vale em outra cidade, a não ser com a opção
   const itens = [{ id: 'a', produtoId: 1, quantidade: 3, precoCentavos: 2000 }];
   const emAbatia = resumoDaSacola(itens, { taxaBairroCentavos: 700, freteGratis: oc.freteGratisNoEndereco(regra, centro, {}) });
   assert.equal(emAbatia.gratis, true);
-  const emRibeirao = resumoDaSacola(itens, { taxaBairroCentavos: 2000, freteGratis: oc.freteGratisNoEndereco(regra, ribeiraoNovo, {}) });
+  const emRibeirao = resumoDaSacola(itens, { taxaBairroCentavos: 2000, freteGratis: oc.freteGratisNoEndereco(regra, ribeirao, {}) });
   assert.equal(emRibeirao.gratis, false);
   assert.equal(emRibeirao.taxaEntregaCentavos, 2000);
   assert.equal(emRibeirao.totalCentavos, 8000);
@@ -71,9 +74,9 @@ test('formas sem a prévia: as da loja; na híbrida, outra cidade só pelo app e
   const formas = { naEntrega: ['PIX', 'DINHEIRO', 'DEBITO', 'CREDITO'], online: ['PIX', 'CARTAO_ONLINE'] };
   const propria = { formasPagamento: formas, outraCidadeSoPeloApp: false };
   const hibrida = { formasPagamento: formas, outraCidadeSoPeloApp: true };
-  assert.deepEqual(oc.formasSemPrevia(propria, ribeiraoNovo), formas);
-  assert.deepEqual(oc.formasSemPrevia(hibrida, ribeiraoNovo), { ...formas, naEntrega: [] });
-  assert.deepEqual(oc.formasSemPrevia(hibrida, ribeiraoAntigo), { ...formas, naEntrega: [] });
+  assert.deepEqual(oc.formasSemPrevia(propria, ribeirao), formas);
+  assert.deepEqual(oc.formasSemPrevia(hibrida, ribeirao), { ...formas, naEntrega: [] });
+  assert.deepEqual(oc.formasSemPrevia(hibrida, ribeirao), { ...formas, naEntrega: [] });
   assert.deepEqual(oc.formasSemPrevia(hibrida, centro), { ...formas, online: [] });
   assert.deepEqual(oc.formasSemPrevia(hibrida, null), formas);
   assert.equal(oc.formasSemPrevia({}, centro), null, 'sem a configuração: as quatro de antes');
@@ -84,7 +87,7 @@ test('formas sem a prévia: as da loja; na híbrida, outra cidade só pelo app e
 
 test('nenhuma forma para o endereço: o aviso explica (outra cidade na híbrida sem o pagamento pelo app)', () => {
   assert.equal(
-    oc.avisoSemFormas({ bairro: ribeiraoNovo, loja: { outraCidadeSoPeloApp: true } }),
+    oc.avisoSemFormas({ bairro: ribeirao, loja: { outraCidadeSoPeloApp: true } }),
     'Para Ribeirão do Pinhal, o pagamento é só pelo app (Pix ou cartão), e esta loja não está recebendo pelo app agora. Escolha outro endereço ou tente mais tarde.',
   );
   assert.match(oc.avisoSemFormas({ bairro: centro, loja: {} }), /Nenhuma forma de pagamento/);

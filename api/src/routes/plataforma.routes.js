@@ -71,6 +71,9 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/mapas/config', mapa.configWeb);
   r.post('/mapas/geocodificar', criarLimitadorMapa({ limite: 60, chave: (req) => `usuario:${req.usuario.id}` }), assincrono(mapa.geocodificarTexto));
   r.get('/mapas/uso', assincrono(mapa.uso));
+  r.get('/cidades', assincrono(c.listarCidades));
+  r.post('/cidades', assincrono(c.criarCidade));
+  r.patch('/cidades/:id', assincrono(c.alterarCidade));
   r.get('/bairros', assincrono(c.listarBairros));
   r.post('/bairros', assincrono(c.criarBairro));
   r.patch('/bairros/:id', assincrono(c.alterarBairro));

@@ -12,7 +12,7 @@ export const TELAS_LOJA = [
   { caminho: 'ilhas', titulo: 'Ilhas de impressão' },
   { caminho: 'estoque', titulo: 'Estoque' },
   { caminho: 'turnos', titulo: 'Turnos e horários' },
-  { caminho: 'bairros', titulo: 'Bairros e taxas' },
+  { caminho: 'bairros', titulo: 'Frete por bairro/cidade' },
   { caminho: 'equipe', titulo: 'Equipe' },
   { caminho: 'perfil', titulo: 'Perfil da loja' },
   { caminho: 'pagamento-online', titulo: 'Pagamento online' },
@@ -24,7 +24,7 @@ export const TELAS_LOJA = [
 /** Telas da plataforma (só ADMIN, sem loja escolhida). */
 export const TELAS_PLATAFORMA = [
   { caminho: 'lojas', titulo: 'Lojas' },
-  { caminho: 'bairros-cidade', titulo: 'Bairros da cidade' },
+  { caminho: 'bairros-cidade', titulo: 'Bairros e cidades' },
   { caminho: 'entregadores', titulo: 'Entregadores' },
   { caminho: 'entregas', titulo: 'Entregas' },
   { caminho: 'pagamento-entregadores', titulo: 'Pagamento dos entregadores' },

@@ -1130,12 +1130,7 @@ async function calcularCobranca(tx, d) {
     // Taxa por turno: o turno ativo agora; encomenda = o turno do horário marcado; sem turno = a da área.
     const agendado = d.entrega?.encomenda && d.entrega.agendadoPara instanceof Date ? d.entrega.agendadoPara : null;
     const turnoDaTaxa = agendado ? calcularTurnoAtivo(turnosAtivos, agendado, ajuste) : turno;
-    bairro = await taxaDaLoja(
-      d.lojaId,
-      d.endereco.bairroId,
-      { lojaNome: config?.nome, modoEntrega: modoDoPedido(config?.modoEntrega), turnoId: turnoDaTaxa?.id ?? null },
-      tx,
-    );
+    bairro = await taxaDaLoja(d.lojaId, d.endereco.bairroId, { lojaNome: config?.nome, turnoId: turnoDaTaxa?.id ?? null }, tx);
   }
   conferirModoEntrega(config, d);
   // Loja HÍBRIDA (Lote B): outra cidade = só pagamento pelo app; bairro da cidade = só na entrega.
@@ -1317,6 +1312,7 @@ async function criarNaTransacao(tx, d) {
       enderecoTexto: d.endereco?.texto ?? null,
       enderecoId: d.endereco?.id ?? null,
       bairroNome: bairro?.nome ?? null,
+      bairroId: bairro?.id ?? null,
       subtotalCentavos: valores.subtotalCentavos,
       taxaEntregaCentavos: valores.taxaEntregaCentavos,
       descontoCentavos: valores.descontoCentavos,

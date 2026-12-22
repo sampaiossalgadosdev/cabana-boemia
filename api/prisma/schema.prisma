@@ -137,8 +137,10 @@ model Loja {
   freteGratisAtivo          Boolean          @default(false)
   freteGratisMinimoCentavos Int? // frete grátis a partir deste subtotal (centavos); CHECK: ligado exige > 0
   freteGratisWhatsapp       Boolean          @default(true) // frete grátis vale também no delivery lançado pelo PDV
-  /// O frete grátis da loja vale também nas entradas de outra cidade (ADMIN; padrão: não vale).
+  /// O frete grátis da loja vale também em outra cidade (ADMIN; padrão: não vale).
   freteGratisOutraCidade    Boolean          @default(false)
+  /// Cidade da loja (ADMIN): a loja entrega em todos os bairros dela. null = a sede (Abatiá).
+  cidadeId                  Int?
   /// Pino da loja (origem da distância até o cliente). Os dois ou nenhum (CHECK).
   latitude                  Float?
   longitude                 Float?
@@ -180,6 +182,7 @@ model Loja {
   criadoEm                  DateTime         @default(now())
   atualizadoEm              DateTime         @updatedAt
 
+  cidade                Cidade?  @relation(fields: [cidadeId], references: [id], onDelete: Restrict)
   termoHibridoAceitoPor Usuario? @relation("TermoHibridoAceitoPor", fields: [termoHibridoAceitoPorId], references: [id], onDelete: Restrict)
   abertaTurno           Turno?   @relation("TurnoAbertoAgora", fields: [abertaTurnoId], references: [id], onDelete: SetNull)
   ajusteHorarioPor      Usuario? @relation("AjusteHorarioPor", fields: [ajusteHorarioPorId], references: [id], onDelete: SetNull)
@@ -197,6 +200,7 @@ model Loja {
   turnos             Turno[]
   areas              AreaEntrega[]
   locaisProprios     Bairro[]
+  cidadesLigadas     LojaCidade[]
   pedidos            Pedido[]
   contadores         ContadorPedido[]
   caixas             Caixa[]
@@ -405,32 +409,70 @@ model ClienteLoja {
   @@index([lojaId])
 }
 
-/// Bairro da cidade (lista única, cadastrada pelo ADMIN). O endereço do cliente
-/// aponta para ele e vale para qualquer loja; onde cada loja entrega (e por quanto)
-/// fica em AreaEntrega. Desativado na cidade = nenhuma loja entrega lá.
-/// Nome único entre os bairros da cidade (`lojaId` null) e, à parte, entre os locais de cada loja:
-/// índices únicos parciais na migration `bairros_taaki_padrao` (o Prisma não declara índice parcial).
+/// Cidade atendida (cadastrada pelo ADMIN; lote das cidades, 2026-12-20). A SEDE (Abatiá, uma só:
+/// índice único parcial na migration `cidades`) é a cidade da plataforma: os bairros dela aparecem só
+/// com o nome ("Centro"); os de outra cidade, com a cidade ("Centro · Ribeirão do Pinhal"), no app, no
+/// pedido, no cupom e no chamado do entregador. Cada cidade tem a taxa PADRÃO do Taaki (todo bairro
+/// dela sem exceção em `TaxaBairroTaaki`; null = só as exceções valem). Não se exclui: desativa-se
+/// (desativada = nenhuma loja entrega lá). CHECK na migration: taxa 0 a 100000, UF de 2 letras.
+model Cidade {
+  id                      Int      @id @default(autoincrement())
+  nome                    String   @unique @db.VarChar(80)
+  uf                      String   @default("PR") @db.Char(2)
+  sede                    Boolean  @default(false)
+  ativo                   Boolean  @default(true)
+  taxaTaakiPadraoCentavos Int?
+  criadoEm                DateTime @default(now())
+
+  bairros      Bairro[]
+  lojas        Loja[]
+  lojasLigadas LojaCidade[]
+}
+
+/// OUTRA cidade onde a loja entrega (o dono liga na retaguarda; a cidade da própria loja vale
+/// sempre e não tem linha aqui). Com a cidade ligada, a loja entrega em todos os bairros dela.
+model LojaCidade {
+  lojaId   Int
+  cidadeId Int
+  criadoEm DateTime @default(now())
+
+  loja   Loja   @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+  cidade Cidade @relation(fields: [cidadeId], references: [id], onDelete: Restrict)
+
+  @@id([lojaId, cidadeId])
+  @@index([cidadeId])
+}
+
+/// Bairro de uma CIDADE (cadastrado pelo ADMIN). O endereço do cliente aponta para ele e vale para
+/// qualquer loja. Toda loja entrega em TODOS os bairros ativos da cidade dela e das cidades que ligou
+/// (`LojaCidade`); não dá para desligar um bairro. A taxa: a da loja (`AreaEntrega`) ou, sem ela, a
+/// do Taaki (exceção do bairro ou padrão da cidade). Desativado = nenhuma loja entrega lá.
+/// Nome único por cidade entre os bairros do ADMIN (`lojaId` null) e, à parte, entre os locais de
+/// cada loja: índices únicos parciais na migration `cidades` (o Prisma não declara índice parcial).
 model Bairro {
   id          Int     @id @default(autoincrement())
   nome        String
   ativo       Boolean @default(true)
-  /// Local criado por uma loja com motoboy próprio ("Outro local", ex.: um sítio): só ela vê e usa.
-  /// Fica fora da tabela do Taaki, do "Adicionar bairro" das outras lojas e da lista da cidade do
-  /// cliente. null = bairro da cidade (cadastrado pelo ADMIN), que vale para todos.
+  cidadeId    Int
+  cidade      Cidade  @relation(fields: [cidadeId], references: [id], onDelete: Restrict)
+  /// Local criado por uma loja com MOTOBOY PRÓPRIO ("Outro local", ex.: um sítio): só ela vê e usa,
+  /// com a taxa dela (não há taxa do Taaki). Na loja híbrida ou com entregador do Taaki, os locais não
+  /// valem (só os bairros do Taaki). null = bairro do ADMIN, que vale para todos.
   lojaId      Int?
   loja        Loja?   @relation(fields: [lojaId], references: [id], onDelete: Restrict)
-  /// Entrada provisória de OUTRA CIDADE (ex.: "Ribeirão do Pinhal"), até o lote de cidades: o cliente
-  /// vê o nome com "(informe o bairro no complemento)", a loja híbrida aceita só pagamento pelo app,
-  /// o frete grátis da loja não vale (opção da loja) e vale o desconto no frete. ADMIN marca.
+  /// Cópia de "a cidade do bairro não é a sede" (mantida pelo serviço; só compatibilidade). As regras
+  /// de outra cidade comparam a cidade do bairro com a da LOJA.
   outraCidade Boolean @default(false)
 
-  enderecos Endereco[]
-  areas     AreaEntrega[]
-  taxaTaaki TaxaBairroTaaki?
+  enderecos  Endereco[]
+  areas      AreaEntrega[]
+  taxaTaaki  TaxaBairroTaaki?
+  taxasTurno TaxaTurno[]
 }
 
-/// Área de entrega da loja: bairros onde ela entrega, com a taxa dela.
-/// Sem linha (ou inativa) = a loja não entrega no bairro (BAIRRO_FORA_DA_AREA).
+/// Taxa PRÓPRIA da loja num bairro (o dono mudou o valor). Sem linha = a taxa do Taaki para o bairro
+/// (o valor acompanha o Taaki até o dono mudar). Nos locais da loja a linha é obrigatória e `ativo`
+/// liga/desliga o local; nos bairros do ADMIN `ativo` é sempre true (não se desliga bairro).
 /// CHECK (migration bairros_da_cidade): taxaCentavos >= 0.
 model AreaEntrega {
   lojaId       Int
@@ -438,18 +480,17 @@ model AreaEntrega {
   taxaCentavos Int
   ativo        Boolean @default(true)
 
-  loja       Loja        @relation(fields: [lojaId], references: [id])
-  bairro     Bairro      @relation(fields: [bairroId], references: [id])
-  taxasTurno TaxaTurno[]
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+  bairro Bairro @relation(fields: [bairroId], references: [id])
 
   @@id([lojaId, bairroId])
   @@index([bairroId])
 }
 
-/// Taxa do bairro da área num TURNO da loja (ex.: grátis na cidade no almoço). Sem linha = a taxa
-/// da área (`AreaEntrega.taxaCentavos`). Vale o turno ativo na criação do pedido (encomenda: o turno
-/// do horário marcado); sem turno (PDV fora do horário) = a taxa da área. Não vale na tabela do Taaki.
-/// O turno é da mesma loja (conferido no service). Apagar o turno apaga as linhas dele.
+/// Taxa do bairro num TURNO da loja (ex.: grátis na cidade no almoço). Sem linha = a taxa normal do
+/// bairro (a da loja ou a do Taaki). Vale o turno ativo na criação do pedido (encomenda: o turno
+/// do horário marcado); sem turno (PDV fora do horário) = a taxa normal. Não vale na loja com
+/// entregador do Taaki. O turno é da mesma loja (conferido no service). Apagar o turno apaga as linhas.
 /// CHECK (migration taxa_por_turno): taxaCentavos >= 0.
 model TaxaTurno {
   turnoId      Int
@@ -457,8 +498,8 @@ model TaxaTurno {
   bairroId     Int
   taxaCentavos Int
 
-  turno Turno       @relation(fields: [turnoId], references: [id], onDelete: Cascade)
-  area  AreaEntrega @relation(fields: [lojaId, bairroId], references: [lojaId, bairroId], onDelete: Cascade)
+  turno  Turno  @relation(fields: [turnoId], references: [id], onDelete: Cascade)
+  bairro Bairro @relation(fields: [bairroId], references: [id], onDelete: Restrict)
 
   @@id([turnoId, bairroId])
   @@index([lojaId, bairroId])
@@ -550,11 +591,11 @@ model Turno {
   nome   String
   ativo  Boolean @default(true)
 
-  loja        Loja           @relation(fields: [lojaId], references: [id])
-  horarios    HorarioTurno[]
-  produtos    ProdutoTurno[]
-  taxasBairro TaxaTurno[]
-  lojasAbertasAgora Loja[] @relation("TurnoAbertoAgora")
+  loja              Loja           @relation(fields: [lojaId], references: [id])
+  horarios          HorarioTurno[]
+  produtos          ProdutoTurno[]
+  taxasBairro       TaxaTurno[]
+  lojasAbertasAgora Loja[]         @relation("TurnoAbertoAgora")
 
   @@unique([lojaId, nome])
 }
@@ -801,7 +842,10 @@ model Pedido {
   /// Endereço usado (o texto acima é o retrato). Diz quais endereços a loja já atendeu.
   enderecoId                     Int?
   enderecoTexto                  String?
+  /// Nome do bairro (retrato): fora da sede, com a cidade ("Centro · Ribeirão do Pinhal").
   bairroNome                     String?
+  /// Bairro da entrega (pedidos a partir do lote das cidades; sem chave estrangeira: retrato).
+  bairroId                       Int?
   taxaEntregaCentavos            Int                    @default(0)
   subtotalCentavos               Int                    @default(0)
   totalCentavos                  Int                    @default(0)
@@ -2051,10 +2095,9 @@ model ConfiguracaoPlataforma {
   descontoFreteAtivo          Boolean   @default(false)
   descontoFreteCentavos       Int       @default(500)
   descontoFreteCompras        Int       @default(2)
-  /// Tabela do Taaki: taxa PADRÃO para todo bairro da cidade (não vale nos locais das lojas nem nas
-  /// entradas de outra cidade). As linhas de `TaxaBairroTaaki` são as exceções (ex.: Vila Rural
-  /// R$ 5; exceção inativa = o Taaki não entrega lá). null = sem padrão (só as exceções).
-  /// CHECK 0 a 100000 na migration.
+  /// SEM USO desde o lote das cidades (a taxa padrão do Taaki passou a ser de cada cidade:
+  /// `Cidade.taxaTaakiPadraoCentavos`; a migration copiou este valor para a sede). Fica no banco
+  /// para um deploy anterior continuar lendo. CHECK 0 a 100000 na migration.
   taxaTaakiPadraoCentavos     Int?
   atualizadoEm                DateTime  @updatedAt
 }

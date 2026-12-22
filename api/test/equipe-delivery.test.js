@@ -125,7 +125,8 @@ describe('delivery do WhatsApp pelo PDV: clientes, lançamento, cancelamento e g
     assert.equal(c.enderecos[0].principal, true);
     assert.equal(c.enderecos[0].complemento, 'Casa 2');
     assert.equal(c.enderecos[0].referencia, null);
-    assert.deepEqual(c.enderecos[0].bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true });
+    const sedeId = (await prisma.cidade.findFirst({ where: { sede: true } })).id;
+    assert.deepEqual(c.enderecos[0].bairro, { id: centro.id, nome: 'Centro', taxaCentavos: 500, ativo: true, bairro: 'Centro', cidadeId: sedeId, cidade: 'Abatiá' });
     const banco = await prisma.cliente.findUnique({ where: { id: c.id } });
     assert.equal(banco.googleId, null);
   });

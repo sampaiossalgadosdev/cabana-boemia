@@ -3,7 +3,8 @@ import { lojasComAgora } from './agora.service.js';
 import { contarDisponiveis as contarEntregadoresDisponiveis } from './entregador.service.js';
 import { freteGratisDaConfig } from '@restaurante/shared/frete';
 import { modoDoPedido } from '@restaurante/shared/hibrido';
-import { nomeParaCliente } from '@restaurante/shared/outraCidade';
+import { faixaDeTaxas, rotuloDoBairro } from '@restaurante/shared/cidades';
+import * as descontoFreteService from './descontoFrete.service.js';
 import { diaOperacional } from '../lib/fuso.js';
 import { horaViradaDe } from './diaOperacional.service.js';
 import * as publicoRepo from '../repositories/publico.repository.js';
@@ -134,18 +135,63 @@ export async function cardapio(lojaId, agora = new Date()) {
   return { ...base, pizzaria, categorias };
 }
 
-/** Onde a loja entrega agora (área ativa, bairro ativo na cidade): `{ id, nome, taxaCentavos }`. */
+/**
+ * Onde a loja entrega agora: `{ id, nome, taxaCentavos }` (o nome leva a cidade fora da sede:
+ * "Centro · Ribeirão do Pinhal") + a cidade (`bairro`, `cidadeId`, `cidade`, `outraCidade`; aditivo).
+ */
 export function bairros(lojaId, agora = new Date()) {
-  return bairroService.listarOndeEntrega(lojaId, { paraCliente: true, agora });
+  return bairroService.listarOndeEntrega(lojaId, { agora });
 }
 
 /**
- * Bairros ativos da cidade (`{ id, nome }`): endereço do cliente vale para qualquer loja. Os locais
- * cadastrados por uma loja ficam de fora (o cliente os escolhe no checkout daquela loja).
+ * Bairros ativos das cidades ativas (o endereço do cliente vale para qualquer loja): `{ bairros: [{ id,
+ * nome (com a cidade fora da sede), bairro, cidadeId, cidade, outraCidade? }], cidades: [{ id, nome, uf,
+ * sede }] }` (a sede primeiro). Os locais cadastrados por uma loja ficam de fora (o cliente os escolhe
+ * no checkout daquela loja).
  */
 export async function bairrosDaCidade() {
-  // Entrada de outra cidade: o nome com a instrução do complemento (o cliente escreve o bairro real).
-  return (await bairroService.listarCidade()).filter((b) => b.ativo && !b.loja).map((b) => ({ id: b.id, nome: nomeParaCliente(b) }));
+  const todos = (await bairroService.listarBairrosAdmin()).filter((b) => b.ativo && !b.loja);
+  const cidades = (await bairroService.listarCidades()).filter((c) => c.ativo && todos.some((b) => b.cidadeId === c.id));
+  const ativas = new Set(cidades.map((c) => c.id));
+  return {
+    bairros: todos
+      .filter((b) => ativas.has(b.cidadeId))
+      .map((b) => ({
+        id: b.id,
+        nome: rotuloDoBairro(b.nome, b.cidade),
+        bairro: b.nome,
+        cidadeId: b.cidadeId,
+        cidade: b.cidade?.nome ?? null,
+        ...(b.cidade?.sede === false && { outraCidade: true }),
+      })),
+    cidades: cidades.map((c) => ({ id: c.id, nome: c.nome, uf: c.uf, sede: c.sede })),
+  };
+}
+
+/**
+ * Outra cidade no app novo (aditivo; o site e o app 1.0.0 ignoram). Só na loja que usa o recurso, para
+ * a resposta das outras lojas ficar como antes: na loja HÍBRIDA, `outraCidadeSoPeloApp` (lá o pagamento
+ * é só pelo app; nos bairros da cidade, só na entrega); na loja que entrega em outra cidade, as
+ * entradas de outra cidade de agora (a faixa da loja), se o frete grátis dela vale lá e o desconto no
+ * frete do Taaki ligado (null = desligado).
+ */
+async function outraCidadeDaConfig(lojaId, c, agora) {
+  const hibrida = c.modoEntrega === 'HIBRIDO';
+  const outras = (await bairroService.listarOndeEntrega(lojaId, { agora })).filter((b) => b.outraCidade);
+  if (!outras.length) return hibrida ? { outraCidadeSoPeloApp: true } : {};
+  const desconto = await descontoFreteService.obterConfig();
+  // Uma linha por cidade, com a faixa das taxas dos bairros dela (`taxaCentavos` = a menor).
+  const porCidade = new Map();
+  for (const b of outras) porCidade.set(b.cidadeId, [...(porCidade.get(b.cidadeId) ?? []), b]);
+  return {
+    outrasCidades: [...porCidade.values()].map((bs) => {
+      const faixa = faixaDeTaxas(bs.map((b) => b.taxaCentavos));
+      return { id: bs[0].cidadeId, nome: bs[0].cidade, taxaCentavos: faixa?.minimoCentavos ?? null, taxaMaximaCentavos: faixa?.maximoCentavos ?? null };
+    }),
+    freteGratisOutraCidade: Boolean(c.freteGratisOutraCidade),
+    outraCidadeSoPeloApp: hibrida,
+    descontoFrete: desconto.ativo && descontoFreteService.segredoOk() ? { valorCentavos: desconto.valorCentavos, compras: desconto.compras } : null,
+  };
 }
 
 export async function config(lojaId, agora = new Date()) {
@@ -181,5 +227,6 @@ export async function config(lojaId, agora = new Date()) {
     exigeTelefoneVerificado: (await configuracaoPlataforma.obter()).exigirTelefoneVerificado,
     // Agora (story) no ar: o anel na logo da página da loja (aditivo).
     temAgora: (await lojasComAgora([lojaId], agora)).has(lojaId),
+    ...(await outraCidadeDaConfig(lojaId, c, agora)),
   };
 }

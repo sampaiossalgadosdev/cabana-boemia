@@ -30,6 +30,25 @@ export function AvisoSemEntregadores({ aceitaRetirada }) {
   );
 }
 
+/**
+ * Loja que entrega em outra cidade (ex.: Ribeirão do Pinhal): avisa na página dela, com o pagamento
+ * só pelo app (loja híbrida) e o desconto no frete do Taaki, quando houver. Informativa (não é alerta).
+ */
+export function FaixaOutrasCidades({ faixa }) {
+  const s = useEstilos(criarEstilos);
+  const tema = useTema();
+  if (!faixa) return null;
+  return (
+    <View style={[s.faixa, s.info]} accessibilityRole="text">
+      <View style={s.linha}>
+        <Ionicons name="navigate-outline" size={18} color={tema.cores.acaoTexto} />
+        <Text style={[s.titulo, s.tituloInfo]}>{faixa.titulo}</Text>
+      </View>
+      {faixa.texto ? <Text style={s.texto}>{faixa.texto}</Text> : null}
+    </View>
+  );
+}
+
 /** Sem internet (ou a API não respondeu): o cardápio mostrado é o último que chegou. */
 export function FaixaSemConexao({ salvoEm, podePedir, textoSalvo = textoCardapioSalvo }) {
   const s = useEstilos(criarEstilos);
@@ -61,6 +80,8 @@ const criarEstilos = (t) =>
       marginTop: 12,
     },
     conexao: { backgroundColor: t.cores.superficie },
+    info: { backgroundColor: t.cores.superficie, borderLeftColor: t.cores.acao },
+    tituloInfo: { flexShrink: 1, marginLeft: 6 },
     linha: { flexDirection: 'row', alignItems: 'center' },
     titulo: { fontWeight: t.fontes.peso.forte, color: t.cores.texto, fontSize: t.fontes.tamanho.normal },
     texto: { color: t.cores.texto, fontSize: t.fontes.tamanho.normal, marginTop: 2 },

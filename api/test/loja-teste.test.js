@@ -124,7 +124,7 @@ describe('loja de teste (script) × Cabana: isolamento e identidade', { skip: se
     assert.match(cfg.logoUrl, /^\/api\/publico\/imagens\/\d+$/);
     const cidade = (await api('GET', '/publico/bairros-da-cidade')).corpo.bairros;
     assert.deepEqual(cidade.map((b) => b.nome), ['Centro', 'Jardim Primavera']);
-    assert.deepEqual(Object.keys(cidade[0]).sort(), ['id', 'nome']);
+    assert.deepEqual(Object.keys(cidade[0]).sort(), ['bairro', 'cidade', 'cidadeId', 'id', 'nome']);
   });
 
   test('pedido da loja de teste não aparece no PDV nem na retaguarda da Cabana, e vice-versa', async () => {

@@ -86,6 +86,7 @@ export const SELECT_PEDIDO = {
   telefone: true,
   enderecoTexto: true,
   bairroNome: true,
+  bairroId: true,
   subtotalCentavos: true,
   taxaEntregaCentavos: true,
   descontoCentavos: true,

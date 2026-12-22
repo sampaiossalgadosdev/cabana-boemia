@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularSplit } from '../src/split.js';
+import { faixaDeTaxas, rotuloDoBairro } from '../src/cidades.js';
 import {
-  nomeParaCliente,
-  problemaNoComplemento,
   formasPorEndereco,
   problemaNoPagamentoPorEndereco,
   freteGratisValeNoBairro,
@@ -14,15 +13,22 @@ import {
   TEXTO_SO_NA_ENTREGA,
 } from '../src/outraCidade.js';
 
-const ribeirao = { nome: 'Ribeirão do Pinhal', outraCidade: true };
-const centro = { nome: 'Centro', outraCidade: false };
+// Como a API manda (lote das cidades): o nome com a cidade, a cidade e a marca relativa à loja.
+const ribeirao = { nome: 'Centro · Ribeirão do Pinhal', cidade: 'Ribeirão do Pinhal', outraCidade: true };
+const centro = { nome: 'Centro', cidade: 'Abatiá', outraCidade: false };
 
-test('nome para o cliente e o complemento da entrada de outra cidade', () => {
-  assert.equal(nomeParaCliente(ribeirao), 'Ribeirão do Pinhal (informe o bairro no complemento)');
-  assert.equal(nomeParaCliente(centro), 'Centro');
-  assert.equal(problemaNoComplemento(ribeirao, 'Vl'), 'Informe o bairro de Ribeirão do Pinhal no complemento');
-  assert.equal(problemaNoComplemento(ribeirao, '  Vila Nova  '), null);
-  assert.equal(problemaNoComplemento(centro, 'ab'), null, 'bairro da cidade: a regra de sempre');
+test('nome do bairro: só o bairro na sede; com a cidade fora dela', () => {
+  assert.equal(rotuloDoBairro('Centro', { nome: 'Abatiá', sede: true }), 'Centro');
+  assert.equal(rotuloDoBairro('Centro', { nome: 'Ribeirão do Pinhal', sede: false }), 'Centro · Ribeirão do Pinhal');
+  assert.equal(rotuloDoBairro(' Aldeia ', { nome: 'Santa Amélia', sede: false }), 'Aldeia · Santa Amélia');
+  assert.equal(rotuloDoBairro('Centro', null), 'Centro', 'sem a cidade: o nome');
+});
+
+test('faixa das taxas de uma cidade', () => {
+  assert.deepEqual(faixaDeTaxas([2000, 2500, null]), { minimoCentavos: 2000, maximoCentavos: 2500 });
+  assert.deepEqual(faixaDeTaxas([0]), { minimoCentavos: 0, maximoCentavos: 0 });
+  assert.equal(faixaDeTaxas([null, undefined]), null);
+  assert.equal(faixaDeTaxas([]), null);
 });
 
 test('loja híbrida: outra cidade só online, bairro da cidade só na entrega, retirada e outras lojas como sempre', () => {

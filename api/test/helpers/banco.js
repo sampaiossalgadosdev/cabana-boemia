@@ -29,13 +29,17 @@ export function resetarBancoDeTeste() {
 }
 
 /**
- * Bairro da cidade + área de entrega da loja (padrão: a Cabana, loja 1), no
- * formato que os testes usavam antes dos bairros da cidade: `{ id, nome, taxaCentavos, ativo }`.
- * `ativo` = a loja entrega lá; `ativoNaCidade: false` desativa o bairro na cidade.
+ * Bairro da sede (Abatiá) + a taxa própria da loja (padrão: a Cabana, loja 1), no formato que os
+ * testes usavam antes dos bairros da cidade: `{ id, nome, taxaCentavos, ativo }`. Desde o lote das
+ * cidades a loja entrega em todo bairro da cidade com a taxa dela ou a do Taaki: `ativo: false` = sem
+ * taxa da loja (sem a do Taaki, a loja não entrega lá); `ativoNaCidade: false` desativa o bairro.
  */
 export async function criarBairro(prisma, { nome, taxaCentavos, ativo = true, lojaId = 1, ativoNaCidade = true }) {
-  const bairro = (await prisma.bairro.findFirst({ where: { nome, lojaId: null } })) ?? (await prisma.bairro.create({ data: { nome, ativo: ativoNaCidade } }));
-  await prisma.areaEntrega.create({ data: { lojaId, bairroId: bairro.id, taxaCentavos, ativo } });
+  const sede = await prisma.cidade.findFirst({ where: { sede: true }, select: { id: true } });
+  const bairro =
+    (await prisma.bairro.findFirst({ where: { nome, lojaId: null, cidadeId: sede.id } })) ??
+    (await prisma.bairro.create({ data: { nome, ativo: ativoNaCidade, cidadeId: sede.id } }));
+  if (ativo) await prisma.areaEntrega.create({ data: { lojaId, bairroId: bairro.id, taxaCentavos, ativo } });
   return { id: bairro.id, nome, taxaCentavos, ativo };
 }
 

@@ -116,15 +116,15 @@ export async function marcarPronto(lojaId, pedidoId, { usuarioId = null, agora =
 // ───────── PDV: "Chamar entregador Taaki" (loja HÍBRIDA) ─────────
 
 /** Taxa do Taaki (padrão da cidade ou exceção) para o bairro do pedido; null = fora da tabela. */
-async function taxaTaakiDoBairro(bairroNome, db) {
-  const { taxaTaakiPorNome } = await import('./bairro.service.js');
-  return taxaTaakiPorNome(bairroNome, db);
+async function taxaTaakiDoBairro(pedido, db) {
+  const { taxaTaakiDoPedido } = await import('./bairro.service.js');
+  return taxaTaakiDoPedido(pedido, db);
 }
 
 /** Situação da chamada (o que o PDV mostra antes de confirmar e o que a rota confere). */
 async function situacaoDaChamada(lojaId, p, db) {
   const loja = await lojaRepo.buscarPorId(lojaId, db);
-  const taxaTaakiCentavos = await taxaTaakiDoBairro(p.bairroNome, db);
+  const taxaTaakiCentavos = await taxaTaakiDoBairro(p, db);
   const problema = problemaParaChamarTaaki(p, {
     modoEntrega: loja?.modoEntrega,
     termoAceito: loja?.termoHibridoVersao === TERMO_HIBRIDO_VERSAO,
@@ -243,6 +243,8 @@ function cardDoChamado(c) {
     reaberturas: c.reaberturas ?? 0,
     formaPagamento: p.formaPagamento,
     pagoOnline: Boolean(p.meioOnline),
+    // Pago no balcão antes da entrega (loja híbrida): o app novo não mostra "na entrega" (aditivo).
+    pagoAgora: Boolean(p.pagoEm),
     disponivelDesde: c.disponivelDesde,
   };
 }

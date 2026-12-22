@@ -356,30 +356,39 @@ describe('retaguarda: catálogo, cardápio do dia, turnos, bairros e configuraç
 
   // ───────── Bairros ─────────
 
-  test('bairros: escolhe da lista da cidade, muda taxa, desativa (some do site); repetido = 409; nome é do ADMIN', async () => {
-    const vila = await prisma.bairro.create({ data: { nome: 'Vila Nova' } }); // lista da cidade (ADMIN)
-    const opcoes = (await api('GET', '/retaguarda/bairros/cidade')).corpo.bairros;
-    assert.ok(opcoes.some((b) => b.id === vila.id));
-    const r = await api('POST', '/retaguarda/bairros', { bairroId: vila.id, taxaCentavos: 500 });
-    assert.equal(r.status, 201, JSON.stringify(r.corpo));
-    const id = r.corpo.bairro.id;
-    assert.equal(id, vila.id);
-    assert.equal(r.corpo.bairro.nome, 'Vila Nova');
-    assert.equal((await api('GET', '/retaguarda/bairros/cidade')).corpo.bairros.some((b) => b.id === vila.id), false);
-    assert.ok((await publico('/publico/bairros')).bairros.some((b) => b.id === id));
+  test('frete: todo bairro da cidade aparece; o dono define a taxa da loja, volta ao valor do Taaki e não desliga bairro', async () => {
+    const sede = await prisma.cidade.findFirst({ where: { sede: true } });
+    const vila = await prisma.bairro.create({ data: { nome: 'Vila Nova', cidadeId: sede.id } }); // do ADMIN, sem taxa nenhuma
+    const tela = (await api('GET', '/retaguarda/bairros')).corpo;
+    assert.equal(tela.modoEntrega, 'PROPRIO');
+    assert.equal(tela.podeCriarLocal, true);
+    assert.deepEqual(tela.cidadeDaLoja, { id: sede.id, nome: 'Abatiá' });
+    const linha = tela.bairros.find((b) => b.id === vila.id);
+    assert.equal(linha.taxaCentavos, null, 'sem taxa da loja nem do Taaki: sem valor');
+    assert.equal((await publico('/publico/bairros')).bairros.some((b) => b.id === vila.id), false, 'sem valor a loja não entrega lá');
 
-    const taxa = await api('PATCH', `/retaguarda/bairros/${id}`, { taxaCentavos: 700 });
-    assert.equal(taxa.corpo.bairro.taxaCentavos, 700);
-    await api('PATCH', `/retaguarda/bairros/${id}`, { ativo: false });
-    assert.equal((await publico('/publico/bairros')).bairros.some((b) => b.id === id), false);
-    assert.ok((await api('GET', '/retaguarda/bairros')).corpo.bairros.some((b) => b.id === id && !b.ativo));
+    const taxa = await api('PATCH', `/retaguarda/bairros/${vila.id}`, { taxaCentavos: 500 });
+    assert.equal(taxa.status, 200, JSON.stringify(taxa.corpo));
+    assert.equal(taxa.corpo.bairro.taxaCentavos, 500);
+    assert.equal(taxa.corpo.bairro.propria, true);
+    assert.ok((await publico('/publico/bairros')).bairros.some((b) => b.id === vila.id && b.taxaCentavos === 500));
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${vila.id}`, { taxaCentavos: 700 })).corpo.bairro.taxaCentavos, 700);
 
-    assert.equal((await api('POST', '/retaguarda/bairros', { bairroId: vila.id, taxaCentavos: 1 })).corpo.erro.codigo, 'BAIRRO_JA_NA_AREA');
-    assert.equal((await api('POST', '/retaguarda/bairros', { bairroId: vila.id, taxaCentavos: -1 })).status, 400);
-    assert.equal((await api('POST', '/retaguarda/bairros', { bairroId: 999999, taxaCentavos: 100 })).corpo.erro.codigo, 'BAIRRO_INVALIDO');
-    assert.equal((await api('PATCH', '/retaguarda/bairros/999999', { ativo: true })).status, 404);
-    // O dono não renomeia nem cria bairro da cidade (só a taxa e o ativo da área).
-    assert.equal((await api('PATCH', `/retaguarda/bairros/${id}`, { nome: 'Outro' })).status, 400);
+    const desligar = await api('PATCH', `/retaguarda/bairros/${vila.id}`, { ativo: false });
+    assert.equal(desligar.status, 422);
+    assert.equal(desligar.corpo.erro.codigo, 'BAIRRO_NAO_DESLIGA');
+
+    const volta = await api('PATCH', `/retaguarda/bairros/${vila.id}`, { taxaCentavos: null });
+    assert.equal(volta.status, 200);
+    assert.equal(volta.corpo.bairro.propria, false);
+    assert.equal(volta.corpo.bairro.taxaCentavos, null);
+    assert.equal((await publico('/publico/bairros')).bairros.some((b) => b.id === vila.id), false);
+
+    assert.equal((await api('POST', '/retaguarda/bairros', { bairroId: vila.id, taxaCentavos: 100 })).status, 400, 'só local novo pelo nome');
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${vila.id}`, { taxaCentavos: -1 })).status, 400);
+    assert.equal((await api('PATCH', '/retaguarda/bairros/999999', { taxaCentavos: 100 })).status, 404);
+    // O dono não renomeia nem cria bairro da cidade (só a taxa da loja).
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${vila.id}`, { nome: 'Outro' })).status, 400);
     assert.equal((await api('GET', '/plataforma/bairros')).status, 403);
     assert.equal(soCardapio().length, 3);
   });

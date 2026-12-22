@@ -20,6 +20,15 @@ import { minimoFreteGratisPlataforma } from '../lib/pagamentoOnline.js';
 import { TERMO_HIBRIDO_VERSAO } from '@restaurante/shared/hibrido';
 import { garantirIlhaPadrao } from './ilha.service.js';
 
+/** Cidade da loja: existente e ativa (null = a sede). Senão 422 CIDADE_INVALIDA. */
+async function conferirCidade(dados) {
+  if (dados.cidadeId == null) return;
+  const cidade = await prisma.cidade.findUnique({ where: { id: dados.cidadeId }, select: { ativo: true } });
+  if (!cidade?.ativo) {
+    throw new ErroHttp(422, 'Cidade não encontrada', { codigo: 'CIDADE_INVALIDA', detalhes: [{ campo: 'cidadeId', mensagem: 'Escolha uma cidade ativa' }] });
+  }
+}
+
 /** Loja que o site atual atende (rotas sem slug). */
 export const SLUG_LOJA_PADRAO = 'cabana-boemia';
 
@@ -137,6 +146,8 @@ const CAMPOS_EDITAVEIS = [
   'modoEntrega',
   'aceitaRetirada',
   'freteGratisOutraCidade',
+  // Cidade da loja (null = a sede).
+  'cidadeId',
   // Aceite dos pedidos do app e do site: AUTOMATICO (padrão) ou MANUAL (a loja aceita no PDV).
   'aceitePedidos',
 ];
@@ -181,6 +192,7 @@ export async function listarParaPlataforma() {
  */
 export async function criarLoja(dados, turnos = []) {
   dados = comPinoConferido(dados);
+  await conferirCidade(dados);
   // O que o ADMIN escolhe na criação é o padrão da loja (o dono personaliza depois).
   dados = {
     ...dados,
@@ -247,6 +259,7 @@ export async function editarLoja(id, dados) {
   const atual = await lojaRepo.buscarPorId(id);
   if (!atual) throw lojaNaoEncontrada();
   dados = comPisoDoFreteGratis(atual, comPinoConferido(dados));
+  await conferirCidade(dados);
   if (dados.corPrimariaPadrao !== undefined && dados.corPrimaria === undefined && (atual.corPrimaria ?? null) === (atual.corPrimariaPadrao ?? null)) {
     dados.corPrimaria = dados.corPrimariaPadrao;
   }
@@ -258,6 +271,8 @@ export async function editarLoja(id, dados) {
     await limparImagensDaLoja(loja);
     // Nome, logo ou cor podem ter mudado: o PDV da loja troca o tema na hora.
     avisarCardapioAtualizado(id, 'loja');
+    // Outra cidade: outros bairros (o PDV recarrega).
+    if (dados.cidadeId !== undefined) avisarCardapioAtualizado(id, 'bairros');
     return lojaDaPlataforma(loja);
   } catch (err) {
     if (ehDuplicado(err)) throw slugEmUso();

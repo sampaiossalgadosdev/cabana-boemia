@@ -28,19 +28,22 @@ export const manterPedidoAoVoltar = (voltouEm, agora) =>
 export const CIDADE_PADRAO = 'Abatiá';
 
 /**
- * Bairro da lista para o CEP consultado (ViaCEP). Na cidade da loja: o bairro de mesmo nome. CEP de
- * OUTRA cidade (Lote B): o bairro do ViaCEP é ignorado (um "Centro" de lá não é o Centro daqui) e
- * vale a entrada daquela cidade, se a lista tiver (ex.: "Ribeirão do Pinhal", marcada como outra
- * cidade). Nada achado = null (o operador escolhe).
+ * Bairro da lista para o CEP consultado (ViaCEP), sempre dentro da cidade do CEP (o "Centro" de outra
+ * cidade nunca vira o Centro daqui). A API manda em cada bairro a cidade (`cidade`) e o nome curto
+ * (`bairro`; lote das cidades); sem eles (servidor antigo), a cidade da loja e o `nome`. Na cidade
+ * do CEP: o bairro de mesmo nome, ou o único bairro dela. Nada achado = null (o operador escolhe).
  * @param {{ bairro?: string, cidade?: string }} r
- * @param {{ id: number, nome: string, outraCidade?: boolean }[]} bairros
+ * @param {{ id: number, nome: string, bairro?: string, cidade?: string, outraCidade?: boolean }[]} bairros
  */
 export function bairroDoCep(r, bairros, cidadeDaLoja = CIDADE_PADRAO) {
-  const cidade = paraBusca(r?.cidade ?? '');
-  if (cidade && cidade !== paraBusca(cidadeDaLoja)) {
-    return bairros.find((b) => b.outraCidade && paraBusca(b.nome) === cidade) ?? null;
-  }
-  return bairros.find((b) => paraBusca(b.nome) === paraBusca(r?.bairro ?? '')) ?? null;
+  const cidade = paraBusca(r?.cidade || cidadeDaLoja);
+  const cidadeDe = (b) => paraBusca(b.cidade ?? (b.outraCidade ? b.nome : cidadeDaLoja));
+  const daCidade = bairros.filter((b) => cidadeDe(b) === cidade);
+  const nome = paraBusca(r?.bairro ?? '');
+  const igual = daCidade.find((b) => paraBusca(b.bairro ?? b.nome) === nome);
+  if (igual) return igual;
+  // Outra cidade com um bairro só (ex.: Ribeirão do Pinhal só com o Centro): ele.
+  return cidade !== paraBusca(cidadeDaLoja) && daCidade.length === 1 ? daCidade[0] : null;
 }
 export const ESTADO_PADRAO = 'Paraná';
 

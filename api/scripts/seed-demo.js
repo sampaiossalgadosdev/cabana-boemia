@@ -133,10 +133,11 @@ async function main() {
   let bairros = (await ondeEntrega()).map((a) => ({ id: a.bairroId }));
   if (!bairros.length) {
     for (const b of BAIRROS_DEMO) {
-      const achado = await prisma.bairro.findFirst({ where: { nome: b.nome, lojaId: null } });
+      const sede = await prisma.cidade.findFirst({ where: { sede: true }, select: { id: true } });
+      const achado = await prisma.bairro.findFirst({ where: { nome: b.nome, lojaId: null, cidadeId: sede.id } });
       const cidade = achado
         ? await prisma.bairro.update({ where: { id: achado.id }, data: { ativo: true } })
-        : await prisma.bairro.create({ data: { nome: b.nome } });
+        : await prisma.bairro.create({ data: { nome: b.nome, cidadeId: sede.id } });
       await prisma.areaEntrega.upsert({
         where: { lojaId_bairroId: { lojaId, bairroId: cidade.id } },
         update: { ativo: true },

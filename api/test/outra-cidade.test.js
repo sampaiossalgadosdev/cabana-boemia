@@ -79,8 +79,8 @@ describe('regras puras: livro-razão em todos os modos, visão do Taaki e a busc
     assert.equal('descontoFreteCentavos' in visaoDoTaaki([base]), false);
   });
 
-  test('busca do pino: a entrada de outra cidade é a cidade', () => {
-    assert.equal(textoParaGeocodificar({ rua: 'Rua A', numero: '10', bairroNome: 'Ribeirão do Pinhal', outraCidade: true }), 'Rua A, 10 - Ribeirão do Pinhal-PR - Brasil');
+  test('busca do pino: a cidade do bairro (sem ela, a da plataforma)', () => {
+    assert.equal(textoParaGeocodificar({ rua: 'Rua A', numero: '10', bairroNome: 'Centro', cidade: { nome: 'Ribeirão do Pinhal', uf: 'PR' } }), 'Rua A, 10 - Centro - Ribeirão do Pinhal-PR - Brasil');
     assert.equal(textoParaGeocodificar({ rua: 'Rua A', numero: '10', bairroNome: 'Centro' }), 'Rua A, 10 - Centro - Abatiá-PR - Brasil');
   });
 });
@@ -93,6 +93,7 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
   let produto;
   let centro;
   let ribeirao;
+  let cidadeRibeirao;
   let agora = SABADO_20H;
   let pagamentos;
   let tokenEntregador;
@@ -246,8 +247,12 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
     await prisma.produto.updateMany({ data: { disponivelHoje: true, ativo: true } });
     await prisma.insumo.updateMany({ data: { estoque: 5000 } });
     centro = await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 700 });
-    ribeirao = await criarBairro(prisma, { nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_RIBEIRAO });
-    await prisma.bairro.update({ where: { id: ribeirao.id }, data: { outraCidade: true } });
+    // Outra cidade de verdade (lote das cidades): o Centro de Ribeirão do Pinhal, com a cidade ligada pela loja.
+    cidadeRibeirao = await prisma.cidade.create({ data: { nome: 'Ribeirão do Pinhal' } });
+    const centroRibeirao = await prisma.bairro.create({ data: { nome: 'Centro', cidadeId: cidadeRibeirao.id, outraCidade: true } });
+    await prisma.areaEntrega.create({ data: { lojaId: 1, bairroId: centroRibeirao.id, taxaCentavos: TAXA_RIBEIRAO } });
+    await prisma.lojaCidade.create({ data: { lojaId: 1, cidadeId: cidadeRibeirao.id } });
+    ribeirao = { id: centroRibeirao.id, nome: 'Centro · Ribeirão do Pinhal', taxaCentavos: TAXA_RIBEIRAO };
     await usarTabelaTaaki(prisma, { bairroId: centro.id, taxaCentavos: 400, percentualEntregador: 100 });
     await usarTabelaTaaki(prisma, { bairroId: ribeirao.id, taxaCentavos: TAXA_RIBEIRAO, percentualEntregador: 100 });
     await usuarios.criarAtendente({ nome: 'Ana', email: 'ana@outra.test', senha: 'senha-da-ana' });
@@ -287,46 +292,102 @@ describe('outra cidade e desconto no frete pela API', { skip: semBancoDeTeste },
     await prisma?.$disconnect();
   });
 
-  test('entrada de outra cidade: o cliente vê o nome com a instrução; o PDV, o ADMIN e o pedido, o nome limpo; complemento curto recusado', async () => {
-    const nomeCliente = 'Ribeirão do Pinhal (informe o bairro no complemento)';
+  test('outra cidade: o bairro com a cidade no nome em todo lugar; complemento com a regra de sempre; o ADMIN cadastra cidade e bairro', async () => {
+    const NOME = 'Centro · Ribeirão do Pinhal';
+    const sede = await prisma.cidade.findFirst({ where: { sede: true } });
     const daLoja = (await api('GET', '/publico/lojas/cabana-boemia/bairros')).corpo.bairros.find((b) => b.id === ribeirao.id);
-    assert.equal(daLoja.nome, nomeCliente);
-    assert.equal((await api('GET', '/publico/bairros-da-cidade')).corpo.bairros.find((b) => b.id === ribeirao.id).nome, nomeCliente);
-    assert.equal((await api('GET', '/publico/bairros-da-cidade')).corpo.bairros.find((b) => b.id === centro.id).nome, 'Centro');
+    assert.equal(daLoja.nome, NOME);
+    const daCidade = (await api('GET', '/publico/bairros-da-cidade')).corpo;
+    assert.equal(daCidade.bairros.find((b) => b.id === ribeirao.id).nome, NOME);
+    assert.equal(daCidade.bairros.find((b) => b.id === centro.id).nome, 'Centro');
+    assert.deepEqual(
+      daCidade.cidades.map((c) => c.nome),
+      ['Abatiá', 'Ribeirão do Pinhal'],
+      'as cidades com bairros, a sede primeiro',
+    );
     const c = await novoCliente();
     const enderecos = (await api('GET', '/cliente/enderecos', { token: c.token })).corpo.enderecos;
-    assert.equal(enderecos[0].bairro.nome, nomeCliente);
-    const curto = await api('POST', '/cliente/enderecos', {
-      token: c.token,
-      corpo: { rua: 'Rua S', numero: '1', bairroId: ribeirao.id, complemento: 'ab', referencia: 'Perto da praça' },
-    });
-    assert.equal(curto.status, 400);
-    assert.equal(curto.corpo.erro.detalhes[0].campo, 'complemento');
-    assert.equal(curto.corpo.erro.detalhes[0].mensagem, 'Informe o bairro de Ribeirão do Pinhal no complemento');
-    const bom = await api('POST', '/cliente/enderecos', {
-      token: c.token,
-      corpo: { rua: 'Rua S', numero: '1', bairroId: ribeirao.id, complemento: 'Jardim Bela Vista', referencia: 'Perto da praça' },
-    });
-    assert.equal(bom.status, 201, JSON.stringify(bom.corpo));
-    assert.equal(bom.corpo.endereco.bairro.nome, nomeCliente);
-    // Bairro da cidade: a regra de sempre (2 letras bastam).
-    assert.equal((await api('POST', '/cliente/enderecos', { token: c.token, corpo: { rua: 'Rua C', numero: '2', bairroId: centro.id, complemento: 'ab', referencia: 'Perto' } })).status, 201);
-    // PDV e ADMIN: o nome limpo e a marca.
+    assert.equal(enderecos[0].bairro.nome, NOME);
+    // O complemento segue a regra de sempre (o bairro já é de verdade).
+    const curto = await api('POST', '/cliente/enderecos', { token: c.token, corpo: { rua: 'Rua S', numero: '1', bairroId: ribeirao.id, complemento: 'ab', referencia: 'Perto da praça' } });
+    assert.equal(curto.status, 201, JSON.stringify(curto.corpo));
     const pdv = (await api('GET', '/equipe/bairros', { token: tk.ana })).corpo.bairros.find((b) => b.id === ribeirao.id);
-    assert.deepEqual(pdv, { id: ribeirao.id, nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_RIBEIRAO, outraCidade: true });
+    assert.deepEqual(pdv, { id: ribeirao.id, nome: NOME, taxaCentavos: TAXA_RIBEIRAO, bairro: 'Centro', cidadeId: cidadeRibeirao.id, cidade: 'Ribeirão do Pinhal', outraCidade: true });
     const admin = (await api('GET', '/plataforma/bairros', { token: tk.admin })).corpo.bairros;
-    assert.equal(admin.find((b) => b.id === ribeirao.id).outraCidade, true);
-    assert.equal('outraCidade' in admin.find((b) => b.id === centro.id), false);
-    // O pedido guarda o nome limpo.
+    assert.equal(admin.find((b) => b.id === ribeirao.id).rotulo, NOME);
+    assert.equal(admin.find((b) => b.id === ribeirao.id).cidade.nome, 'Ribeirão do Pinhal');
+    // O pedido guarda o nome com a cidade e o bairro.
     const r = await pedir(c);
     assert.equal(r.status, 201, JSON.stringify(r.corpo));
-    assert.equal((await prisma.pedido.findUnique({ where: { id: r.corpo.pedido.id } })).bairroNome, 'Ribeirão do Pinhal');
-    // O ADMIN marca e desmarca uma entrada.
-    const nova = await api('POST', '/plataforma/bairros', { token: tk.admin, corpo: { nome: 'Santa Amélia', outraCidade: true } });
+    const gravado = await prisma.pedido.findUnique({ where: { id: r.corpo.pedido.id } });
+    assert.equal(gravado.bairroNome, NOME);
+    assert.equal(gravado.bairroId, ribeirao.id);
+    // O ADMIN: cidade nova, o mesmo nome de bairro em outra cidade, nome repetido na mesma = 409.
+    const nova = await api('POST', '/plataforma/cidades', { token: tk.admin, corpo: { nome: 'Santa Amélia', uf: 'pr' } });
     assert.equal(nova.status, 201, JSON.stringify(nova.corpo));
-    assert.equal(nova.corpo.bairro.outraCidade, true);
-    const desmarcada = await api('PATCH', `/plataforma/bairros/${nova.corpo.bairro.id}`, { token: tk.admin, corpo: { outraCidade: false } });
-    assert.equal('outraCidade' in desmarcada.corpo.bairro, false);
+    assert.equal(nova.corpo.cidade.uf, 'PR');
+    assert.equal((await api('POST', '/plataforma/cidades', { token: tk.admin, corpo: { nome: 'Santa Amélia' } })).corpo.erro.codigo, 'NOME_EM_USO');
+    const centroSA = await api('POST', '/plataforma/bairros', { token: tk.admin, corpo: { nome: 'Centro', cidadeId: nova.corpo.cidade.id } });
+    assert.equal(centroSA.status, 201, JSON.stringify(centroSA.corpo));
+    assert.equal(centroSA.corpo.bairro.outraCidade, true);
+    assert.equal((await api('POST', '/plataforma/bairros', { token: tk.admin, corpo: { nome: 'Centro', cidadeId: nova.corpo.cidade.id } })).corpo.erro.codigo, 'NOME_EM_USO');
+    assert.equal((await api('POST', '/plataforma/bairros', { token: tk.admin, corpo: { nome: 'Novo', cidadeId: 999999 } })).corpo.erro.codigo, 'CIDADE_INVALIDA');
+    assert.equal((await api('PATCH', `/plataforma/cidades/${sede.id}`, { token: tk.admin, corpo: { ativo: false } })).corpo.erro.codigo, 'SEDE_ATIVA');
+    assert.equal((await api('GET', '/plataforma/cidades', { token: tk.dono })).status, 403);
+    // A cidade nova não está ligada na loja: os bairros dela não aparecem; desativada = não liga.
+    assert.ok(!(await api('GET', '/publico/lojas/cabana-boemia/bairros')).corpo.bairros.some((b) => b.id === centroSA.corpo.bairro.id));
+    await api('PATCH', `/plataforma/cidades/${nova.corpo.cidade.id}`, { token: tk.admin, corpo: { ativo: false } });
+    assert.equal((await api('PUT', `/retaguarda/bairros/cidades/${nova.corpo.cidade.id}`, { token: tk.dono, corpo: { ligada: true } })).corpo.erro.codigo, 'CIDADE_INVALIDA');
+    assert.equal((await api('PUT', `/retaguarda/bairros/cidades/${sede.id}`, { token: tk.dono, corpo: { ligada: false } })).corpo.erro.codigo, 'CIDADE_DA_LOJA');
+  });
+
+  test('app novo (aditivo): a cidade nas listas do cliente e no endereço; o config com as outras cidades (faixa por cidade), o frete grátis, o só pelo app e o desconto', async () => {
+    const sede = await prisma.cidade.findFirst({ where: { sede: true } });
+    const daLoja = (await api('GET', '/publico/lojas/cabana-boemia/bairros')).corpo.bairros;
+    assert.deepEqual(daLoja.find((b) => b.id === ribeirao.id), {
+      id: ribeirao.id,
+      nome: 'Centro · Ribeirão do Pinhal',
+      taxaCentavos: TAXA_RIBEIRAO,
+      bairro: 'Centro',
+      cidadeId: cidadeRibeirao.id,
+      cidade: 'Ribeirão do Pinhal',
+      outraCidade: true,
+    });
+    assert.deepEqual(daLoja.find((b) => b.id === centro.id), { id: centro.id, nome: 'Centro', taxaCentavos: 700, bairro: 'Centro', cidadeId: sede.id, cidade: 'Abatiá' });
+    // A cidade da loja primeiro.
+    assert.equal(daLoja[0].cidadeId, sede.id);
+    const c = await novoCliente();
+    const [end] = (await api('GET', '/cliente/enderecos', { token: c.token })).corpo.enderecos;
+    assert.equal(end.bairro.outraCidade, true);
+    assert.equal(end.bairro.cidade, 'Ribeirão do Pinhal');
+    assert.equal(end.bairro.taxaCentavos, TAXA_RIBEIRAO);
+
+    // Config: motoboy próprio, sem desconto; uma linha por cidade.
+    let config = (await api('GET', '/publico/lojas/cabana-boemia/config')).corpo;
+    assert.deepEqual(config.outrasCidades, [{ id: cidadeRibeirao.id, nome: 'Ribeirão do Pinhal', taxaCentavos: TAXA_RIBEIRAO, taxaMaximaCentavos: TAXA_RIBEIRAO }]);
+    assert.equal(config.freteGratisOutraCidade, false);
+    assert.equal(config.outraCidadeSoPeloApp, false);
+    assert.equal(config.descontoFrete, null);
+    // Híbrida, com o frete grátis em outra cidade e o desconto ligado.
+    await modo('HIBRIDO', { freteGratisOutraCidade: true });
+    assert.equal((await ligarDesconto()).status, 200);
+    config = (await api('GET', '/publico/config')).corpo;
+    assert.equal(config.freteGratisOutraCidade, true);
+    assert.equal(config.outraCidadeSoPeloApp, true);
+    assert.deepEqual(config.descontoFrete, { valorCentavos: DESCONTO, compras: 2 });
+    // A loja desligou a outra cidade: os campos da outra cidade somem; na híbrida fica só a marca do
+    // pagamento por endereço.
+    assert.equal((await api('PUT', `/retaguarda/bairros/cidades/${cidadeRibeirao.id}`, { token: tk.dono, corpo: { ligada: false } })).status, 200);
+    try {
+      config = (await api('GET', '/publico/config')).corpo;
+      assert.equal(config.outraCidadeSoPeloApp, true);
+      for (const campo of ['outrasCidades', 'freteGratisOutraCidade', 'descontoFrete']) assert.equal(campo in config, false, campo);
+      await modo('PROPRIO');
+      config = (await api('GET', '/publico/config')).corpo;
+      for (const campo of ['outrasCidades', 'freteGratisOutraCidade', 'outraCidadeSoPeloApp', 'descontoFrete']) assert.equal(campo in config, false, campo);
+    } finally {
+      await api('PUT', `/retaguarda/bairros/cidades/${cidadeRibeirao.id}`, { token: tk.dono, corpo: { ligada: true } });
+    }
   });
 
   test('loja híbrida: outra cidade só pelo app (app 4 é avisado para atualizar), bairro da cidade só na entrega, retirada e PDV livres', async () => {

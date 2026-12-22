@@ -61,6 +61,7 @@ export function maisRecente(clienteId, db = prisma) {
 }
 
 /** Bairro da cidade (vale para qualquer loja). */
+/** Bairro com a cidade (ativa? nome e UF para a busca no mapa). */
 export function buscarBairro(id, db = prisma) {
-  return db.bairro.findUnique({ where: { id } });
+  return db.bairro.findUnique({ where: { id }, include: { cidade: { select: { nome: true, uf: true, sede: true, ativo: true } } } });
 }

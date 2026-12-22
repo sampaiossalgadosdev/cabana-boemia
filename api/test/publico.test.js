@@ -225,7 +225,8 @@ describe('rotas públicas do site', { skip: semBancoDeTeste }, () => {
     await criarBairro(prisma, { nome: 'Centro', taxaCentavos: 500 });
     await criarBairro(prisma, { nome: 'Sítio Desativado', taxaCentavos: 1500, ativo: false });
     await criarBairro(prisma, { nome: 'Fechado na Cidade', taxaCentavos: 900, ativoNaCidade: false });
-    await prisma.bairro.create({ data: { nome: 'Fora da Área' } }); // na cidade, mas a Cabana não entrega
+    // Na cidade, mas sem taxa da Cabana nem do Taaki: a Cabana não entrega lá.
+    await prisma.bairro.create({ data: { nome: 'Fora da Área', cidadeId: (await prisma.cidade.findFirst({ where: { sede: true } })).id } });
     const { corpo } = await get('/publico/bairros');
     assert.deepEqual(
       corpo.bairros.map(({ nome, taxaCentavos }) => ({ nome, taxaCentavos })),

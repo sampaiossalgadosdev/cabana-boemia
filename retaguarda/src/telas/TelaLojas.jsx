@@ -30,6 +30,7 @@ const VAZIA = {
   oculta: false,
   aceitaRetirada: false,
   freteGratisOutraCidade: false,
+  cidadeId: '',
   turnos: 'Almoço, Lanches',
   modoEntrega: 'PROPRIO',
   aceitePedidos: 'AUTOMATICO',
@@ -178,6 +179,8 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
   // Virar "Entregadores do Taaki" com o frete grátis abaixo do piso: o ADMIN escolhe subir ou desligar.
   const [piso, setPiso] = useState(null);
   const configMapa = useCarregar(() => api.plataforma.mapas.config());
+  // Cidades para o "Cidade da loja" (vazio = a sede).
+  const cidades = useCarregar(() => api.plataforma.cidades.listar());
   const pinoSalvo = !nova && loja?.latitude != null ? { latitude: loja.latitude, longitude: loja.longitude } : null;
 
   useEffect(() => {
@@ -208,6 +211,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             oculta: Boolean(loja.oculta),
             aceitaRetirada: Boolean(loja.aceitaRetirada),
             freteGratisOutraCidade: Boolean(loja.freteGratisOutraCidade),
+            cidadeId: loja.cidadeId != null ? String(loja.cidadeId) : '',
             turnos: '',
             modoEntrega: loja.modoEntrega ?? 'PROPRIO',
             aceitePedidos: loja.aceitePedidos ?? 'AUTOMATICO',
@@ -239,6 +243,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
       oculta: f.oculta,
       aceitaRetirada: f.aceitaRetirada,
       freteGratisOutraCidade: f.freteGratisOutraCidade,
+      cidadeId: f.cidadeId ? Number(f.cidadeId) : null,
       aceitePedidos: f.aceitePedidos,
       // Pino só vai quando mudou (ausente = não mexe).
       ...(pinMudou(pinoSalvo, pino) && pinParaApi(pino)),
@@ -431,6 +436,30 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
           </Campo>
         )}
         <Campo
+          rotulo="Cidade da loja"
+          className="inteiro"
+          erro={erros.cidadeId}
+          ajuda="A loja entrega em todos os bairros da cidade dela (o dono liga as outras cidades em Frete por bairro/cidade)."
+        >
+          {(id, d) => (
+            <select
+              id={id}
+              className="entrada"
+              value={f.cidadeId || String(cidades.dados?.cidades?.find((c) => c.sede)?.id ?? '')}
+              aria-describedby={d}
+              onChange={mudar('cidadeId')}
+            >
+              {(cidades.dados?.cidades ?? []).map((c) => (
+                <option key={c.id} value={String(c.id)} disabled={!c.ativo && String(c.id) !== f.cidadeId}>
+                  {c.nome}
+                  {c.sede ? ' (sede)' : ''}
+                </option>
+              ))}
+              {!cidades.dados && <option value={f.cidadeId}>Carregando…</option>}
+            </select>
+          )}
+        </Campo>
+        <Campo
           rotulo="Aceite de pedidos (app e site)"
           className="inteiro"
           erro={erros.aceitePedidos}
@@ -464,7 +493,7 @@ function FormLoja({ loja, aoFechar, aoSalvar }) {
             aoMudar={(v) => setF((x) => ({ ...x, freteGratisOutraCidade: v }))}
             rotulo="Frete grátis da loja vale também para outra cidade"
           />
-          <span className="campo__ajuda">Desligado (padrão): nas entradas de outra cidade (ex.: Ribeirão do Pinhal) o cliente paga a taxa mesmo acima do mínimo do frete grátis.</span>
+          <span className="campo__ajuda">Desligado (padrão): em outra cidade (ex.: Ribeirão do Pinhal) o cliente paga a taxa mesmo acima do mínimo do frete grátis.</span>
         </div>
         <div className="campo inteiro">
           <Interruptor

@@ -61,7 +61,7 @@ export default {
   name: 'Taaki',
   slug: 'delivery-abatia',
   scheme: 'deliveryabatia',
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'portrait',
   icon: './assets/icone.png',
   userInterfaceStyle: 'light',
@@ -71,7 +71,7 @@ export default {
     supportsTablet: false,
     // "Entrar com Apple" (exigido pela App Store quando há login com Google).
     usesAppleSignIn: true,
-    buildNumber: '5',
+    buildNumber: '6',
     infoPlist: {
       // Sem criptografia própria (só HTTPS do sistema): dispensa a pergunta da App Store.
       ITSAppUsesNonExemptEncryption: false,
@@ -94,7 +94,7 @@ export default {
     package: ID_APP,
     ...(ARQUIVO_FIREBASE_ANDROID && { googleServicesFile: ARQUIVO_FIREBASE_ANDROID }),
     // Aumentar a cada envio ao Google Play (appVersionSource: local no eas.json).
-    versionCode: 5,
+    versionCode: 6,
     adaptiveIcon: {
       foregroundImage: './assets/icone-android-frente.png',
       monochromeImage: './assets/icone-android-monocromatico.png',

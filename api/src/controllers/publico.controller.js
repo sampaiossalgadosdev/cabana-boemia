@@ -122,7 +122,7 @@ export function criarPublicoController(relogio = () => new Date(), { emailTitula
       res.json(dadosDaPlataforma(emailTitular));
     },
     async bairrosDaCidade(req, res) {
-      res.json({ bairros: await publicoService.bairrosDaCidade() });
+      res.json(await publicoService.bairrosDaCidade());
     },
     async config(req, res) {
       res.json(await publicoService.config(req.lojaId, relogio()));

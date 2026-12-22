@@ -26,12 +26,22 @@ export const esperaAgora = (card, recebidoEm, agora = Date.now()) => (card.esper
 
 const NOME_FORMA = { PIX: 'Pix', DINHEIRO: 'Dinheiro', DEBITO: 'Cartão de débito', CREDITO: 'Cartão de crédito' };
 
+/**
+ * Pedido cobrado na entrega com a MAQUININHA DA LOJA (loja híbrida: cartão ou Pix na entrega, não pago
+ * antes). Nas lojas com os entregadores do Taaki o pagamento na entrega é só em dinheiro, então fora
+ * da híbrida isto nunca acontece.
+ */
+export const cobraComMaquininha = (c) => !c?.pagoOnline && !c?.pagoAgora && Boolean(c?.formaPagamento) && c.formaPagamento !== 'DINHEIRO';
+
+/** "cartão" ou "Pix" (o que se cobra na maquininha da loja). */
+const meioDaMaquininha = (forma) => (forma === 'PIX' ? 'Pix' : 'cartão');
+
 /** Forma de pagamento do card: "Pago online" ou a forma na entrega. */
 export function textoPagamento(c) {
   if (c.pagoOnline) return 'Pago online · não cobrar';
   if (c.pagoAgora) return 'Já pago na loja · não cobrar';
   const forma = NOME_FORMA[c.formaPagamento] ?? 'A combinar';
-  return `${forma} na entrega`;
+  return `${forma} na entrega${cobraComMaquininha(c) ? ' (maquininha da loja)' : ''}`;
 }
 
 /** Selo do card: "Mesmo bairro" (agrupamento) ou "Esperando há mais de 10 min" (prioridade). */
@@ -207,9 +217,13 @@ export function trocoDoAceito(a) {
   return a.trocoParaCentavos - a.cobrarCentavos;
 }
 
-/** O que cobrar do cliente: "Não cobrar (pago online)" ou "Cobrar R$ 42,50 em dinheiro". */
+/**
+ * O que cobrar do cliente: "Não cobrar (pago online)", "Cobrar R$ 42,50 em dinheiro" ou, com a
+ * maquininha da loja (híbrida), "Cobrar R$ 42,50 no cartão com a maquininha da loja".
+ */
 export function textoCobrar(a) {
   if (!a?.cobrarCentavos) return a?.pagoOnline ? 'Não cobrar: pago online' : 'Não cobrar: já pago na loja';
+  if (cobraComMaquininha(a)) return `Cobrar ${reais(a.cobrarCentavos)} no ${meioDaMaquininha(a.formaPagamento)} com a maquininha da loja`;
   const troco = trocoDoAceito(a);
   return `Cobrar ${reais(a.cobrarCentavos)} em dinheiro${troco ? ` · levar troco de ${reais(troco)} (para ${reais(a.trocoParaCentavos)})` : ''}`;
 }
@@ -269,6 +283,13 @@ export function textoContagem(ms) {
 export function confirmacaoDoPasso(a, acao) {
   const n = a?.numeroDia ? ` nº ${a.numeroDia}` : '';
   if (acao === 'entregue') {
+    if (a?.cobrarCentavos && cobraComMaquininha(a)) {
+      return {
+        titulo: 'Entregou o pedido?',
+        mensagem: `Confirme que cobrou ${reais(a.cobrarCentavos)} no ${meioDaMaquininha(a.formaPagamento)} na maquininha da loja e que o pagamento foi aprovado (pedido${n}). Depois, devolva a maquininha à loja.`,
+        botao: 'Entregue',
+      };
+    }
     return a?.cobrarCentavos
       ? { titulo: 'Entregou o pedido?', mensagem: `Confirme que recebeu ${reais(a.cobrarCentavos)} em dinheiro do cliente (pedido${n}).`, botao: 'Entregue' }
       : { titulo: 'Entregou o pedido?', mensagem: `Pedido${n} entregue ao cliente.`, botao: 'Entregue' };
@@ -284,6 +305,19 @@ export function confirmacaoDoPasso(a, acao) {
     };
   }
   return null;
+}
+
+/**
+ * Aviso depois do "Entregue" de um pedido não pago (`p` = a resposta da API; `a` = o pedido da tela):
+ * levar o dinheiro à loja ou, com a maquininha da loja, devolvê-la. null = nada a levar.
+ */
+export function avisoDepoisDoEntregue(p, a) {
+  if (!p?.dinheiroPendente) return null;
+  const loja = a?.loja?.nome ?? p?.loja?.nome;
+  if (cobraComMaquininha(p)) {
+    return { titulo: 'Devolva a maquininha', mensagem: `Devolva a maquininha à loja${loja ? ` ${loja}` : ''} antes de pegar outro pedido.` };
+  }
+  return { titulo: 'Leve o dinheiro à loja', mensagem: `Leve ${reais(p.dinheiroCentavos)} à loja antes de pegar outro pedido.` };
 }
 
 /** Aviso grande do dinheiro pendente (null sem pendência). */

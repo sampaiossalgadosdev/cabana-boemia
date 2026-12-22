@@ -4,12 +4,12 @@ import { pinValido } from '@restaurante/shared/mapa';
 import { PLACEHOLDER_COMPLEMENTO, PLACEHOLDER_REFERENCIA } from '@restaurante/shared/endereco';
 import { useCliente } from '../estado/Cliente.js';
 import * as api from '../lib/api.js';
-import { formatarPreco } from '../logica/dinheiro.js';
 import { errosPorCampo, validarEndereco } from '../logica/checkout.js';
 import { corpoDoEndereco, mudouOLugar, pinDoEndereco } from '../logica/mapa.js';
 import { Botao } from './basicos.js';
 import { Campo, Opcao, TextoErro, Titulo } from './formulario.js';
 import { MapaPino, temMapa } from './MapaPino.js';
+import { agruparPorCidade, cidadeDoFormulario, detalheDaCidade, detalheDaTaxa, nomeDoBairro, nomeDoLugar } from '../logica/outraCidade.js';
 
 /**
  * Endereço novo (POST) ou edição (`endereco` presente → PUT, sem mexer no
@@ -20,6 +20,10 @@ import { MapaPino, temMapa } from './MapaPino.js';
  * escreveu; o pino é a posição exata. Mudar rua, número ou bairro apaga o pino
  * marcado (apontaria para o lugar antigo). Salvar sem pino busca uma vez e pede
  * para conferir, sem bloquear ("Salvar sem marcar no mapa").
+ *
+ * Cidades (lote das cidades): com bairros de mais de uma cidade na lista, o formulário pergunta
+ * primeiro a CIDADE (com a faixa das taxas) e depois mostra os bairros dela. Com uma cidade só, a lista
+ * de bairros como antes.
  */
 export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCancelar }) {
   const { chamar } = useCliente();
@@ -36,6 +40,12 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
   // Rua/número/bairro de quando o pino foi marcado (mudou = o pino deixa de valer).
   const [lugarDoPino, setLugarDoPino] = useState(pinDoEndereco(endereco) ? { ...dados } : null);
   const [conferindoPino, setConferindoPino] = useState(false);
+  const grupos = useMemo(() => agruparPorCidade(bairros), [bairros]);
+  const temCidades = grupos.length > 1;
+  // Cidade: sem toque da pessoa, a do bairro escolhido; sem bairro, a primeira (a da loja).
+  const [cidadeTocada, setCidadeTocada] = useState(undefined);
+  const cidade = cidadeTocada !== undefined ? cidadeTocada : dados.bairroId != null ? cidadeDoFormulario(bairros, dados.bairroId) : (grupos[0]?.cidadeId ?? null);
+  const grupo = grupos.find((g) => g.cidadeId === cidade) ?? (temCidades ? null : grupos[0]) ?? null;
   const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
 
@@ -62,8 +72,16 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
     return chamar((token) => api.geocodificarEndereco(token, dados));
   };
 
+  /** Troca a cidade: o bairro escolhido de outra cidade sai (a pessoa escolhe um desta). */
+  const escolherCidade = (valor) => {
+    setCidadeTocada(valor);
+    if (dados.bairroId != null && cidadeDoFormulario(bairros, dados.bairroId) !== valor) mudar('bairroId')(null);
+    setErros((e) => ({ ...e, bairroId: undefined }));
+  };
+
   const salvar = async ({ semPino = false } = {}) => {
     const novos = validarEndereco(dados);
+    if (temCidades && !grupo && novos.bairroId) novos.bairroId = 'Escolha a cidade';
     setErros(novos);
     if (Object.keys(novos).length) return;
     // Sem pino e com mapa: primeiro pede para conferir no mapa (uma vez; não bloqueia).
@@ -90,18 +108,30 @@ export function FormEndereco({ bairros, endereco = null, titulo, onSalvo, onCanc
       <Titulo>{titulo ?? 'Endereço de entrega'}</Titulo>
       <Campo rotulo="Rua" value={dados.rua} onChangeText={mudar('rua')} maxLength={120} autoComplete="street-address" textContentType="streetAddressLine1" erro={erros.rua} />
       <Campo rotulo="Número" value={dados.numero} onChangeText={mudar('numero')} maxLength={20} keyboardType="numbers-and-punctuation" erro={erros.numero} />
-      <Text style={{ marginTop: 12, fontWeight: '700' }}>Bairro</Text>
-      {bairros.length === 0 && <TextoErro>Nenhum bairro disponível no momento.</TextoErro>}
-      {bairros.map((b) => (
-        <Opcao
-          key={b.id}
-          titulo={b.nome}
-          detalhe={Number.isInteger(b.taxaCentavos) ? `Entrega ${formatarPreco(b.taxaCentavos)}` : undefined}
-          marcada={dados.bairroId === b.id}
-          onPress={() => mudar('bairroId')(b.id)}
-        />
-      ))}
-      {endereco && !bairroAtivo && <TextoErro>{`O bairro ${endereco.bairro.nome} não está disponível. Escolha outro bairro.`}</TextoErro>}
+      {temCidades && (
+        <>
+          <Text style={{ marginTop: 12, fontWeight: '700' }}>Cidade</Text>
+          {grupos.map((g) => (
+            <Opcao
+              key={g.cidadeId ?? 'sem-cidade'}
+              titulo={g.cidade ?? 'Cidade'}
+              detalhe={detalheDaCidade(g)}
+              marcada={grupo?.cidadeId === g.cidadeId}
+              onPress={() => escolherCidade(g.cidadeId)}
+            />
+          ))}
+        </>
+      )}
+      {grupo && (
+        <>
+          <Text style={{ marginTop: 12, fontWeight: '700' }}>{temCidades ? `Bairro em ${grupo.cidade}` : 'Bairro'}</Text>
+          {grupo.bairros.map((b) => (
+            <Opcao key={b.id} titulo={nomeDoBairro(b)} detalhe={detalheDaTaxa(b)} marcada={dados.bairroId === b.id} onPress={() => mudar('bairroId')(b.id)} />
+          ))}
+        </>
+      )}
+      {!grupos.length && <TextoErro>Nenhum bairro disponível no momento.</TextoErro>}
+      {endereco && !bairroAtivo && <TextoErro>{`${nomeDoLugar(endereco.bairro)} não está disponível. Escolha ${temCidades ? 'a cidade e o bairro' : 'outro bairro'}.`}</TextoErro>}
       <TextoErro>{erros.bairroId}</TextoErro>
       <Campo
         rotulo="Complemento"

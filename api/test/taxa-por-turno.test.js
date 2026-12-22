@@ -98,8 +98,10 @@ describe('taxa de entrega por turno e excluir turno', { skip: semBancoDeTeste },
       nome: 'Vila Rural',
       taxaCentavos: 800,
     });
+    // Bairro de outra cidade que a loja não ligou: fora dos bairros da loja.
+    const cidadeFora = await prisma.cidade.create({ data: { nome: 'Cidade Fora' } });
     fora = await prisma.bairro.create({
-      data: { nome: 'Sítio Fora da Área' },
+      data: { nome: 'Sítio Fora da Área', cidadeId: cidadeFora.id },
     });
 
     cliente = await prisma.cliente.create({
@@ -326,21 +328,26 @@ describe('taxa de entrega por turno e excluir turno', { skip: semBancoDeTeste },
     assert.ok(!daCidade.some((b) => b.id === local.id), 'fora da lista da cidade do cliente');
     assert.equal(taxaDe((await api('GET', '/publico/bairros', { token: null })).corpo.bairros, local), 1500, 'no checkout da loja, sim');
 
-    // De novo, com outra grafia: já está na área.
-    const repetido = await criar({ nome: 'sitio sao joao', taxaCentavos: 100 });
-    assert.equal(repetido.status, 409);
-    assert.equal(repetido.corpo.erro.codigo, 'BAIRRO_JA_NA_AREA');
+    // De novo, com outra grafia: usa o mesmo local (muda a taxa).
+    const repetido = await criar({ nome: 'sitio sao joao', taxaCentavos: 1600 });
+    assert.equal(repetido.status, 201, JSON.stringify(repetido.corpo));
+    assert.equal(repetido.corpo.bairro.id, local.id);
+    assert.equal(repetido.corpo.bairro.taxaCentavos, 1600);
+    // O local se desliga (o bairro do Taaki, não).
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${local.id}`, { corpo: { ativo: false } })).status, 200);
+    assert.equal(taxaDe((await api('GET', '/publico/bairros', { token: null })).corpo.bairros, local), undefined);
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${local.id}`, { corpo: { ativo: true } })).status, 200);
+    assert.equal((await api('PATCH', `/retaguarda/bairros/${local.id}`, { corpo: { taxaCentavos: null } })).status, 422, 'o local precisa de valor');
 
     // Outra loja não vê o local da primeira: nem nas opções, nem pelo id; o mesmo nome vira o dela.
     const outra = await prisma.loja.create({ data: { slug: 'lanches-do-sitio', nome: 'Lanches do Sítio' } });
     await usuarios.criarDono({ nome: 'Zé', email: 'ze-sitio@teste.com', senha: 'senha-do-ze', lojaId: outra.id });
     const tokenZe = (await api('POST', '/auth/login', { corpo: { email: 'ze-sitio@teste.com', senha: 'senha-do-ze' }, token: null })).corpo.accessToken;
-    const opcoesZe = (await api('GET', '/retaguarda/bairros/cidade', { token: tokenZe })).corpo.bairros;
-    assert.ok(!opcoesZe.some((b) => b.id === local.id), 'o local da outra loja não aparece no "Adicionar bairro"');
+    const opcoesZe = (await api('GET', '/retaguarda/bairros', { token: tokenZe })).corpo.bairros;
+    assert.ok(!opcoesZe.some((b) => b.id === local.id), 'o local da outra loja não aparece');
     assert.ok(opcoesZe.some((b) => b.id === centro.id), 'os bairros da cidade aparecem');
-    const peloId = await criar({ bairroId: local.id, taxaCentavos: 2000 }, tokenZe);
-    assert.equal(peloId.status, 422);
-    assert.equal(peloId.corpo.erro.codigo, 'BAIRRO_INVALIDO');
+    const peloId = await api('PATCH', `/retaguarda/bairros/${local.id}`, { corpo: { taxaCentavos: 2000 }, token: tokenZe });
+    assert.equal(peloId.status, 404);
     const doZe = await criar({ nome: 'SÍTIO SÃO JOÃO', taxaCentavos: 2000 }, tokenZe);
     assert.equal(doZe.status, 201, JSON.stringify(doZe.corpo));
     assert.notEqual(doZe.corpo.bairro.id, local.id, 'um local para cada loja');
@@ -352,17 +359,22 @@ describe('taxa de entrega por turno e excluir turno', { skip: semBancoDeTeste },
     assert.equal(doCentro.corpo.bairro.id, centro.id);
 
     // Desativado na cidade (pelo ADMIN): só o ADMIN reativa.
-    await prisma.bairro.create({ data: { nome: 'Sítio Velho', ativo: false } });
+    await prisma.bairro.create({ data: { nome: 'Sítio Velho', ativo: false, cidadeId: (await prisma.cidade.findFirst({ where: { sede: true } })).id } });
     const desativado = await criar({ nome: 'sítio velho', taxaCentavos: 100 });
     assert.equal(desativado.status, 422);
     assert.equal(desativado.corpo.erro.codigo, 'BAIRRO_INVALIDO');
 
-    // Um dos dois: o bairro da lista ou o nome.
+    // Só pelo nome.
     assert.equal((await criar({ taxaCentavos: 100 })).status, 400);
-    assert.equal((await criar({ nome: 'Ambos', bairroId: centro.id, taxaCentavos: 100 })).status, 400);
     assert.equal((await criar({ nome: 'X', taxaCentavos: 100 })).status, 400, 'nome curto demais');
     assert.equal((await criar({ nome: 'Atendente', taxaCentavos: 100 }, tokenAtendente)).status, 403);
 
+    // Loja híbrida: só os bairros do Taaki.
+    await prisma.loja.update({ where: { id: outra.id }, data: { modoEntrega: 'HIBRIDO' } });
+    const hibrida = await criar({ nome: 'Sítio da Híbrida', taxaCentavos: 100 }, tokenZe);
+    assert.equal(hibrida.status, 409);
+    assert.equal(hibrida.corpo.erro.codigo, 'LOCAL_SO_MOTOBOY_PROPRIO');
+    assert.ok(!(await api('GET', '/retaguarda/bairros', { token: tokenZe })).corpo.bairros.some((b) => b.local), 'o local da híbrida não vale');
     // Loja com os entregadores do Taaki usa a tabela do Taaki: não cadastra (e nada é criado na cidade).
     await prisma.loja.update({ where: { id: outra.id }, data: { modoEntrega: 'PLATAFORMA' } });
     const taaki = await criar({ nome: 'Sítio da Plataforma', taxaCentavos: 100 }, tokenZe);

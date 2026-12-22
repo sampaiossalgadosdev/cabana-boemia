@@ -34,6 +34,7 @@ import { Campo, Opcao, TextoErro, Titulo } from './formulario.js';
 import { FormEndereco } from './FormEndereco.js';
 import { MapaPino, temMapa } from './MapaPino.js';
 import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
+import { agruparPorCidade, avisoSemFormas, formasSemPrevia, freteGratisNoEndereco, nomeDoLugar, resumoComDescontoFrete } from '../logica/outraCidade.js';
 
 /**
  * Depois do login e do telefone (como Finalizacao.jsx do site): endereço
@@ -122,8 +123,10 @@ export function Finalizacao({ onEditarTelefone }) {
     };
   }, [chamar, tentativa, slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const freteGratis = freteDaApi ? freteDaApi.valor : (cardapio?.freteGratis ?? null);
   const endereco = enderecos?.find((e) => e.id === enderecoId) ?? null;
+  // Outra cidade: o frete grátis da loja só vale lá com a opção da loja (a mesma regra da API).
+  const bairroDaLoja = endereco ? (bairros.find((b) => b.id === endereco.bairro.id) ?? endereco.bairro) : null;
+  const freteGratis = freteGratisNoEndereco(freteDaApi ? freteDaApi.valor : (cardapio?.freteGratis ?? null), retirar ? null : bairroDaLoja, loja);
   const taxaBairro = retirar ? 0 : (taxaNaLoja(endereco, bairros) ?? 0);
   const resumoLocal = useMemo(() => resumoDoPedido(itens, taxaBairro, freteGratis), [itens, taxaBairro, freteGratis]);
   const resumo = previa
@@ -136,7 +139,8 @@ export function Finalizacao({ onEditarTelefone }) {
       }
     : resumoLocal;
   const somenteOnline = Boolean(cliente?.somenteOnline || previa?.somenteOnline);
-  const formasDaPrevia = previa?.formasPagamento ?? (somenteOnline ? { online: [], naEntrega: [] } : null);
+  // Sem a prévia (ainda chegando ou falhou): as formas da configuração da loja, pelo endereço.
+  const formasDaPrevia = previa?.formasPagamento ?? (somenteOnline ? { online: [], naEntrega: [] } : formasSemPrevia(loja, bairroDaLoja));
   const opcoes = opcoesDePagamento(retirar ? formasDaRetirada(previa?.formasPagamento, somenteOnline) : formasDaPrevia);
   useEffect(() => {
     if (loja?.entregadoresDisponiveis === true) setRecusadoSemEntregadores(false);
@@ -221,7 +225,7 @@ export function Finalizacao({ onEditarTelefone }) {
         )}
       <FormEndereco
         bairros={bairros}
-        titulo={`Endereço de entrega (${nomeLoja} entrega nestes bairros)`}
+        titulo={`Endereço de entrega (${nomeLoja} entrega nestes ${agruparPorCidade(bairros).length > 1 ? 'bairros e cidades' : 'bairros'})`}
         onCancelar={enderecos.length ? () => setModoEndereco(enderecoInicialNaLoja(enderecos, bairros) ? null : 'escolher') : null}
         onSalvo={(novo) => {
           setEnderecos((lista) => [novo, ...lista.map((e) => (novo.principal ? { ...e, principal: false } : e))]);
@@ -246,7 +250,7 @@ export function Finalizacao({ onEditarTelefone }) {
             <Opcao
               key={e.id}
               titulo={textoEndereco(e)}
-              detalhe={`${e.bairro.nome}${taxa != null ? ` · entrega ${formatarPreco(taxa)}` : ` · ${nomeLoja} não entrega neste bairro`}`}
+              detalhe={`${nomeDoLugar(e.bairro)}${taxa != null ? ` · entrega ${formatarPreco(taxa)}` : ` · ${nomeLoja} não entrega neste bairro`}`}
               marcada={e.id === enderecoId}
               desabilitada={taxa == null}
               onPress={() => {
@@ -294,7 +298,7 @@ export function Finalizacao({ onEditarTelefone }) {
             <Text style={s.rotulo}>Entregar em</Text>
             <Text style={s.valor}>{textoEndereco(endereco)}</Text>
             <Text style={s.nota}>
-              {endereco.bairro.nome}
+              {nomeDoLugar(endereco.bairro)}
               {endereco.referencia ? ` · ${endereco.referencia}` : ''}
             </Text>
           </View>
@@ -463,17 +467,27 @@ export function Finalizacao({ onEditarTelefone }) {
         setVersaoPrevia((n) => n + 1);
       }
       if (r.acao === 'cardapio') recarregarCardapio();
+      if (r.acao === 'formas') {
+        // Loja híbrida: a forma não vale para este endereço (outra cidade só pelo app; Abatiá só na entrega).
+        setForma('');
+        setVersaoPrevia((n) => n + 1);
+      }
       setErro(r.mensagem);
     } finally {
       if (!criado) setEnviando(false);
     }
   };
 
+  // Desconto no frete (outra cidade): a taxa riscada com o valor pago; a linha verde só com o cupom.
+  const exibicao = resumoComDescontoFrete(resumo, retirar ? null : previa);
+
   return (
     <View>
       <Titulo
         subtitulo={
-          retirar
+          opcoes.length === 0
+            ? undefined
+            : retirar
             ? opcoes.some((o) => o.agora)
               ? 'Pague agora pelo app ou no balcão, ao retirar.'
               : 'Pagamento no balcão, ao retirar.'
@@ -489,6 +503,7 @@ export function Finalizacao({ onEditarTelefone }) {
           {opcoes.length ? AVISO_SOMENTE_ONLINE : `${AVISO_SOMENTE_ONLINE} Esta loja não aceita pagamento online agora.`}
         </Text>
       ) : null}
+      {!somenteOnline && opcoes.length === 0 ? <TextoErro>{avisoSemFormas({ bairro: retirar ? null : bairroDaLoja, loja })}</TextoErro> : null}
       {opcoes.map((f, i) => (
         <View key={f.valor}>
           {!f.agora && i > 0 && opcoes[i - 1].agora && <Text style={[s.rotulo, s.grupo]}>{retirar ? 'Pagar na retirada' : 'Pagar na entrega'}</Text>}
@@ -570,15 +585,23 @@ export function Finalizacao({ onEditarTelefone }) {
           </View>
         ) : (
           <View style={s.linhaResumo}>
-            <Text style={s.rotuloResumo}>{`Taxa de entrega (${endereco.bairro.nome})`}</Text>
-            <Text style={[s.valor, resumo.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(resumo.taxaEntregaCentavos)}</Text>
+            <Text style={s.rotuloResumo}>{`Taxa de entrega (${nomeDoLugar(endereco.bairro)})`}</Text>
+            <View style={s.valoresTaxa}>
+              {exibicao.taxaCheiaCentavos != null ? (
+                <Text style={[s.nota, s.riscado]} accessibilityLabel={`de ${formatarPreco(exibicao.taxaCheiaCentavos)}`}>
+                  {formatarPreco(exibicao.taxaCheiaCentavos)}
+                </Text>
+              ) : null}
+              <Text style={[s.valor, exibicao.taxaEntregaCentavos === 0 && s.gratis]}>{textoTaxa(exibicao.taxaEntregaCentavos)}</Text>
+            </View>
           </View>
         )}
+        {exibicao.descontoFrete && <Text style={[s.nota, s.gratis]}>{`${exibicao.descontoFrete.nome}: − ${formatarPreco(exibicao.descontoFrete.descontoCentavos)} 🎉`}</Text>}
         {previa?.origemFreteGratis === 'CAMPANHA' && <Text style={[s.nota, s.gratis]}>Frete grátis da primeira compra 🎉</Text>}
-        {resumo.cupom && (
-          <View style={s.linhaResumo} accessibilityLabel={`${resumo.cupom.nome}: menos ${formatarPreco(resumo.cupom.descontoCentavos)}`}>
-            <Text style={[s.rotuloResumo, s.gratis, { flexShrink: 1 }]}>{resumo.cupom.nome}</Text>
-            <Text style={[s.valor, s.gratis, { flexShrink: 0 }]}>{`− ${formatarPreco(resumo.cupom.descontoCentavos)}`}</Text>
+        {exibicao.cupom && (
+          <View style={s.linhaResumo} accessibilityLabel={`${exibicao.cupom.nome}: menos ${formatarPreco(exibicao.cupom.descontoCentavos)}`}>
+            <Text style={[s.rotuloResumo, s.gratis, { flexShrink: 1 }]}>{exibicao.cupom.nome}</Text>
+            <Text style={[s.valor, s.gratis, { flexShrink: 0 }]}>{`− ${formatarPreco(exibicao.cupom.descontoCentavos)}`}</Text>
           </View>
         )}
         <View style={[s.linhaResumo, s.divisoria]}>
@@ -598,7 +621,7 @@ export function Finalizacao({ onEditarTelefone }) {
         titulo={enviando ? 'Enviando…' : `${pixOnline ? 'Gerar Pix' : cartaoOnline ? 'Pagar com cartão' : 'Enviar pedido'} · ${formatarPreco(resumo.totalCentavos)}`}
         onPress={enviar}
         carregando={enviando}
-        desabilitado={itens.length === 0 || precisaVerificar}
+        desabilitado={itens.length === 0 || precisaVerificar || opcoes.length === 0}
         bloco
         estilo={{ marginTop: 16 }}
       />
@@ -636,7 +659,7 @@ function ConfirmarPino({ endereco, chamar, aoConfirmar, aoPular }) {
 
   return (
     <View>
-      <Titulo subtitulo={`${textoEndereco(endereco)} · ${endereco.bairro.nome}`}>Confirme no mapa onde entregar</Titulo>
+      <Titulo subtitulo={`${textoEndereco(endereco)} · ${nomeDoLugar(endereco.bairro)}`}>Confirme no mapa onde entregar</Titulo>
       <MapaPino
         pino={pino}
         aoMudar={setPino}
@@ -683,5 +706,7 @@ const criarEstilos = (t) =>
     linhaResumo: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8 },
     rotuloResumo: { fontSize: t.fontes.tamanho.normal, color: t.cores.textoSuave, flexShrink: 1 },
     gratis: { color: t.cores.sucesso, fontWeight: t.fontes.peso.forte },
+    valoresTaxa: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 0 },
+    riscado: { textDecorationLine: 'line-through' },
     total: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },
   });

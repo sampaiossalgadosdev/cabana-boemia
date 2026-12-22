@@ -6,6 +6,7 @@ import { useCliente } from '../../estado/Cliente.js';
 import { AvisosNaTela, useAvisos } from '../../estado/Avisos.js';
 import * as api from '../../lib/api.js';
 import { ERRO_GENERICO, textoEndereco } from '../../logica/checkout.js';
+import { nomeDoLugar } from '../../logica/outraCidade.js';
 import { Botao } from '../../componentes/basicos.js';
 import { EntrarCom } from '../../componentes/EntrarCom.js';
 import { URL_PRIVACIDADE, URL_TERMOS } from '../../lib/links.js';
@@ -23,9 +24,12 @@ const TEXTO_EXCLUSAO =
   'mas sem seu nome, telefone, endereço e as observações que você escreveu. Se um pedido seu ainda está em andamento, a exclusão fica liberada ' +
   'quando ele for entregue ou 3 horas depois do pedido.\n\nNão dá para desfazer.';
 
-function Endereco({ endereco, ocupado, onEditar, onPrincipal, onRemover }) {
+function Endereco({ endereco, ocupado, onEditar, onPrincipal, onRemover, naCidade }) {
   const s = useEstilos(criarEstilos);
   const { bairro } = endereco;
+  // O Perfil vale para todas as lojas: "não entregamos mais aqui" só quando o bairro (ou a cidade)
+  // saiu da lista. O `ativo` do endereço é visto pela loja padrão; sem a lista, fica o de antes.
+  const ativo = naCidade ?? bairro.ativo;
   return (
     <View style={s.endereco}>
       <View style={s.linha}>
@@ -33,13 +37,13 @@ function Endereco({ endereco, ocupado, onEditar, onPrincipal, onRemover }) {
         {endereco.principal && <Text style={s.selo}>Principal</Text>}
       </View>
       <Text style={s.nota}>
-        {bairro.nome}
+        {nomeDoLugar(bairro)}
         {endereco.referencia ? ` · ${endereco.referencia}` : ''}
-        {!bairro.ativo ? ' · não entregamos mais aqui' : ''}
+        {!ativo ? ' · não entregamos mais aqui' : ''}
       </Text>
       <View style={s.acoes}>
         <Botao titulo="Editar" variante="texto" onPress={onEditar} desabilitado={ocupado} />
-        {!endereco.principal && bairro.ativo && <Botao titulo="Tornar principal" variante="texto" onPress={onPrincipal} desabilitado={ocupado} />}
+        {!endereco.principal && ativo && <Botao titulo="Tornar principal" variante="texto" onPress={onPrincipal} desabilitado={ocupado} />}
         <Botao
           titulo="Remover"
           variante="texto"
@@ -263,6 +267,7 @@ export default function Perfil() {
               <Endereco
                 key={e.id}
                 endereco={e}
+                naCidade={bairros.length ? bairros.some((b) => b.id === e.bairro.id) : undefined}
                 ocupado={ocupado}
                 onEditar={() => setEditando(e)}
                 onPrincipal={() =>

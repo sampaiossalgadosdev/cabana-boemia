@@ -1,11 +1,12 @@
 /**
- * Taxa de entrega por turno (tela "Bairros e taxas"): cada bairro da área pode ter outra taxa num
- * turno (ex.: grátis na cidade no almoço). Em branco = a taxa padrão do bairro.
+ * Taxa de entrega por turno (tela "Frete por bairro/cidade"): cada bairro da loja pode ter outra taxa
+ * num turno (ex.: grátis na cidade no almoço). Em branco = a taxa normal do bairro.
  * Funções puras (testadas em test/taxaTurno.test.js).
  */
 import { formatarReais } from './dinheiro.js';
 
-const textoTaxa = (centavos) => (centavos ? formatarReais(centavos) : 'Grátis');
+// null = o bairro ainda sem valor (sem taxa da loja e sem a do Taaki).
+const textoTaxa = (centavos) => (centavos == null ? 'Sem valor' : centavos ? formatarReais(centavos) : 'Grátis');
 
 /** Formulário de um turno: `{ [bairroId]: centavos | null }` (null = segue a taxa padrão). */
 export function formularioDoTurno(bairros, turnoId) {

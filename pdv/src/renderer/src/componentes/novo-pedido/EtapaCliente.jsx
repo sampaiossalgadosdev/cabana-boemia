@@ -29,14 +29,13 @@ export function EtapaCliente({
   aoMudarForm,
   aoMudarEndereco,
   aoEscolherEndereco,
-  aoMudarRetirar,
   agendamento,
   aoMudarAgendamento,
   erroAgendamento,
   horaVirada,
 }) {
   const doSite = Boolean(cliente?.doSite);
-  const comEntrega = !(tipo === 'encomenda' && retirarNoBalcao);
+  const comEntrega = !retirarNoBalcao;
   const mudar = (campo) => (e) => aoMudarForm({ ...form, [campo]: e.target.value });
   const mudarEnd = (campo) => (e) => aoMudarEndereco({ ...endereco, [campo]: e.target.value });
 
@@ -137,10 +136,6 @@ export function EtapaCliente({
           <Campo rotulo="Horário" classe="c-2">
             <input type="time" value={agendamento.hora} onChange={(e) => aoMudarAgendamento({ ...agendamento, hora: e.target.value })} />
           </Campo>
-          <label className="interruptor c-4">
-            <input type="checkbox" checked={retirarNoBalcao} onChange={(e) => aoMudarRetirar(e.target.checked)} />
-            <span>Retirar no balcão (sem endereço e sem taxa)</span>
-          </label>
         </div>
       )}
     </div>

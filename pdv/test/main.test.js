@@ -452,11 +452,19 @@ describe('handlers IPC', () => {
       observacao: 'bolo',
       pagoAgora: true,
     });
-    // Delivery: retirada ignorada (só encomenda), taxa digitada vai; endereço obrigatório.
-    await h['pedidos:criar']({ clienteId: 1, enderecoId: 4, itens: [], formaPagamento: 'PIX', retirarNoBalcao: true, taxaEntregaCentavos: 700 });
+    // Delivery com entrega: taxa digitada vai; endereço obrigatório.
+    await h['pedidos:criar']({ clienteId: 1, enderecoId: 4, itens: [], formaPagamento: 'PIX', taxaEntregaCentavos: 700 });
     assert.equal(chamadas[1][2].retirarNoBalcao, false);
+    assert.equal(chamadas[1][2].enderecoId, 4);
     assert.equal(chamadas[1][2].taxaEntregaCentavos, 700);
     assert.equal(chamadas[1][2].agendadoPara, null);
+    // Delivery retirado no balcão: sem endereço, sem taxa e sem horário.
+    await h['pedidos:criar']({ clienteId: 1, enderecoId: 4, itens: [], formaPagamento: 'PIX', retirarNoBalcao: true, taxaEntregaCentavos: 700 });
+    assert.equal(chamadas[2][2].retirarNoBalcao, true);
+    assert.equal(chamadas[2][2].encomenda, false);
+    assert.equal(chamadas[2][2].enderecoId, null);
+    assert.equal(chamadas[2][2].taxaEntregaCentavos, null);
+    assert.equal(chamadas[2][2].agendadoPara, null);
     assert.equal((await executar(h['pedidos:criar'], [{ clienteId: 1, itens: [], formaPagamento: 'PIX' }])).ok, false);
     assert.equal((await executar(h['pedidos:criar'], [{ clienteId: 1, enderecoId: 4, itens: [], formaPagamento: 'PIX', encomenda: true }])).ok, false);
   });

@@ -258,8 +258,8 @@ describe('cupom.js', () => {
     for (const colunas of [48, 32]) {
       const linhas = montarCupom(trabalho, { colunas });
       const texto = cupomParaTexto(linhas, colunas);
-      assert.match(texto, /Ticket de retirada/);
-      assert.ok(linhas.some((l) => l.grande && l.texto.trim() === 'RETIRADA #12'));
+      assert.match(texto, /Retirada no balcão/);
+      assert.ok(linhas.some((l) => l.grande && l.texto.trim() === 'BALCÃO #12'));
       assert.match(texto, /Encomenda para: 14\/11\/2026 20:30/);
       assert.match(texto.replace(/\n/g, ' '), /OBS DO PEDIDO: Bolo/);
       assert.match(texto, /Desconto +-R\$ 7,00/);
@@ -466,7 +466,7 @@ test('origem do pedido no rodapé: Aplicativo, Site ou o atendente do PDV; encom
   assert.match(texto({ canal: 'WHATSAPP', registradoPor: 'Bia' }), /Atendente: Bia · 14\/11\/2026 20:15/);
   assert.match(texto({ canal: 'WHATSAPP', encomenda: true, agendadoPara: '2026-11-14T00:00:00Z' }), /Encomenda para: 13\/11\/2026 21:00/);
   const balcao = texto({ canal: 'WHATSAPP', origem: 'PDV_BALCAO', encomenda: true, retirarNoBalcao: true, agendadoPara: '2026-11-14T00:00:00Z', enderecoTexto: null });
-  assert.match(balcao, /RETIRADA #12/);
+  assert.match(balcao, /BALCÃO #12/);
   assert.doesNotMatch(balcao, /WhatsApp/, 'o canal interno não aparece');
 });
 
@@ -586,13 +586,13 @@ describe('layouts de impressão: OP, CANCELADO e ticket', () => {
     assert.doesNotMatch(t, /Atendente/, 'pedido do app não tem atendente');
   });
 
-  test('pedido do salão pela principal (reimpressão): sem "DELIVERY" nem "RETIRADA"', () => {
-    assert.doesNotMatch(texto({ ...opSalaoAdicional, ilha: null, adicional: false }), /DELIVERY|RETIRADA/);
+  test('pedido do salão pela principal (reimpressão): sem "DELIVERY" nem "BALCÃO"', () => {
+    assert.doesNotMatch(texto({ ...opSalaoAdicional, ilha: null, adicional: false }), /DELIVERY|BALCÃO|RETIRADA/);
   });
 
-  test('ticket de retirada: "RETIRADA", atendente do PDV, sem endereço nem taxa de entrega', () => {
+  test('ticket de retirada: "BALCÃO", atendente do PDV, sem endereço nem taxa de entrega', () => {
     const t = texto(ticketRetirada);
-    assert.match(t, /^RETIRADA #12/m);
+    assert.match(t, /^BALCÃO #12/m);
     assert.match(t, /Atendente: Ana/);
     assert.match(t, /Encomenda para:/);
     assert.match(t, /JÁ PAGO - NÃO COBRAR/);

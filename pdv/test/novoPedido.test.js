@@ -37,9 +37,9 @@ const cliente = {
 };
 
 describe('novo pedido', () => {
-  test('etapas: a encomenda agenda na etapa do cliente (sem etapa própria)', () => {
-    assert.deepEqual(etapasDoPedido('delivery'), ['tipo', 'cliente', 'produtos']);
-    assert.deepEqual(etapasDoPedido('encomenda'), ['tipo', 'cliente', 'produtos']);
+  test('etapas: entrega ou balcão logo depois do tipo; a encomenda agenda na etapa do cliente', () => {
+    assert.deepEqual(etapasDoPedido('delivery'), ['tipo', 'receber', 'cliente', 'produtos']);
+    assert.deepEqual(etapasDoPedido('encomenda'), ['tipo', 'receber', 'cliente', 'produtos']);
   });
 
   test('voltou para o tipo: menos de 5 s mantém o pedido; 5 s ou mais começa do zero', () => {

@@ -6,6 +6,7 @@ import { Cabecalho } from '../componentes/Cabecalho.jsx';
 import { ListaRecusados } from '../componentes/ListaRecusados.jsx';
 import { Catalogo } from '../componentes/Catalogo.jsx';
 import { ListaSacola } from '../componentes/ListaSacola.jsx';
+import { LinhasPizza } from '../componentes/LinhasPizza.jsx';
 
 const CONSULTAR_IMPRESSAO_MS = 10_000;
 
@@ -129,6 +130,7 @@ export function TelaComanda({ app, chave }) {
                   <span className="item__qtd">{i.quantidade}×</span>
                   <span className="item__nome">
                     {i.nome}
+                    <LinhasPizza pizza={i.pizza} />
                     {i.adicionais?.length > 0 && <small className="item__extra">+ {resumoDosAdicionais(i.adicionais)}</small>}
                     {i.observacao && <small className="item__extra">OBS: {i.observacao}</small>}
                   </span>
@@ -153,6 +155,7 @@ export function TelaComanda({ app, chave }) {
                   <span className="item__qtd">{l.pesoGramas ? `${l.pesoGramas} g` : `${l.quantidade}×`}</span>
                   <span className="item__nome">
                     {l.nome}
+                    <LinhasPizza pizza={l.pizza} />
                     {l.adicionais?.length > 0 && <small className="item__extra">+ {resumoDosAdicionais(l.adicionais)}</small>}
                     {l.observacao && <small className="item__extra">OBS: {l.observacao}</small>}
                     <small className="item__quem">

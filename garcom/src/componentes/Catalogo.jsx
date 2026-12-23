@@ -12,12 +12,16 @@ import {
   totalDaSacola,
   unidades,
 } from '../lib/sacola.js';
+import { ehMontar, ehPizza } from '@restaurante/shared/pizza';
+import { faixaDaPizza } from '../lib/pizza.js';
+import { DialogoPizza } from './DialogoPizza.jsx';
 import { FaixaPdv } from './FaixaPdv.jsx';
 import { ListaSacola } from './ListaSacola.jsx';
 
 /**
  * Escolher itens: busca (nome ou código), categorias e os produtos do turno em botões grandes.
- * Prato por peso não aparece (só no balcão). Esgotado fica desabilitado; bloqueado por insumo do dia
+ * Prato por peso não aparece (só no balcão). Pizza abre a escolha de tamanho, sabores e borda (como no
+ * PDV), com a faixa de preço dos tamanhos no botão. Esgotado fica desabilitado; bloqueado por insumo do dia
  * (o PDV ainda não informou o estoque) também, com o motivo, e volta sozinho com o cardápio novo.
  * Com a sacola cheia, rodapé fixo: o resumo (toque = revisar a sacola) e "Enviar à cozinha (N itens)",
  * que envia e volta para a comanda (lá aparece o resultado).
@@ -97,7 +101,7 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
       <ul className="produtos">
         {lista.map((p) => (
           <li key={p.id}>
-            <BotaoProduto produto={p} aoEscolher={() => setProduto(p)} />
+            <BotaoProduto produto={p} pizzaria={cardapio?.pizzaria} aoEscolher={() => setProduto(p)} />
           </li>
         ))}
       </ul>
@@ -138,7 +142,19 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
           </div>
         </div>
       )}
-      {produto && (
+      {produto && ehPizza(produto) && (
+        <DialogoPizza
+          produto={produto}
+          cardapio={cardapio}
+          aoFechar={() => setProduto(null)}
+          aoConfirmar={(item) => {
+            aoAdicionar(item);
+            setProduto(null);
+            setBusca('');
+          }}
+        />
+      )}
+      {produto && !ehPizza(produto) && (
         <DialogoItem
           produto={produto}
           aoFechar={() => setProduto(null)}
@@ -153,16 +169,28 @@ export function Catalogo({ app, sacola = [], enviando = false, aoMudarSacola, ao
   );
 }
 
-/** Produto do catálogo: esgotado ou bloqueado (com o motivo) desabilitado; "restam N" com pouco saldo. */
-function BotaoProduto({ produto: p, aoEscolher }) {
+/**
+ * Produto do catálogo: esgotado ou bloqueado (com o motivo) desabilitado; "restam N" com pouco saldo.
+ * Pizza: a faixa dos tamanhos ("R$ 35,00 a R$ 100,00"); o "Monte sua pizza" com o selo "Meio a meio".
+ */
+function BotaoProduto({ produto: p, pizzaria, aoEscolher }) {
   const bloqueio = motivoDoBloqueio(p);
   const desabilitado = Boolean(bloqueio) || p.esgotado;
+  const preco = ehPizza(p)
+    ? (faixaDaPizza(pizzaria) ?? '')
+    : p.opcoes?.itens?.length
+      ? textoDaFaixaDasOpcoes(p.opcoes.itens)
+      : formatarDinheiro(p.precoCentavos);
   return (
-    <button type="button" className={`produto${bloqueio ? ' produto--bloqueado' : ''}`} disabled={desabilitado} onClick={aoEscolher}>
+    <button
+      type="button"
+      className={`produto${bloqueio ? ' produto--bloqueado' : ''}${ehMontar(p) ? ' produto--montar' : ''}`}
+      disabled={desabilitado}
+      onClick={aoEscolher}
+    >
+      {ehMontar(p) && <span className="selo selo--meio">Meio a meio</span>}
       <span className="produto__nome">{p.nome}</span>
-      <span className="produto__preco">
-        {bloqueio ? 'Bloqueado' : p.esgotado ? 'Esgotado' : p.opcoes?.itens?.length ? textoDaFaixaDasOpcoes(p.opcoes.itens) : formatarDinheiro(p.precoCentavos)}
-      </span>
+      <span className="produto__preco">{bloqueio ? 'Bloqueado' : p.esgotado ? 'Esgotado' : preco}</span>
       {bloqueio && <span className="produto__bloqueio">{bloqueio}</span>}
       {!desabilitado && p.saldo != null && p.saldo <= 5 && <span className="produto__saldo">restam {p.saldo}</span>}
     </button>

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { validar } from '../lib/validar.js';
-import { adicionaisSchema, escolhasSchema, opcaoIdSchema, opcional } from './esquemas.js';
+import { adicionaisSchema, escolhasSchema, opcaoIdSchema, opcional, pizzaSchema } from './esquemas.js';
 import * as garcomService from '../services/garcom.service.js';
 
 const idEnvio = z.uuid({ error: 'Envio inválido' });
@@ -19,6 +19,8 @@ const itemSchema = z.object({
   adicionais: adicionaisSchema.optional(),
   opcaoId: opcaoIdSchema,
   escolhas: escolhasSchema,
+  // Pizza: tamanho, sabores e borda (só ids; o preço sai do banco).
+  pizza: pizzaSchema.optional(),
 });
 
 const lancarSchema = z

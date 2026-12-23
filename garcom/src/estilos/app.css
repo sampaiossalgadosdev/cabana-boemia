@@ -780,3 +780,117 @@ html[data-teclado] .aviso {
   font-size: 13px;
   opacity: 0.9;
 }
+
+/* ───────── Pizza (tamanho, sabores e borda, como no PDV) ───────── */
+
+.produto--montar {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+}
+.selo--meio {
+  align-self: flex-start;
+  background: var(--cor-primaria);
+  color: var(--cor-primaria-texto);
+}
+.grupo-pizza {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.grupo-pizza > legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.opcoes-pizza {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.opcoes-pizza--sabores {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+.opcao-pizza {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--toque);
+  padding: 10px;
+  border: 1.5px solid var(--cor-borda-forte);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.opcao-pizza:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.opcao-pizza--curta {
+  justify-content: center;
+  font-weight: 700;
+}
+.opcao-pizza--marcada {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+  box-shadow: inset 0 0 0 1.5px var(--cor-primaria);
+}
+.opcao-pizza__nome {
+  font-weight: 800;
+}
+.opcao-pizza__detalhe {
+  color: var(--cor-texto-suave);
+  font-size: 13px;
+  line-height: 1.25;
+}
+.opcao-pizza--sabor .opcao-pizza__detalhe {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.opcao-pizza__preco {
+  font-weight: 800;
+  color: var(--cor-primaria-na-base);
+}
+.chips-pizza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chip-pizza {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--cor-primaria);
+  border-radius: 999px;
+  background: var(--cor-primaria-suave);
+  color: var(--cor-texto);
+  font-weight: 700;
+  cursor: pointer;
+}
+.item__pizza {
+  font-weight: 700;
+}
+/* Os botões da pizza ficam grudados embaixo (a lista de sabores é comprida). */
+.folha__botoes--fixos {
+  position: sticky;
+  bottom: calc(-16px - env(safe-area-inset-bottom));
+  margin: 0 -16px calc(-16px - env(safe-area-inset-bottom));
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--cor-borda);
+  background: var(--cor-superficie);
+}
+.folha__falta {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-weight: 700;
+  text-align: center;
+}

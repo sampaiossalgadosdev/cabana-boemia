@@ -132,7 +132,8 @@ export function pedidoParaApi(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.itens)) throw new ErroEntrada('Pedido inválido');
   if (!FORMAS_PAGAMENTO.includes(d.formaPagamento)) throw new ErroEntrada('Escolha a forma de pagamento');
   const encomenda = d.encomenda === true;
-  const retirarNoBalcao = encomenda && d.retirarNoBalcao === true;
+  // Retirada no balcão: delivery ou encomenda (sem endereço e sem taxa).
+  const retirarNoBalcao = d.retirarNoBalcao === true;
   if (encomenda && (typeof d.agendadoPara !== 'string' || Number.isNaN(Date.parse(d.agendadoPara)))) {
     throw new ErroEntrada('Informe a data e o horário da encomenda');
   }

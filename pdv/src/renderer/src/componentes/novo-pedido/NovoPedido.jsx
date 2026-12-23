@@ -20,17 +20,17 @@ import {
   validarCliente,
 } from '../../lib/novoPedido.js';
 import { IconeSeta } from '../Icones.jsx';
-import { EtapaTipo } from './EtapaTipo.jsx';
+import { EtapaReceber, EtapaTipo } from './EtapaTipo.jsx';
 import { EtapaCliente } from './EtapaCliente.jsx';
 import { freteGratisValeNoBairro } from '@restaurante/shared/outraCidade';
 import { EtapaProdutos } from './EtapaProdutos.jsx';
 import { ModalPagamento } from './ModalPagamento.jsx';
 
-const NOME_ETAPA = { tipo: 'Pedido', cliente: 'Cliente', produtos: 'Produtos' };
+const NOME_ETAPA = { tipo: 'Pedido', receber: 'Entrega ou balcão', cliente: 'Cliente', produtos: 'Produtos' };
 
 /**
- * "Novo pedido" do delivery em etapas: tipo → cliente (+ data/horário, só
- * encomenda) → produtos → pagamento. "→" só avança com a etapa válida (senão
+ * "Novo pedido" do delivery em etapas: tipo → entrega ou balcão → cliente
+ * (+ data/horário, só encomenda) → produtos → pagamento. "→" só avança com a etapa válida (senão
  * diz o que falta); Esc volta uma etapa. Cria o pedido pela API (o mesmo
  * criarPedido do site: preço do banco, baixa de estoque, impressão).
  */
@@ -48,7 +48,8 @@ export function NovoPedido({ aoSair, aoConcluir }) {
   const [form, setForm] = useState(CLIENTE_VAZIO);
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
   const [enderecoId, setEnderecoId] = useState(null);
-  const [retirar, setRetirar] = useState(false);
+  // 'entrega' | 'balcao' (null = ainda não escolheu). Balcão = sem endereço e sem taxa.
+  const [modoReceber, setModoReceber] = useState(null);
   const [errosCliente, setErrosCliente] = useState({});
   const [clienteExistente, setClienteExistente] = useState(null);
   const [agendamento, setAgendamento] = useState(() => sugestaoDeHorario(new Date()));
@@ -83,7 +84,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
   }
 
   const encomenda = tipo === 'encomenda';
-  const retirarNoBalcao = encomenda && retirar;
+  const retirarNoBalcao = modoReceber === 'balcao';
 
   const carregarBairros = useCallback(() => {
     chamar(pdv.bairros.listar()).then((r) => setBairros(r.bairros), () => {});
@@ -153,7 +154,7 @@ export function NovoPedido({ aoSair, aoConcluir }) {
   /** Recomeça o pedido do zero (cliente, itens, ajustes e pagamento). */
   function limparPedido() {
     desvincularCliente();
-    setRetirar(false);
+    setModoReceber(null);
     setAgendamento(sugestaoDeHorario(new Date()));
     setErroAgendamento(null);
     setLinhas([]);
@@ -174,9 +175,15 @@ export function NovoPedido({ aoSair, aoConcluir }) {
     if (!manterPedidoAoVoltar(voltouAoTipoEm.current, Date.now())) limparPedido();
     voltouAoTipoEm.current = null;
     setTipo(t);
-    if (t !== 'encomenda') setRetirar(false);
     setMensagem('');
-    irPara(1);
+    irPara(etapas.indexOf('receber'));
+  }
+
+  /** Entrega no endereço ou retirada no balcão (já avança para o cliente). */
+  function escolherReceber(m) {
+    setModoReceber(m);
+    setMensagem('');
+    irPara(etapas.indexOf('cliente'));
   }
 
   function escolherEndereco(id) {
@@ -253,6 +260,9 @@ export function NovoPedido({ aoSair, aoConcluir }) {
     if (etapa === 'tipo') {
       if (!tipo) setMensagem('Escolha DELIVERY ou ENCOMENDA.');
       else escolherTipo(tipo);
+    } else if (etapa === 'receber') {
+      if (!modoReceber) setMensagem('Escolha ENTREGA ou BALCÃO.');
+      else escolherReceber(modoReceber);
     } else if (etapa === 'cliente') {
       // Encomenda: data/horário (no fim da etapa) conferidos antes de gravar o cliente.
       if (encomenda) {
@@ -354,9 +364,11 @@ export function NovoPedido({ aoSair, aoConcluir }) {
   const instanteAgendado = new Date(`${agendamento.data}T${agendamento.hora}:00-03:00`);
   const textoTempo = encomenda
     ? `Encomenda p/ ${Number.isNaN(instanteAgendado.getTime()) ? '—' : formatarDataHora(instanteAgendado)}${retirarNoBalcao ? ' · retirar no balcão' : ''}`
-    : tempoMin
-      ? `Delivery · entrega em ~${tempoMin} min`
-      : 'Delivery';
+    : retirarNoBalcao
+      ? 'Delivery · retirar no balcão'
+      : tempoMin
+        ? `Delivery · entrega em ~${tempoMin} min`
+        : 'Delivery';
 
   return (
     <section className="novo-pedido" aria-labelledby="titulo-novo-pedido">
@@ -398,11 +410,14 @@ export function NovoPedido({ aoSair, aoConcluir }) {
         {etapa === 'tipo' && (
           <EtapaTipo tipo={tipo} aoEscolher={escolherTipo} />
         )}
+        {etapa === 'receber' && (
+          <EtapaReceber tipo={tipo} modo={modoReceber} aoEscolher={escolherReceber} />
+        )}
         {etapa === 'cliente' && (
           <EtapaCliente tipo={tipo} cliente={cliente} form={form} endereco={endereco} enderecoId={enderecoId}
-            retirarNoBalcao={retirar} bairros={bairros} erros={errosCliente}
+            retirarNoBalcao={retirarNoBalcao} bairros={bairros} erros={errosCliente}
             aoEscolherCliente={escolherCliente} aoDesvincular={desvincularCliente} aoMudarForm={setForm}
-            aoMudarEndereco={setEndereco} aoEscolherEndereco={escolherEndereco} aoMudarRetirar={setRetirar}
+            aoMudarEndereco={setEndereco} aoEscolherEndereco={escolherEndereco}
             agendamento={agendamento} aoMudarAgendamento={(v) => {
               setAgendamento(v);
               setErroAgendamento(null);

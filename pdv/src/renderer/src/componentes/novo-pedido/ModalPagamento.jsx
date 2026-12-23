@@ -52,7 +52,7 @@ export function ModalPagamento({ totais: t, retirarNoBalcao, forma, aoMudarForma
 
         <div className="segmentado modal-pagamento__quando" role="radiogroup" aria-label="Quando paga">
           {[
-            [false, 'Pagar na entrega'],
+            [false, retirarNoBalcao ? 'Pagar na retirada' : 'Pagar na entrega'],
             [true, 'Pago agora'],
           ].map(([valor, rotulo]) => (
             <button key={rotulo} type="button" role="radio" aria-checked={pagoAgora === valor}

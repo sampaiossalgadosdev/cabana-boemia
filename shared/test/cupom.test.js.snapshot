@@ -1106,9 +1106,9 @@ Origem: Site · 14/11/2026 20:15
 
 exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 32 colunas 1`] = `
          Cabana Boemia
-       Ticket de retirada
+       Retirada no balcão
 --------------------------------
-RETIRADA #12
+BALCÃO #12
 Encomenda para: 14/11/2026 21:30
 --------------------------------
 Cliente: MARIA APARECIDA DOS
@@ -1136,9 +1136,9 @@ Taaki Delivery - taakidelivery.com.br
 
 exports[`cupom.js > snapshot Ticket de retirada (encomenda paga) em 48 colunas 1`] = `
                  Cabana Boemia
-               Ticket de retirada
+               Retirada no balcão
 ------------------------------------------------
-RETIRADA #12
+BALCÃO #12
 Encomenda para: 14/11/2026 21:30
 ------------------------------------------------
 Cliente: MARIA APARECIDA DOS SANTOS OLIVEIRA

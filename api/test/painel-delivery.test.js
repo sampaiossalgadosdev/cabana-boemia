@@ -148,7 +148,20 @@ describe('painel de delivery/encomendas do PDV', { skip: semBancoDeTeste }, () =
     assert.equal((await lancar({ encomenda: true })).status, 400);
     assert.equal((await lancar({ agendadoPara: '2026-11-14T22:00:00-03:00' })).status, 400);
     assert.equal((await lancar({ enderecoId: null })).status, 400);
-    assert.equal((await lancar({ retirarNoBalcao: true })).status, 400); // retirada só em encomenda
+  });
+
+  test('delivery retirado no balcão (sem horário): sem endereço e sem taxa, origem PDV – Balcão', async () => {
+    const r = await lancar({ retirarNoBalcao: true, enderecoId: null, taxaEntregaCentavos: 900 });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    const pd = r.corpo.pedido;
+    assert.equal(pd.encomenda, false);
+    assert.equal(pd.agendadoPara, null);
+    assert.equal(pd.retirarNoBalcao, true);
+    assert.equal(pd.origem, 'PDV_BALCAO');
+    assert.equal(pd.enderecoTexto, null);
+    assert.equal(pd.taxaEntregaCentavos, 0);
+    assert.equal(pd.totalCentavos, preco('X-Burguer') * 2);
+    assert.equal(pd.tempoEstimadoMin != null, true, 'retirada agora tem o tempo de preparo');
   });
 
   test('encomenda retirada no balcão: sem endereço e sem taxa (mesmo se mandar taxa)', async () => {

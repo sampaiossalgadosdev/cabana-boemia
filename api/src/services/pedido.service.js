@@ -1013,14 +1013,11 @@ function validarEntrada({ canal, itens, endereco, entrega, ajustes, pagoAgora, p
   };
   const aj = { descontoCentavos: ajustes.descontoCentavos ?? 0, taxaManualCentavos: ajustes.taxaManualCentavos ?? null };
   // Encomenda, desconto, taxa digitada e "pago agora" são da equipe no delivery: o cliente
-  // nunca manda (preço e taxa do site/app saem só do banco). Retirada no balcão: a encomenda
-  // do PDV e o cliente (app e site) na loja que aceita retirada (conferido em calcularCobranca).
+  // nunca manda (preço e taxa do site/app saem só do banco). Retirada no balcão: o delivery e a
+  // encomenda do PDV e o cliente (app e site) na loja que aceita retirada (conferido em calcularCobranca).
   const temExtras = ent.encomenda || aj.descontoCentavos !== 0 || aj.taxaManualCentavos != null || pagoAgora;
   if ((canal !== 'WHATSAPP' && temExtras) || (ent.retirarNoBalcao && canal === 'SALAO')) {
     throw new ErroHttp(400, 'Opção não permitida neste canal', { codigo: 'VALIDACAO' });
-  }
-  if (ent.retirarNoBalcao && canal === 'WHATSAPP' && (!ent.encomenda || endereco)) {
-    throw new ErroHttp(400, 'Retirada no balcão é só para encomenda, sem endereço', { codigo: 'VALIDACAO' });
   }
   if (ent.retirarNoBalcao && endereco) {
     throw new ErroHttp(400, 'Retirada no balcão é sem endereço', { codigo: 'VALIDACAO' });
@@ -1686,7 +1683,7 @@ export async function criarPedidoDoWhatsapp(
   // endereço que a loja pode ver (auditoria de segurança, 14/12/2026).
   const cliente = await clienteLojaRepo.clienteVinculado(clienteId, lojaId);
   if (!cliente) throw new ErroHttp(422, 'Escolha o cliente', { codigo: 'CLIENTE_INVALIDO' });
-  // Retirada no balcão (só encomenda) não tem endereço; o resto exige um endereço do cliente.
+  // Retirada no balcão (delivery ou encomenda) não tem endereço; o resto exige um endereço do cliente.
   let endereco = null;
   if (!retirarNoBalcao) {
     endereco = enderecoId ? await clienteLojaRepo.enderecoVisivelParaLoja(cliente, enderecoId, lojaId) : null;

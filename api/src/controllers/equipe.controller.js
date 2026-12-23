@@ -51,7 +51,7 @@ const dadosClienteSchema = {
   observacao: opcional(300),
 };
 
-/** Cadastro rápido: endereço opcional (encomenda retirada no balcão). */
+/** Cadastro rápido: endereço opcional (retirada no balcão). */
 const clienteNovoSchema = z.object({ ...dadosClienteSchema, endereco: enderecoNovoSchema.nullish() });
 
 const clienteEdicaoSchema = z.object(dadosClienteSchema);
@@ -68,8 +68,8 @@ const DESCONTO_MAX_CENTAVOS = 1_000_000;
 
 /**
  * Pedido da equipe (delivery do WhatsApp ou encomenda): o mesmo item do site;
- * cliente e endereço do cadastro. Retirada no balcão (só encomenda) não tem
- * endereço. `taxaEntregaCentavos` ausente/null = taxa do bairro (com frete grátis).
+ * cliente e endereço do cadastro. Retirada no balcão (delivery ou encomenda) não
+ * tem endereço. `taxaEntregaCentavos` ausente/null = taxa do bairro (com frete grátis).
  */
 const pedidoWhatsappSchema = z
   .object({
@@ -100,9 +100,6 @@ const pedidoWhatsappSchema = z
     }
     if (!d.encomenda && d.agendadoPara) {
       ctx.addIssue({ code: 'custom', path: ['agendadoPara'], message: 'Horário agendado só em encomenda' });
-    }
-    if (d.retirarNoBalcao && !d.encomenda) {
-      ctx.addIssue({ code: 'custom', path: ['retirarNoBalcao'], message: 'Retirada no balcão só em encomenda' });
     }
     if (!d.retirarNoBalcao && !d.enderecoId) {
       ctx.addIssue({ code: 'custom', path: ['enderecoId'], message: 'Escolha o endereço de entrega' });

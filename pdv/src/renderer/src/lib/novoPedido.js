@@ -10,11 +10,15 @@ import { paraBusca } from './painel.js';
 
 export const TIPOS = ['delivery', 'encomenda'];
 
+/** Depois do tipo: entregar no endereço do cliente ou o cliente busca no balcão. */
+export const MODOS_RECEBER = ['entrega', 'balcao'];
+
 /**
- * Etapas do assistente (o pagamento abre no "Lançar"). A encomenda não tem
+ * Etapas do assistente (o pagamento abre no "Lançar"): tipo (delivery ou
+ * encomenda) → entrega ou balcão → cliente → produtos. A encomenda não tem
  * etapa própria: data e horário ficam no fim da etapa do cliente.
  */
-export const etapasDoPedido = () => ['tipo', 'cliente', 'produtos'];
+export const etapasDoPedido = () => ['tipo', 'receber', 'cliente', 'produtos'];
 
 /**
  * Voltou para a escolha do tipo (delivery/encomenda) e avançou de novo:

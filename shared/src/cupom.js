@@ -6,7 +6,7 @@
  *
  * Visual (lote "visual da impressão", modelo do ticket de entrega do dono): cabeçalho com o
  * nome da loja em negrito e o tipo do papel em fonte pequena; identificação grande à esquerda
- * ("DELIVERY #60", "RETIRADA #61", "COMANDA MARIA"); blocos separados por linha tracejada;
+ * ("DELIVERY #60", "BALCÃO #61", "COMANDA MARIA"); blocos separados por linha tracejada;
  * econômico em papel (continuação de texto longo na margem, rodapé numa linha).
  *
  * Papéis:
@@ -106,10 +106,10 @@ function cabecalhoDaIlha(l, titulo) {
   l.separador();
 }
 
-/** "DELIVERY #60", "RETIRADA #61" ou "COMANDA MARIA". */
+/** "DELIVERY #60", "BALCÃO #61" (retirada no balcão) ou "COMANDA MARIA". */
 function identificacao(pedido) {
   if (pedido.canal === 'SALAO') return `COMANDA ${maiusculas(pedido.nomeCliente)}`;
-  return `${pedido.retirarNoBalcao ? 'RETIRADA' : 'DELIVERY'} #${pedido.numeroDia}`;
+  return `${pedido.retirarNoBalcao ? 'BALCÃO' : 'DELIVERY'} #${pedido.numeroDia}`;
 }
 
 /** Comanda: o número e a mesa, logo abaixo do nome grande. */
@@ -284,7 +284,7 @@ function ticket(l, trabalho, restaurante, { qrMapa }) {
   const { pedido } = trabalho;
   const salao = pedido.canal === 'SALAO';
   avisoDeRefacao(l, trabalho);
-  cabecalho(l, restaurante, salao ? 'Pedido' : pedido.retirarNoBalcao ? 'Ticket de retirada' : 'Ticket de entrega');
+  cabecalho(l, restaurante, salao ? 'Pedido' : pedido.retirarNoBalcao ? 'Retirada no balcão' : 'Ticket de entrega');
   l.grande(identificacao(pedido));
   linhaDaComanda(l, pedido);
   // Refação: o "tempo previsto" era do pedido original (já passou); não repete (auditoria).

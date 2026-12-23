@@ -300,6 +300,28 @@ describe('cupom.js', () => {
     assert.match(texto, /Cupom de lançamento +-R\$ 2,10/);
   });
 
+  test('cupom da aba Cupons: a linha com o código, separada do desconto da loja', () => {
+    const trabalho = structuredClone(pedidoSite);
+    Object.assign(trabalho.pedido, {
+      subtotalCentavos: 4000,
+      taxaEntregaCentavos: 500,
+      descontoCentavos: 1000,
+      totalCentavos: 3500,
+      trocoParaCentavos: null,
+      formaPagamento: 'DINHEIRO',
+      cupomLancamento: { descontoCentavos: 1000, percentual: null, tetoCentavos: null, nome: 'Cupom BAILE10' },
+      cupom: { codigo: 'BAILE10', nome: 'Cupom BAILE10', descontoCentavos: 1000 },
+    });
+    for (const colunas of [48, 32]) {
+      const linhas = montarCupom(trabalho, { colunas });
+      const texto = cupomParaTexto(linhas, colunas);
+      assert.match(texto, /Cupom BAILE10 +-R\$ 10,00/);
+      assert.doesNotMatch(texto, /^Desconto/m);
+      assert.match(texto, /COBRAR: R\$ 35,00/);
+      for (const l of linhas) if (!l.qr) assert.equal(l.texto.length, larguraDaLinha(l, colunas), JSON.stringify(l));
+    }
+  });
+
   test('relatório do dia mostra descontos só quando houver', () => {
     const com = cupomParaTexto(montarCupom({ ...relatorioDia, relatorio: { ...relatorioDia.relatorio, descontoCentavos: 1250 } }), 48);
     assert.match(com, /Descontos +-R\$ 12,50/);

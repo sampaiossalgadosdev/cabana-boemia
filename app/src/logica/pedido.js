@@ -117,7 +117,7 @@ export function linhaDoPedido(item, produto, produtosPorId, pizzaria) {
  */
 export function corpoDoPedido(
   itens,
-  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug, maioridadeConfirmada = false },
+  { enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, lojaSlug, maioridadeConfirmada = false, cupomId = null },
 ) {
   // "Pix pelo app" (PIX_ONLINE) e "Cartão pelo app" (CARTAO_APP): pagamento online, sem forma
   // na entrega nem troco.
@@ -136,6 +136,8 @@ export function corpoDoPedido(
     ...(chaveIdempotencia ? { chaveIdempotencia } : {}),
     // Bebida alcoólica: o cliente declarou ter 18 anos ou mais (a API grava a declaração).
     ...(maioridadeConfirmada ? { maioridadeConfirmada: true } : {}),
+    // Cupom da carteira (aba "Cupons") escolhido na sacola: só o id; a API calcula o desconto.
+    ...(cupomId != null ? { cupomId } : {}),
   };
 }
 

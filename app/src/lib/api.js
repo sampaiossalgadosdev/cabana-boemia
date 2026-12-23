@@ -222,6 +222,12 @@ export const definirMarketing = (token, aceito) => requisitar('PUT', '/cliente/m
  */
 export const buscarCupomLancamento = (token) => requisitar('GET', '/cliente/cupom-lancamento', { token });
 
+/** GET /cliente/cupons → { cupons } (a carteira da aba "Cupons"). */
+export const listarCupons = (token) => requisitar('GET', '/cliente/cupons', { token });
+
+/** POST /cliente/cupons { codigo } → 201 { cupom } (os primeiros que digitarem levam). */
+export const resgatarCupom = (token, codigo) => requisitar('POST', '/cliente/cupons', { token, corpo: { codigo } });
+
 /** POST /cliente/auth/renovar → { token, refreshToken, cliente } (o refresh usado deixa de valer). */
 export const renovarSessao = (refreshToken) => requisitar('POST', '/cliente/auth/renovar', { corpo: { refreshToken } });
 
@@ -266,7 +272,7 @@ export const removerEndereco = (token, id) => requisitar('DELETE', `/cliente/end
 export const enviarPedido = (token, corpo) => requisitar('POST', '/cliente/pedidos', { token, corpo });
 
 /** POST /cliente/pedidos/previa → { previa } (taxa da área ou da tabela do Taaki, frete grátis, campanha, formas). */
-export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false, lojaSlug }) =>
+export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false, lojaSlug, cupomId = null }) =>
   requisitar('POST', '/cliente/pedidos/previa', {
     token,
     corpo: {
@@ -276,6 +282,8 @@ export const buscarPrevia = (token, { itens, enderecoId, retirarNoBalcao = false
       ...(retirarNoBalcao ? { retirarNoBalcao: true } : { enderecoId }),
       // Os mesmos itens do pedido (com os adicionais): a prévia tem de bater com o total do envio.
       itens: itensDoCorpo(itens),
+      // Cupom da carteira (aba "Cupons") escolhido na sacola.
+      ...(cupomId != null ? { cupomId } : {}),
     },
   });
 

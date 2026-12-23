@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTema } from '../../tema/tema.js';
 
-/** Abas Início, Pedidos e Perfil (como no site). Pedidos e Perfil chegam no próximo passo. */
+/** Abas Início, Pedidos, Cupons e Perfil. */
 export default function LayoutAbas() {
   const tema = useTema();
   const icone =
@@ -21,6 +21,7 @@ export default function LayoutAbas() {
     >
       <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icone('home') }} />
       <Tabs.Screen name="pedidos" options={{ title: 'Pedidos', tabBarIcon: icone('receipt') }} />
+      <Tabs.Screen name="cupons" options={{ title: 'Cupons', tabBarIcon: icone('ticket') }} />
       <Tabs.Screen name="perfil" options={{ title: 'Perfil', tabBarIcon: icone('person') }} />
     </Tabs>
   );

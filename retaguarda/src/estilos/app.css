@@ -1835,3 +1835,15 @@ textarea.entrada {
   max-height: 240px;
   overflow-y: auto;
 }
+
+/* Cupons (ADMIN): o código em destaque, como o cliente digita. */
+.codigo-cupom {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+.entrada--codigo {
+  text-transform: uppercase;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.04em;
+  max-width: 16em;
+}

@@ -194,6 +194,11 @@ function obsDoPedido(l, pedido) {
  * "Total de produtos" (com entrega ou desconto), taxa ("Grátis" com entrega sem taxa), desconto da
  * loja, cupom de lançamento (a parte dele dentro do desconto total, linha própria) e "Total geral".
  */
+/** Rótulo do cupom pago pelo Taaki: "Cupom BAILE10" (aba Cupons do app) ou "Cupom de lançamento". */
+export function rotuloDoCupom(pedido) {
+  return pedido?.cupom?.codigo ? `Cupom ${pedido.cupom.codigo}` : 'Cupom de lançamento';
+}
+
 function blocoTotais(l, pedido) {
   const entrega = pedido.taxaEntregaCentavos > 0 || pedido.enderecoTexto;
   const cupom = pedido.cupomLancamento?.descontoCentavos ?? 0;
@@ -204,7 +209,7 @@ function blocoTotais(l, pedido) {
     l.esqDir('Taxa de entrega', gratis ? 'Grátis' : formatarDinheiro(pedido.taxaEntregaCentavos));
   }
   if (daLoja > 0) l.esqDir('Desconto', `-${formatarDinheiro(daLoja)}`);
-  if (cupom > 0) l.esqDir('Cupom de lançamento', `-${formatarDinheiro(cupom)}`);
+  if (cupom > 0) l.esqDir(rotuloDoCupom(pedido), `-${formatarDinheiro(cupom)}`);
   l.esqDir('Total geral', formatarDinheiro(pedido.totalCentavos), { negrito: true });
 }
 

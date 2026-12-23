@@ -71,17 +71,19 @@ export function enderecoDaTaxa(enderecos) {
  * Valores da sacola. `taxaBairroCentavos` null = ainda desconhecida (sem
  * login ou sem endereço). Frete grátis atingido vale mesmo sem saber o bairro.
  */
-export function resumoDaSacola(itens, { taxaBairroCentavos = null, freteGratis = null, cupom = null } = {}) {
+export function resumoDaSacola(itens, { taxaBairroCentavos = null, freteGratis = null, cupom = null, cupomEscolhido = null } = {}) {
   const subtotal = totalCentavos(itens);
   const gratis = ganhouFreteGratis(subtotal, freteGratis);
   const taxa = gratis ? 0 : taxaBairroCentavos;
-  const descontoCupom = descontoDaPrevia(subtotal, cupom);
+  // Um cupom por pedido: o da aba "Cupons" escolhido vale no lugar do de lançamento.
+  const descontoCupom = cupomEscolhido ? (cupomEscolhido.descontoCentavos ?? 0) : descontoDaPrevia(subtotal, cupom);
+  const nomeCupom = cupomEscolhido ? cupomEscolhido.nome : cupom?.nome;
   return {
     subtotalCentavos: subtotal,
     taxaEntregaCentavos: taxa,
     gratis,
-    // Cupom de lançamento (prévia; a API confere no checkout): null = sem cupom.
-    cupom: descontoCupom > 0 ? { nome: cupom.nome, descontoCentavos: descontoCupom } : null,
+    // Cupom (prévia; a API confere no checkout): null = sem cupom.
+    cupom: descontoCupom > 0 ? { nome: nomeCupom, descontoCentavos: descontoCupom } : null,
     totalCentavos: subtotal + (taxa ?? 0) - descontoCupom,
     rotuloTotal: gratis ? 'Total com entrega grátis' : taxa == null ? 'Subtotal' : 'Total com entrega',
     progresso: progressoFreteGratis(subtotal, freteGratis),

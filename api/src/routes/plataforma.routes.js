@@ -12,6 +12,7 @@ import * as versaoApp from '../controllers/versaoApp.controller.js';
 import { criarEntregaAdminController } from '../controllers/entrega.controller.js';
 import { criarFechamentoEntregadorAdminController } from '../controllers/fechamentoEntregador.controller.js';
 import { criarCupomAdminController } from '../controllers/cupomLancamento.controller.js';
+import { criarCuponsAdminController } from '../controllers/cupom.controller.js';
 import { criarDescontoFreteAdminController } from '../controllers/descontoFrete.controller.js';
 import { criarClientesAdminController } from '../controllers/clienteAdmin.controller.js';
 
@@ -47,6 +48,7 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   const entregas = criarEntregaAdminController(relogio);
   const pagEntregadores = criarFechamentoEntregadorAdminController(relogio);
   const cupom = criarCupomAdminController();
+  const cuponsAdmin = criarCuponsAdminController(relogio);
   const descontoFrete = criarDescontoFreteAdminController();
   const clientes = criarClientesAdminController(relogio);
   const agora = criarAgoraAdminController(relogio);
@@ -113,6 +115,12 @@ export function criarPlataformaRoutes({ relogio, mapas, pagamentos = pagamentosP
   r.get('/cupom-lancamento', assincrono(cupom.obter));
   r.put('/cupom-lancamento', assincrono(cupom.salvar));
   r.get('/cupom-lancamento/relatorio', assincrono(cupom.relatorio));
+  // Cupons da aba "Cupons" do app: cadastro, quem pegou e onde foi usado (pago pelo Taaki).
+  r.get('/cupons', assincrono(cuponsAdmin.listar));
+  r.post('/cupons', assincrono(cuponsAdmin.criar));
+  r.get('/cupons/relatorio', assincrono(cuponsAdmin.relatorio));
+  r.get('/cupons/:id', assincrono(cuponsAdmin.detalhe));
+  r.patch('/cupons/:id', assincrono(cuponsAdmin.atualizar));
   // Desconto no frete de outra cidade (Lote B): ligado, valor e número de compras.
   r.get('/desconto-frete', assincrono(descontoFrete.obter));
   r.put('/desconto-frete', assincrono(descontoFrete.salvar));

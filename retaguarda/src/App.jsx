@@ -63,6 +63,7 @@ import { TelaPagamentoEntregadores } from './telas/TelaPagamentoEntregadores.jsx
 import { TelaConfigPlataforma } from './telas/TelaConfigPlataforma.jsx';
 import { TelaAtualizacaoApp } from './telas/TelaAtualizacaoApp.jsx';
 import { TelaCupomLancamento } from './telas/TelaCupomLancamento.jsx';
+import { TelaCupons } from './telas/TelaCupons.jsx';
 import { TelaMinhaConta } from './telas/TelaMinhaConta.jsx';
 import { TelaAgora } from './telas/TelaAgora.jsx';
 
@@ -94,6 +95,7 @@ const ICONES = {
   entregadores: IconeMoto,
   entregas: IconeMoto,
   'pagamento-entregadores': IconeCofre,
+  cupons: IconeCupom,
   'cupom-lancamento': IconeCupom,
   'atualizacao-app': IconeAtualizacao,
   'config-plataforma': IconeConfig,
@@ -129,6 +131,7 @@ const COMPONENTES = {
   entregadores: TelaEntregadores,
   entregas: TelaEntregas,
   'pagamento-entregadores': TelaPagamentoEntregadores,
+  cupons: TelaCupons,
   'cupom-lancamento': TelaCupomLancamento,
   'atualizacao-app': TelaAtualizacaoApp,
   'config-plataforma': TelaConfigPlataforma,

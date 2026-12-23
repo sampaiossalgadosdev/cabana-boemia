@@ -93,6 +93,9 @@ export const SELECT_PEDIDO = {
   cupomLancamentoCentavos: true,
   cupomPercentual: true,
   cupomTetoCentavos: true,
+  // Cupom da aba "Cupons" (pago pelo Taaki): o código e a parte dele no desconto.
+  cupomCodigo: true,
+  cupomCentavos: true,
   // Bebida alcoólica: aviso de conferir o documento e a declaração de maioridade do cliente.
   temBebidaAlcoolica: true,
   maioridadeDeclaradaEm: true,

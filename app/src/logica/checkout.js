@@ -2,6 +2,7 @@
  * Regras puras do checkout do app (as mesmas do site: componentes
  * Finalizacao.jsx, FormEndereco.jsx e Checkout.jsx), testadas com node:test.
  */
+import { ERROS_DE_CUPOM } from './cupons.js';
 import { formatarPreco } from './dinheiro.js';
 import { mensagensDaConciliacao } from './carrinho.js';
 import { aplicarPrecosNovos, erroDoTroco, lerReais } from './pedido.js';
@@ -143,6 +144,10 @@ export function interpretarErroDoEnvio(erro, { itens, taxaBairroCentavos, taxaEn
       freteGratis: 'freteGratis' in d ? { valor: d.freteGratis } : null,
       mensagem: [...(linhas.length ? linhas : ['Os preços mudaram.']), 'Confira o novo total e toque em "Enviar pedido" para confirmar.'].join(' '),
     };
+  }
+  // Cupom da carteira que não vale mais (usado, vencido, pedido mínimo...): o pedido segue sem ele.
+  if (erro?.status && ERROS_DE_CUPOM.has(erro.codigo)) {
+    return { acao: 'cupom', mensagem: `${erro.message} O cupom saiu do pedido: confira o novo total e toque em "Enviar pedido".` };
   }
   if (erro?.status && CARDAPIO_MUDOU.has(erro.codigo)) return { acao: 'cardapio', mensagem: erro.message };
   // A loja não entrega no bairro do endereço (a API manda "<Loja> não entrega no bairro X..."): trocar o endereço.

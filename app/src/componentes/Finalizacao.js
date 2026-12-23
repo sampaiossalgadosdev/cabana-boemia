@@ -34,6 +34,8 @@ import { Campo, Opcao, TextoErro, Titulo } from './formulario.js';
 import { FormEndereco } from './FormEndereco.js';
 import { MapaPino, temMapa } from './MapaPino.js';
 import { corpoDoEndereco, precisaConfirmarPino } from '../logica/mapa.js';
+import { useCupons } from '../estado/Cupons.js';
+import { avisoCupomRecusado } from '../logica/cupons.js';
 import { agruparPorCidade, avisoSemFormas, formasSemPrevia, freteGratisNoEndereco, nomeDoLugar, resumoComDescontoFrete } from '../logica/outraCidade.js';
 
 /**
@@ -65,6 +67,9 @@ export function Finalizacao({ onEditarTelefone }) {
   const { dados: cardapio, podePedir, recarregar: recarregarCardapio, slug, loja, produtosPorId } = useCardapio();
   const nomeLoja = loja?.nome || 'A loja';
   const { recarregar: recarregarUltimo, setPedidoEnviado } = useUltimoPedido();
+  // Cupom da aba "Cupons" escolhido na sacola (a API calcula e confere o desconto).
+  const { escolhidoId, limparEscolha, carregar: recarregarCupons } = useCupons();
+  const [avisoCupom, setAvisoCupom] = useState('');
 
   const [enderecos, setEnderecos] = useState(null);
   const [bairros, setBairros] = useState([]);
@@ -157,8 +162,16 @@ export function Finalizacao({ onEditarTelefone }) {
   useEffect(() => {
     if (etapa !== 'pagamento' || (!endereco && !retirar)) return undefined;
     let vivo = true;
-    chamar((token) => api.buscarPrevia(token, { itens, enderecoId: endereco?.id, retirarNoBalcao: retirar, lojaSlug: slug }))
-      .then(({ previa: p }) => vivo && setPrevia(p))
+    chamar((token) => api.buscarPrevia(token, { itens, enderecoId: endereco?.id, retirarNoBalcao: retirar, lojaSlug: slug, cupomId: escolhidoId }))
+      .then(({ previa: p }) => {
+        if (!vivo) return;
+        setPrevia(p);
+        // O cupom escolhido não serve neste pedido (pedido mínimo, venceu...): avisa e segue sem ele.
+        if (p.cupomRecusado) {
+          setAvisoCupom(avisoCupomRecusado(p.cupomRecusado));
+          limparEscolha();
+        } else if (p.cupomEscolhido) setAvisoCupom('');
+      })
       .catch((e) => {
         if (!vivo) return;
         setPrevia(null);
@@ -168,7 +181,7 @@ export function Finalizacao({ onEditarTelefone }) {
     return () => {
       vivo = false;
     };
-  }, [etapa, endereco?.id, retirar, chaveItens, slug, versaoPrevia]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [etapa, endereco?.id, retirar, chaveItens, slug, versaoPrevia, escolhidoId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A forma escolhida saiu das opções da loja (ex.: a loja desligou o Pix pelo app): escolher de novo.
   useEffect(() => {
@@ -389,9 +402,15 @@ export function Finalizacao({ onEditarTelefone }) {
         totalEsperadoCentavos: resumo.totalCentavos,
         lojaSlug: slug,
         maioridadeConfirmada: comAlcool,
+        cupomId: escolhidoId,
       });
       const r = await chamar((token) => api.enviarPedido(token, corpo));
       criado = true;
+      // O cupom ficou preso a este pedido: sai da escolha e a carteira mostra como usado.
+      if (escolhidoId != null) {
+        limparEscolha();
+        recarregarCupons();
+      }
       if (r.pagamento) {
         // Pix ou cartão: a tela própria acompanha o pagamento; a sacola fica até a aprovação.
         const daLoja = loja ? { slug, nome: loja.nome } : null;
@@ -467,6 +486,12 @@ export function Finalizacao({ onEditarTelefone }) {
         setVersaoPrevia((n) => n + 1);
       }
       if (r.acao === 'cardapio') recarregarCardapio();
+      if (r.acao === 'cupom') {
+        // O cupom não vale mais (usado em outro aparelho, venceu...): sai do pedido; a prévia refaz o total.
+        limparEscolha();
+        recarregarCupons();
+        setVersaoPrevia((n) => n + 1);
+      }
       if (r.acao === 'formas') {
         // Loja híbrida: a forma não vale para este endereço (outra cidade só pelo app; Abatiá só na entrega).
         setForma('');
@@ -604,6 +629,7 @@ export function Finalizacao({ onEditarTelefone }) {
             <Text style={[s.valor, s.gratis, { flexShrink: 0 }]}>{`− ${formatarPreco(exibicao.cupom.descontoCentavos)}`}</Text>
           </View>
         )}
+        {avisoCupom ? <Text style={[s.nota, s.avisoCupom]} accessibilityLiveRegion="polite">{avisoCupom}</Text> : null}
         <View style={[s.linhaResumo, s.divisoria]}>
           <Text style={s.total}>Total</Text>
           <Text style={s.total}>{formatarPreco(resumo.totalCentavos)}</Text>
@@ -706,6 +732,7 @@ const criarEstilos = (t) =>
     linhaResumo: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8 },
     rotuloResumo: { fontSize: t.fontes.tamanho.normal, color: t.cores.textoSuave, flexShrink: 1 },
     gratis: { color: t.cores.sucesso, fontWeight: t.fontes.peso.forte },
+    avisoCupom: { color: t.cores.erro, fontWeight: t.fontes.peso.medio },
     valoresTaxa: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 0 },
     riscado: { textDecorationLine: 'line-through' },
     total: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },

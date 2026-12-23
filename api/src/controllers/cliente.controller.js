@@ -106,6 +106,8 @@ const pedidoSchema = z
     origem: origemSchema,
     // Bebida alcoólica: o cliente declarou ter 18 anos ou mais (obrigatório com item alcoólico).
     maioridadeConfirmada: z.boolean({ error: 'Confirmação de maioridade inválida' }).optional(),
+    // Cupom da carteira (aba "Cupons", só app): o id do resgate.
+    cupomId: z.number({ error: 'Cupom inválido' }).int().positive().optional(),
   })
   .superRefine((dados, ctx) => {
     enderecoOuRetirada(dados, ctx);
@@ -126,6 +128,7 @@ const previaSchema = z
     retirarNoBalcao: z.boolean({ error: 'Retirada inválida' }).optional(),
     lojaSlug: slugLoja.optional(),
     origem: origemSchema,
+    cupomId: z.number({ error: 'Cupom inválido' }).int().positive().optional(),
   })
   .superRefine(enderecoOuRetirada);
 

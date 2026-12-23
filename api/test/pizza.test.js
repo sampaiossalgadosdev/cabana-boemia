@@ -288,12 +288,76 @@ describe('pizza: tamanhos, bordas, meio a meio e preço no servidor', { skip: se
     assert.equal(mistura.corpo.erro.codigo, 'PIZZA_MISTURADA');
   });
 
-  test('app do garçom: sem pizzas no catálogo', async () => {
-    const { garcom } = await import('../src/services/garcom.service.js').then((m) => ({ garcom: m }));
-    const cardapio = await garcom.cardapio(1, {}, SABADO_20H);
-    assert.ok(cardapio.categorias.length > 0);
-    assert.ok(!cardapio.categorias.some((c) => c.produtos.some((x) => x.pizza)), 'nenhuma pizza');
-    assert.ok(!cardapio.categorias.some((c) => c.nome === 'Pizzas Doces'), 'categoria só de pizza some');
+  test('site do garçom: pizzas no catálogo e lançadas como no PDV (preço do banco, sabores, borda, recusas)', async () => {
+    assert.equal((await api('PUT', '/retaguarda/salao-celular', { corpo: { ativo: true } })).status, 200);
+    const { corpo: cardapio } = await api('GET', '/garcom/cardapio');
+    const pizzas = cardapio.categorias.flatMap((c) => c.produtos).filter((x) => x.pizza);
+    assert.ok(pizzas.some((x) => x.pizza === 'MONTAR'), 'o "Monte sua pizza" aparece');
+    assert.ok(cardapio.categorias.some((c) => c.nome === 'Pizzas Doces'), 'categoria só de pizza aparece');
+    assert.deepEqual(cardapio.pizzaria.tamanhos.map((x) => x.nome), ['Broto', 'Média', 'Grande', 'Gigante', 'Big']);
+    assert.ok(cardapio.pizzaria.bordas.some((x) => x.nome === 'Catupiry'));
+
+    const uuid = () => crypto.randomUUID();
+    const aberta = await api('POST', '/garcom/comandas', { corpo: { idEnvio: uuid(), nomeCliente: 'Mesa da pizza' } });
+    assert.equal(aberta.status, 201, JSON.stringify(aberta.corpo));
+    const comandaId = aberta.corpo.comanda.id;
+    const lancar = (itens, idEnvio = uuid()) => api('POST', '/garcom/lancamentos', { corpo: { idEnvio, comandaId, itens } });
+
+    // Monte (Gigante, 2 sabores, Catupiry) × 2 + sabor do card (Broto) + uma mistura doce/salgado (recusada).
+    // O corpo traz um "precoCentavos" de mentira: o zod descarta e o preço é o do banco.
+    const idEnvio = uuid();
+    const r = await lancar(
+      [
+        { produtoId: s['Monte sua pizza'].id, quantidade: 2, precoCentavos: 1, pizza: { tamanhoId: t.Gigante.id, sabores: [s['06 · Calabresa'].id, s['17 · Portuguesa'].id], bordaId: b.Catupiry.id } },
+        { produtoId: s['03 · Atum'].id, quantidade: 1, observacao: 'sem cebola', pizza: { tamanhoId: t.Broto.id } },
+        { produtoId: s['Monte sua pizza'].id, quantidade: 1, pizza: { tamanhoId: t.Big.id, sabores: [s['06 · Calabresa'].id, s['62 · Brigadeiro'].id] } },
+      ],
+      idEnvio,
+    );
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.deepEqual(r.corpo.envio.aceitos.map((a) => a.indice), [0, 1]);
+    assert.deepEqual(r.corpo.envio.recusados.map((x) => [x.indice, x.codigo]), [[2, 'PIZZA_MISTURADA']]);
+    // (8000 + 1200) × 2 + 3500
+    assert.equal(r.corpo.comanda.totalCentavos, 18400 + 3500);
+    const gigantes = r.corpo.comanda.itens.filter((i) => i.pizza?.tamanho === 'Gigante');
+    assert.equal(gigantes.length, 2, 'uma unidade por item, como o toque no PDV');
+    for (const i of gigantes) {
+      assert.equal(i.nome, 'Pizza Gigante (12 fatias)');
+      assert.equal(i.totalCentavos, 9200);
+      assert.deepEqual(i.pizza.sabores.map((x) => x.nome), ['06 · Calabresa', '17 · Portuguesa']);
+      assert.equal(i.pizza.borda, 'Catupiry');
+      assert.equal(i.origemLancamento, 'GARCOM');
+    }
+    const broto = r.corpo.comanda.itens.find((i) => i.pizza?.tamanho === 'Broto');
+    assert.deepEqual(broto.pizza.sabores.map((x) => x.nome), ['03 · Atum']);
+    assert.equal(broto.observacao, 'sem cebola');
+
+    // Repetir o mesmo envio não lança de novo.
+    const repetido = await lancar([{ produtoId: s['03 · Atum'].id, quantidade: 1, pizza: { tamanhoId: t.Broto.id } }], idEnvio);
+    assert.equal(repetido.status, 200);
+    assert.equal(repetido.corpo.comanda.totalCentavos, 21900);
+
+    // A OP de cada ilha foi para a cozinha com a pizza (o PDV 0.3.20+ imprime os sabores e a borda).
+    const ops = await prisma.trabalhoImpressao.findMany({ where: { pedidoId: comandaId, tipo: 'PEDIDO' }, include: { itens: true } });
+    assert.equal(ops.flatMap((o) => o.itens).length, 3, 'OP com as 3 pizzas aceitas');
+
+    // Sabor fora do ar, tamanho desativado e sabor com mais sabores que o tamanho = recusados.
+    await prisma.produto.update({ where: { id: s['17 · Portuguesa'].id }, data: { ativo: false } });
+    await prisma.tamanhoPizza.update({ where: { id: t.Média.id }, data: { ativo: false } });
+    const ruins = await lancar([
+      { produtoId: s['Monte sua pizza'].id, quantidade: 1, pizza: { tamanhoId: t.Grande.id, sabores: [s['06 · Calabresa'].id, s['17 · Portuguesa'].id] } },
+      { produtoId: s['06 · Calabresa'].id, quantidade: 1, pizza: { tamanhoId: t.Média.id } },
+      { produtoId: s['Monte sua pizza'].id, quantidade: 1, pizza: { tamanhoId: t.Broto.id, sabores: [s['06 · Calabresa'].id, s['03 · Atum'].id] } },
+      { produtoId: s['Monte sua pizza'].id, quantidade: 1 },
+    ]);
+    assert.equal(ruins.status, 409);
+    assert.equal(ruins.corpo.erro.codigo, 'LOTE_RECUSADO');
+    assert.deepEqual(
+      ruins.corpo.erro.detalhes.envio.recusados.map((x) => x.codigo),
+      ['PRODUTO_INDISPONIVEL', 'TAMANHO_INDISPONIVEL', 'SABORES_DEMAIS', 'PIZZA_INCOMPLETA'],
+    );
+    assert.match(ruins.corpo.erro.detalhes.envio.recusados[0].motivo, /17 · Portuguesa/);
+    await api('PUT', '/retaguarda/salao-celular', { corpo: { ativo: false } });
   });
 
   test('foto do produto guardada no banco: só da própria loja, e a faxina das imagens não apaga', async () => {

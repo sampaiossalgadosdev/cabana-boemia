@@ -12,6 +12,8 @@
  *   = o lote inteiro recusado (409 LOTE_RECUSADO, guardado também). Os aceitos vão à cozinha na hora:
  *   OP por ilha só com eles (rodapé "Garçom: <nome>").
  * - Prato por peso não é lançado pelo celular (só no balcão).
+ * - Pizza (tamanho, sabores, borda) entra como no PDV: as mesmas regras (`calcularValores` com os
+ *   tamanhos e as bordas da loja) e cada sabor conferido (ativo, de categoria ativa).
  * - O garçom não fecha, não recebe e não remove itens: isso fica no PDV.
  */
 import { prisma } from '../lib/prisma.js';
@@ -25,6 +27,7 @@ import {
   OPCOES_TRANSACAO,
   baixarEstoque,
   calcularValores,
+  carregarParaValores,
   gravarItens,
   motivoIndisponivel,
   necessidadesDeEstoque,
@@ -35,7 +38,7 @@ import { cardapioDaEquipe } from './equipe.service.js';
 import { identidadeDaLoja } from './identidade.service.js';
 import * as ilhaService from './ilha.service.js';
 import { saldoDisponivel } from './publico.service.js';
-import { ehPizza } from '@restaurante/shared/pizza';
+import { idsDosSabores } from '@restaurante/shared/pizza';
 import { bloqueioDoProduto, situacaoDaLoja } from './insumoDiario.service.js';
 import { NAO_IMPRIMIU_MS, naoImprimiu, situacaoDoPdv, usaImpressao } from './presencaPdv.service.js';
 
@@ -75,14 +78,13 @@ export async function definirAtivo(lojaId, ativo) {
   return { ativo };
 }
 
-/** Cardápio do PDV sem o prato por peso (só no balcão) e sem dados do delivery. */
+/**
+ * Cardápio do PDV sem o prato por peso (só no balcão) e sem dados do delivery. Com as pizzas e a
+ * `pizzaria` (tamanhos e bordas ativos; null = a loja não é pizzaria), como o PDV.
+ */
 export async function cardapio(lojaId, { turnoId } = {}, agora = new Date()) {
-  const { turno, turnoAtivo, turnos, categorias } = await cardapioDaEquipe(lojaId, { turnoId }, agora);
-  // Sem pizzas por enquanto (tamanho, sabores e borda só pelo PDV): categoria que fica vazia some.
-  const semPizza = categorias
-    .map((c) => ({ ...c, produtos: c.produtos.filter((p) => !p.pizza) }))
-    .filter((c) => c.produtos.length);
-  return { turno, turnoAtivo, turnos, categorias: semPizza };
+  const { turno, turnoAtivo, turnos, categorias, pizzaria } = await cardapioDaEquipe(lojaId, { turnoId }, agora);
+  return { turno, turnoAtivo, turnos, pizzaria: pizzaria ?? null, categorias };
 }
 
 // ───────── O que o garçom vê ─────────
@@ -131,6 +133,8 @@ export function comandaDoGarcom(c, impressao = new Map(), opcoes = {}) {
       adicionais: i.adicionais,
       opcao: i.opcao ?? null,
       escolhas: i.escolhas ?? [],
+      // Pizza: tamanho, sabores (na ordem) e borda (null = não é pizza).
+      pizza: i.pizza ?? null,
       origemLancamento: i.origemLancamento ?? 'PDV',
       lancadoPor: i.lancadoPor ?? null,
       cozinha: situacaoNaCozinha(i, impressao.get(i.id), opcoes),
@@ -196,13 +200,21 @@ export async function abrirComanda(lojaId, usuario, { idEnvio, nomeCliente, mesa
   return { comanda: await comandaComImpressao(r.pedido, agora), repetido: r.repetido };
 }
 
-/** Motivo para recusar a linha antes da baixa (produto, insumo do dia e adicionais), ou null. */
-function recusaDaLinha(produto, linha, pendentes = []) {
+/**
+ * Motivo para recusar a linha antes da baixa (produto, sabores da pizza, insumo do dia, adicionais,
+ * tamanho e borda), ou null. `produtos` = os produtos do lote e os sabores das pizzas.
+ */
+function recusaDaLinha(produto, linha, produtos, pizzaria, pendentes = []) {
   const motivo = motivoIndisponivel(produto, { canal: 'SALAO' });
   if (motivo) return { codigo: 'PRODUTO_INDISPONIVEL', motivo: `Indisponível: ${motivo}` };
   if (produto.tipoPreco === 'POR_KG') return { codigo: 'POR_KG_SO_NO_BALCAO', motivo: 'Vendido por peso: só no balcão' };
-  // Pizza (tamanho, sabores, borda): por enquanto só pelo PDV.
-  if (ehPizza(produto) || linha.pizza) return { codigo: 'PIZZA_SO_NO_PDV', motivo: 'Pizza: lance pelo PDV' };
+  // Cada sabor da pizza também precisa estar à venda (como no PDV).
+  for (const id of idsDosSabores(linha.pizza)) {
+    if (id === produto.id) continue;
+    const sabor = produtos.get(id);
+    const doSabor = motivoIndisponivel(sabor, { canal: 'SALAO' });
+    if (doSabor) return { codigo: 'PRODUTO_INDISPONIVEL', motivo: `Indisponível: ${sabor?.nome ?? 'sabor'} (${doSabor})` };
+  }
   const insumos = bloqueioDoProduto(produto, pendentes);
   if (insumos.length) {
     return {
@@ -212,7 +224,7 @@ function recusaDaLinha(produto, linha, pendentes = []) {
     };
   }
   try {
-    calcularValores([linha], new Map([[produto.id, produto]]));
+    calcularValores([linha], produtos, 0, pizzaria);
   } catch (err) {
     if (err instanceof ErroHttp) return { codigo: err.codigo, motivo: err.message };
     throw err;
@@ -248,8 +260,8 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
     const pedidoId = await idDaComanda(tx, lojaId, dados);
     await travarAberta(tx, lojaId, pedidoId);
 
-    const ids = [...new Set(dados.itens.map((i) => i.produtoId))];
-    const produtos = new Map((await pedidoRepo.buscarProdutosParaPedido(lojaId, ids, tx)).map((p) => [p.id, p]));
+    // Produtos do lote e os sabores das pizzas; com pizza, os tamanhos e as bordas da loja.
+    const { produtosPorId: produtos, pizzaria } = await carregarParaValores(tx, lojaId, dados.itens);
     const insumoIds = [...new Set([...produtos.values()].flatMap((p) => p.insumos.map((pi) => pi.insumoId)))];
     await envioRepo.travarEstoque(
       [...produtos.values()].filter((p) => p.controlaEstoque).map((p) => p.id),
@@ -275,13 +287,15 @@ export async function lancarItens(lojaId, usuario, dados, agora = new Date()) {
         // Opção escolhida (ex.: Jarra); sem ela, num produto com opções, a linha volta recusada.
         opcaoId: item.opcaoId ?? null,
         escolhas: item.escolhas ?? [],
+        // Pizza: tamanho, sabores e borda (preço do tamanho e da borda nele, do banco).
+        ...(item.pizza && { pizza: item.pizza }),
       }));
-      const recusa = produto ? recusaDaLinha(produto, unidades[0], pendentes) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
+      const recusa = produto ? recusaDaLinha(produto, unidades[0], produtos, pizzaria, pendentes) : { codigo: 'PRODUTO_INDISPONIVEL', motivo: 'Indisponível: não existe mais' };
       if (recusa) {
         recusados.push({ ...base, ...recusa });
         continue;
       }
-      const { linhas } = calcularValores(unidades, new Map([[produto.id, produto]]));
+      const { linhas } = calcularValores(unidades, produtos, 0, pizzaria);
       // Savepoint: linha sem estoque volta sozinha (a baixa de um produto e de um insumo da mesma
       // linha ou é toda feita ou nada), sem desfazer as linhas já aceitas.
       await tx.$executeRaw`SAVEPOINT linha_garcom`;

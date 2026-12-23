@@ -1,4 +1,5 @@
 import { resumoDosAdicionais } from '@restaurante/shared/adicionais';
+import { LinhasPizza } from './LinhasPizza.jsx';
 import { chaveDaLinha, formatarDinheiro, mudarQuantidade, remover, valorDaLinhaDaSacola } from '../lib/sacola.js';
 
 /**
@@ -15,6 +16,7 @@ export function ListaSacola({ sacola, aoMudar, comRemover = false, bloqueios = n
         <li key={chaveDaLinha(l)} className={`item item--sacola${bloqueio ? ' item--bloqueado' : ''}`}>
           <span className="item__nome">
             {l.nome}
+            <LinhasPizza pizza={l.pizza} />
             {l.adicionais?.length > 0 && <small className="item__extra">+ {resumoDosAdicionais(l.adicionais)}</small>}
             {l.observacao && <small className="item__extra">OBS: {l.observacao}</small>}
             <small className="item__extra">{formatarDinheiro(valorDaLinhaDaSacola(l))}</small>

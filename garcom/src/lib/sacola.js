@@ -6,14 +6,18 @@
 import { chaveDosAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
 import { agruparItens } from '@restaurante/shared/itens';
 import { chaveDasEscolhas } from '@restaurante/shared/escolhas';
+import { chaveDaPizzaDaLinha } from './pizza.js';
 
 export const QUANTIDADE_MAX = 20;
 
-/** Mesma linha = mesmo produto, mesma observação, mesmos adicionais e a mesma opção (ex.: Jarra). */
+/**
+ * Mesma linha = mesmo produto, mesma observação, mesmos adicionais, a mesma opção (ex.: Jarra) e,
+ * na pizza, o mesmo tamanho, sabores e borda.
+ */
 export const chaveDaLinha = (i) =>
   `${i.produtoId}|${String(i.observacao ?? '').trim()}|${chaveDosAdicionais(i.adicionais)}${i.opcao ? `|o${i.opcao.opcaoId}` : ''}${
     i.escolhas?.length ? `|e${chaveDasEscolhas(i.escolhas)}` : ''
-  }`;
+  }${chaveDaPizzaDaLinha(i)}`;
 
 /**
  * Põe na sacola (linha igual soma, até 20).

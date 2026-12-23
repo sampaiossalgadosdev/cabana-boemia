@@ -21,6 +21,8 @@
  *   Envio sem autor (fila de antes desta regra) vale como de quem está logado.
  */
 
+import { pizzaParaApi } from './pizza.js';
+
 export const PENDENTE = 'PENDENTE';
 export const RECUSADO = 'RECUSADO';
 export const ABRIR = 'ABRIR';
@@ -275,6 +277,8 @@ export function corpoDoEnvio(e) {
       ...(i.opcao && { opcaoId: i.opcao.opcaoId }),
       // Outras escolhas: só os ids.
       ...(i.escolhas?.length && { escolhas: i.escolhas.map((e) => e.opcaoId) }),
+      // Pizza: tamanho, sabores e borda (só ids; o preço do tamanho e da borda sai do banco).
+      ...(i.pizza && { pizza: pizzaParaApi(i.pizza) }),
     })),
   };
 }

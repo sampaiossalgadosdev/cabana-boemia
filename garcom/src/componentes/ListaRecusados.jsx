@@ -1,10 +1,14 @@
 import { useState } from 'react';
+import { linhasDaPizza } from '@restaurante/shared/pizza';
 import { ABRIR } from '../lib/fila.js';
+
+/** "2× Pizza Grande (8 fatias): 1/2 06 · Calabresa, 1/2 17 · Portuguesa (motivo)". */
+const nomeDoItem = (i) => (i.pizza ? `${i.nome}: ${linhasDaPizza(i.pizza).join(', ')}` : i.nome);
 
 const descricao = (e) =>
   e.tipo === ABRIR
     ? `Abrir comanda de ${e.dados.nomeCliente}`
-    : (e.dados.itens ?? []).map((i) => `${i.quantidade}× ${i.nome}${i.motivo ? ` (${i.motivo})` : ''}`).join(', ');
+    : (e.dados.itens ?? []).map((i) => `${i.quantidade}× ${nomeDoItem(i)}${i.motivo ? ` (${i.motivo})` : ''}`).join(', ');
 
 /** Envios recusados pela API: o motivo, "Tentar de novo" (outro envio) ou "Descartar". */
 export function ListaRecusados({ entradas, acoes }) {

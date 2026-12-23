@@ -26,6 +26,9 @@ import { enderecoInicialNaLoja, taxaNaLoja } from '../../logica/lojas.js';
 import { freteGratisNoEndereco } from '../../logica/outraCidade.js';
 import { TextoAdicionais } from '../../componentes/Adicionais.js';
 import { TextoPizza } from '../../componentes/Pizza.js';
+import { useCupons } from '../../estado/Cupons.js';
+import { EscolherCupom } from '../../componentes/Cupons.js';
+import { cupomEscolhidoNaSacola, disponiveis, textoDisponiveis } from '../../logica/cupons.js';
 
 function ItemSacola({ item, produto, limite, onEditar, onMudar, onRemover }) {
   const s = useEstilos(criarEstilos);
@@ -137,6 +140,38 @@ function useCupomDoCliente(emFoco) {
   return cupom;
 }
 
+/**
+ * Linha "Cupom" da sacola (logado): o escolhido com o desconto (ou o motivo de não servir) e
+ * "Trocar", ou "Usar cupom" com quantos há. Toque abre a folha com a carteira e o campo do código.
+ */
+function LinhaCupom({ escolhido, quantos, onAbrir }) {
+  const s = useEstilos(criarEstilos);
+  const tema = useTema();
+  const titulo = escolhido ? escolhido.nome : 'Usar cupom';
+  const detalhe = escolhido
+    ? escolhido.motivo ?? `− ${formatarPreco(escolhido.descontoCentavos)} nos produtos`
+    : quantos > 0
+      ? textoDisponiveis(quantos)
+      : 'Tem um código? Adicione aqui';
+  return (
+    <Pressable
+      onPress={onAbrir}
+      accessibilityRole="button"
+      accessibilityLabel={`${titulo}. ${detalhe}`}
+      style={({ pressed }) => [s.bloco, s.cupomLinha, pressed && { opacity: 0.85 }]}
+    >
+      <View style={s.cupomIcone}>
+        <Ionicons name="ticket" size={18} color={tema.cores.textoAcao} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.cupomTitulo}>{titulo}</Text>
+        <Text style={[s.cupomDetalhe, escolhido?.motivo ? s.cupomMotivo : escolhido && s.cupom]}>{detalhe}</Text>
+      </View>
+      <Text style={s.link}>{escolhido ? 'Trocar' : quantos > 0 ? 'Escolher' : 'Adicionar'}</Text>
+    </Pressable>
+  );
+}
+
 function CartaoSugestao({ produto, adicionado, onAdicionar }) {
   const s = useEstilos(criarEstilos);
   const tema = useTema();
@@ -191,7 +226,13 @@ export default function TelaSacola() {
   // Outra cidade sem a opção da loja: nada de "Grátis" nem da barra do frete grátis.
   const freteGratis = freteGratisNoEndereco(dados?.freteGratis ?? null, bairroDaTaxa, loja);
   const cupom = useCupomDoCliente(emFoco);
-  const resumo = resumoDaSacola(itens, { taxaBairroCentavos: taxaBairro, freteGratis, cupom });
+  // Cupom da aba "Cupons" escolhido (um por pedido: vale no lugar do de lançamento).
+  const { status } = useCliente();
+  const { carteira, escolhidoId } = useCupons();
+  const [escolhendoCupom, setEscolhendoCupom] = useState(false);
+  const subtotalItens = itens.reduce((t, i) => t + subtotal(i), 0);
+  const cupomEscolhido = cupomEscolhidoNaSacola(carteira, escolhidoId, subtotalItens);
+  const resumo = resumoDaSacola(itens, { taxaBairroCentavos: taxaBairro, freteGratis, cupom, cupomEscolhido });
   const listaSugestoes = podePedir ? listarSugestoes(dados, itens, recem) : [];
 
   const limpar = () =>
@@ -276,6 +317,15 @@ export default function TelaSacola() {
           </>
         )}
 
+        {status === 'logado' && (
+          <>
+            <Text style={s.secao} accessibilityRole="header">
+              Cupom
+            </Text>
+            <LinhaCupom escolhido={cupomEscolhido} quantos={disponiveis(carteira).length} onAbrir={() => setEscolhendoCupom(true)} />
+          </>
+        )}
+
         <Text style={s.secao} accessibilityRole="header">
           Resumo de valores
         </Text>
@@ -330,6 +380,7 @@ export default function TelaSacola() {
           </Text>
         </View>
       </View>
+      <EscolherCupom visivel={escolhendoCupom} subtotalCentavos={subtotalItens} aoFechar={() => setEscolhendoCupom(false)} />
       <AvisosNaTela distanciaDoFim={bottom + 100} />
     </View>
   );
@@ -431,6 +482,11 @@ const criarEstilos = (t) =>
     // Cupom de lançamento: mesma cor do frete grátis (é um ganho do cliente); o nome pode quebrar a linha.
     cupom: { color: t.cores.sucesso, fontWeight: t.fontes.peso.forte, flexShrink: 1 },
     depois: { color: t.cores.textoSuave, fontStyle: 'italic' },
+    cupomLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+    cupomIcone: { width: 34, height: 34, borderRadius: 17, backgroundColor: t.cores.acao, alignItems: 'center', justifyContent: 'center' },
+    cupomTitulo: { fontSize: t.fontes.tamanho.normal, fontWeight: t.fontes.peso.forte, color: t.cores.texto },
+    cupomDetalhe: { fontSize: t.fontes.tamanho.pequeno, color: t.cores.textoSuave, marginTop: 1 },
+    cupomMotivo: { color: t.cores.erro, fontWeight: t.fontes.peso.medio },
     linhaTotal: { borderTopWidth: 1, borderTopColor: t.cores.borda, paddingTop: 10 },
     totalRotulo: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },
     totalValor: { fontSize: t.fontes.tamanho.medio, fontWeight: t.fontes.peso.forte, color: t.cores.texto },

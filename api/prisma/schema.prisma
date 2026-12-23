@@ -282,6 +282,7 @@ model Usuario {
   pedidosDevolvidos          Pedido[]               @relation("PedidoDevolvidoPor")
   pedidosTaakiChamado        Pedido[]               @relation("PedidoTaakiChamadoPor")
   ajustesHorario             Loja[]                 @relation("AjusteHorarioPor")
+  cuponsCriados              Cupom[]
   termosHibridoAceitos       Loja[]                 @relation("TermoHibridoAceitoPor")
   ocorrenciasRegistradas     OcorrenciaEntrega[]    @relation("OcorrenciaRegistradaPor")
   fechamentosEntregadorPagos FechamentoEntregador[] @relation("FechamentoEntregadorPagoPor")
@@ -360,6 +361,7 @@ model Cliente {
   consentimentos   Consentimento[]
   usosCampanha     UsoCampanhaFreteGratis[]
   usoCupom         UsoCupomLancamento?
+  cupons           CupomCliente[]
 
   @@index([telefone])
 }
@@ -926,6 +928,12 @@ model Pedido {
   cupomLancamentoCentavos        Int?
   cupomPercentual                Int?
   cupomTetoCentavos              Int?
+  /// Cupom da plataforma (aba "Cupons" do app; pago pelo Taaki, fora do sistema): o cupom, o código
+  /// na hora e a parte dele dentro de `descontoCentavos`. CHECK: os três juntos, cupom > 0 e <= desconto,
+  /// nunca junto com o cupom de lançamento (um cupom por pedido).
+  cupomId                        Int?
+  cupomCodigo                    String?                @db.VarChar(20)
+  cupomCentavos                  Int?
   /// Desconto no frete de outra cidade (pago pelo Taaki): o valor tirado da taxa (a cobrada já está
   /// sem ele; `taxaEntregaCheiaCentavos` é a de antes), qual compra do telefone foi (1ª, 2ª…) e de
   /// quantas. CHECK: os três juntos.
@@ -955,6 +963,8 @@ model Pedido {
   lancamentos           LancamentoLoja[]
   usoCampanha           UsoCampanhaFreteGratis?
   usoCupom              UsoCupomLancamento?
+  cupom                 Cupom?                  @relation(fields: [cupomId], references: [id], onDelete: Restrict)
+  cupomResgate          CupomCliente?
   usoDescontoFrete      UsoDescontoFrete?
   alertas               AlertaPlataforma[]
   chamado               ChamadoEntrega?
@@ -1863,6 +1873,63 @@ model UsoCupomLancamento {
 
   cliente Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   pedido  Pedido   @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+}
+
+enum TipoCupom {
+  VALOR
+  PERCENTUAL
+}
+
+/// Cupom da plataforma, criado pelo ADMIN (retaguarda › Cupons). Valor fixo ou porcentagem (com teto
+/// opcional) sobre os PRODUTOS, pedido mínimo opcional, período [início, fim) para resgatar e usar e a
+/// quantidade de resgates (os primeiros que digitarem o código levam). Pago pelo Taaki fora do
+/// sistema (nenhum lançamento no livro-razão). Sem excluir (desativar tira do ar).
+/// CHECKs: código A-Z0-9 (3 a 20); valor ou porcentagem com os campos de cada um; faixas; fim > início.
+model Cupom {
+  id                      Int       @id @default(autoincrement())
+  codigo                  String    @unique @db.VarChar(20)
+  descricao               String?   @db.VarChar(80)
+  tipo                    TipoCupom
+  valorCentavos           Int?
+  percentual              Int?
+  tetoCentavos            Int?
+  minimoCentavos          Int       @default(0)
+  quantidade              Int
+  /// Para pegar, o celular confirmado por código (padrão). Desligado: basta estar logado (uma vez por conta
+  /// e pelo celular digitado no cadastro, se houver).
+  exigirCelularVerificado Boolean   @default(true)
+  inicio                  DateTime
+  fim                     DateTime
+  ativo                   Boolean   @default(true)
+  criadoPorId             Int?
+  criadoEm                DateTime  @default(now())
+  atualizadoEm            DateTime  @updatedAt
+
+  criadoPor Usuario?       @relation(fields: [criadoPorId], references: [id], onDelete: SetNull)
+  resgates  CupomCliente[]
+  pedidos   Pedido[]
+}
+
+/// Cupom resgatado (carteira do cliente). Um por cupom e conta E um por cupom e telefone (HMAC com o
+/// CAMPANHA_TELEFONE_SECRET: sobrevive à exclusão da conta e impede resgatar de novo com outra conta).
+/// `pedidoId` = o pedido que está usando (cancelado, recusado ou expirado volta a null: o cupom volta
+/// para a carteira; no "cliente não atendeu" fica usado). CHECK: pedido e data de uso juntos.
+model CupomCliente {
+  id           Int       @id @default(autoincrement())
+  cupomId      Int
+  clienteId    Int?
+  telefoneHash String?   @db.VarChar(64)
+  resgatadoEm  DateTime  @default(now())
+  pedidoId     Int?      @unique
+  usadoEm      DateTime?
+
+  cupom   Cupom    @relation(fields: [cupomId], references: [id], onDelete: Restrict)
+  cliente Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  pedido  Pedido?  @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+
+  @@unique([cupomId, telefoneHash])
+  @@unique([cupomId, clienteId])
+  @@index([clienteId])
 }
 
 /// Livro-razão entre a loja e a plataforma. Positivo = a loja deve à plataforma;

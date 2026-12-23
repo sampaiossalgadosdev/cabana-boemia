@@ -41,7 +41,7 @@ import {
 import { MOTIVOS_RECUSA } from '@restaurante/shared/aceite';
 import { avaliarAgendamento, dataHoraLocal } from '../../lib/novoPedido.js';
 import { diaOperacional } from '../../lib/caixa.js';
-import { textoDistancia } from '@restaurante/shared/cupom';
+import { rotuloDoCupom, textoDistancia } from '@restaurante/shared/cupom';
 import { nomeDaOrigem } from '@restaurante/shared/origem';
 import { textoDoDevido } from '@restaurante/shared/hibrido';
 import { ListaAdicionais } from '../ListaAdicionais.jsx';
@@ -352,7 +352,7 @@ export function DetalhePedido({ pedido, aoFechar, aoAtualizado }) {
           )}
           {descontosDoPedido(pedido).cupomCentavos > 0 && (
             <>
-              <dt>Cupom de lançamento</dt>
+              <dt>{rotuloDoCupom(pedido)}</dt>
               <dd title={pedido.cupomLancamento.nome}>− {formatarPreco(descontosDoPedido(pedido).cupomCentavos)} (pago pelo Taaki)</dd>
             </>
           )}

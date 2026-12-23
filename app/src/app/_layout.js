@@ -11,6 +11,7 @@ import { CarrinhoProvider, useCarrinho } from '../estado/Carrinho.js';
 import { CardapioProvider } from '../estado/Cardapio.js';
 import { ClienteProvider } from '../estado/Cliente.js';
 import { UltimoPedidoProvider } from '../estado/UltimoPedido.js';
+import { CuponsProvider } from '../estado/Cupons.js';
 import { TelaSemInternet } from '../componentes/TelaSemInternet.js';
 import { AceiteTermos } from '../componentes/AceiteTermos.js';
 import { PedirNome } from '../componentes/PedirNome.js';
@@ -131,11 +132,13 @@ export default function LayoutRaiz() {
               <ClienteProvider>
                 <ParceiroProvider>
                   <UltimoPedidoProvider>
-                    <EntregadorProvider>
-                      <AtualizacaoProvider>
-                        <Navegacao />
-                      </AtualizacaoProvider>
-                    </EntregadorProvider>
+                    <CuponsProvider>
+                      <EntregadorProvider>
+                        <AtualizacaoProvider>
+                          <Navegacao />
+                        </AtualizacaoProvider>
+                      </EntregadorProvider>
+                    </CuponsProvider>
                   </UltimoPedidoProvider>
                 </ParceiroProvider>
               </ClienteProvider>

@@ -274,6 +274,14 @@ export const api = {
       obter: () => get('/plataforma/desconto-frete'),
       salvar: (dados) => put('/plataforma/desconto-frete', dados),
     },
+    // Cupons da aba "Cupons" do app: cadastro, quem pegou e onde foi usado.
+    cupons: {
+      listar: () => get('/plataforma/cupons'),
+      criar: (dados) => post('/plataforma/cupons', dados),
+      salvar: (id, dados) => patch(`/plataforma/cupons/${id}`, dados),
+      detalhe: (id) => get(`/plataforma/cupons/${id}`),
+      relatorio: ({ de, ate, cupomId } = {}) => get(`/plataforma/cupons/relatorio${consulta({ de, ate, cupomId })}`),
+    },
     cupomLancamento: {
       obter: () => get('/plataforma/cupom-lancamento'),
       salvar: (dados) => put('/plataforma/cupom-lancamento', dados),

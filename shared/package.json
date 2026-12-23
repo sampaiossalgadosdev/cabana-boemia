@@ -32,7 +32,8 @@
     "./atualizacao": "./src/atualizacao.js",
     "./hibrido": "./src/hibrido.js",
     "./outraCidade": "./src/outraCidade.js",
-    "./cidades": "./src/cidades.js"
+    "./cidades": "./src/cidades.js",
+    "./cupons": "./src/cupons.js"
   },
   "scripts": {
     "dev": "echo \"[shared] dev ainda nao configurado\"",

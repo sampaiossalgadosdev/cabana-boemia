@@ -46,6 +46,7 @@ import { limparChave, problemaNaChave } from '../lib/nfce.js';
 import { campanhaElegivel, liberarCampanha, reservarCampanha } from './campanha.service.js';
 import { estornarDoPedido } from './livroRazao.service.js';
 import { cupomDoPedido, cupomPublico, direitoAoCupom, liberarCupom, reservarCupom } from './cupomLancamento.service.js';
+import * as cupons from './cupom.service.js';
 import { calcularSplit } from '@restaurante/shared/split';
 import { origemDoPedido } from '@restaurante/shared/origem';
 import { normalizarAdicionais, valorDaLinha } from '@restaurante/shared/adicionais';
@@ -579,6 +580,12 @@ export function pizzaDoItem(i) {
   };
 }
 
+/** O cupom da aba "Cupons" no formato do cupom de lançamento (PDV instalado e app 1.0.0). */
+function cupomComoLancamento(p) {
+  const c = cupons.cupomDoPedidoPublico(p);
+  return c ? { descontoCentavos: c.descontoCentavos, percentual: null, tetoCentavos: null, nome: c.nome } : null;
+}
+
 export function pedidoPublico(p) {
   return {
     id: p.id,
@@ -595,7 +602,11 @@ export function pedidoPublico(p) {
     taxaEntregaCentavos: p.taxaEntregaCentavos,
     // Desconto total (da equipe + o cupom de lançamento); a parte do cupom vem à parte.
     descontoCentavos: p.descontoCentavos ?? 0,
-    cupomLancamento: cupomPublico(p),
+    // O cupom da aba "Cupons" também sai aqui (com o nome "Cupom CODIGO"): o PDV instalado e o app 1.0.0
+    // já mostram este campo como "pago pelo Taaki", separado do desconto da loja.
+    cupomLancamento: cupomPublico(p) ?? cupomComoLancamento(p),
+    // Cupom da aba "Cupons" (null = sem): o código e o valor.
+    cupom: cupons.cupomDoPedidoPublico(p),
     totalCentavos: p.totalCentavos,
     formaPagamento: p.formaPagamento,
     trocoParaCentavos: p.trocoParaCentavos,
@@ -894,6 +905,7 @@ export async function criarPedido({
   chaveIdempotencia = null,
   totalEsperadoCentavos,
   maioridadeConfirmada = false,
+  cupomId = null,
   agora = new Date(),
   mapas,
   env = process.env,
@@ -932,6 +944,7 @@ export async function criarPedido({
           chaveIdempotencia,
           totalEsperadoCentavos,
           maioridadeConfirmada,
+          cupomId,
           agora,
           geo,
           env,
@@ -1175,11 +1188,22 @@ async function calcularCobranca(tx, d) {
     d.cliente && d.ajustes.taxaManualCentavos == null
       ? await descontoFreteDoPedido(tx, d.cliente, { canal: d.canal, bairro: d.endereco ? bairro : null, env: d.env, travar: Boolean(d.travarCupom) })
       : null;
+  // Cupom da aba "Cupons" escolhido pelo cliente (só no app, sobre os produtos). Na criação a linha do
+  // resgate fica travada até o commit e qualquer problema é 422; na prévia volta o motivo (`recusado`).
+  let cupomEscolhido = null;
+  let cupomRecusado = null;
+  if (d.cupomId != null) {
+    if (d.canal !== 'APP') throw new ErroHttp(422, 'Cupons só pelo app.', { codigo: 'CUPOM_INVALIDO' });
+    const r = await cupons.cupomDoPedido(tx, d.cliente, d.cupomId, doItens.subtotalCentavos, { agora: d.agora, travar: Boolean(d.travarCupom) });
+    if (r.recusado) cupomRecusado = r.recusado;
+    else cupomEscolhido = r;
+  }
   // Cupom de lançamento (Etapa 5): só no app, sobre os produtos (nunca a taxa). Na criação a
   // leitura do direito e do teto total fica travada até o commit (`travarCupom`). Ligadas as
-  // duas, vale o cupom e a campanha de frete grátis não é aplicada.
+  // duas, vale o cupom e a campanha de frete grátis não é aplicada. Um cupom por pedido: com o da
+  // aba "Cupons" escolhido, o de lançamento não entra.
   const cupom =
-    d.canal === 'APP' && d.cliente
+    d.canal === 'APP' && d.cliente && !cupomEscolhido
       ? await cupomDoPedido(tx, d.cliente, doItens.subtotalCentavos, {
           canal: d.canal,
           agora: d.agora,
@@ -1187,9 +1211,9 @@ async function calcularCobranca(tx, d) {
           travar: Boolean(d.travarCupom),
         })
       : null;
-  const descontoCentavos = d.ajustes.descontoCentavos + (cupom?.descontoCentavos ?? 0);
+  const descontoCentavos = d.ajustes.descontoCentavos + (cupom?.descontoCentavos ?? 0) + (cupomEscolhido?.descontoCentavos ?? 0);
   const elegivel =
-    !cupom && d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
+    !cupom && !cupomEscolhido && d.canal === 'APP' && comEntrega && campanhaLigada(d.env) && (await campanhaElegivel(d.cliente, tx, d.env));
   const split = calcularSplit({
     subtotalCentavos: doItens.subtotalCentavos,
     descontoCentavos,
@@ -1213,7 +1237,9 @@ async function calcularCobranca(tx, d) {
     descontoCentavos,
     totalCentavos: split.valorCobradoCentavos,
   };
-  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, freteTaaki };
+  // O que a tela mostra como cupom: o da aba "Cupons" ou o de lançamento (um só por pedido).
+  const cupomNaTela = cupomEscolhido ?? cupom;
+  return { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, cupomEscolhido, cupomRecusado, cupomNaTela, freteTaaki };
 }
 
 /**
@@ -1246,18 +1272,19 @@ async function criarNaTransacao(tx, d) {
   }
 
   // 1 a 4. Loja aberta, produtos, área, taxa, frete grátis, divisão e totais.
-  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, freteTaaki } = await calcularCobranca(tx, {
-    ...d,
-    travarCupom: true,
-  });
+  const { config, bairro, valores, split, freteGratis, taxaCheiaCentavos, percentualEntregador, cupom, cupomEscolhido, cupomNaTela, freteTaaki } =
+    await calcularCobranca(tx, {
+      ...d,
+      travarCupom: true,
+    });
   if (d.entrega.encomenda) validarAgendamento(d.entrega.agendadoPara, d.agora, horaViradaDe(config));
   if (ehCanalDoCliente(d.canal)) {
     conferirTotalEsperado(d.totalEsperadoCentavos, valores, {
       taxaBairroCentavos: d.endereco ? taxaCheiaCentavos : null,
       freteGratis,
       origemFreteGratis: split.origemFreteGratis,
-      cupom,
-      exibicao: linhasDoDesconto(valores, cupom, freteTaaki),
+      cupom: cupomNaTela,
+      exibicao: linhasDoDesconto(valores, cupomNaTela, freteTaaki),
     });
   }
   // 4a. Bebida alcoólica (+18, pela categoria): no app e no site o cliente precisa declarar ter
@@ -1347,6 +1374,10 @@ async function criarNaTransacao(tx, d) {
       descontoFreteCompras: freteTaaki?.compras ?? null,
       cupomPercentual: cupom?.percentual ?? null,
       cupomTetoCentavos: cupom?.tetoCentavos ?? null,
+      // Cupom da aba "Cupons": o cupom, o código na hora e a parte dele no desconto (pago pelo Taaki).
+      cupomId: cupomEscolhido?.cupomId ?? null,
+      cupomCodigo: cupomEscolhido?.codigo ?? null,
+      cupomCentavos: cupomEscolhido?.descontoCentavos ?? null,
       // Bebida alcoólica: o aviso de conferir o documento (PDV, cupom, entregador) e a declaração do cliente.
       temBebidaAlcoolica,
       maioridadeDeclaradaEm: temBebidaAlcoolica && ehCanalDoCliente(d.canal) ? d.agora : null,
@@ -1376,6 +1407,9 @@ async function criarNaTransacao(tx, d) {
       });
     }
   }
+
+  // 9a. Cupom da aba "Cupons": o resgate (já travado) fica preso a este pedido.
+  if (cupomEscolhido) await cupons.usarCupom(tx, cupomEscolhido.resgateId, pedidoId, d.agora);
 
   // 9b. Cupom de lançamento: uma vez por telefone e por conta. A leitura já estava travada; o
   //     único do banco é a segunda defesa (409, nada fica gravado).
@@ -1426,7 +1460,7 @@ async function criarNaTransacao(tx, d) {
 export async function criarPedidoDoSite(
   lojaId,
   cliente,
-  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline, maioridadeConfirmada },
+  { itens, enderecoId, retirarNoBalcao = false, formaPagamento, trocoParaCentavos, chaveIdempotencia, totalEsperadoCentavos, origem, pagamentoOnline, maioridadeConfirmada, cupomId },
   { agora, mapas, env } = {},
 ) {
   garantirTelefone(cliente);
@@ -1448,6 +1482,7 @@ export async function criarPedidoDoSite(
     chaveIdempotencia,
     totalEsperadoCentavos,
     maioridadeConfirmada: maioridadeConfirmada === true,
+    cupomId: cupomId ?? null,
     agora,
     mapas,
     env,
@@ -1504,7 +1539,7 @@ async function enderecoDoCliente(cliente, enderecoId, { exigirCompleto = false }
 export async function previaDoPedido(
   lojaId,
   cliente,
-  { itens, enderecoId, retirarNoBalcao = false, origem },
+  { itens, enderecoId, retirarNoBalcao = false, origem, cupomId },
   { agora = new Date(), mapas, env = process.env } = {},
 ) {
   const canal = origem === 'APP' ? 'APP' : 'SITE';
@@ -1519,6 +1554,7 @@ export async function previaDoPedido(
     pagamento: {},
     ajustes: { descontoCentavos: 0, taxaManualCentavos: null },
     entrega: { retirarNoBalcao },
+    cupomId: cupomId ?? null,
     agora,
     geo,
     env,
@@ -1527,11 +1563,11 @@ export async function previaDoPedido(
   const conexao = await conexaoRepo.buscarDaLoja(lojaId);
   // Cupom de lançamento: sem direito só porque o telefone não está verificado = a faixa.
   const verificarTelefoneCupom =
-    canal === 'APP' && !r.cupom && (await direitoAoCupom(prisma, d.cliente, { canal, agora, env })).motivo === 'VERIFICAR_TELEFONE'
+    canal === 'APP' && !r.cupomNaTela && (await direitoAoCupom(prisma, d.cliente, { canal, agora, env })).motivo === 'VERIFICAR_TELEFONE'
       ? !(await direitoAoCupom(prisma, { ...d.cliente, telefoneVerificado: true }, { canal, agora, env })).motivo
       : false;
   const campanhaPossivel =
-    !r.cupom &&
+    !r.cupomNaTela &&
     !verificarTelefoneCupom &&
     canal === 'APP' &&
     campanhaLigada(env) &&
@@ -1541,7 +1577,7 @@ export async function previaDoPedido(
     (await prisma.pedido.count({ where: { clienteId: cliente.id, status: 'FINALIZADO' } })) === 0;
   // Desconto no frete de outra cidade: a taxa cheia e a linha verde "Desconto no frete (1ª de 2
   // compras) − R$ 5,00" (junto com o cupom, se houver), que o app 1.0.0 já desenha.
-  const exibicao = linhasDoDesconto(r.valores, r.cupom, r.freteTaaki);
+  const exibicao = linhasDoDesconto(r.valores, r.cupomNaTela, r.freteTaaki);
   return {
     subtotalCentavos: r.valores.subtotalCentavos,
     taxaEntregaCentavos: exibicao.taxaEntregaCentavos,
@@ -1560,6 +1596,11 @@ export async function previaDoPedido(
       ? { nome: r.freteTaaki.nome, descontoCentavos: r.freteTaaki.descontoCentavos, compra: r.freteTaaki.compra, compras: r.freteTaaki.compras }
       : null,
     verificarTelefoneCupom,
+    // Cupom da aba "Cupons" (aditivo): o que valeu ou por que não serve neste pedido (o app mostra).
+    cupomEscolhido: r.cupomEscolhido
+      ? { id: r.cupomEscolhido.resgateId, codigo: r.cupomEscolhido.codigo, nome: r.cupomEscolhido.nome, descontoCentavos: r.cupomEscolhido.descontoCentavos }
+      : null,
+    cupomRecusado: r.cupomRecusado,
     origemTaxa: r.split.origemTaxaEntrega ?? (r.split.taxaCheiaCentavos > 0 ? 'AREA' : null),
     distanciaMetros: geo?.distanciaMetros ?? null,
     distanciaEstimada: geo?.distanciaOrigem === 'ESTIMADA',
@@ -1919,6 +1960,8 @@ export async function cancelarNaTransacao(
   await liberarCampanha(tx, id);
   await liberarCupom(tx, id);
   if (!devolucao) await liberarDesconto(tx, id);
+  // Cupom da aba "Cupons": volta para a carteira (no "cliente não atendeu" fica usado, como o desconto no frete).
+  if (!devolucao) await cupons.devolverCupom(tx, id);
   // Livro-razão: desfaz o que o pedido já lançou (ex.: complemento da trava no Pix aprovado).
   await estornarDoPedido(tx, id, { usuarioId, agora });
 

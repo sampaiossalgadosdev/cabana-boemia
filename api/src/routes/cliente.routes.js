@@ -11,6 +11,7 @@ import { lojaDoSite } from '../middlewares/loja.js';
 import { criarLimitadorMapa, criarMapaController } from '../controllers/mapa.controller.js';
 import { pagamentosPadrao } from '../services/pagamento.service.js';
 import { criarCupomClienteHandler } from '../controllers/cupomLancamento.controller.js';
+import { criarCuponsClienteController, criarLimitadorResgate } from '../controllers/cupom.controller.js';
 
 /** Dados pessoais: nunca em cache. */
 function semCache(req, res, next) {
@@ -70,6 +71,10 @@ export function criarClienteRoutes({
   r.put('/marketing', assincrono(c.definirMarketing));
   // Cupom de lançamento que o cliente tem agora (a sacola do app mostra a prévia).
   r.get('/cupom-lancamento', assincrono(criarCupomClienteHandler(relogio ?? (() => new Date()))));
+  // Cupons da aba "Cupons": a carteira e o resgate pelo código.
+  const cuponsCliente = criarCuponsClienteController(relogio ?? (() => new Date()));
+  r.get('/cupons', assincrono(cuponsCliente.carteira));
+  r.post('/cupons', criarLimitadorResgate(), assincrono(cuponsCliente.resgatar));
   // Busca do endereço no mapa (Geocoding pelo servidor; a chave não vai ao app).
   r.post('/mapa/geocodificar', criarLimitadorMapa({ chave: (req) => `cliente:${req.cliente.id}` }), assincrono(mapa.geocodificarEndereco));
   r.get('/enderecos', assincrono(c.listarEnderecos));

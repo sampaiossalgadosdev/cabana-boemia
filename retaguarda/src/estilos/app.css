@@ -1847,3 +1847,20 @@ textarea.entrada {
   letter-spacing: 0.04em;
   max-width: 16em;
 }
+
+/* Histórico das semanas (Financeiro do ADMIN): um bloco por semana, com os totais em cima. */
+.semana-historico {
+  border-top: 1px solid var(--cor-borda);
+}
+.semana-historico__topo {
+  padding: 12px 16px 6px;
+}
+.semana-historico__titulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cor-texto);
+}
+.semana-historico__totais {
+  margin: 2px 0 0;
+}

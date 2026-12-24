@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatarDataHora } from '../lib/formatar.js';
 import { Dialogo, EstadoCarga, useCarregar } from '../componentes/comuns.jsx';
-import { NOMES_STATUS_FECHAMENTO, nomeDaSemana, nomeDoPedido, textoDoSaldo, valorParaLoja } from '../lib/financeiro.js';
+import { NOMES_STATUS_FECHAMENTO, nomeDaSemana, nomeDoPedido, textoDoFrete, textoDoSaldo, valorParaLoja } from '../lib/financeiro.js';
 
 const formatarData = (iso) => formatarDataHora(iso).slice(0, 8);
 
@@ -54,6 +54,7 @@ export function TelaFechamento() {
                 <p className={`saldo-fechamento${semanaAtual.saldoCentavos > 0 ? ' saldo-fechamento--deve' : ''}`}>
                   {textoDoSaldo(semanaAtual.saldoCentavos)}
                 </p>
+                {semanaAtual.resumo && <p style={{ margin: '0 0 6px' }}>Frete dos entregadores até agora: {textoDoFrete(semanaAtual.resumo)}</p>}
                 <p className="suave">A semana fecha na segunda-feira, depois da virada do dia. Até lá, o valor ainda pode mudar.</p>
               </div>
               {semanaAtual.lancamentos.length > 0 && <TabelaLancamentos lancamentos={semanaAtual.lancamentos} />}
@@ -70,6 +71,7 @@ export function TelaFechamento() {
                   <thead>
                     <tr>
                       <th>Semana</th>
+                      <th>Frete dos entregadores</th>
                       <th>Saldo</th>
                       <th>Situação</th>
                       <th className="fim">
@@ -81,6 +83,10 @@ export function TelaFechamento() {
                     {fechamentos.map((f) => (
                       <tr key={f.id}>
                         <td>{nomeDaSemana(f.inicio, f.domingo)}</td>
+                        <td>
+                          <span className="rotulo-celular">Frete dos entregadores: </span>
+                          {textoDoFrete(f.resumo) ?? '—'}
+                        </td>
                         <td style={{ whiteSpace: 'normal' }}>{textoDoSaldo(f.saldoCentavos)}</td>
                         <td>
                           <EtiquetaStatus fechamento={f} />

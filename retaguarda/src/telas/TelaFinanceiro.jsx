@@ -4,10 +4,14 @@ import { formatarReais } from '../lib/dinheiro.js';
 import { Campo, CampoDinheiro, Dialogo, EstadoCarga, useAvisar, useCarregar } from '../componentes/comuns.jsx';
 import { DialogoFechamento, EtiquetaStatus, TabelaLancamentos } from './TelaFechamento.jsx';
 import {
+  agruparPorSemana,
   nomeDaSemana,
   pegarAjustePedido,
   progressoCampanha,
+  textoDoFrete,
+  textoDosOutros,
   textoDoSaldoAdmin,
+  totaisDaSemana,
   valorComSinal,
   valorDoAjuste,
 } from '../lib/financeiro.js';
@@ -20,7 +24,7 @@ const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Ameri
  * (observação obrigatória) e o resumo da campanha de frete grátis contra o orçamento.
  */
 export function TelaFinanceiro() {
-  const [status, setStatus] = useState('AGUARDANDO_PAGAMENTO');
+  const [status, setStatus] = useState('');
   const [lojaId, setLojaId] = useState('');
   const carga = useCarregar(() => api.plataforma.financeiro.listar({ status: status || undefined, lojaId: lojaId || undefined }), [status, lojaId]);
   const campanha = useCarregar(() => api.plataforma.financeiro.campanha());
@@ -47,7 +51,7 @@ export function TelaFinanceiro() {
         <div>
           <h1 className="pagina__titulo">Financeiro</h1>
           <p className="pagina__sub">
-            Acerto semanal com as lojas (segunda a domingo). Positivo = a loja deve ao Taaki; negativo = o Taaki deve à loja.
+            Acerto semanal com as lojas (segunda a domingo): quanto cada loja deve ao Taaki pelo frete dos entregadores e quanto o Taaki deve a ela.
           </p>
         </div>
         <button type="button" className="botao botao--primario" onClick={() => setAjuste({})}>
@@ -86,7 +90,10 @@ export function TelaFinanceiro() {
                         <td style={{ whiteSpace: 'normal' }}>
                           {textoDoSaldoAdmin(s.saldoCentavos, s.loja.nome)}
                           <br />
-                          <span className="suave">{s.quantidade} lançamento(s)</span>
+                          <span className="suave">
+                            {s.resumo ? `Frete dos entregadores: ${textoDoFrete(s.resumo)} · ` : ''}
+                            {s.quantidade} lançamento(s)
+                          </span>
                           {s.anterior && (
                             <>
                               <br />
@@ -111,73 +118,96 @@ export function TelaFinanceiro() {
 
             <section className="cartao" style={{ marginTop: 16 }}>
               <div className="cartao__topo">
-                <h2 className="cartao__titulo">Fechamentos</h2>
+                <h2 className="cartao__titulo">Histórico das semanas</h2>
               </div>
-              <div className="grade-form cartao__corpo">
-                <Campo rotulo="Situação">
-                  {(id) => (
-                    <select id={id} className="entrada" value={status} onChange={(e) => setStatus(e.target.value)}>
-                      <option value="AGUARDANDO_PAGAMENTO">Aguardando pagamento</option>
-                      <option value="QUITADO">Quitados</option>
-                      <option value="">Todos</option>
-                    </select>
-                  )}
-                </Campo>
-                <Campo rotulo="Loja">
-                  {(id) => (
-                    <select id={id} className="entrada" value={lojaId} onChange={(e) => setLojaId(e.target.value)}>
-                      <option value="">Todas</option>
-                      {(lojas.dados?.lojas ?? []).map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.nome}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Campo>
+              <div className="cartao__corpo">
+                <p className="suave" style={{ marginTop: 0 }}>
+                  Cada semana fechada, loja por loja: o frete dos entregadores do Taaki que a loja recebeu, os créditos e descontos do Taaki e o saldo final.
+                </p>
+                <div className="grade-form">
+                  <Campo rotulo="Situação">
+                    {(id) => (
+                      <select id={id} className="entrada" value={status} onChange={(e) => setStatus(e.target.value)}>
+                        <option value="">Todas</option>
+                        <option value="AGUARDANDO_PAGAMENTO">Aguardando pagamento</option>
+                        <option value="QUITADO">Quitadas</option>
+                      </select>
+                    )}
+                  </Campo>
+                  <Campo rotulo="Loja">
+                    {(id) => (
+                      <select id={id} className="entrada" value={lojaId} onChange={(e) => setLojaId(e.target.value)}>
+                        <option value="">Todas</option>
+                        {(lojas.dados?.lojas ?? []).map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.nome}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Campo>
+                </div>
               </div>
               {fechamentos.length === 0 ? (
-                <p className="estado">Nenhum fechamento {status === 'AGUARDANDO_PAGAMENTO' ? 'aguardando pagamento' : 'encontrado'}.</p>
+                <p className="estado">
+                  {status === 'AGUARDANDO_PAGAMENTO' ? 'Nenhuma semana aguardando pagamento.' : 'Nenhuma semana fechada encontrada.'}
+                </p>
               ) : (
-                <div className="tabela-rolagem">
-                  <table className="tabela tabela--empilhada">
-                    <thead>
-                      <tr>
-                        <th>Semana</th>
-                        <th>Loja</th>
-                        <th>Saldo</th>
-                        <th>Situação</th>
-                        <th className="fim">
-                          <span className="visualmente-oculto">Ações</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {fechamentos.map((f) => (
-                        <tr key={f.id}>
-                          <td>{nomeDaSemana(f.inicio, f.domingo)}</td>
-                          <td>{f.loja.nome}</td>
-                          <td style={{ whiteSpace: 'normal' }}>{textoDoSaldoAdmin(f.saldoCentavos, f.loja.nome)}</td>
-                          <td>
-                            <EtiquetaStatus fechamento={f} />
-                          </td>
-                          <td className="fim">
-                            <div className="acoes">
-                              <button type="button" className="botao botao--pequeno" onClick={() => setDetalhe(f.id)}>
-                                Detalhe
-                              </button>
-                              {f.status === 'AGUARDANDO_PAGAMENTO' && (
-                                <button type="button" className="botao botao--pequeno botao--primario" onClick={() => setQuitar(f)}>
-                                  Marcar como quitado
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                agruparPorSemana(fechamentos).map((semanaH) => (
+                  <div key={semanaH.inicio} className="semana-historico">
+                    <div className="semana-historico__topo">
+                      <h3 className="semana-historico__titulo">Semana de {nomeDaSemana(semanaH.inicio, semanaH.domingo)}</h3>
+                      <p className="suave semana-historico__totais">{totaisDaSemana(semanaH)}</p>
+                    </div>
+                    <div className="tabela-rolagem">
+                      <table className="tabela tabela--empilhada">
+                        <thead>
+                          <tr>
+                            <th>Loja</th>
+                            <th>Frete dos entregadores</th>
+                            <th>Créditos e descontos</th>
+                            <th>Saldo</th>
+                            <th>Situação</th>
+                            <th className="fim">
+                              <span className="visualmente-oculto">Ações</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {semanaH.fechamentos.map((f) => (
+                            <tr key={f.id}>
+                              <td>{f.loja.nome}</td>
+                              <td>
+                                <span className="rotulo-celular">Frete dos entregadores: </span>
+                                {textoDoFrete(f.resumo) ?? '—'}
+                              </td>
+                              <td>
+                                <span className="rotulo-celular">Créditos e descontos: </span>
+                                {textoDosOutros(f.resumo) ?? '—'}
+                              </td>
+                              <td style={{ whiteSpace: 'normal' }}>{textoDoSaldoAdmin(f.saldoCentavos, f.loja.nome)}</td>
+                              <td>
+                                <EtiquetaStatus fechamento={f} />
+                              </td>
+                              <td className="fim">
+                                <div className="acoes">
+                                  <button type="button" className="botao botao--pequeno" onClick={() => setDetalhe(f.id)}>
+                                    Ver pedidos
+                                  </button>
+                                  {f.status === 'AGUARDANDO_PAGAMENTO' && (
+                                    <button type="button" className="botao botao--pequeno botao--primario" onClick={() => setQuitar(f)}>
+                                      Marcar como quitado
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))
               )}
             </section>
           </>

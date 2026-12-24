@@ -277,7 +277,43 @@ const lancamentoPublico = (l) => ({
 const soma = (lista) => lista.reduce((t, l) => t + l.valorCentavos, 0);
 const campoData = (d) => d.toISOString().slice(0, 10);
 
-const fechamentoPublico = (f) => ({
+/** Taxa de entrega dos entregadores do Taaki que a loja recebeu (o que ela deve pelo frete). */
+const TIPOS_FRETE = new Set(['TAXA_ENTREGA_DINHEIRO', 'TAXA_ENTREGA_COMPLEMENTO']);
+
+/**
+ * Divide o saldo de uma semana: `freteCentavos` = frete dos entregadores do Taaki que a loja deve
+ * (já sem os pedidos cancelados), `pedidos` = quantos pedidos entram nesse frete, `outrosCentavos` =
+ * o resto (créditos do Taaki, pedidos perdidos, ajustes). Puro.
+ * @param {{ tipo: string, valorCentavos: number, estorna?: { tipo: string } | null }[]} lancamentos
+ */
+export function resumoDoFrete(lancamentos) {
+  let frete = 0;
+  let pedidos = 0;
+  let saldo = 0;
+  for (const l of lancamentos) {
+    saldo += l.valorCentavos;
+    const desfeito = l.tipo === 'ESTORNO';
+    const tipo = desfeito ? l.estorna?.tipo : l.tipo;
+    if (!TIPOS_FRETE.has(tipo)) continue;
+    frete += l.valorCentavos;
+    if (tipo === 'TAXA_ENTREGA_DINHEIRO') pedidos += desfeito ? -1 : 1;
+  }
+  return { freteCentavos: frete, pedidos, outrosCentavos: saldo - frete };
+}
+
+/** Resumo de cada fechamento (id → resumo), lendo os lançamentos de todos de uma vez. */
+async function resumosDosFechamentos(ids) {
+  if (!ids.length) return new Map();
+  const linhas = await prisma.lancamentoLoja.findMany({
+    where: { fechamentoId: { in: ids } },
+    select: { fechamentoId: true, tipo: true, valorCentavos: true, estorna: { select: { tipo: true } } },
+  });
+  const porFechamento = new Map(ids.map((id) => [id, []]));
+  for (const l of linhas) porFechamento.get(l.fechamentoId)?.push(l);
+  return new Map([...porFechamento].map(([id, lista]) => [id, resumoDoFrete(lista)]));
+}
+
+const fechamentoPublico = (f, resumo = null) => ({
   id: f.id,
   loja: f.loja ?? undefined,
   inicio: campoData(f.inicio),
@@ -291,6 +327,7 @@ const fechamentoPublico = (f) => ({
   observacao: f.observacao,
   criadoEm: f.criadoEm,
   quantidade: f._count?.lancamentos,
+  ...(resumo && { resumo }),
 });
 
 const naoEncontrado = () => new ErroHttp(404, 'Fechamento não encontrado', { codigo: 'NAO_ENCONTRADO' });
@@ -328,6 +365,7 @@ const blocoDaSemana = (semana, lancamentos, publico = true) => {
     saldoCentavos: saldo,
     saldoTexto: textoDoSaldo(saldo),
     quantidade: lancamentos.length,
+    resumo: resumoDoFrete(lancamentos),
     ...(publico && { lancamentos: lancamentos.map(lancamentoPublico) }),
   };
 };
@@ -359,7 +397,8 @@ export async function fechamentoDaLoja(lojaId, agora = new Date()) {
       include: { quitadoPor: { select: { nome: true } }, _count: { select: { lancamentos: true } } },
     }),
   ]);
-  return { ...emAberto, fechamentos: fechamentos.map(fechamentoPublico) };
+  const resumos = await resumosDosFechamentos(fechamentos.map((f) => f.id));
+  return { ...emAberto, fechamentos: fechamentos.map((f) => fechamentoPublico(f, resumos.get(f.id))) };
 }
 
 /** Detalhe de um fechamento (com os lançamentos). `lojaId` = só daquela loja (senão 404). */
@@ -373,7 +412,7 @@ export async function detalheDoFechamento(id, { lojaId = null } = {}) {
     },
   });
   if (!f || (lojaId != null && f.lojaId !== lojaId)) throw naoEncontrado();
-  return { fechamento: { ...fechamentoPublico(f), lancamentos: f.lancamentos.map(lancamentoPublico) } };
+  return { fechamento: { ...fechamentoPublico(f, resumoDoFrete(f.lancamentos)), lancamentos: f.lancamentos.map(lancamentoPublico) } };
 }
 
 /** ADMIN: fechamentos (filtro por status e loja) e a semana atual de cada loja com lançamento. */
@@ -392,8 +431,12 @@ export async function listarParaAdmin({ status, lojaId } = {}, agora = new Date(
         _count: { select: { lancamentos: true } },
       },
     }),
-    prisma.lancamentoLoja.findMany({ where: { fechamentoId: null }, select: { lojaId: true, valorCentavos: true, criadoEm: true } }),
+    prisma.lancamentoLoja.findMany({
+      where: { fechamentoId: null },
+      select: { lojaId: true, tipo: true, valorCentavos: true, criadoEm: true, estorna: { select: { tipo: true } } },
+    }),
   ]);
+  const resumos = await resumosDosFechamentos(fechamentos.map((f) => f.id));
   const ids = [...new Set(abertas.map((a) => a.lojaId))];
   const lojas = await prisma.loja.findMany({ where: { id: { in: ids } } });
   const fechadas = await comAnteriorFechada(lojas, agora);
@@ -413,7 +456,7 @@ export async function listarParaAdmin({ status, lojaId } = {}, agora = new Date(
       };
     })
     .sort((a, b) => a.loja.nome.localeCompare(b.loja.nome, 'pt-BR'));
-  return { fechamentos: fechamentos.map(fechamentoPublico), semanaAtual };
+  return { fechamentos: fechamentos.map((f) => fechamentoPublico(f, resumos.get(f.id))), semanaAtual };
 }
 
 /** ADMIN: lançamentos ainda sem fechamento de uma loja (semana atual e a anterior fechando). */

@@ -16,6 +16,7 @@ import {
   diasDeAtraso,
   lancamentosDaFinalizacao,
   orcamentoCampanha,
+  resumoDoFrete,
   segundaDaSemana,
   semanaDe,
   separarPorSemana,
@@ -32,6 +33,22 @@ const PINO_CLIENTE = { latitude: -23.31, longitude: -50.32 };
 const DIA = 24 * 60 * 60 * 1000;
 
 describe('livro-razão: regras puras', () => {
+  test('resumo do frete da semana: frete dos entregadores, pedidos e o resto (créditos, perdas, ajustes)', () => {
+    const r = resumoDoFrete([
+      { tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: 300 },
+      { tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: 300 },
+      { tipo: 'TAXA_ENTREGA_DINHEIRO', valorCentavos: 400 },
+      { tipo: 'ESTORNO', valorCentavos: -400, estorna: { tipo: 'TAXA_ENTREGA_DINHEIRO' } }, // pedido cancelado
+      { tipo: 'TAXA_ENTREGA_COMPLEMENTO', valorCentavos: 150 },
+      { tipo: 'CREDITO_PERDA_ENTREGA', valorCentavos: -1600 },
+      { tipo: 'CREDITO_DESCONTO_FRETE', valorCentavos: -500 },
+      { tipo: 'ESTORNO', valorCentavos: 500, estorna: { tipo: 'CREDITO_DESCONTO_FRETE' } },
+      { tipo: 'AJUSTE_MANUAL', valorCentavos: 200 },
+    ]);
+    assert.deepEqual(r, { freteCentavos: 750, pedidos: 2, outrosCentavos: -1400 });
+    assert.deepEqual(resumoDoFrete([]), { freteCentavos: 0, pedidos: 0, outrosCentavos: 0 });
+  });
+
   const plataforma = { origemTaxaEntrega: 'AREA', valorEntregadorCentavos: 475, valorPlataformaEntregaCentavos: 25, origemFreteGratis: 'NENHUM', meioOnline: null };
 
   test('entrega pelo Taaki pago na loja: a taxa cheia, também com o frete grátis da loja; campanha não', () => {
@@ -610,6 +627,11 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     // Lista do ADMIN e detalhe; o DONO da Cabana não vê o fechamento de outra loja.
     const lista = await api('GET', '/plataforma/financeiro?status=QUITADO', { token: tk.admin });
     assert.ok(lista.corpo.fechamentos.some((x) => x.id === f.id && x.loja.nome === 'Loja Fechamento'));
+    // Histórico: todo fechamento traz o resumo, que soma o saldo; "todos" (sem status) inclui o quitado.
+    for (const x of lista.corpo.fechamentos) assert.equal(x.resumo.freteCentavos + x.resumo.outrosCentavos, x.saldoCentavos);
+    const todos = await api('GET', '/plataforma/financeiro', { token: tk.admin });
+    assert.ok(todos.corpo.fechamentos.some((x) => x.id === f.id && x.status === 'QUITADO'));
+    for (const s of todos.corpo.semanaAtual) assert.equal(s.resumo.freteCentavos + s.resumo.outrosCentavos, s.saldoCentavos);
     const det = await api('GET', `/plataforma/financeiro/fechamentos/${f.id}`, { token: tk.admin });
     assert.equal(det.corpo.fechamento.lancamentos.length, 2);
     assert.equal((await api('GET', `/retaguarda/fechamento/${f.id}`, { token: tk.dono })).status, 404);
@@ -617,6 +639,7 @@ describe('livro-razão e fechamento semanal (Etapa 6)', { skip: semBancoDeTeste 
     const meu = await api('GET', `/retaguarda/fechamento/${daCabana.id}`, { token: tk.dono });
     assert.equal(meu.status, 200);
     assert.equal(meu.corpo.fechamento.saldoTexto, textoDoSaldo(daCabana.saldoCentavos));
+    assert.equal(meu.corpo.fechamento.resumo.freteCentavos + meu.corpo.fechamento.resumo.outrosCentavos, daCabana.saldoCentavos);
     // ADMIN na retaguarda com X-Loja vê a mesma lista da loja.
     const comXLoja = await api('GET', '/retaguarda/fechamento', { token: tk.admin, loja: 'cabana-boemia' });
     assert.ok(comXLoja.corpo.fechamentos.some((x) => x.id === daCabana.id));

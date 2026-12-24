@@ -88,3 +88,47 @@ export const LEMBRETE_AJUSTE =
   'Pedido entregue pelos entregadores do Taaki: o Mercado Pago devolve ao cliente também a parte do Taaki na taxa de entrega, ' +
   'mas o entregador já fez a entrega e recebe os 95% dele. O fechamento da loja não muda sozinho: se for o caso, ' +
   'lance um ajuste manual (a loja arca ou o Taaki arca, conforme quem errou).';
+
+/** Frete dos entregadores de uma semana: "R$ 45,00 (15 pedidos)". Sem resumo (API antiga) = null. */
+export function textoDoFrete(resumo) {
+  if (!resumo) return null;
+  if (!resumo.freteCentavos && !resumo.pedidos) return 'Nenhum';
+  const n = resumo.pedidos;
+  const pedidos = n > 0 ? ` (${n} ${n === 1 ? 'pedido' : 'pedidos'})` : '';
+  return `${formatarReais(resumo.freteCentavos)}${pedidos}`;
+}
+
+/** Créditos, perdas e ajustes da semana para o ADMIN: "−R$ 10,00" (Taaki deve) / "+R$ 5,00" / "—". */
+export const textoDosOutros = (resumo) => (!resumo ? null : resumo.outrosCentavos ? valorComSinal(resumo.outrosCentavos) : '—');
+
+/**
+ * Histórico do ADMIN: fechamentos agrupados por semana (mais nova primeiro), cada semana com o
+ * total do frete, quanto as lojas devem (saldos positivos) e quanto o Taaki deve (negativos, em
+ * valor positivo), separando o que ainda está aguardando pagamento.
+ */
+export function agruparPorSemana(fechamentos) {
+  const semanas = new Map();
+  for (const f of fechamentos) {
+    let s = semanas.get(f.inicio);
+    if (!s) {
+      s = { inicio: f.inicio, domingo: f.domingo, fechamentos: [], freteCentavos: 0, lojasDevemCentavos: 0, taakiDeveCentavos: 0, aguardandoCentavos: 0 };
+      semanas.set(f.inicio, s);
+    }
+    s.fechamentos.push(f);
+    s.freteCentavos += f.resumo?.freteCentavos ?? 0;
+    if (f.saldoCentavos > 0) s.lojasDevemCentavos += f.saldoCentavos;
+    else s.taakiDeveCentavos -= f.saldoCentavos;
+    if (f.status === 'AGUARDANDO_PAGAMENTO') s.aguardandoCentavos += f.saldoCentavos;
+  }
+  const lista = [...semanas.values()].sort((a, b) => (a.inicio < b.inicio ? 1 : a.inicio > b.inicio ? -1 : 0));
+  for (const s of lista) s.fechamentos.sort((a, b) => a.loja.nome.localeCompare(b.loja.nome, 'pt-BR'));
+  return lista;
+}
+
+/** Linha de totais de uma semana do histórico. */
+export function totaisDaSemana(s) {
+  const partes = [`Frete dos entregadores: ${formatarReais(s.freteCentavos)}`];
+  if (s.lojasDevemCentavos) partes.push(`lojas devem ${formatarReais(s.lojasDevemCentavos)}`);
+  if (s.taakiDeveCentavos) partes.push(`Taaki deve ${formatarReais(s.taakiDeveCentavos)}`);
+  return partes.join(' · ');
+}

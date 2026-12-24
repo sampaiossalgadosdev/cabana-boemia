@@ -2,14 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  agruparPorSemana,
   nomeDaSemana,
   nomeDoPedido,
   pedeLembreteDeAjuste,
   pedirAjuste,
   pegarAjustePedido,
   progressoCampanha,
+  textoDoFrete,
+  textoDosOutros,
   textoDoSaldo,
   textoDoSaldoAdmin,
+  totaisDaSemana,
   valorComSinal,
   valorDoAjuste,
   valorParaLoja,
@@ -69,3 +73,39 @@ test('menus: "Fechamento" para toda loja e "Financeiro" na plataforma; alerta no
   const alertas = readFileSync(new URL('../src/telas/TelaAlertas.jsx', import.meta.url), 'utf8');
   assert.match(alertas, /FECHAMENTO_ATRASADO: 'Fechamento atrasado'/);
 });
+
+test('histórico das semanas: frete, créditos e agrupamento por semana (mais nova primeiro)', () => {
+  assert.equal(r(textoDoFrete({ freteCentavos: 4500, pedidos: 15, outrosCentavos: 0 })), 'R$ 45,00 (15 pedidos)');
+  assert.equal(r(textoDoFrete({ freteCentavos: 300, pedidos: 1, outrosCentavos: 0 })), 'R$ 3,00 (1 pedido)');
+  assert.equal(r(textoDoFrete({ freteCentavos: 150, pedidos: 0, outrosCentavos: 0 })), 'R$ 1,50');
+  assert.equal(textoDoFrete({ freteCentavos: 0, pedidos: 0, outrosCentavos: -100 }), 'Nenhum');
+  assert.equal(textoDoFrete(undefined), null);
+  assert.equal(r(textosDosOutrosOuVazio(-1000)), '−R$ 10,00');
+  assert.equal(textoDosOutros({ freteCentavos: 0, pedidos: 0, outrosCentavos: 0 }), '—');
+
+  const f = (id, inicio, nome, saldo, frete, status = 'QUITADO') => ({
+    id,
+    inicio,
+    domingo: inicio,
+    loja: { nome },
+    saldoCentavos: saldo,
+    status,
+    resumo: { freteCentavos: frete, pedidos: 1, outrosCentavos: saldo - frete },
+  });
+  const semanas = agruparPorSemana([
+    f(1, '2026-12-07', 'Sampaio', 600, 600),
+    f(2, '2026-12-14', 'Top Pizza', 2100, 3100),
+    f(3, '2026-12-14', 'Aki', -400, 1200),
+    f(4, '2026-12-14', 'Milk', 3000, 3000, 'AGUARDANDO_PAGAMENTO'),
+  ]);
+  assert.deepEqual(semanas.map((s) => s.inicio), ['2026-12-14', '2026-12-07']);
+  assert.deepEqual(semanas[0].fechamentos.map((x) => x.loja.nome), ['Aki', 'Milk', 'Top Pizza']);
+  assert.equal(semanas[0].freteCentavos, 7300);
+  assert.equal(semanas[0].lojasDevemCentavos, 5100);
+  assert.equal(semanas[0].taakiDeveCentavos, 400);
+  assert.equal(semanas[0].aguardandoCentavos, 3000);
+  assert.equal(r(totaisDaSemana(semanas[0])), 'Frete dos entregadores: R$ 73,00 · lojas devem R$ 51,00 · Taaki deve R$ 4,00');
+  assert.equal(r(totaisDaSemana(semanas[1])), 'Frete dos entregadores: R$ 6,00 · lojas devem R$ 6,00');
+});
+
+const textosDosOutrosOuVazio = (outros) => textoDosOutros({ freteCentavos: 0, pedidos: 0, outrosCentavos: outros });

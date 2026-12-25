@@ -21,6 +21,9 @@ import {
   textoLlms,
   textoRobots,
 } from '../lib/landing.js';
+import { CAMINHO_SCRIPT_CUPOM, CSP_CUPOM, SCRIPT_CUPOM, lerCupomDoQr, paginaCupom } from '../lib/paginaCupom.js';
+import { cupomPublico } from '../services/cupom.service.js';
+import { codigoValido, normalizarCodigo } from '@restaurante/shared/cupons';
 
 /**
  * Raiz dos domínios do Taaki (TAAKI_HOSTS). Montado no app.js depois da API, de
@@ -35,6 +38,8 @@ import {
  *               endereço. Antes do lançamento, página "Em breve nas lojas" (200, também
  *               em /app/ e com ?origem=…); com TAAKI_APP_LANCADO=sim, 302 para o app
  *               (TAAKI_APP_URL / TAAKI_APP_URL_IOS)
+ *   /cupom      destino do QR code do cupom (o de TAAKI_CUPOM_QR); /cupom/<CÓDIGO> = aquele cupom
+ *               (inexistente = 404). Copia o código e abre o app na aba Cupons (lib/paginaCupom.js)
  *   /parceiro   302 para a retaguarda (/admin/), com X-Robots-Tag noindex
  *   /robots.txt, /sitemap.xml, /llms.txt, /site.webmanifest  SEO (links no domínio principal)
  *   /privacidade, /termos  302 para as do app (as do site são da Cabana)
@@ -80,7 +85,14 @@ function html(res, status, corpo) {
  * @param {{ hosts: string[], destinosApp: { padrao: string, ios: string | null }, email?: string | null,
  *   landing?: ReturnType<typeof lerConfigLanding> }} opcoes
  */
-export function criarRotasTaaki({ hosts, destinosApp, email = null, landing = lerConfigLanding() }) {
+export function criarRotasTaaki({
+  hosts,
+  destinosApp,
+  email = null,
+  landing = lerConfigLanding(),
+  cupomQr = lerCupomDoQr(),
+  buscarCupom = cupomPublico,
+}) {
   const rotas = Router();
   // Domínio principal (o primeiro de TAAKI_HOSTS; padrão taakidelivery.com.br): canonical,
   // sitemap e JSON-LD apontam sempre para ele, venha o acesso por www., api. ou ele mesmo.
@@ -124,6 +136,36 @@ export function criarRotasTaaki({ hosts, destinosApp, email = null, landing = le
   });
   rotas.get('/sw.js', (req, res) => {
     res.status(200).set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }).send(SW_QUE_SE_DESFAZ);
+  });
+  // Página do cupom do QR. Banco fora do ar = mostra só o código (o resgate é no app de todo jeito).
+  async function mostrarCupom(res, codigo, { exigirExistente }) {
+    let cupom = null;
+    let falhou = false;
+    try {
+      cupom = await buscarCupom(codigo);
+    } catch (err) {
+      falhou = true;
+      console.warn(`[cupom] não deu para ler o cupom da página: ${err.message}`);
+    }
+    if (!cupom && !falhou && exigirExistente) {
+      return html(res, 404, paginaNaoEncontradaTaaki({ email, appLancado: landing.appLancado }));
+    }
+    res.status(200).set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': CSP_CUPOM,
+      'X-Robots-Tag': 'noindex',
+    });
+    return res.send(paginaCupom({ codigo, cupom, lojaAndroid: destinosApp.padrao, origem }));
+  }
+  rotas.get('/cupom', (req, res, next) => mostrarCupom(res, cupomQr, { exigirExistente: false }).catch(next));
+  rotas.get('/cupom/:codigo', (req, res, next) => {
+    const codigo = normalizarCodigo(req.params.codigo);
+    if (!codigoValido(codigo)) return html(res, 404, paginaNaoEncontradaTaaki({ email, appLancado: landing.appLancado }));
+    return mostrarCupom(res, codigo, { exigirExistente: true }).catch(next);
+  });
+  rotas.get(CAMINHO_SCRIPT_CUPOM, (req, res) => {
+    res.status(200).set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' }).send(SCRIPT_CUPOM);
   });
   rotas.use((req, res) => html(res, 404, paginaNaoEncontradaTaaki({ email, appLancado: landing.appLancado })));
   return rotas;

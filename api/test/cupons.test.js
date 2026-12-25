@@ -202,6 +202,22 @@ describe('cupons da plataforma pela API', { skip: semBancoDeTeste }, () => {
     assert.equal((await resgatar(c, 'DESLIGADO')).corpo.erro.codigo, 'CUPOM_ENCERRADO');
   });
 
+  test('página do QR (cupomPublico): valor, regras e situação, sem dado do ADMIN nem de quem pegou', async () => {
+    const { cupomPublico } = await import('../src/services/cupom.service.js');
+    const festa = await cupomPublico(' festa-5 ', { agora });
+    assert.deepEqual(Object.keys(festa).sort(), ['codigo', 'inicio', 'regras', 'situacao', 'valor']);
+    assert.equal(festa.codigo, 'FESTA5');
+    assert.equal(festa.valor, 'R$ 5');
+    assert.equal(festa.situacao, 'ESGOTADO', 'os 3 foram pegos no teste do resgate');
+    assert.equal((await cupomPublico('TAAKI15', { agora })).situacao, 'DISPONIVEL');
+    assert.equal((await cupomPublico('TAAKI15', { agora })).valor, '15%');
+    assert.equal((await cupomPublico('NATAL', { agora })).situacao, 'AINDA_NAO');
+    assert.equal((await cupomPublico('NATAL', { agora: new Date('2026-12-26T00:00:00-03:00') })).situacao, 'VENCIDO');
+    assert.equal((await cupomPublico('DESLIGADO', { agora })).situacao, 'ENCERRADO');
+    assert.equal(await cupomPublico('NAOEXISTE', { agora }), null);
+    assert.equal(await cupomPublico('ab', { agora }), null);
+  });
+
   test('prévia e pedido: desconto só nos produtos, pedido mínimo, um uso, o formato do PDV instalado e a volta no cancelamento', async () => {
     await criarCupom({ codigo: 'DEZ', valorCentavos: 1000, minimoCentavos: 2000 });
     const c = await novoCliente();

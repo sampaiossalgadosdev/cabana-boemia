@@ -1,7 +1,7 @@
 /**
  * Página do cupom do QR code (taakidelivery.com.br/cupom e /cupom/<CÓDIGO>; só nos hosts do Taaki).
  *
- * Quem escaneia o QR cai aqui pelo navegador: a página mostra o cupom, copia o código e abre o app
+ * Quem escaneia o QR cai aqui pelo navegador: a página mostra o cupom e o botão "Abrir o app" copia o código e abre o app
  * na aba Cupons (o cliente cola e toca em "Adicionar"). O navegador não consegue entregar nada ao
  * app nem identificar o aparelho: o resgate continua sendo feito no app, logado (com o celular
  * confirmado, se o cupom exige), pelas regras de sempre.
@@ -79,10 +79,6 @@ export function paginaCupom({ codigo, cupom, lojaAndroid, origem }) {
     : '';
   const acoes = ativo
     ? `<div class="acoes">
-    <button type="button" class="botao botao--contorno" id="copiar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>
-      <span>Copiar código</span>
-    </button>
     <a class="botao botao--principal" id="abrir" href="${LINK_APP_CUPONS}" data-android="${escapar(linkAndroid(lojaAndroid))}" data-ios="${LINK_APP_CUPONS}" data-loja="/app">
       <span>Abrir o app</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -90,9 +86,9 @@ export function paginaCupom({ codigo, cupom, lojaAndroid, origem }) {
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </div>
   <ol class="passos">
-    <li><span>1</span><p>Copie o código</p></li>
-    <li><span>2</span><p>No app, abra <strong>Cupons</strong></p></li>
-    <li><span>3</span><p>Cole e toque em <strong>Adicionar</strong></p></li>
+    <li><span>1</span><p>Toque em <strong>Abrir o app</strong>: o código já é copiado</p></li>
+    <li><span>2</span><p>Cole o código no campo do cupom</p></li>
+    <li><span>3</span><p>Toque em <strong>Adicionar</strong></p></li>
   </ol>`
     : `<div class="aviso" role="status"><strong>${escapar(aviso.titulo)}</strong><p>${escapar(aviso.texto)}</p></div>`;
 
@@ -120,27 +116,22 @@ main{width:100%;max-width:400px;margin:0 auto;padding:max(28px,env(safe-area-ins
 .logo{width:96px;height:96px;border-radius:50%;display:block;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .cupom{width:100%;margin-top:22px;background:${C.branco};border-radius:22px;box-shadow:0 18px 50px rgba(10,20,40,.16),0 2px 6px rgba(10,20,40,.06);overflow:hidden}
 .cupom__topo{padding:26px 24px 22px;text-align:center}
-.rotulo{display:block;font-weight:600;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:${C.laranjaTexto}}
-.valor{margin:6px 0 0;font:800 clamp(44px,15vw,58px)/1.05 "Montserrat",sans-serif;letter-spacing:-.02em}
-.sub{margin:6px 0 0;color:#4B5568;font-size:15px}
+.rotulo{display:block;font:800 clamp(24px,7.4vw,30px)/1.15 "Montserrat",sans-serif;letter-spacing:.02em;text-transform:uppercase;color:${C.laranjaTexto}}
+.valor{margin:12px 0 0;font:800 clamp(44px,15vw,58px)/1.05 "Montserrat",sans-serif;letter-spacing:-.02em}
 .corte{position:relative;height:28px}
 .corte::before{content:"";position:absolute;left:22px;right:22px;top:50%;border-top:2px dashed #D5DCE6}
 .corte i{position:absolute;top:0;width:28px;height:28px;border-radius:50%;background:#F5F7FA}
 .corte i:first-child{left:-14px}.corte i:last-child{right:-14px}
-.cupom__corpo{padding:10px 24px 24px;text-align:center}
-.rotulo-codigo{display:block;font-size:13px;color:#4B5568}
-.codigo{margin:8px 0 0;padding:14px 12px;border-radius:14px;background:#FFF5EE;border:1.5px dashed ${C.laranja};
+.cupom__corpo{padding:6px 24px 24px;text-align:center}
+.codigo{margin:0;padding:14px 12px;border-radius:14px;background:#FFF5EE;border:1.5px dashed ${C.laranja};
   font:800 clamp(24px,8vw,30px)/1.1 "Montserrat",sans-serif;letter-spacing:.12em;word-break:break-all;user-select:all;-webkit-user-select:all}
 .regras{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#4B5568}
 .regras li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:${C.laranja};margin:0 8px 2px 0;vertical-align:middle}
 .acoes{width:100%;margin-top:22px;display:flex;flex-direction:column;gap:12px}
 .botao{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:14px 20px;border-radius:16px;
-  font:600 17px/1.2 "Poppins",sans-serif;text-decoration:none;cursor:pointer;transition:background-color .15s,transform .1s,border-color .15s}
+  font:800 19px/1.2 "Montserrat",sans-serif;letter-spacing:.01em;text-decoration:none;cursor:pointer;transition:background-color .15s,transform .1s,border-color .15s}
 .botao:active{transform:scale(.98)}
 .botao svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.botao--contorno{background:${C.branco};color:${C.marinho};border:1.5px solid #C9D1DD}
-.botao--contorno:hover{border-color:${C.marinho}}
-.botao--contorno.copiado{border-color:#2E7D4F;color:#1F6A41;background:#F0F8F3}
 .botao--principal{background:${C.laranja};color:${C.marinho};border:0;box-shadow:0 8px 20px rgba(242,107,29,.32)}
 .botao--principal:hover{background:${C.laranjaClaro}}
 .botao:focus-visible{outline:3px solid ${C.laranjaClaro};outline-offset:3px}
@@ -161,11 +152,10 @@ footer{margin-top:28px;font-size:13px;color:#8A94A6;text-align:center}
   <section class="cupom" aria-label="Cupom">
     <div class="cupom__topo">
       <span class="rotulo">Cupom de desconto</span>
-      ${cupom ? `<p class="valor">${escapar(cupom.valor)}</p><p class="sub">de desconto no seu pedido pelo app</p>` : '<p class="sub">Use no seu pedido pelo app</p>'}
+      ${cupom ? `<p class="valor">${escapar(cupom.valor)}</p>` : ''}
     </div>
     <div class="corte" aria-hidden="true"><i></i><i></i></div>
     <div class="cupom__corpo">
-      <span class="rotulo-codigo">Seu código</span>
       <p class="codigo" id="codigo">${escapar(codigo)}</p>
       ${regras}
     </div>
@@ -178,16 +168,13 @@ ${ativo ? `<script src="${CAMINHO_SCRIPT_CUPOM}" defer></script>` : ''}
 </body></html>`;
 }
 
-/** Copiar e abrir o app. Sem dependência; funciona também sem a API de área de transferência. */
+/** Abrir o app copiando o código antes. Sem dependência; funciona também sem a API de área de transferência. */
 export const SCRIPT_CUPOM = `(function () {
   var caixa = document.getElementById('codigo');
-  var copiar = document.getElementById('copiar');
   var abrir = document.getElementById('abrir');
   var status = document.getElementById('status');
-  if (!caixa || !copiar || !abrir) return;
+  if (!caixa || !abrir) return;
   var codigo = caixa.textContent.trim();
-  var rotulo = copiar.querySelector('span');
-  var tempo;
 
   function reserva() {
     var t = document.createElement('textarea');
@@ -212,26 +199,11 @@ export const SCRIPT_CUPOM = `(function () {
     return Promise.resolve(reserva());
   }
 
-  function mostrar(ok) {
-    clearTimeout(tempo);
-    if (ok) {
-      copiar.classList.add('copiado');
-      rotulo.textContent = 'Código copiado';
-      status.textContent = 'Agora é só colar no app, na aba Cupons.';
-    } else {
-      status.textContent = 'Não deu para copiar. Toque e segure o código para copiar.';
-    }
-    tempo = setTimeout(function () {
-      copiar.classList.remove('copiado');
-      rotulo.textContent = 'Copiar código';
-    }, 2500);
-  }
-
-  copiar.addEventListener('click', function () { copiarCodigo().then(mostrar); });
-
   abrir.addEventListener('click', function (e) {
     e.preventDefault();
-    copiarCodigo().then(mostrar);
+    copiarCodigo().then(function (ok) {
+      status.textContent = ok ? 'Código copiado. Agora é só colar no app.' : 'Não deu para copiar: toque e segure o código para copiar.';
+    });
     var android = /Android/i.test(navigator.userAgent);
     setTimeout(function () {
       window.location.href = android ? abrir.getAttribute('data-android') : abrir.getAttribute('data-ios');

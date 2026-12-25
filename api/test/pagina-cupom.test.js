@@ -65,7 +65,7 @@ test('TAAKI_CUPOM_QR: vazio ou inválido = TESTE10; normaliza como no app', () =
   assert.equal(lerCupomDoQr({ TAAKI_CUPOM_QR: 'a' }), 'TESTE10');
 });
 
-test('/cupom mostra o cupom do QR com copiar, abrir o app e os passos', async () => {
+test('/cupom mostra o cupom do QR com "Abrir o app" e os passos', async () => {
   const r = await pedir('/cupom');
   assert.equal(r.status, 200);
   assert.equal(pedidos.at(-1), 'BAILE10');
@@ -77,13 +77,15 @@ test('/cupom mostra o cupom do QR com copiar, abrir o app e os passos', async ()
   assert.match(r.corpo, /<p class="codigo" id="codigo">BAILE10<\/p>/);
   assert.match(r.corpo, /<p class="valor">R\$ 10<\/p>/);
   assert.match(r.corpo, /Válido até 27\/12 às 23:59/);
-  assert.match(r.corpo, /id="copiar"/);
+  assert.doesNotMatch(r.corpo, /id="copiar"|Seu código|pelo app<\/p>/, 'sem o botão de copiar, o "Seu código" e o texto embaixo do valor (pedido do dono)');
+  assert.match(r.corpo, /<span class="rotulo">Cupom de desconto<\/span>/);
+  assert.match(r.corpo, /Toque em <strong>Abrir o app<\/strong>: o código já é copiado/);
   assert.match(r.corpo, /id="abrir" href="deliveryabatia:\/\/cupons"/);
   assert.ok(r.corpo.includes(linkAndroid(PLAY).replace(/&/g, '&amp;')) || r.corpo.includes(linkAndroid(PLAY)));
   assert.match(r.corpo, /<script src="\/taaki\/cupom\.js" defer><\/script>/);
   assert.doesNotMatch(r.corpo, /<script>(?!<\/script>)/, 'nenhum script inline');
-  // Ordem pedida pelo dono: logo, cupom, copiar, abrir o app.
-  const ordem = ['class="logo"', 'class="cupom"', 'id="copiar"', 'id="abrir"'].map((t) => r.corpo.indexOf(t));
+  // Ordem pedida pelo dono: logo, cupom, abrir o app, os passos.
+  const ordem = ['class="logo"', 'class="cupom"', 'id="abrir"', 'class="passos"'].map((t) => r.corpo.indexOf(t));
   assert.deepEqual([...ordem].sort((a, b) => a - b), ordem);
 });
 
@@ -111,7 +113,7 @@ test('esgotado, ainda não começou e vencido: aviso sem os botões nem o script
   assert.match(depois.corpo, /vale a partir de 26\/12 às 20:00/);
   assert.match((await pedir('/cupom/VELHO')).corpo, /Cupom encerrado/);
   for (const r of [esgotado, depois]) {
-    assert.doesNotMatch(r.corpo, /id="copiar"|id="abrir"|cupom\.js/);
+    assert.doesNotMatch(r.corpo, /id="abrir"|cupom\.js/);
     assert.match(r.corpo, /href="\/app"/, 'continua o link para baixar o app');
   }
 });

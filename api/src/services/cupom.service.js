@@ -28,6 +28,8 @@ import {
   nomeDoCupom,
   normalizarCodigo,
   situacaoDoCupom,
+  textoDasRegras,
+  textoDoValor,
 } from '@restaurante/shared/cupons';
 
 /** Pedidos que não contam como uso (o cupom voltou para a carteira). */
@@ -82,6 +84,26 @@ export async function carteira(clienteId, { agora = new Date() } = {}) {
 }
 
 const erro = (status, codigo, mensagem) => new ErroHttp(status, mensagem, { codigo });
+
+/**
+ * O cupom para a página pública do QR code (taakidelivery.com.br/cupom): só o que o cliente vê no
+ * cartão (valor e regras) e a situação (DISPONIVEL | ESGOTADO | AINDA_NAO | VENCIDO | ENCERRADO).
+ * Nada da descrição do ADMIN, de quantidade nem de quem pegou. null = não existe.
+ */
+export async function cupomPublico(texto, { agora = new Date() } = {}) {
+  const codigo = normalizarCodigo(texto);
+  if (!codigoValido(codigo)) return null;
+  const cupom = await prisma.cupom.findUnique({ where: { codigo } });
+  if (!cupom) return null;
+  const regra = regraDe(cupom);
+  let situacao = situacaoDoCupom(regra, agora);
+  if (situacao === 'DESATIVADO') situacao = 'ENCERRADO';
+  if (situacao === 'DISPONIVEL') {
+    const resgatados = await prisma.cupomCliente.count({ where: { cupomId: cupom.id } });
+    if (resgatados >= cupom.quantidade) situacao = 'ESGOTADO';
+  }
+  return { codigo, valor: textoDoValor(regra), regras: textoDasRegras(regra), inicio: cupom.inicio, situacao };
+}
 
 /**
  * Resgata o cupom pelo código. Logado e com o celular verificado. Os primeiros `quantidade` levam.

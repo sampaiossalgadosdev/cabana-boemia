@@ -86,8 +86,8 @@ export function paginaCupom({ codigo, cupom, lojaAndroid, origem }) {
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </div>
   <ol class="passos">
-    <li><span>1</span><p>Toque em <strong>Abrir o app</strong>: o código já é copiado</p></li>
-    <li><span>2</span><p>Cole o código no campo do cupom</p></li>
+    <li><span>1</span><p>Toque em <strong>Abrir o app</strong></p></li>
+    <li><span>2</span><p>Cole o código no campo do <strong>cupom</strong></p></li>
     <li><span>3</span><p>Toque em <strong>Adicionar</strong></p></li>
   </ol>`
     : `<div class="aviso" role="status"><strong>${escapar(aviso.titulo)}</strong><p>${escapar(aviso.texto)}</p></div>`;
@@ -135,7 +135,12 @@ main{width:100%;max-width:400px;margin:0 auto;padding:max(28px,env(safe-area-ins
 .botao--principal{background:${C.laranja};color:${C.marinho};border:0;box-shadow:0 8px 20px rgba(242,107,29,.32)}
 .botao--principal:hover{background:${C.laranjaClaro}}
 .botao:focus-visible{outline:3px solid ${C.laranjaClaro};outline-offset:3px}
-.status{min-height:21px;margin:0;text-align:center;font-size:14px;color:#1F6A41}
+.status{margin:0;text-align:center}
+.status:empty{display:none}
+.status.ok,.status.erro{padding:14px 16px;border-radius:14px;font:700 17px/1.35 "Poppins",sans-serif}
+.status.ok{background:#E7F5EC;color:#14532D;border:1.5px solid #7CC59A}
+.status.ok::before{content:"✓";display:inline-block;margin-right:8px;font-weight:800}
+.status.erro{background:#FFF1EC;color:${C.laranjaTexto};border:1.5px solid #F3B596}
 .passos{list-style:none;width:100%;margin:10px 0 0;padding:18px 20px;background:${C.branco};border-radius:16px;border:1px solid #E3E8EF;display:flex;flex-direction:column;gap:12px;font-size:15px}
 .passos li{display:flex;align-items:center;gap:12px}.passos p{margin:0}
 .passos span{flex:none;width:26px;height:26px;border-radius:50%;background:${C.marinho};color:${C.branco};display:grid;place-items:center;font:600 13px/1 "Poppins",sans-serif}
@@ -201,17 +206,17 @@ export const SCRIPT_CUPOM = `(function () {
 
   abrir.addEventListener('click', function (e) {
     e.preventDefault();
+    // A cópia começa aqui e o app abre na hora (sem esperar a cópia terminar: abrir o app não fecha a página).
     copiarCodigo().then(function (ok) {
-      status.textContent = ok ? 'Código copiado. Agora é só colar no app.' : 'Não deu para copiar: toque e segure o código para copiar.';
+      status.className = 'status ' + (ok ? 'ok' : 'erro');
+      status.textContent = ok ? 'Código copiado! Agora é só colar no app.' : 'Não deu para copiar: toque e segure o código para copiar.';
     });
     var android = /Android/i.test(navigator.userAgent);
-    setTimeout(function () {
-      window.location.href = android ? abrir.getAttribute('data-android') : abrir.getAttribute('data-ios');
-      if (!android) {
-        // Sem o app o navegador fica nesta página: leva à loja do aparelho.
-        setTimeout(function () { if (!document.hidden) window.location.href = abrir.getAttribute('data-loja'); }, 1800);
-      }
-    }, 120);
+    window.location.href = android ? abrir.getAttribute('data-android') : abrir.getAttribute('data-ios');
+    if (!android) {
+      // Sem o app o navegador fica nesta página: leva à loja do aparelho.
+      setTimeout(function () { if (!document.hidden) window.location.href = abrir.getAttribute('data-loja'); }, 1800);
+    }
   });
 })();
 `;

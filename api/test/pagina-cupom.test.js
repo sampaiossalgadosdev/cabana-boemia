@@ -79,7 +79,8 @@ test('/cupom mostra o cupom do QR com "Abrir o app" e os passos', async () => {
   assert.match(r.corpo, /Válido até 27\/12 às 23:59/);
   assert.doesNotMatch(r.corpo, /id="copiar"|Seu código|pelo app<\/p>/, 'sem o botão de copiar, o "Seu código" e o texto embaixo do valor (pedido do dono)');
   assert.match(r.corpo, /<span class="rotulo">Cupom de desconto<\/span>/);
-  assert.match(r.corpo, /Toque em <strong>Abrir o app<\/strong>: o código já é copiado/);
+  assert.match(r.corpo, /<p>Toque em <strong>Abrir o app<\/strong><\/p>/);
+  assert.match(r.corpo, /Cole o código no campo do <strong>cupom<\/strong>/);
   assert.match(r.corpo, /id="abrir" href="deliveryabatia:\/\/cupons"/);
   assert.ok(r.corpo.includes(linkAndroid(PLAY).replace(/&/g, '&amp;')) || r.corpo.includes(linkAndroid(PLAY)));
   assert.match(r.corpo, /<script src="\/taaki\/cupom\.js" defer><\/script>/);

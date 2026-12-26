@@ -10,7 +10,7 @@
  * a tela (abas)/cupons em `deliveryabatia://cupons`. O toque mostra "Código copiado!" e o app abre
  * 1 s depois (para a pessoa ver que copiou; decisão do dono). No Android vai como `intent://` SEM o
  * pacote e sem a loja de reserva (com eles, sem o app o Chrome ia direto para a Play); no iPhone e
- * no resto, o esquema direto. Sem o app a página continua na frente: 1,8 s depois vai para /app
+ * no resto, o esquema direto. Sem o app a página continua na frente: 1 s depois vai para /app
  * (a loja do aparelho).
  *
  * `/cupom` (o endereço do QR impresso) mostra o cupom de TAAKI_CUPOM_QR: trocar o cupom do QR é
@@ -38,11 +38,11 @@ export function lerCupomDoQr(env = process.env) {
 
 /** Espera depois do toque (para ver o "Código copiado!") e, sem o app, até ir para a loja. */
 export const ESPERA_ABRIR_MS = 1000;
-export const ESPERA_LOJA_MS = 1800;
+export const ESPERA_LOJA_MS = 1000;
 
 /**
  * O link do Android: abre o app na aba Cupons. Sem o pacote e sem a loja de reserva de propósito: sem o
- * app, o Chrome fica na página (com eles, ia na hora para a Play) e a página leva à loja depois de 1,8 s.
+ * app, o Chrome fica na página (com eles, ia na hora para a Play) e a página leva à loja depois de 1 s.
  */
 export function linkAndroid() {
   return 'intent://cupons#Intent;scheme=deliveryabatia;end';

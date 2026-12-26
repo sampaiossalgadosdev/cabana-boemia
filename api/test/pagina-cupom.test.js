@@ -136,10 +136,10 @@ test('o script da página sai do servidor; fora dos hosts do Taaki nada responde
   assert.match(js.headers['content-type'], /javascript/);
   assert.match(js.corpo, /navigator\.clipboard/);
   assert.match(js.corpo, /data-android/);
-  // 1 s para ver o "Código copiado!"; sem o app, 1,8 s depois a loja (também no Android).
+  // 1 s para ver o "Código copiado!"; sem o app, 1 s depois a loja (também no Android).
   assert.equal(ESPERA_ABRIR_MS, 1000);
-  assert.equal(ESPERA_LOJA_MS, 1800);
-  assert.match(js.corpo, /\}, 1800\);\s*\}, 1000\);/);
+  assert.equal(ESPERA_LOJA_MS, 1000);
+  assert.match(js.corpo, /\}, 1000\);\s*\}, 1000\);/);
   assert.doesNotMatch(js.corpo, /if \(!android\)/, 'a espera da loja vale também no Android');
   assert.equal((await pedir('/cupom', 'cabana-boemia.localhost')).status, 418);
 });

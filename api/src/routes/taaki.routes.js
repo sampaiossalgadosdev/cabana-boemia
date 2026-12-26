@@ -156,7 +156,7 @@ export function criarRotasTaaki({
       'Content-Security-Policy': CSP_CUPOM,
       'X-Robots-Tag': 'noindex',
     });
-    return res.send(paginaCupom({ codigo, cupom, origem }));
+    return res.send(paginaCupom({ codigo, cupom, lojaAndroid: destinosApp.padrao, origem }));
   }
   rotas.get('/cupom', (req, res, next) => mostrarCupom(res, cupomQr, { exigirExistente: false }).catch(next));
   rotas.get('/cupom/:codigo', (req, res, next) => {

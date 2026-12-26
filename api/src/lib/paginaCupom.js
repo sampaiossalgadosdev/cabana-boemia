@@ -8,10 +8,10 @@
  *
  * Abrir o app sem build novo: o app já tem o esquema `deliveryabatia://` e o Expo Router transforma
  * a tela (abas)/cupons em `deliveryabatia://cupons`. O toque mostra "Código copiado!" e o app abre
- * 1 s depois (para a pessoa ver que copiou; decisão do dono). No Android vai como `intent://` SEM o
- * pacote e sem a loja de reserva (com eles, sem o app o Chrome ia direto para a Play); no iPhone e
- * no resto, o esquema direto. Sem o app a página continua na frente: 1 s depois vai para /app
- * (a loja do aparelho).
+ * 1 s depois (para a pessoa ver que copiou; decisão do dono). No Android vai como `intent://` com o
+ * pacote e a Play de reserva: sem o app, o próprio Chrome abre a Play, sem página de erro (sem a
+ * reserva o Chrome mostrava erro). No iPhone e no resto, o esquema direto; sem o app a página
+ * continua na frente e 1 s depois vai para /app (a loja do aparelho).
  *
  * `/cupom` (o endereço do QR impresso) mostra o cupom de TAAKI_CUPOM_QR: trocar o cupom do QR é
  * trocar a variável, sem reimprimir.
@@ -23,7 +23,8 @@ import { CAMINHO_COMPARTILHAR_TAAKI, CAMINHO_FAVICON_TAAKI, CAMINHO_ICONE_TAAKI,
 /** Código mostrado em /cupom quando TAAKI_CUPOM_QR está vazia (provisório, decisão do dono). */
 export const CUPOM_QR_PADRAO = 'TESTE10';
 export const CAMINHO_SCRIPT_CUPOM = '/taaki/cupom.js';
-/** A tela do app (aba Cupons). */
+/** Pacote e tela do app (o pacote é permanente; a tela é a aba Cupons). */
+export const PACOTE_APP = 'br.com.taaki.app';
 export const LINK_APP_CUPONS = 'deliveryabatia://cupons';
 
 /** Como a landing, mais o script da própria página (só do servidor, nada inline). */
@@ -40,12 +41,9 @@ export function lerCupomDoQr(env = process.env) {
 export const ESPERA_ABRIR_MS = 1000;
 export const ESPERA_LOJA_MS = 1000;
 
-/**
- * O link do Android: abre o app na aba Cupons. Sem o pacote e sem a loja de reserva de propósito: sem o
- * app, o Chrome fica na página (com eles, ia na hora para a Play) e a página leva à loja depois de 1 s.
- */
-export function linkAndroid() {
-  return 'intent://cupons#Intent;scheme=deliveryabatia;end';
+/** O link do Android: abre o app na aba Cupons ou, sem o app, o Chrome abre a loja (sem página de erro). */
+export function linkAndroid(lojaUrl) {
+  return `intent://cupons#Intent;scheme=deliveryabatia;package=${PACOTE_APP};S.browser_fallback_url=${encodeURIComponent(lojaUrl)};end`;
 }
 
 const AVISOS = {
@@ -73,9 +71,9 @@ function avisoDa(cupom) {
 
 /**
  * @param {{ codigo: string, cupom: null | { valor: string, regras: string[], situacao: string, inicio: Date },
- *   origem: string }} dados  `cupom` null = não deu para ler (mostra só o código).
+ *   lojaAndroid: string, origem: string }} dados  `cupom` null = não deu para ler (mostra só o código).
  */
-export function paginaCupom({ codigo, cupom, origem }) {
+export function paginaCupom({ codigo, cupom, lojaAndroid, origem }) {
   const aviso = avisoDa(cupom);
   const ativo = !aviso;
   const fontes = Object.entries(FONTES_TAAKI)
@@ -87,7 +85,7 @@ export function paginaCupom({ codigo, cupom, origem }) {
     : '';
   const acoes = ativo
     ? `<div class="acoes">
-    <a class="botao botao--principal" id="abrir" href="${LINK_APP_CUPONS}" data-android="${escapar(linkAndroid())}" data-ios="${LINK_APP_CUPONS}" data-loja="/app">
+    <a class="botao botao--principal" id="abrir" href="${LINK_APP_CUPONS}" data-android="${escapar(linkAndroid(lojaAndroid))}" data-ios="${LINK_APP_CUPONS}" data-loja="/app">
       <span>Abrir o app</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </a>
@@ -225,6 +223,11 @@ export const SCRIPT_CUPOM = `(function () {
     // ${ESPERA_ABRIR_MS} ms para a pessoa ver que copiou; depois abre o app.
     setTimeout(function () {
       window.location.href = android ? abrir.getAttribute('data-android') : abrir.getAttribute('data-ios');
+      if (android) {
+        // Sem o app o próprio Chrome abre a Play (a reserva do link).
+        abrindo = false;
+        return;
+      }
       // Sem o app o navegador fica nesta página: ${ESPERA_LOJA_MS} ms depois, a loja do aparelho.
       setTimeout(function () {
         abrindo = false;

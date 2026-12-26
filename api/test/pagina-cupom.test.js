@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
 import { criarRotasTaaki } from '../src/routes/taaki.routes.js';
-import { CUPOM_QR_PADRAO, LINK_APP_CUPONS, PACOTE_APP, lerCupomDoQr, linkAndroid } from '../src/lib/paginaCupom.js';
+import { CUPOM_QR_PADRAO, ESPERA_ABRIR_MS, ESPERA_LOJA_MS, LINK_APP_CUPONS, lerCupomDoQr, linkAndroid } from '../src/lib/paginaCupom.js';
 
 const PLAY = 'https://play.google.com/store/apps/details?id=br.com.taaki.app';
 const CUPONS = {
@@ -82,7 +82,8 @@ test('/cupom mostra o cupom do QR com "Abrir o app" e os passos', async () => {
   assert.match(r.corpo, /<p>Toque em <strong>Abrir o app<\/strong><\/p>/);
   assert.match(r.corpo, /Cole o código no campo do <strong>cupom<\/strong>/);
   assert.match(r.corpo, /id="abrir" href="deliveryabatia:\/\/cupons"/);
-  assert.ok(r.corpo.includes(linkAndroid(PLAY).replace(/&/g, '&amp;')) || r.corpo.includes(linkAndroid(PLAY)));
+  assert.ok(r.corpo.includes(`data-android="${linkAndroid()}"`));
+  assert.match(r.corpo, /data-loja="\/app"/);
   assert.match(r.corpo, /<script src="\/taaki\/cupom\.js" defer><\/script>/);
   assert.doesNotMatch(r.corpo, /<script>(?!<\/script>)/, 'nenhum script inline');
   // Ordem pedida pelo dono: logo, cupom, abrir o app, os passos.
@@ -90,13 +91,10 @@ test('/cupom mostra o cupom do QR com "Abrir o app" e os passos', async () => {
   assert.deepEqual([...ordem].sort((a, b) => a - b), ordem);
 });
 
-test('link do Android: abre a aba Cupons do pacote ou a Play de reserva', () => {
-  const link = linkAndroid(PLAY);
-  assert.equal(PACOTE_APP, 'br.com.taaki.app');
+test('link do Android: a aba Cupons, sem o pacote nem a loja de reserva (a página espera e leva à loja)', () => {
   assert.equal(LINK_APP_CUPONS, 'deliveryabatia://cupons');
-  assert.match(link, /^intent:\/\/cupons#Intent;scheme=deliveryabatia;package=br\.com\.taaki\.app;/);
-  assert.ok(link.includes(`S.browser_fallback_url=${encodeURIComponent(PLAY)}`));
-  assert.ok(link.endsWith(';end'));
+  assert.equal(linkAndroid(), 'intent://cupons#Intent;scheme=deliveryabatia;end');
+  assert.doesNotMatch(linkAndroid(), /package=|browser_fallback_url/);
 });
 
 test('/cupom/<código>: normaliza; inexistente ou inválido = 404 do Taaki', async () => {
@@ -138,5 +136,10 @@ test('o script da página sai do servidor; fora dos hosts do Taaki nada responde
   assert.match(js.headers['content-type'], /javascript/);
   assert.match(js.corpo, /navigator\.clipboard/);
   assert.match(js.corpo, /data-android/);
+  // 1 s para ver o "Código copiado!"; sem o app, 1,8 s depois a loja (também no Android).
+  assert.equal(ESPERA_ABRIR_MS, 1000);
+  assert.equal(ESPERA_LOJA_MS, 1800);
+  assert.match(js.corpo, /\}, 1800\);\s*\}, 1000\);/);
+  assert.doesNotMatch(js.corpo, /if \(!android\)/, 'a espera da loja vale também no Android');
   assert.equal((await pedir('/cupom', 'cabana-boemia.localhost')).status, 418);
 });

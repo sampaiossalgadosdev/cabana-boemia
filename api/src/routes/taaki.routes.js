@@ -156,7 +156,7 @@ export function criarRotasTaaki({
       'Content-Security-Policy': CSP_CUPOM,
       'X-Robots-Tag': 'noindex',
     });
-    return res.send(paginaCupom({ codigo, cupom, lojaAndroid: destinosApp.padrao, origem }));
+    return res.send(paginaCupom({ codigo, cupom, origem }));
   }
   rotas.get('/cupom', (req, res, next) => mostrarCupom(res, cupomQr, { exigirExistente: false }).catch(next));
   rotas.get('/cupom/:codigo', (req, res, next) => {
@@ -165,7 +165,8 @@ export function criarRotasTaaki({
     return mostrarCupom(res, codigo, { exigirExistente: true }).catch(next);
   });
   rotas.get(CAMINHO_SCRIPT_CUPOM, (req, res) => {
-    res.status(200).set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' }).send(SCRIPT_CUPOM);
+    // no-cache: o celular confere a cada abertura (304 sem mudança) e nunca fica com o script antigo.
+    res.status(200).set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }).send(SCRIPT_CUPOM);
   });
   rotas.use((req, res) => html(res, 404, paginaNaoEncontradaTaaki({ email, appLancado: landing.appLancado })));
   return rotas;
